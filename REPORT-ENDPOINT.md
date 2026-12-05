@@ -54,7 +54,7 @@ Playwright + 已装 Chromium：`POST /api/auth/login` 登录（本地管理员�
 ## 提交与推送
 
 - 分支：`task/agent-endpoint-full`（基底 main `30d4d66`）。
-- 提交：见本报告随代码提交的提交号；随后补一条只改本报告提交号的提交。
+- 代码 + 截图 + 本报告：`2adbde4`（`2adbde4` 之后的报告提交仅补本行提交号，不改产品代码）。
 - 推送：`GIT_SSH_COMMAND="ssh -i ~/.ssh/subpanel-deploy -o IdentitiesOnly=yes" git push origin task/agent-endpoint-full`。
 - 远端 `git@github.com:chuyiyue/OpenMos.git` 已核对；只推分支，没有合 main、没有部署。
 
