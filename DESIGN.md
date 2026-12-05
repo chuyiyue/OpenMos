@@ -622,6 +622,7 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 - 行内 `code`、`.mono`：`--font-mono` 13px，底 `--bg-sunken`，`--r-sm`，内边距 2×6。
 - 块级 `.copy-line`（`code` + `button.copy-btn`）与 `pre`、`.recovery-codes`（`pages.css`）：底 `--bg-sunken`（在羊皮纸卡片内）或 `--surface`（在纸容器内），1px `--border`，`--r-md`，内边距 12×14，`overflow: auto`，`white-space: pre-wrap` + `overflow-wrap: anywhere`；右上角 `.copy-btn`（次按钮，高 32px）。
 - MCP 接入地址、订阅链接、Agent 令牌行：标签（`.conn-field-label` 13px `--text-3`）在上，值（等宽）在下。
+- Agent 详情弹窗的「接入地址」显示完整地址，不截断、不省略：取到令牌时为 `域名/mcp?token=<完整令牌>`，取不到令牌时兜底显示 `域名/mcp`。**显示时去掉协议头**（不显示 `https://` / `http://`），可见文本用 `.copy-text[data-agent-endpoint]`（`word-break: break-all` 换行，桌面与 390px 移动端都不溢出）；点按复制仍复制带协议头、含令牌的完整可用地址。
 
 ### 8.14 日历（月视图，`.cal-*`，`tasks-calendar.js:473-498`）
 

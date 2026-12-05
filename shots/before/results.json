@@ -1,0 +1,74 @@
+{
+  "muse-1280": {
+    "visible": "…SV0Y1ztiMXvSvgio",
+    "copyAttr": "http://127.0.0.1:8813/mcp?token=hvm_agt_B_zW9JISK_rDIi5fe-ZRwhkUBdsSV0Y1ztiMXvSvgio",
+    "clipboard": "http://127.0.0.1:8813/mcp?token=hvm_agt_B_zW9JISK_rDIi5fe-ZRwhkUBdsSV0Y1ztiMXvSvgio",
+    "box": {
+      "x": 328,
+      "y": 425.1875,
+      "width": 720,
+      "height": 28.140625
+    },
+    "overflow": {
+      "docScrollW": 1280,
+      "docClientW": 1280,
+      "dialogScrollW": 896,
+      "dialogClientW": 896
+    },
+    "shotPath": "/data/workspace/openmos-agent-endpoint/shots/before/muse-1280.png"
+  },
+  "muse-390": {
+    "visible": "…SV0Y1ztiMXvSvgio",
+    "copyAttr": "http://127.0.0.1:8813/mcp?token=hvm_agt_B_zW9JISK_rDIi5fe-ZRwhkUBdsSV0Y1ztiMXvSvgio",
+    "clipboard": "http://127.0.0.1:8813/mcp?token=hvm_agt_B_zW9JISK_rDIi5fe-ZRwhkUBdsSV0Y1ztiMXvSvgio",
+    "box": {
+      "x": 124,
+      "y": 404.1875,
+      "width": 222,
+      "height": 28.140625
+    },
+    "overflow": {
+      "docScrollW": 390,
+      "docClientW": 390,
+      "dialogScrollW": 366,
+      "dialogClientW": 366
+    },
+    "shotPath": "/data/workspace/openmos-agent-endpoint/shots/before/muse-390.png"
+  },
+  "legacy-1280": {
+    "visible": "…7.0.0.1:8813/mcp",
+    "copyAttr": "http://127.0.0.1:8813/mcp",
+    "clipboard": "http://127.0.0.1:8813/mcp",
+    "box": {
+      "x": 328,
+      "y": 425.1875,
+      "width": 720,
+      "height": 28.140625
+    },
+    "overflow": {
+      "docScrollW": 1280,
+      "docClientW": 1280,
+      "dialogScrollW": 896,
+      "dialogClientW": 896
+    },
+    "shotPath": "/data/workspace/openmos-agent-endpoint/shots/before/legacy-1280.png"
+  },
+  "legacy-390": {
+    "visible": "…7.0.0.1:8813/mcp",
+    "copyAttr": "http://127.0.0.1:8813/mcp",
+    "clipboard": "http://127.0.0.1:8813/mcp",
+    "box": {
+      "x": 124,
+      "y": 404.1875,
+      "width": 222,
+      "height": 28.140625
+    },
+    "overflow": {
+      "docScrollW": 390,
+      "docClientW": 390,
+      "dialogScrollW": 366,
+      "dialogClientW": 366
+    },
+    "shotPath": "/data/workspace/openmos-agent-endpoint/shots/before/legacy-390.png"
+  }
+}

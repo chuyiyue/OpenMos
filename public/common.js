@@ -796,6 +796,14 @@
     return location.origin + "/mcp";
   }
 
+  // Display form of the MCP endpoint: the full address, without the
+  // protocol prefix (https:// / http://). The protocol-stripped text is
+  // only for display; the copy value keeps the complete, directly usable
+  // URL including the scheme and token.
+  function endpointDisplayText(url) {
+    return url.replace(/^https?:\/\//i, "");
+  }
+
   function manageInfoHead(o) {
     return (
       "<div class=\"manage-info-head\"><span class=\"manage-info-icon\">" +
@@ -871,8 +879,8 @@
       "</span></dd></div>" +
       "<div><dt>接入地址</dt><dd><span class=\"mono copy-text\" tabindex=\"0\" role=\"button\" data-agent-endpoint data-copy=\"" +
       escapeHtml(endpoint) +
-      "\" title=\"点击复制\">…" +
-      escapeHtml(endpoint.slice(-16)) +
+      "\" title=\"点击复制\">" +
+      escapeHtml(endpointDisplayText(endpoint)) +
       "</span></dd></div>" +
       "</dl></div>" +
       "<div class=\"page-tabs manage-tabs\" role=\"tablist\" aria-label=\"Agent 管理\">" +
@@ -1095,7 +1103,7 @@
       var url = endpointWithToken || mcpEndpoint();
       var text = ctrl.bodyEl.querySelector("[data-agent-endpoint]");
       if (text) {
-        text.textContent = "…" + url.slice(-16);
+        text.textContent = endpointDisplayText(url);
         text.setAttribute("data-copy", url);
       }
     }
