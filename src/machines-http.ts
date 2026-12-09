@@ -2,7 +2,7 @@
 // checked the admin session; writes pass the same cross-site mutation gate
 // as the registry routes.
 
-import { isCrossSite, json, readJsonLimited } from "./http";
+import { isCrossSite, json, methodNotAllowed, mutationGate, readJsonBody, readJsonLimited, wrap } from "./http";
 import type { Env, WaitCtx } from "./env";
 import {
   createConnectionWithDevices,
@@ -90,31 +90,6 @@ export async function handleMachinesRequest(request: Request, env: Env, ctx: Wai
   return null;
 }
 
-function wrap(handler: () => Promise<Response>): Promise<Response> {
-  return handler().catch((error: unknown) => {
-    if (error instanceof MachineError) return json({ ok: false, error: error.message }, error.status);
-    return json({ ok: false, error: "暂时无法读写云主机。请确认已经创建 D1 并应用迁移" }, 503);
-  });
-}
-
-async function mutationGate(request: Request): Promise<Response | null> {
-  if (isCrossSite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
-  return null;
-}
-
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
-}
-
-async function readBody(request: Request): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; response: Response }> {
-  const body = await readJsonLimited(request, MAX_BODY_BYTES);
-  if (!body.ok) return { ok: false, response: json({ ok: false, error: body.error }, body.status) };
-  if (!body.value || typeof body.value !== "object" || Array.isArray(body.value)) {
-    return { ok: false, response: json({ ok: false, error: "请求格式不正确" }, 400) };
-  }
-  return { ok: true, value: body.value as Record<string, unknown> };
-}
-
 async function collection(request: Request, env: Env, ctx: WaitCtx): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
@@ -129,12 +104,12 @@ async function collection(request: Request, env: Env, ctx: WaitCtx): Promise<Res
     if (kind === null || kind === "server") {
       ctx.waitUntil(probeStaleServers(env.DB, vaultKeyOf(env), ACTOR, Date.now()).catch(() => undefined));
     }
-    return wrap(async () => json({ ok: true, machines: (await listMachines(env.DB, kind)).map(machinePublic) }));
+    return wrap(async () => json({ ok: true, machines: (await listMachines(env.DB, kind)).map(machinePublic) }), "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   if (method === "POST") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const created = await createMachine(env.DB, body.value, ACTOR, "panel", Date.now(), vaultKeyOf(env));
@@ -155,7 +130,7 @@ async function collection(request: Request, env: Env, ctx: WaitCtx): Promise<Res
         text: `添加了${kindLabel}「${created.name}」`,
       });
       return json({ ok: true, machine: machinePublic(fresh) }, 201);
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("GET, POST");
 }
@@ -165,7 +140,7 @@ async function machineOne(request: Request, env: Env, id: string): Promise<Respo
   if (method === "PATCH") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const updated = await updateMachine(env.DB, id, body.value, ACTOR, "panel", Date.now(), vaultKeyOf(env));
@@ -178,7 +153,7 @@ async function machineOne(request: Request, env: Env, id: string): Promise<Respo
         text: `修改了「${updated.name}」`,
       });
       return json({ ok: true, machine: machinePublic(updated) });
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   if (method === "DELETE") {
     const gate = await mutationGate(request);
@@ -196,7 +171,7 @@ async function machineOne(request: Request, env: Env, id: string): Promise<Respo
         text: `删除了「${name}」`,
       });
       return json({ ok: true });
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("PATCH, DELETE");
 }
@@ -221,7 +196,7 @@ async function machineAction(request: Request, env: Env, id: string, action: str
         text: result.probe.ok ? `测试了「${result.machine.name}」的连接，在线` : `测试了「${result.machine.name}」的连接，未连通`,
       });
       return json({ ok: true, machine: machinePublic(result.machine), probe: result.probe });
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   if (action === "reveal") {
     return wrap(async () => {
@@ -237,7 +212,7 @@ async function machineAction(request: Request, env: Env, id: string, action: str
         text: `查看了「${name}」的接入信息`,
       });
       return json({ ok: true, reveal: result });
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   return wrap(async () => {
     const result = await fetchWorkersForMachine(env.DB, id, vaultKeyOf(env), ACTOR, Date.now());
@@ -252,7 +227,7 @@ async function machineAction(request: Request, env: Env, id: string, action: str
       text: `查看了「${name}」的 Workers 列表`,
     });
     return json({ ok: true, workers: result.workers, fetched_at: result.fetched_at, platform: result.platform, account_id: result.account_id, subdomain: result.subdomain });
-  });
+  }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
 }
 
 
@@ -263,7 +238,7 @@ async function workerStatsRun(request: Request, env: Env, id: string): Promise<R
   return wrap(async () => {
     const stats = await getWorkerAccountStats(env.DB, vaultKeyOf(env), id, Date.now());
     return json({ ok: true, stats });
-  });
+  }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
 }
 
 // GET /api/machines/:id/edge-assets?kind=zones|d1|r2|kv
@@ -276,7 +251,7 @@ async function workerAssetsRun(request: Request, env: Env, id: string): Promise<
   return wrap(async () => {
     const result = await listWorkerAssets(env.DB, vaultKeyOf(env), id, kind as "zones" | "d1" | "r2" | "kv" | "vdomains" | "deployments", ACTOR, Date.now());
     return json({ ok: true, kind: result.kind, items: result.items, fetched_at: result.fetched_at });
-  });
+  }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
 }
 
 // DELETE /api/machines/:id/edges/:name — delete one Cloudflare Worker
@@ -298,7 +273,7 @@ async function machineWorkerDelete(request: Request, env: Env, id: string, scrip
       text: `删除了「${name}」名下的 Worker「${scriptName}」`,
     });
     return json({ ok: true });
-  });
+  }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
 }
 
 // ---------------------------------------------------------------------------
@@ -312,7 +287,7 @@ async function providerTest(request: Request): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
   const gate = await mutationGate(request);
   if (gate) return gate;
-  const body = await readBody(request);
+  const body = await readJsonBody(request, MAX_BODY_BYTES);
   if (!body.ok) return body.response;
   return wrap(async () => {
     const provider = typeof body.value["provider"] === "string" ? body.value["provider"] : "";
@@ -320,18 +295,18 @@ async function providerTest(request: Request): Promise<Response> {
     const outcome = await testAdHocConnection(provider, config);
     if (!outcome.ok) return json({ ok: false, error: outcome.error ?? "连接测试失败" });
     return json({ ok: true, devices: outcome.devices ?? [] });
-  });
+  }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
 }
 
 async function providerCollection(request: Request, env: Env): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
-    return wrap(async () => json({ ok: true, connections: await listConnections(env.DB) }));
+    return wrap(async () => json({ ok: true, connections: await listConnections(env.DB) }), "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   if (method === "POST") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const provider = typeof body.value["provider"] === "string" ? body.value["provider"] : "";
@@ -348,7 +323,7 @@ async function providerCollection(request: Request, env: Env): Promise<Response>
         text: `添加了服务商连接「${result.connection.name}」，导入 ${result.machines.length} 台设备`,
       });
       return json({ ok: true, connection: result.connection, machines: result.machines }, 201);
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("GET, POST");
 }
@@ -360,7 +335,7 @@ async function providerActionRun(request: Request, env: Env, id: string, action:
     return wrap(async () => {
       const devices = await listConnectionDevices(env.DB, vaultKeyOf(env), id);
       return json({ ok: true, devices });
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   if (action === "credential") {
     if (method !== "GET") return methodNotAllowed("GET");
@@ -377,13 +352,13 @@ async function providerActionRun(request: Request, env: Env, id: string, action:
         text: `查看了服务商连接「${name}」的凭据`,
       });
       return json({ ok: true, credential: revealed.credential, config: revealed.config });
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   if (method !== "POST") return methodNotAllowed("POST");
   const gate = await mutationGate(request);
   if (gate) return gate;
   if (action === "import") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const result = await importConnectionDevices(env.DB, vaultKeyOf(env), id, body.value["deviceIds"], body.value["groupId"], ACTOR, Date.now());
@@ -401,10 +376,10 @@ async function providerActionRun(request: Request, env: Env, id: string, action:
         text,
       });
       return json({ ok: true, imported: result.machines.length, skipped: result.skipped, machines: result.machines }, result.machines.length ? 201 : 200);
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   if (action === "credentials") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     const config = (body.value["config"] ?? {}) as Record<string, unknown>;
     return wrap(async () => {
@@ -418,7 +393,7 @@ async function providerActionRun(request: Request, env: Env, id: string, action:
         text: `更新了服务商连接「${connection.name}」的凭据`,
       });
       return json({ ok: true, connection });
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   if (action === "test") {
     return wrap(async () => {
@@ -435,7 +410,7 @@ async function providerActionRun(request: Request, env: Env, id: string, action:
         text: `测试了服务商连接「${name}」`,
       });
       return json({ ok: true, devices: outcome.devices ?? [] });
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   return wrap(async () => {
     const result = await syncConnection(env.DB, vaultKeyOf(env), id, Date.now());
@@ -450,7 +425,7 @@ async function providerActionRun(request: Request, env: Env, id: string, action:
       text: `同步了服务商连接「${name}」，更新 ${result.updated} 台设备`,
     });
     return json({ ok: true, updated: result.updated, missing: result.missing, devices: result.devices });
-  });
+  }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
 }
 
 async function providerOneRun(request: Request, env: Env, id: string): Promise<Response> {
@@ -458,7 +433,7 @@ async function providerOneRun(request: Request, env: Env, id: string): Promise<R
   if (method === "PATCH") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const before = (await listConnections(env.DB)).find((row) => row.id === id);
@@ -472,7 +447,7 @@ async function providerOneRun(request: Request, env: Env, id: string): Promise<R
         text: `把服务商连接「${before?.name ?? id}」改名为「${connection.name}」`,
       });
       return json({ ok: true, connection });
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   if (method !== "DELETE") return methodNotAllowed("PATCH, DELETE");
   const gate = await mutationGate(request);
@@ -490,7 +465,7 @@ async function providerOneRun(request: Request, env: Env, id: string): Promise<R
       text: `删除了服务商连接「${name}」，已导入的设备保留为独立设备`,
     });
     return json({ ok: true });
-  });
+  }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
 }
 
 
@@ -513,7 +488,7 @@ async function machineSyncOne(request: Request, env: Env, id: string): Promise<R
     });
     const fresh = await getMachine(env.DB, id);
     return json({ ok: true, missing: result.missing, machine: fresh ? machinePublic(fresh) : null });
-  });
+  }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
 }
 
 // Per-machine operations: power, public ports, keepalive (imported devices)
@@ -524,7 +499,7 @@ async function machinePower(request: Request, env: Env, id: string): Promise<Res
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
   const gate = await mutationGate(request);
   if (gate) return gate;
-  const body = await readBody(request);
+  const body = await readJsonBody(request, MAX_BODY_BYTES);
   if (!body.ok) return body.response;
   const action = typeof body.value.action === "string" ? body.value.action : "";
   return wrap(async () => {
@@ -545,7 +520,7 @@ async function machinePower(request: Request, env: Env, id: string): Promise<Res
     });
     const fresh = await getMachine(env.DB, id);
     return json({ ok: true, machine: fresh ? machinePublic(fresh) : null });
-  });
+  }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
 }
 
 async function machinePorts(request: Request, env: Env, id: string): Promise<Response> {
@@ -554,12 +529,12 @@ async function machinePorts(request: Request, env: Env, id: string): Promise<Res
     return wrap(async () => {
       const result = await providerPortsList(env.DB, vaultKeyOf(env), id);
       return json({ ok: true, enabled: result.enabled, ports: result.ports });
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   if (method === "POST") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     const port = Number(body.value.port);
     const name = typeof body.value.name === "string" ? body.value.name.trim() : "";
@@ -588,7 +563,7 @@ async function machinePorts(request: Request, env: Env, id: string): Promise<Res
         text: `给云主机「${machine.name}」公开了端口 ${port}`,
       });
       return json({ ok: true, port: created }, 201);
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("GET, POST");
 }
@@ -610,7 +585,7 @@ async function machinePortOne(request: Request, env: Env, id: string, port: numb
       text: `取消了云主机「${machine.name}」的端口 ${port} 公开`,
     });
     return json({ ok: true });
-  });
+  }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
 }
 
 function readKeepaliveBody(value: Record<string, unknown>): { mode: "off" | "always" | "windows"; timezone: string; windows: Array<{ start: string; end: string }> } {
@@ -648,12 +623,12 @@ function readKeepaliveBody(value: Record<string, unknown>): { mode: "off" | "alw
 async function machineKeepalive(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
-    return wrap(async () => json({ ok: true, keepalive: await getKeepalive(env.DB, id) }));
+    return wrap(async () => json({ ok: true, keepalive: await getKeepalive(env.DB, id) }), "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   if (method === "PUT") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const machine = await getMachine(env.DB, id);
@@ -669,7 +644,7 @@ async function machineKeepalive(request: Request, env: Env, id: string): Promise
         text: `把云主机「${machine.name}」的保活设为${policy.mode === "off" ? "关闭" : policy.mode === "always" ? "全天" : "时段"}`,
       });
       return json({ ok: true, keepalive: saved });
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("GET, PUT");
 }
@@ -681,12 +656,12 @@ async function machineKeepalive(request: Request, env: Env, id: string): Promise
 async function machineSnapshots(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
-    return wrap(async () => json({ ok: true, snapshots: await providerSnapshotsList(env.DB, vaultKeyOf(env), id) }));
+    return wrap(async () => json({ ok: true, snapshots: await providerSnapshotsList(env.DB, vaultKeyOf(env), id) }), "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   if (method === "POST") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     const name = typeof body.value.name === "string" ? body.value.name.trim() : "";
     if (!name || Array.from(name).length > 100 || /[\u0000-\u001f\u007f]/.test(name)) {
@@ -705,7 +680,7 @@ async function machineSnapshots(request: Request, env: Env, id: string): Promise
         text: `给云主机「${machine.name}」创建了快照「${created.name}」`,
       });
       return json({ ok: true, snapshot: created }, 201);
-    });
+    }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("GET, POST");
 }
@@ -729,7 +704,7 @@ async function machineSnapshotOne(request: Request, env: Env, id: string, snapsh
       text: `删除了快照「${target ? target.name : snapshotId}」`,
     });
     return json({ ok: true });
-  });
+  }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
 }
 
 async function machineSnapshotSpawn(request: Request, env: Env, id: string, snapshotId: string): Promise<Response> {
@@ -752,5 +727,5 @@ async function machineSnapshotSpawn(request: Request, env: Env, id: string, snap
       text: `用快照新建了机器「${created.name}」`,
     });
     return json({ ok: true, name: created.name }, 201);
-  });
+  }, "暂时无法读写云主机。请确认已经创建 D1 并应用迁移");
 }

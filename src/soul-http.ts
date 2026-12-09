@@ -2,7 +2,7 @@
 // the admin session; mutations additionally pass the cross-site gate, same
 // as the registry and calendar boards.
 
-import { isCrossSite, json, readJsonLimited } from "./http";
+import { isCrossSite, json, methodNotAllowed, readJsonBody, readJsonLimited, wrap } from "./http";
 import type { Env, WaitCtx } from "./env";
 import {
   SoulError,
@@ -51,33 +51,14 @@ export async function handleSoulRequest(request: Request, env: Env, ctx: WaitCtx
   return null;
 }
 
-function wrap(handler: () => Promise<Response>): Promise<Response> {
-  return handler().catch((error: unknown) => {
-    if (error instanceof SoulError) return json({ ok: false, error: error.message }, error.status);
-    return json({ ok: false, error: "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移" }, 503);
-  });
-}
-
-async function readBody(request: Request): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; response: Response }> {
-  const body = await readJsonLimited(request, MAX_BODY_BYTES);
-  if (!body.ok) return { ok: false, response: json({ ok: false, error: body.error }, body.status) };
-  if (!body.value || typeof body.value !== "object" || Array.isArray(body.value)) {
-    return { ok: false, response: json({ ok: false, error: "请求格式不正确" }, 400) };
-  }
-  return { ok: true, value: body.value as Record<string, unknown> };
-}
-
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
-}
 
 async function collection(request: Request, env: Env): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
-    return wrap(async () => json({ ok: true, souls: (await listSouls(env.DB)).map(soulSummary) }));
+    return wrap(async () => json({ ok: true, souls: (await listSouls(env.DB)).map(soulSummary) }), "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
   }
   if (method === "POST") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const created = await createSoul(env.DB, body.value, ACTOR, "panel", Date.now());
@@ -90,7 +71,7 @@ async function collection(request: Request, env: Env): Promise<Response> {
         text: `添加了 Soul（${created.agent_name}）`,
       });
       return json({ ok: true, soul: soulDetail(created) }, 201);
-    });
+    }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("GET, POST");
 }
@@ -102,10 +83,10 @@ async function oneRoute(request: Request, env: Env, id: string): Promise<Respons
       const row = await getSoulById(env.DB, id);
       if (!row) return json({ ok: false, error: "Soul 不存在" }, 404);
       return json({ ok: true, soul: await soulFullView(env.DB, row, Date.now()) });
-    });
+    }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
   }
   if (method === "PATCH") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const updated = await updateSoul(env.DB, id, body.value, ACTOR, "panel", Date.now());
@@ -118,7 +99,7 @@ async function oneRoute(request: Request, env: Env, id: string): Promise<Respons
         text: `修改了 Soul（${updated.agent_name}）`,
       });
       return json({ ok: true, soul: soulDetail(updated) });
-    });
+    }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
   }
   if (method === "DELETE") {
     return wrap(async () => {
@@ -134,7 +115,7 @@ async function oneRoute(request: Request, env: Env, id: string): Promise<Respons
         text: `删除了 Soul（${name}）`,
       });
       return json({ ok: true });
-    });
+    }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("GET, PATCH, DELETE");
 }
@@ -153,13 +134,13 @@ async function versionsRoute(request: Request, env: Env, id: string): Promise<Re
     if (!row) return json({ ok: false, error: "Soul 不存在" }, 404);
     const versions = await listVersions(env.DB, id);
     return json({ ok: true, current_version: row.version, versions: versions.map(soulVersionPublic) });
-  });
+  }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
 }
 
 async function versionOneRoute(request: Request, env: Env, id: string, rawVersion: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const version = pathVersion(rawVersion);
@@ -178,7 +159,7 @@ async function versionOneRoute(request: Request, env: Env, id: string, rawVersio
         });
       }
       return json({ ok: true, version: soulVersionPublic(updated.version), soul: soulDetail(updated.soul) });
-    });
+    }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
   }
   if (method === "DELETE") {
     return wrap(async () => {
@@ -193,14 +174,14 @@ async function versionOneRoute(request: Request, env: Env, id: string, rawVersio
         text: `删除了 Soul（${removed.agentName}）的历史版本 v${removed.version}`,
       });
       return json({ ok: true });
-    });
+    }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("PATCH, DELETE");
 }
 
 async function versionMoveRoute(request: Request, env: Env, id: string, rawVersion: string): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
-  const body = await readBody(request);
+  const body = await readJsonBody(request, MAX_BODY_BYTES);
   if (!body.ok) return body.response;
   return wrap(async () => {
     const version = pathVersion(rawVersion);
@@ -210,7 +191,7 @@ async function versionMoveRoute(request: Request, env: Env, id: string, rawVersi
       current_version: moved.currentVersion,
       versions: moved.versions.map(soulVersionPublic),
     });
-  });
+  }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
 }
 
 async function versionApproveRoute(request: Request, env: Env, id: string, rawVersion: string): Promise<Response> {
@@ -227,7 +208,7 @@ async function versionApproveRoute(request: Request, env: Env, id: string, rawVe
       text: `批准了 Soul（${updated.agent_name}）的待批准草稿 v${version}`,
     });
     return json({ ok: true, soul: soulDetail(updated) });
-  });
+  }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
 }
 
 async function versionRejectRoute(request: Request, env: Env, id: string, rawVersion: string): Promise<Response> {
@@ -244,12 +225,12 @@ async function versionRejectRoute(request: Request, env: Env, id: string, rawVer
       text: `拒绝了 Soul（${rejected.agentName}）的待批准草稿 v${rejected.version}`,
     });
     return json({ ok: true });
-  });
+  }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
 }
 
 async function rollbackRoute(request: Request, env: Env, id: string): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
-  const body = await readBody(request);
+  const body = await readJsonBody(request, MAX_BODY_BYTES);
   if (!body.ok) return body.response;
   return wrap(async () => {
     const updated = await rollbackSoul(env.DB, id, body.value.version, ACTOR, Date.now());
@@ -262,5 +243,5 @@ async function rollbackRoute(request: Request, env: Env, id: string): Promise<Re
       text: `把 Soul（${updated.agent_name}）回滚到旧版本`,
     });
     return json({ ok: true, soul: soulDetail(updated) });
-  });
+  }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
 }

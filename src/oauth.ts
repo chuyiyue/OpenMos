@@ -27,6 +27,7 @@ import {
   pkceMatches,
   randomOAuthSecret,
 } from "./oauth-util";
+import { rowsOf } from "./util";
 
 export const ACCESS_TTL_MS = 60 * 60 * 1000;
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -85,12 +86,6 @@ function asNumber(value: number | string | null | undefined): number | null {
   if (value == null || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
-}
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
 }
 
 // 与 registry.sealAgentToken 同一套口径：VAULT_KEY 没配就存不了可恢复

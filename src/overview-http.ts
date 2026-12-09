@@ -12,6 +12,7 @@ import { json } from "./http";
 import type { D1Database, Env, WaitCtx } from "./env";
 import { isTargetId, readBackupSchedule, readPublicTargets, targetLabel } from "./backup";
 import { deniedToolName } from "./registry";
+import { diffTitle, quoted } from "./util";
 
 const ACTIVITY_LIMIT = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -104,21 +105,6 @@ function actorLabel(actor: string, agentNames: Map<string, string>): string {
   if (actor === "user") return "管理员";
   return agentNames.get(actor) ?? actor;
 }
-
-function diffTitle(diffJson: string | null): string | null {
-  if (!diffJson) return null;
-  try {
-    const parsed = JSON.parse(diffJson) as { title?: unknown };
-    return typeof parsed.title === "string" && parsed.title ? parsed.title : null;
-  } catch {
-    return null;
-  }
-}
-
-function quoted(title: string | null): string {
-  return title ? `「${title}」` : "";
-}
-
 // ---- stats -----------------------------------------------------------------
 
 export async function buildOverviewStats(db: D1Database, now: number) {

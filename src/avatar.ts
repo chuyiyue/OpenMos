@@ -1,3 +1,4 @@
+import { isMissingSchemaMeta } from "./util";
 // Custom admin avatar, ported from SMSinBox's avatar design. The avatar is a
 // data URL stored verbatim in schema_meta. The cap is the length of that
 // string, not the decoded image, so a request can be rejected before it is
@@ -94,9 +95,4 @@ export async function setAvatarData(db: D1Database, value: string): Promise<void
 
 export async function deleteAvatarData(db: D1Database): Promise<void> {
   await db.prepare("DELETE FROM schema_meta WHERE key = ?").bind(AVATAR_DATA_KEY).run();
-}
-
-function isMissingSchemaMeta(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /no such table:?\s*schema_meta/i.test(message);
 }

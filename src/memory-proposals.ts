@@ -10,6 +10,7 @@ import {
   mergeMemories,
 } from "./memory";
 import { applyTagPlan } from "./memory-ai";
+import { rowsOf } from "./util";
 
 export const PROPOSAL_TYPES = ["merge", "expire", "supersede", "summarize"] as const;
 export type ProposalType = (typeof PROPOSAL_TYPES)[number];
@@ -42,12 +43,6 @@ export interface ProposalView {
   decided_at: number | null;
   decided_by: string | null;
   memories: ProposalMemoryRef[];
-}
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
 }
 
 function newId(): string {

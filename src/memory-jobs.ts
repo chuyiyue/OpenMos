@@ -22,6 +22,7 @@ import {
   proposalDedupeKey,
 } from "./memory-proposals";
 import type { ProposalPayload } from "./memory-proposals";
+import { rowsOf } from "./util";
 
 // 过期阈值（写成常量并注释）：
 export const EXPIRE_INACTIVE_DAYS = 90; // 超过 90 天没有访问
@@ -31,12 +32,6 @@ export const MEMORY_MERGE_VECTOR_LIMIT = 100; // 相似度去重只看最近 100
 export const PENDING_AI_BATCH = 5; // 每轮最多补 5 条 pending（拆分/打标各约 30 秒）
 export const SUMMARIZE_BATCH = 5; // 每轮最多生成 5 条摘要提案（AI 也走推理模型）
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
 
 export interface ProposalMemoryRow {
   id: string;

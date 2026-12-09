@@ -21,11 +21,13 @@
 // 的「保险库」board，见 revealSecret 里的 logOp 与 src/oplog.ts）。本表不再
 // 有自己的前端视图，也不再对外提供查询接口。
 
-import { decryptString, resolveContentKey, sealString } from "./crypto";
+import { decryptString, resolveContentKey, sealString, vaultKeyOf as vaultKey } from "./crypto";
 import type { ContentKey } from "./crypto";
 import { prepare } from "./registry";
 import type { D1Database, Env } from "./env";
 import { logOp } from "./oplog";
+import { rowsOf } from "./util";
+export { vaultKeyOf as vaultKey } from "./crypto";
 
 export class VaultError extends Error {
   status: number;
@@ -38,12 +40,6 @@ export class VaultError extends Error {
     this.status = status;
     this.detail = detail;
   }
-}
-
-export function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
 }
 
 export function newId(prefix: string): string {
@@ -157,11 +153,6 @@ export function reqText(body: Record<string, unknown>, key: string, max: number,
 
 // JS callers (totp-http, vault-totp) check the key state before sealing or
 // opening; the value of VAULT_KEY decides whether a save/reveal is possible.
-export function vaultKey(env: Env): ContentKey {
-  const raw = (env as unknown as Record<string, unknown>)["VAULT_KEY"];
-  return resolveContentKey(typeof raw === "string" ? raw : undefined);
-}
-
 export async function sealSecret(env: Env, plaintext: string): Promise<string> {
   const key = vaultKey(env);
   if (key.state === "invalid") throw new VaultError("保险库密钥配置不正确，暂时不能保存值", 503);

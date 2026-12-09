@@ -10,14 +10,11 @@
 import type { D1Database, Env } from "./env";
 import { decryptString, resolveContentKey, sealString, type ContentKey } from "./crypto";
 import { detectRegion } from "./misub-region";
+import { bytesToHex, StatusError } from "./util";
+import { newIdHex as newId } from "./util";
+import { vaultKeyOf } from "./crypto";
 
-export class MisubError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
+export class MisubError extends StatusError {}
 
 const LEGACY_CONFIG_KEY = "misub_config";
 const CONNECTIONS_KEY = "misub_connections";
@@ -27,14 +24,6 @@ const MAX_PAGES = 5;
 const BASE_URL_MAX = 300;
 const TOKEN_MAX = 4096;
 const ID_PREFIX = "msub_";
-
-function newId(prefix: string): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
-  return prefix + hex;
-}
 
 // ---------------------------------------------------------------------------
 // 连接数据结构
@@ -133,12 +122,6 @@ interface LegacyStoredConfig {
 
 // ---------------------------------------------------------------------------
 // VAULT_KEY 信封
-
-function vaultKeyOf(env: Env): ContentKey {
-  const raw = (env as unknown as Record<string, unknown>)["VAULT_KEY"];
-  return resolveContentKey(typeof raw === "string" ? raw : undefined);
-}
-
 // 与保险库页的判定同口径：on 表示可用，off 表示未配置，invalid 表示密钥
 // 长度/编码不对。面板据此整页提示，而不是每次保存都报同一个错。
 export function misubVaultKeyState(env: Env): ContentKey["state"] {

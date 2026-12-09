@@ -22,7 +22,7 @@
 //   GET    /api/vault-broker/audit              查看审计只读列表
 //   GET    /api/vault-broker/audit/export       审计 JSON 导出
 
-import { isCrossSite, json, readJsonLimited } from "./http";
+import { isCrossSite, json, methodNotAllowed, readJsonBody, readJsonLimited } from "./http";
 import type { Env } from "./env";
 import { logOp, panelActor } from "./oplog";
 import {
@@ -75,21 +75,6 @@ export async function handleVaultGuideRequest(request: Request, env: Env, path: 
   }
 }
 
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
-}
-
-async function readBody(
-  request: Request,
-): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; response: Response }> {
-  const body = await readJsonLimited(request, MAX_BODY_BYTES);
-  if (!body.ok) return { ok: false, response: json({ ok: false, error: body.error }, body.status) };
-  if (!body.value || typeof body.value !== "object" || Array.isArray(body.value)) {
-    return { ok: false, response: json({ ok: false, error: "请求格式不正确" }, 400) };
-  }
-  return { ok: true, value: body.value as Record<string, unknown> };
-}
-
 async function log(request: Request, env: Env, action: string, targetId: string, targetName: string, text: string): Promise<void> {
   await logOp(env.DB, { actor: await panelActor(request, env), module: "保险库", action, targetId, targetName, text });
 }
@@ -103,7 +88,7 @@ async function providers(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, providers: rows.map(providerPublic) });
   }
   if (method === "POST") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     const created = await createGuideProvider(env.DB, body.value);
     await log(request, env, "添加", created.id, created.name, `添加了指引服务商「${created.name}」`);
@@ -115,7 +100,7 @@ async function providers(request: Request, env: Env): Promise<Response> {
 async function providerOneHandler(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH" || method === "PUT") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     const updated = await updateGuideProvider(env.DB, id, body.value);
     await log(request, env, "修改", updated.id, updated.name, `修改了指引服务商「${updated.name}」`);
@@ -139,7 +124,7 @@ async function entries(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, entries: entryRows.map((row) => entryPublic(row, byId.get(row.provider_id) ?? null)) });
   }
   if (method === "POST") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     const created = await createGuideEntry(env.DB, body.value);
     await log(request, env, "添加", created.id, created.name, `添加了指引条目「${created.name}」`);
@@ -151,7 +136,7 @@ async function entries(request: Request, env: Env): Promise<Response> {
 async function entryOneHandler(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH" || method === "PUT") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     const updated = await updateGuideEntry(env.DB, id, body.value);
     await log(request, env, "修改", updated.id, updated.name, `修改了指引条目「${updated.name}」`);
@@ -186,7 +171,7 @@ async function grants(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, grants: out });
   }
   if (method === "POST") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     const created = await createGuideGrant(env.DB, body.value);
     const agentName = (await findAgentName(env.DB, created.agent_id)) ?? created.agent_id;
@@ -199,7 +184,7 @@ async function grants(request: Request, env: Env): Promise<Response> {
 async function grantOneHandler(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH" || method === "PUT") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     const updated = await updateGuideGrant(env.DB, id, body.value);
     return json({ ok: true, grant: grantPublic(updated, await findAgentName(env.DB, updated.agent_id), Date.now()) });

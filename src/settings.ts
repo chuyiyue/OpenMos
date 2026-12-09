@@ -11,6 +11,7 @@
 // the sweep when it is not due yet.
 
 import type { D1Database } from "./env";
+import { isMissingSchemaMeta } from "./util";
 
 export const HOUR_MS = 60 * 60 * 1000;
 
@@ -24,12 +25,6 @@ export const CRON_INTERVAL_OPTIONS = [0, 1, 3, 6, 12, 24] as const;
 const SIDEBAR_PIN_LIMIT_KEY = "sidebar_pin_limit";
 const CRON_INTERVAL_HOURS_KEY = "cron_interval_hours";
 export const CRON_LAST_RUN_KEY = "cron_last_run_at";
-
-function isMissingSchemaMeta(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /no such table:?\s*schema_meta/i.test(message);
-}
-
 function toInteger(value: unknown): number | null {
   if (typeof value === "number") return Number.isInteger(value) ? value : null;
   if (typeof value === "string" && value.trim() !== "") {

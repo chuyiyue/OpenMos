@@ -32,36 +32,14 @@
   var connCreds = {};
   var workerTokens = {};
 
-  function api(method, url, body) {
-    var headers = { accept: "application/json" };
-    var options = { method: method, headers: headers, cache: "no-store" };
-    if (body !== undefined) {
-      headers["content-type"] = "application/json";
-      options.body = JSON.stringify(body);
-    }
-    return fetch(url, options).then(function (response) {
-      return response
-        .json()
-        .catch(function () { return {}; })
-        .then(function (data) { return { status: response.status, data: data || {} }; });
-    });
-  }
 
-  function val(ctrl, name) {
-    var el = ctrl.form.querySelector("[name=\"" + name + "\"]");
-    return el ? el.value.trim() : "";
-  }
 
   function byKind(uiKind) {
     var kind = API_KIND[uiKind];
     return state.items.filter(function (item) { return item.kind === kind; });
   }
 
-  function heartbeatText(item) {
-    var text = C.formatMinute(item.last_heartbeat_at);
-    return text || "还没有心跳";
-  }
-
+  
   // ---- 管理弹窗（点卡片信息区打开） ----
 
   function openManage(key) {
@@ -208,7 +186,7 @@
     var dlg = anchor && anchor.closest ? anchor.closest("[data-manage-dialog]") : null;
     var mount = (dlg && dlg.querySelector("[data-manage-confirm]")) || anchor;
     
-      api("DELETE", "/api/machines/" + encodeURIComponent(item.id)).then(function (res) {
+      C.api("DELETE", "/api/machines/" + encodeURIComponent(item.id)).then(function (res) {
         if (res.data && res.data.ok) { C.closeCurrentOverlay(); load(); }
       });
     
@@ -305,7 +283,7 @@
       if (!cell || cell.disabled) return;
       var pick = cell.getAttribute("data-os-icon");
       cell.disabled = true;
-      api("PATCH", "/api/machines/" + encodeURIComponent(item.id), {
+      C.api("PATCH", "/api/machines/" + encodeURIComponent(item.id), {
         icon: pick === "__auto__" ? null : pick,
       })
         .then(function (res) {
@@ -470,17 +448,7 @@
     return undefined;
   }
 
-  function serverBadge(item) {
-    var region = String((item && item.region) || "").trim();
-    if (!region) return undefined;
-    var lower = region.toLowerCase();
-    for (var i = 0; i < COUNTRY_CODES.length; i++) {
-      var row = COUNTRY_CODES[i];
-      if (lower.indexOf(row[0]) !== -1 || region.indexOf(row[1]) !== -1) return row[2] + " " + row[1];
-    }
-    return undefined;
-  }
-
+  
   function cardFor(uiKind, item) {
     if (uiKind === "worker") {
       var facts = [];
@@ -554,7 +522,7 @@
       onRename: function (group) { openGroupDialog(group); },
       onDelete: function (group, slot) { deleteGroupFlow(group, slot); },
       onReorder: function (ids) {
-        api("POST", "/api/groups/reorder", { scope: "machines", ids: ids })
+        C.api("POST", "/api/groups/reorder", { scope: "machines", ids: ids })
           .then(function () { load(); })
           .catch(function () { load(); });
       },
@@ -639,11 +607,11 @@
   }
 
   function load() {
-    var machinesReq = api("GET", "/api/machines");
-    var connsReq = api("GET", "/api/machines/providers").catch(function () { return { data: {} }; });
-    var groupsReq = api("GET", "/api/groups?scope=machines").catch(function () { return { data: {} }; });
+    var machinesReq = C.api("GET", "/api/machines");
+    var connsReq = C.api("GET", "/api/machines/providers").catch(function () { return { data: {} }; });
+    var groupsReq = C.api("GET", "/api/groups?scope=machines").catch(function () { return { data: {} }; });
     // 进入页面只取连接元信息，不出站；快照等代理页签激活后再拉。
-    var misubReq = api("GET", "/api/misub?meta=1")
+    var misubReq = C.api("GET", "/api/misub?meta=1")
       .then(function (res) { applyMisubMeta(res); })
       .catch(function () {
         state.misubMetaLoaded = true;
@@ -768,55 +736,55 @@
         (kind === "worker" && item.api_token_tail)) ? C.credentialNotice() : "") + itemFields(kind, item),
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
-        var name = val(ctrl, "name");
+        var name = C.val(ctrl, "name");
         if (!name) { ctrl.setError("请填写名称"); return; }
         var payload;
         if (kind === "server") {
           payload = {
             name: name,
-            note: val(ctrl, "note"),
-            hostname: val(ctrl, "hostname"),
-            os: val(ctrl, "os"),
-            ip: val(ctrl, "ip"),
-            region: val(ctrl, "lede"),
-            spec: val(ctrl, "spec") || "未填写配置",
-            ssh_host: val(ctrl, "ssh_host"),
-            ssh_port: Number(val(ctrl, "ssh_port")) || 22,
+            note: C.val(ctrl, "note"),
+            hostname: C.val(ctrl, "hostname"),
+            os: C.val(ctrl, "os"),
+            ip: C.val(ctrl, "ip"),
+            region: C.val(ctrl, "lede"),
+            spec: C.val(ctrl, "spec") || "未填写配置",
+            ssh_host: C.val(ctrl, "ssh_host"),
+            ssh_port: Number(C.val(ctrl, "ssh_port")) || 22,
           };
-          var sshUser = val(ctrl, "ssh_user");
+          var sshUser = C.val(ctrl, "ssh_user");
           if (sshUser) payload.ssh_user = sshUser;
-          var secret = val(ctrl, "ssh_secret");
+          var secret = C.val(ctrl, "ssh_secret");
           // 与预填原值相同视为没改，不提交（保持「不修改」语义）。
           if (secret && secret !== serverSecretOriginal && secret !== (serverSecretOriginal || "").trim()) payload.ssh_secret = secret;
         } else if (kind === "host") {
           payload = {
             name: name,
-            note: val(ctrl, "note"),
-            region: val(ctrl, "lede"),
-            spec: val(ctrl, "spec") || "未填写规格",
-            vendor: val(ctrl, "vendor"),
-            access_note: val(ctrl, "access_note"),
-            binding: val(ctrl, "binding"),
-            group_id: val(ctrl, "group_id") || null,
+            note: C.val(ctrl, "note"),
+            region: C.val(ctrl, "lede"),
+            spec: C.val(ctrl, "spec") || "未填写规格",
+            vendor: C.val(ctrl, "vendor"),
+            access_note: C.val(ctrl, "access_note"),
+            binding: C.val(ctrl, "binding"),
+            group_id: C.val(ctrl, "group_id") || null,
           };
         } else {
-          var platform = val(ctrl, "platform") || "cloudflare";
+          var platform = C.val(ctrl, "platform") || "cloudflare";
           payload = {
             name: name,
-            description: val(ctrl, "lede"),
+            description: C.val(ctrl, "lede"),
             platform: platform,
-            group_id: val(ctrl, "group_id") || null,
+            group_id: C.val(ctrl, "group_id") || null,
           };
-          if (platform === "vercel") payload.team_id = val(ctrl, "team_id");
-          else payload.cf_account_id = val(ctrl, "cf_account_id");
-          var token = val(ctrl, "api_token");
+          if (platform === "vercel") payload.team_id = C.val(ctrl, "team_id");
+          else payload.cf_account_id = C.val(ctrl, "cf_account_id");
+          var token = C.val(ctrl, "api_token");
           // 与预填原值相同视为没改，不提交（保持「不修改」语义）。
           if (token && token !== workerTokenOriginal && token !== (workerTokenOriginal || "").trim()) payload.api_token = token;
         }
         ctrl.setBusy(true);
         var request = editing
-          ? api("PATCH", "/api/machines/" + encodeURIComponent(item.id), payload)
-          : api("POST", "/api/machines", Object.assign({ kind: API_KIND[kind] }, payload));
+          ? C.api("PATCH", "/api/machines/" + encodeURIComponent(item.id), payload)
+          : C.api("POST", "/api/machines", Object.assign({ kind: API_KIND[kind] }, payload));
         request
           .then(function (res) {
             ctrl.setBusy(false);
@@ -835,7 +803,7 @@
       },
     });
     if (editing && kind === "server" && item.ssh_tail) {
-      api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
+      C.api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
         .then(function (res) {
           var value = res.data && res.data.ok && res.data.reveal ? res.data.reveal.secret : null;
           if (typeof value !== "string" || !value) return;
@@ -846,7 +814,7 @@
         .catch(function () {});
     }
     if (editing && kind === "worker" && item.api_token_tail) {
-      api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
+      C.api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
         .then(function (res) {
           var value = res.data && res.data.ok && res.data.reveal ? res.data.reveal.secret : null;
           if (typeof value !== "string" || !value) return;
@@ -915,7 +883,7 @@
         btn.textContent = "同步";
       }
     }
-    api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/probe")
+    C.api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/probe")
       .then(function (res) {
         var probe = res.data && res.data.probe;
         var ok = !!(res.data && res.data.ok && probe && probe.ok);
@@ -978,27 +946,27 @@
       bodyHtml: (editing && item.ssh_tail ? C.credentialNotice() : "") + serverFields(item),
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (c) {
-        var ip = val(c, "ip");
+        var ip = C.val(c, "ip");
         var authInput = c.form.querySelector("[name=\"auth_type\"]");
         var authType = authInput && authInput.value === "key" ? "key" : "password";
-        var secret = val(c, "ssh_secret");
-        var sshUser = val(c, "ssh_user");
+        var secret = C.val(c, "ssh_secret");
+        var sshUser = C.val(c, "ssh_user");
         if (!editing) {
           if (!ip) { c.setError("请填写 IP"); return; }
           if (!sshUser) { c.setError("请填写用户名"); return; }
           if (!secret) { c.setError(authType === "key" ? "请粘贴私钥" : "请填写密码"); return; }
         }
-        var payload = { auth_type: authType, note: val(c, "note"), ssh_port: Number(val(c, "ssh_port")) || 22 };
-        payload.group_id = val(c, "group_id") || null;
+        var payload = { auth_type: authType, note: C.val(c, "note"), ssh_port: Number(C.val(c, "ssh_port")) || 22 };
+        payload.group_id = C.val(c, "group_id") || null;
         if (ip) payload.ip = ip;
-        payload.ssh_host = val(c, "ssh_host") || ip;
+        payload.ssh_host = C.val(c, "ssh_host") || ip;
         if (sshUser) payload.ssh_user = sshUser;
         // 与预填原值相同视为没改，不提交（保持「不修改」语义）。
         if (secret && secret !== serverSecretOriginal && secret !== (serverSecretOriginal || "").trim()) payload.ssh_secret = secret;
         c.setBusy(true);
         var request = editing
-          ? api("PATCH", "/api/machines/" + encodeURIComponent(item.id), payload)
-          : api("POST", "/api/machines", Object.assign({ kind: "server" }, payload));
+          ? C.api("PATCH", "/api/machines/" + encodeURIComponent(item.id), payload)
+          : C.api("POST", "/api/machines", Object.assign({ kind: "server" }, payload));
         request
           .then(function (res) {
             c.setBusy(false);
@@ -1026,7 +994,7 @@
       if (field && !field.value) field.value = serverSecretOriginal;
     }
     if (editing && item.ssh_tail) {
-      api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
+      C.api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
         .then(function (res) {
           var value = res.data && res.data.ok && res.data.reveal ? res.data.reveal.secret : null;
           if (typeof value !== "string" || !value) return;
@@ -1059,12 +1027,12 @@
       bodyHtml: "<label>分组名<input name=\"name\" maxlength=\"64\" autocomplete=\"off\" value=\"" + (editing ? C.escapeHtml(group.name) : "") + "\" /></label>",
       submitLabel: editing ? "保存" : "添加分组",
       onSubmit: function (ctrl) {
-        var name = val(ctrl, "name");
+        var name = C.val(ctrl, "name");
         if (!name) { ctrl.setError("请填写分组名"); return; }
         ctrl.setBusy(true);
         var request = editing
-          ? api("PATCH", "/api/groups/" + encodeURIComponent(group.id), { name: name })
-          : api("POST", "/api/groups", { scope: "machines", name: name });
+          ? C.api("PATCH", "/api/groups/" + encodeURIComponent(group.id), { name: name })
+          : C.api("POST", "/api/groups", { scope: "machines", name: name });
         request
           .then(function (res) {
             ctrl.setBusy(false);
@@ -1086,7 +1054,7 @@
       danger: true,
     }).then(function (yes) {
       if (!yes) return;
-      api("DELETE", "/api/groups/" + encodeURIComponent(group.id)).then(function (res) {
+      C.api("DELETE", "/api/groups/" + encodeURIComponent(group.id)).then(function (res) {
         if (res.data && res.data.ok) load();
       });
     });
@@ -1099,7 +1067,7 @@
       submitLabel: "保存",
       onSubmit: function (ctrl) {
         ctrl.setBusy(true);
-        api("PATCH", "/api/machines/" + encodeURIComponent(item.id), { group_id: val(ctrl, "group_id") || null })
+        C.api("PATCH", "/api/machines/" + encodeURIComponent(item.id), { group_id: C.val(ctrl, "group_id") || null })
           .then(function (res) {
             ctrl.setBusy(false);
             if (!res.data || !res.data.ok) { ctrl.setError((res.data && res.data.error) || "保存失败，请重试"); return; }
@@ -1118,7 +1086,7 @@
     btn.disabled = true;
     var original = btn.textContent;
     btn.textContent = act === "sync" ? "正在同步…" : "正在测试…";
-    api("POST", "/api/machines/providers/" + encodeURIComponent(conn.id) + "/" + act)
+    C.api("POST", "/api/machines/providers/" + encodeURIComponent(conn.id) + "/" + act)
       .then(function (res) {
         var failed = !res.data || !res.data.ok;
         if (connPanelState) {
@@ -1154,7 +1122,7 @@
       danger: true,
     }).then(function (yes) {
       if (!yes) return;
-      api("DELETE", "/api/machines/providers/" + encodeURIComponent(conn.id)).then(function (res) {
+      C.api("DELETE", "/api/machines/providers/" + encodeURIComponent(conn.id)).then(function (res) {
         if (!res.data || !res.data.ok) {
           setConnStatus((res.data && res.data.error) || "删除失败", true);
           return;
@@ -1196,7 +1164,7 @@
       onSubmit: function () {
         var form = ctrl.form.querySelector("#machine-note-form");
         var data = new FormData(form);
-        return api("PATCH", "/api/machines/" + encodeURIComponent(item.id), {
+        return C.api("PATCH", "/api/machines/" + encodeURIComponent(item.id), {
           note: String(data.get("note") || "").trim(),
           group_id: String(data.get("group_id") || ""),
         }).then(function (res) {
@@ -1225,7 +1193,7 @@
     btn.disabled = true;
     var oldText = btn.textContent;
     btn.textContent = "同步中…";
-    api("POST", "/api/machines/" + encodeURIComponent(id) + "/sync", {})
+    C.api("POST", "/api/machines/" + encodeURIComponent(id) + "/sync", {})
       .then(function (res) {
         if (res.data && res.data.ok) C.toast(res.data.missing ? "服务商那边已找不到这台主机" : "状态已同步");
         else C.toast((res.data && res.data.error) || "同步失败");
@@ -1241,7 +1209,7 @@
     btn.disabled = true;
     var original = btn.textContent;
     btn.textContent = "处理中…";
-    api("POST", "/api/machines/" + encodeURIComponent(id) + "/power", { action: action })
+    C.api("POST", "/api/machines/" + encodeURIComponent(id) + "/power", { action: action })
       .then(function (res) {
         if (res.data && res.data.ok) {
           C.toast("已发送" + (labels[action] || "操作") + "指令，状态刷新中");
@@ -1293,7 +1261,7 @@
         '<p class="subtle">5901 和 6768 是平台保留端口；每台机器最多公开 16 个</p>';
     }
     function refresh() {
-      return api("GET", "/api/machines/" + encodeURIComponent(id) + "/ports").then(function (res) {
+      return C.api("GET", "/api/machines/" + encodeURIComponent(id) + "/ports").then(function (res) {
         if (res.data && res.data.ok) renderPorts(res.data);
         else bodyEl.innerHTML = C.emptyState("读取失败", (res.data && res.data.error) || "请稍后再试");
       });
@@ -1303,7 +1271,7 @@
       if (!form) return;
       event.preventDefault();
       var data = new FormData(form);
-      api("POST", "/api/machines/" + encodeURIComponent(id) + "/ports", {
+      C.api("POST", "/api/machines/" + encodeURIComponent(id) + "/ports", {
         port: Number(data.get("port")),
         name: String(data.get("name") || ""),
       }).then(function (res) {
@@ -1322,7 +1290,7 @@
         confirmLabel: "取消公开",
         danger: true,
         onConfirm: function () {
-          return api("DELETE", "/api/machines/" + encodeURIComponent(id) + "/ports/" + port).then(function (res) {
+          return C.api("DELETE", "/api/machines/" + encodeURIComponent(id) + "/ports/" + port).then(function (res) {
             if (res.data && res.data.ok) {
               C.toast("已取消公开");
               refresh();
@@ -1335,7 +1303,7 @@
   }
 
   function openKeepaliveDialog(id) {
-    api("GET", "/api/machines/" + encodeURIComponent(id) + "/keepalive").then(function (res) {
+    C.api("GET", "/api/machines/" + encodeURIComponent(id) + "/keepalive").then(function (res) {
       var policy = (res.data && res.data.keepalive) || { mode: "off", timezone: "Asia/Shanghai", windows: [] };
       var mode = policy.mode || "off";
       var windows = (policy.windows || []).map(function (w) { return { start: w.start, end: w.end }; });
@@ -1392,7 +1360,7 @@
         onSubmit: function (form) {
           syncWindowInputs();
           var tz = String(new FormData(form).get("timezone") || "Asia/Shanghai");
-          return api("PUT", "/api/machines/" + encodeURIComponent(id) + "/keepalive", {
+          return C.api("PUT", "/api/machines/" + encodeURIComponent(id) + "/keepalive", {
             mode: mode,
             timezone: tz,
             windows: mode === "windows" ? windows : [],
@@ -1502,7 +1470,7 @@
         rows;
     }
     function refresh() {
-      return api("GET", "/api/machines/" + encodeURIComponent(id) + "/snapshots").then(function (res) {
+      return C.api("GET", "/api/machines/" + encodeURIComponent(id) + "/snapshots").then(function (res) {
         if (res.data && res.data.ok) renderSnaps(res.data.snapshots || []);
         else bodyEl.innerHTML = C.emptyState("读取失败", (res.data && res.data.error) || "请稍后再试");
       });
@@ -1517,7 +1485,7 @@
         C.toast("请填写快照名称", "error");
         return;
       }
-      api("POST", "/api/machines/" + encodeURIComponent(id) + "/snapshots", { name: name }).then(function (res) {
+      C.api("POST", "/api/machines/" + encodeURIComponent(id) + "/snapshots", { name: name }).then(function (res) {
         if (res.data && res.data.ok) {
           C.toast(res.data.snapshot && res.data.snapshot.status === "pending" ? "快照创建中，保存完成后会变为就绪" : "快照已创建");
           refresh();
@@ -1528,7 +1496,7 @@
       var del = event.target.closest("[data-snap-del]");
       if (del) {
         var snapId = del.getAttribute("data-snap-del");
-        api("DELETE", "/api/machines/" + encodeURIComponent(id) + "/snapshots/" + encodeURIComponent(snapId)).then(function (res) {
+        C.api("DELETE", "/api/machines/" + encodeURIComponent(id) + "/snapshots/" + encodeURIComponent(snapId)).then(function (res) {
           if (res.data && res.data.ok) {
             C.toast("快照已删除");
             refresh();
@@ -1547,7 +1515,7 @@
         }).then(function (yes) {
           if (!yes) return;
           spawn.disabled = true;
-          api("POST", "/api/machines/" + encodeURIComponent(id) + "/snapshots/" + encodeURIComponent(spawnId) + "/spawn", {})
+          C.api("POST", "/api/machines/" + encodeURIComponent(id) + "/snapshots/" + encodeURIComponent(spawnId) + "/spawn", {})
             .then(function (res) {
               if (res.data && res.data.ok) {
                 C.toast("已新建机器「" + (res.data.name || "") + "」，列表已同步");
@@ -1657,7 +1625,7 @@
     if (entry && (entry.status === "loading" || entry.status === "ok")) return;
     var ticket = {};
     connCreds[id] = { status: "loading", value: "", ticket: ticket };
-    api("GET", "/api/machines/providers/" + encodeURIComponent(id) + "/credential")
+    C.api("GET", "/api/machines/providers/" + encodeURIComponent(id) + "/credential")
       .then(function (res) {
         if (!connCreds[id] || connCreds[id].ticket !== ticket) return;
         if (res.data && res.data.ok && typeof res.data.credential === "string") {
@@ -1729,7 +1697,7 @@
     if (entry && (entry.status === "loading" || entry.status === "ok")) return;
     var ticket = {};
     workerTokens[id] = { status: "loading", value: "", ticket: ticket };
-    api("POST", "/api/machines/" + encodeURIComponent(id) + "/reveal")
+    C.api("POST", "/api/machines/" + encodeURIComponent(id) + "/reveal")
       .then(function (res) {
         if (!workerTokens[id] || workerTokens[id].ticket !== ticket) return;
         if (res.data && res.data.ok && res.data.reveal && typeof res.data.reveal.secret === "string") {
@@ -2038,7 +2006,7 @@
     connPanelState.devicesLoading = true;
     connPanelState.devicesError = "";
     paintConnDevices();
-    api("GET", "/api/machines/providers/" + encodeURIComponent(id) + "/devices")
+    C.api("GET", "/api/machines/providers/" + encodeURIComponent(id) + "/devices")
       .then(function (res) {
         if (!connPanelState || connPanelState.selectedId !== id) return;
         connPanelState.devicesLoading = false;
@@ -2096,7 +2064,7 @@
     if (btn) btn.disabled = true;
     rememberImportGroup();
     var groupId = connPanelState.importGroupId || null;
-    api("POST", "/api/machines/providers/" + encodeURIComponent(connPanelState.selectedId) + "/import", {
+    C.api("POST", "/api/machines/providers/" + encodeURIComponent(connPanelState.selectedId) + "/import", {
       deviceIds: clean,
       groupId: groupId,
     })
@@ -2136,7 +2104,7 @@
     }
     var btn = form.querySelector('[type="submit"]');
     if (btn) btn.disabled = true;
-    api("PATCH", "/api/machines/providers/" + encodeURIComponent(connPanelState.selectedId), { name: name })
+    C.api("PATCH", "/api/machines/providers/" + encodeURIComponent(connPanelState.selectedId), { name: name })
       .then(function (res) {
         if (!res.data || !res.data.ok) {
           if (btn) btn.disabled = false;
@@ -2167,7 +2135,7 @@
       btn.textContent = "正在验证…";
     }
     setConnTestStatus("正在验证…", false);
-    api("POST", "/api/machines/providers/" + encodeURIComponent(connPanelState.selectedId) + "/credentials", { config: readConnConfig(form) })
+    C.api("POST", "/api/machines/providers/" + encodeURIComponent(connPanelState.selectedId) + "/credentials", { config: readConnConfig(form) })
       .then(function (res) {
         if (!res.data || !res.data.ok) {
           if (btn) {
@@ -2270,12 +2238,12 @@
         c.form.querySelectorAll("[data-wiz-device]:checked").forEach(function (box) { ids.push(box.getAttribute("data-wiz-device")); });
         if (!ids.length) { c.setError("请至少勾选一台要接入的设备"); return; }
         c.setBusy(true);
-        api("POST", "/api/machines/providers", {
+        C.api("POST", "/api/machines/providers", {
           provider: wiz.provider,
-          name: val(c, "conn_name"),
+          name: C.val(c, "conn_name"),
           config: wiz.config || {},
           device_ids: ids,
-          group_id: val(c, "group_id") || null,
+          group_id: C.val(c, "group_id") || null,
         })
           .then(function (res) {
             c.setBusy(false);
@@ -2324,7 +2292,7 @@
       btn.disabled = true;
       statusEl.textContent = "正在测试…";
       devicesBox.innerHTML = "";
-      api("POST", "/api/machines/providers/test", { provider: wiz.provider, config: config })
+      C.api("POST", "/api/machines/providers/test", { provider: wiz.provider, config: config })
         .then(function (res) {
           btn.disabled = false;
           if (!res.data || !res.data.ok) {
@@ -2354,7 +2322,7 @@
   // 写全称的纯文本整份复制；取不到机密就整份不复制。
   function copyServerConfig(item, btn) {
     btn.disabled = true;
-    api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
+    C.api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
       .then(function (result) {
         if (!result.data || !result.data.ok || !result.data.reveal || !result.data.reveal.secret) {
           C.toast("还没有保存密码或密钥，未复制");
@@ -2381,7 +2349,7 @@
       submitLabel: "关闭",
       onSubmit: function (c) { c.close(); },
     });
-    api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
+    C.api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
       .then(function (result) {
         if (!result.data || !result.data.ok) {
           ctrl.setBody(C.emptyState("读取失败", (result.data && result.data.error) || "请稍后重试"));
@@ -2491,7 +2459,7 @@
   function ensureWorkerStats(item) {
     if (workerStatsCache[item.id] !== undefined) { paintWorkerStats(item.id); return Promise.resolve(); }
     workerStatsCache[item.id] = "loading";
-    return api("GET", "/api/machines/" + encodeURIComponent(item.id) + "/edge-stats")
+    return C.api("GET", "/api/machines/" + encodeURIComponent(item.id) + "/edge-stats")
       .then(function (res) {
         workerStatsCache[item.id] = res.data && res.data.ok ? res.data.stats : null;
         paintWorkerStats(item.id);
@@ -2528,7 +2496,7 @@
   }
   function copyWorkerConfig(item, btn) {
     btn.disabled = true;
-    api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
+    C.api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
       .then(function (result) {
         if (!result.data || !result.data.ok || !result.data.reveal || !result.data.reveal.secret) {
           C.toast("还没有保存 API 令牌，未复制");
@@ -2615,7 +2583,7 @@
     }
     function assetsPane(kind) {
       pane.innerHTML = C.emptyState("正在读取", "");
-      api("GET", "/api/machines/" + encodeURIComponent(item.id) + "/edge-assets?kind=" + kind)
+      C.api("GET", "/api/machines/" + encodeURIComponent(item.id) + "/edge-assets?kind=" + kind)
         .then(function (res) {
           if (!res.data || !res.data.ok) { pane.innerHTML = C.emptyState("读取失败", (res.data && res.data.error) || "请稍后重试"); return; }
           var items = res.data.items || [];
@@ -2659,7 +2627,7 @@
       return btns;
     }
     function loadWorkers() {
-      api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/edges")
+      C.api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/edges")
         .then(function (result) {
           if (!result.data || !result.data.ok) {
             container.innerHTML = (C.emptyState("读取失败", (result.data && result.data.error) || "请稍后重试"));
@@ -2703,7 +2671,7 @@
       if (act === "delete") {
         var wname = btn.getAttribute("data-name");
         btn.disabled = true;
-        api("DELETE", "/api/machines/" + encodeURIComponent(item.id) + "/edges/" + encodeURIComponent(wname))
+        C.api("DELETE", "/api/machines/" + encodeURIComponent(item.id) + "/edges/" + encodeURIComponent(wname))
           .then(function (res) {
             if (res.data && res.data.ok) {
               C.toast("已删除 Worker「" + wname + "」");
@@ -2862,7 +2830,7 @@
   }
 
   function reloadMisubMeta() {
-    return api("GET", "/api/misub?meta=1")
+    return C.api("GET", "/api/misub?meta=1")
       .then(function (res) {
         applyMisubMeta(res);
         render();
@@ -2887,7 +2855,7 @@
     state.misubSnapshotLoading = true;
     if (!state.misub) state.misubError = "";
     render();
-    return api("GET", "/api/misub")
+    return C.api("GET", "/api/misub")
       .then(function (res) {
         if (misubActiveId() !== requestActive) return;
         state.misubSnapshotLoading = false;
@@ -2940,7 +2908,7 @@
     if (!button || button.disabled) return;
     button.disabled = true;
     button.textContent = "同步中…";
-    api("POST", "/api/misub/sync")
+    C.api("POST", "/api/misub/sync")
       .then(function (res) {
         var data = res.data || {};
         if (!data.ok) C.toast(data.error || "同步失败", "danger");
@@ -2961,7 +2929,7 @@
     if (!id || !button || button.disabled) return;
     button.disabled = true;
     var path = kind === "profile" ? "/api/misub/profiles/" : "/api/misub/subscriptions/";
-    api("POST", path + encodeURIComponent(id) + "/refresh")
+    C.api("POST", path + encodeURIComponent(id) + "/refresh")
       .then(function (res) {
         var data = res.data || {};
         if (!data.ok) {
@@ -3302,7 +3270,7 @@
     if (!token) return setMisubFormError(form, "请填写令牌");
     setMisubFormError(form, "");
     button.disabled = true;
-    api("POST", "/api/misub/test", { base_url: baseUrl, token: token })
+    C.api("POST", "/api/misub/test", { base_url: baseUrl, token: token })
       .then(function (res) {
         button.disabled = false;
         if (res.data && res.data.ok) C.toast("连接成功");
@@ -3321,7 +3289,7 @@
     if (!baseUrl) return onError("请填写 MiSub 地址");
     if (!token) return onError("请填写令牌");
     if (interval === null) return onError("同步间隔要填 0 到 168 的整数");
-    return api("POST", "/api/misub/connections", {
+    return C.api("POST", "/api/misub/connections", {
       name: misubField(form, "name"),
       base_url: baseUrl,
       token: token,
@@ -3390,7 +3358,7 @@
 
   function ensureMisubToken(id) {
     misubTokens[id] = { status: "loading", value: "" };
-    api("GET", "/api/misub/connections/" + encodeURIComponent(id) + "/token")
+    C.api("GET", "/api/misub/connections/" + encodeURIComponent(id) + "/token")
       .then(function (res) {
         misubTokens[id] = res.data && res.data.ok && typeof res.data.token === "string"
           ? { status: "ok", value: res.data.token }
@@ -3498,7 +3466,7 @@
 
   function misubPanelRequest(method, path, body, button, okText, reloadSnapshot) {
     if (button) button.disabled = true;
-    return api(method, path, body)
+    return C.api(method, path, body)
       .then(function (res) {
         if (!res.data || !res.data.ok) {
           if (button && button.isConnected) button.disabled = false;
@@ -3577,7 +3545,7 @@
     var testBtn = target.closest("[data-misub-test-saved]");
     if (testBtn && !testBtn.disabled) {
       testBtn.disabled = true;
-      api("POST", "/api/misub/connections/" + encodeURIComponent(testBtn.getAttribute("data-misub-test-saved")) + "/test")
+      C.api("POST", "/api/misub/connections/" + encodeURIComponent(testBtn.getAttribute("data-misub-test-saved")) + "/test")
         .then(function (res) {
           var data = res.data || {};
           var failed = !data.ok || (data.connection && data.connection.last_test_ok === false);

@@ -3,7 +3,7 @@
 // already authenticated); the feed route is public because the token in the
 // URL is the credential, same pattern as the TOTP ticket.
 
-import { isCrossSite, json, readJsonLimited } from "./http";
+import { isCrossSite, json, methodNotAllowed, readJsonBody, readJsonLimited } from "./http";
 import type { Env, WaitCtx } from "./env";
 import {
   CalError,
@@ -88,26 +88,13 @@ function wrap(handler: () => Promise<Response>): Promise<Response> {
   });
 }
 
-async function readBody(request: Request): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; response: Response }> {
-  const body = await readJsonLimited(request, MAX_BODY_BYTES);
-  if (!body.ok) return { ok: false, response: json({ ok: false, error: body.error }, body.status) };
-  if (!body.value || typeof body.value !== "object" || Array.isArray(body.value)) {
-    return { ok: false, response: json({ ok: false, error: "请求格式不正确" }, 400) };
-  }
-  return { ok: true, value: body.value as Record<string, unknown> };
-}
-
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
-}
-
 async function calendars(request: Request, env: Env): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
     return wrap(async () => json({ ok: true, calendars: (await listCalendars(env.DB)).map(calendarPublic) }));
   }
   if (method === "POST") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const created = await createCalendar(env.DB, body.value, ACTOR, Date.now());
@@ -133,7 +120,7 @@ async function calendars(request: Request, env: Env): Promise<Response> {
 async function calendarOne(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const updated = await updateCalendar(env.DB, id, body.value, Date.now());
@@ -204,7 +191,7 @@ async function events(request: Request, env: Env): Promise<Response> {
     });
   }
   if (method === "POST") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const now = Date.now();
@@ -237,7 +224,7 @@ async function eventOne(request: Request, env: Env, id: string): Promise<Respons
     });
   }
   if (method === "PATCH") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     const ifMatch = request.headers.get("if-match");
     const etag = ifMatch ? Number(ifMatch.replace(/"/g, "")) : typeof body.value.etag === "number" ? body.value.etag : null;
@@ -282,7 +269,7 @@ async function eventOne(request: Request, env: Env, id: string): Promise<Respons
 
 async function importRoute(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
-  const body = await readBody(request);
+  const body = await readJsonBody(request, MAX_BODY_BYTES);
   if (!body.ok) return body.response;
   if (typeof body.value.ics !== "string" || !body.value.ics.trim()) {
     return json({ ok: false, error: "请提供 ICS 内容" }, 400);
@@ -313,7 +300,7 @@ async function feeds(request: Request, env: Env): Promise<Response> {
     return wrap(async () => json({ ok: true, feeds: (await listFeedTokens(env.DB)).map(feedPublic) }));
   }
   if (method === "POST") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const { row, token } = await createFeedToken(env.DB, body.value, Date.now());

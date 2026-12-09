@@ -13,6 +13,7 @@ import {
   type MisubConnectionHandle,
   type MisubSnapshot,
 } from "./misub";
+import { vaultKeyOf as vaultKey } from "./crypto";
 
 export const MANUAL_COOLDOWN_MS = 5 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -36,12 +37,6 @@ export interface SyncStatus {
   next_auto_at: number | null;
   next_manual_at: number;
 }
-
-function vaultKey(env: Env): ContentKey {
-  const raw = (env as unknown as Record<string, unknown>)["VAULT_KEY"];
-  return resolveContentKey(typeof raw === "string" ? raw : undefined);
-}
-
 function requireKey(env: Env): ContentKey & { state: "on" } {
   const key = vaultKey(env);
   if (key.state === "invalid") throw new MisubError(503, "保险库密钥配置不正确");

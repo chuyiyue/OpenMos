@@ -12,6 +12,7 @@
 // 恢复时重新探活即可生成；导出包里只留可读的配置与元数据。
 
 import type { D1Database } from "./env.ts";
+import { rowsOf } from "./util";
 
 export const BACKUP_FORMAT = "openmos.backup";
 export const BACKUP_FORMAT_VERSION = 1;
@@ -54,12 +55,6 @@ const PACKAGE_README = `# OpenMos 系统配置备份
 这个包本身不含任何明文机密。即使如此，包里仍有全部配置元数据与可解密的
 凭据密文，仓库请使用私有仓库。
 `;
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
 
 async function rows<T extends Row = Row>(
   db: D1Database,

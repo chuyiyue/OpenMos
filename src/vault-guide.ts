@@ -14,6 +14,7 @@
 
 import { prepare } from "./registry";
 import type { D1Database } from "./env";
+import { rowsOf } from "./util";
 
 export class GuideError extends Error {
   status: number;
@@ -36,12 +37,6 @@ const HOST_MAX = 253;
 const HOSTS_MAX = 50;
 const TAG_MAX = 40;
 const TAGS_MAX = 30;
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
 
 function newGuideId(prefix: string): string {
   return prefix + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 24);

@@ -25,7 +25,7 @@ import type { UserRecord } from "./accounts";
 import { handleAccountRequest } from "./account-http";
 import { handleTotpAccount, startTotpChallenge, verifyTotpLogin } from "./totp-http";
 import type { Env, ScheduledEvent, WaitCtx } from "./env";
-import { clientAddress, isCrossSite, json, readCookie, readJsonLimited } from "./http";
+import { clientAddress, isCrossSite, json, methodNotAllowed, readCookie, readJsonLimited } from "./http";
 import { handleMcp } from "./mcp";
 import { handleRegistryRequest } from "./registry-http";
 import { handleCalendarFeed, handleCalendarRequest } from "./calendar-http";
@@ -378,10 +378,6 @@ async function me(request: Request, env: Env): Promise<Response> {
     avatar_data: avatarData,
     github_avatar_url: binding?.github_avatar_url ?? null,
   });
-}
-
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
 }
 
 function loginLimited(now: number): Response {

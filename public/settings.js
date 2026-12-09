@@ -128,29 +128,6 @@
     return String(secret || "").replace(/(.{4})/g, "$1 ").trim();
   }
 
-  function api(method, url, body) {
-    var headers = { accept: "application/json" };
-    var options = { method: method, headers: headers, cache: "no-store" };
-    if (body !== undefined) {
-      headers["content-type"] = "application/json";
-      options.body = JSON.stringify(body);
-    }
-    return fetch(url, options).then(
-      function (response) {
-        return response.json().then(
-          function (data) {
-            return { status: response.status, data: data && typeof data === "object" ? data : {} };
-          },
-          function () {
-            return { status: response.status, data: {} };
-          },
-        );
-      },
-      function () {
-        return { status: 0, data: {} };
-      },
-    );
-  }
 
   function loggedOut(result) {
     if (!result || result.status !== 401) return false;
@@ -504,41 +481,7 @@
     return '<div class="stack" id="totp-panel"><h3>两步验证</h3>' + body + "</div>";
   }
 
-  function deviceText(value) {
-    if (typeof value !== "string" || !value.trim()) return "未知设备";
-    var ua = value;
-    var os = /Windows NT/.test(ua)
-      ? "Windows"
-      : /Android/.test(ua)
-        ? "Android"
-        : /iPhone|iPad|iPod/.test(ua)
-          ? "iOS"
-          : /Mac OS X/.test(ua)
-            ? "macOS"
-            : /Linux/.test(ua)
-              ? "Linux"
-              : "";
-    var m = ua.match(/Edg\/(\d+)/);
-    var browser = m ? "Edge " + m[1] : "";
-    if (!browser) {
-      m = ua.match(/Chrome\/(\d+)/);
-      if (m) browser = "Chrome " + m[1];
-    }
-    if (!browser) {
-      m = ua.match(/Firefox\/(\d+)/);
-      if (m) browser = "Firefox " + m[1];
-    }
-    if (!browser && /Safari\//.test(ua)) {
-      m = ua.match(/Version\/(\d+)/);
-      browser = "Safari" + (m ? " " + m[1] : "");
-    }
-    if (!browser) {
-      m = ua.match(/^([A-Za-z][\w-]*)\//);
-      browser = m ? m[1] : "未知浏览器";
-    }
-    return (os ? os + " · " : "") + browser;
-  }
-
+  
   function parseDevice(value) {
     if (typeof value !== "string" || !value.trim()) {
       return { os: "未知", browser: "未知浏览器", type: "未知" };
@@ -798,7 +741,7 @@
     }
     state.busy = true;
     render();
-    api("PATCH", "/api/settings", {
+    C.api("PATCH", "/api/settings", {
       sidebar_pin_limit: limit,
       cron_interval_hours: state.cronInterval,
     }).then(function (result) {
@@ -1200,7 +1143,7 @@
     var mark = state.backupSecretState[id];
     if (!mark || mark.loading || mark.loaded) return;
     mark.loading = true;
-    api("POST", "/api/backup/targets/" + id + "/reveal")
+    C.api("POST", "/api/backup/targets/" + id + "/reveal")
       .then(function (result) {
         mark.loading = false;
         mark.loaded = true;
@@ -1262,7 +1205,7 @@
   }
 
   function refreshBackup() {
-    return api("GET", "/api/backup").then(function (result) {
+    return C.api("GET", "/api/backup").then(function (result) {
       if (loggedOut(result)) return;
       applyBackupState(result);
       state.backupPending = false;
@@ -1296,7 +1239,7 @@
     state.backupTest[id] = { ok: false, message: "正在测试连接…", visibility: "", signature: "" };
     state.busy = true;
     render();
-    api("POST", "/api/backup/test", backupPayload(id)).then(function (result) {
+    C.api("POST", "/api/backup/test", backupPayload(id)).then(function (result) {
       state.busy = false;
       if (loggedOut(result)) return;
       if (!result.data || result.data.ok !== true) {
@@ -1345,7 +1288,7 @@
     state.busy = true;
     state.backupTest[id].message = "";
     render();
-    api("PUT", "/api/backup/targets/" + id, backupPayload(id)).then(function (result) {
+    C.api("PUT", "/api/backup/targets/" + id, backupPayload(id)).then(function (result) {
       state.busy = false;
       if (loggedOut(result)) return;
       if (!result.data || result.data.ok !== true) {
@@ -1372,7 +1315,7 @@
     if (id !== "github" && id !== "webdav") return;
     state.busy = true;
     render();
-    api("POST", "/api/backup/run", { target: id }).then(function (result) {
+    C.api("POST", "/api/backup/run", { target: id }).then(function (result) {
       state.busy = false;
       if (loggedOut(result)) return;
       if (!result.data || result.data.ok !== true) {
@@ -1394,7 +1337,7 @@
     state.busy = true;
     state.backupScheduleError = "";
     render();
-    api("PATCH", "/api/backup/settings", {
+    C.api("PATCH", "/api/backup/settings", {
       auto_enabled: state.backupAuto,
       target: state.backupTarget,
     }).then(function (result) {
@@ -1611,7 +1554,7 @@
 
   function logout() {
     state.busy = true;
-    api("POST", "/api/auth/logout", {}).then(function () {
+    C.api("POST", "/api/auth/logout", {}).then(function () {
       location.assign("/login.html");
     });
   }
@@ -1624,7 +1567,7 @@
     state.accountStatus = "";
     state.busy = true;
     render();
-    api("POST", "/api/account/profile", { username: username }).then(function (result) {
+    C.api("POST", "/api/account/profile", { username: username }).then(function (result) {
       state.busy = false;
       if (!result.data || result.data.ok !== true) {
         fail('[data-field="profileInput"]', "profileError", result, "保存昵称失败，请重试");
@@ -1759,7 +1702,7 @@
     }
     fileToAvatarDataUrl(file)
       .then(function (dataUrl) {
-        return api("POST", "/api/account/avatar", { image: dataUrl }).then(function (result) {
+        return C.api("POST", "/api/account/avatar", { image: dataUrl }).then(function (result) {
           if (!result.data || result.data.ok !== true) {
             state.avatarError = C.explain(result.data && result.data.error, "头像上传失败，请重试");
             render();
@@ -1782,7 +1725,7 @@
 
   function removeAvatar() {
     state.avatarError = "";
-    api("DELETE", "/api/account/avatar").then(function (result) {
+    C.api("DELETE", "/api/account/avatar").then(function (result) {
       if (!result.data || result.data.ok !== true) {
         state.avatarError = C.explain(result.data && result.data.error, "移除头像失败，请重试");
         render();
@@ -1837,7 +1780,7 @@
     }
     state.busy = true;
     render();
-    api("POST", "/api/account/password", { currentPassword: current, newPassword: next }).then(function (result) {
+    C.api("POST", "/api/account/password", { currentPassword: current, newPassword: next }).then(function (result) {
       if (result.data && result.data.ok === true) {
         toast("密码已更新，请用新密码重新登录");
         window.setTimeout(function () {
@@ -1887,7 +1830,7 @@
     state.busy = true;
     state.totpError = "";
     render();
-    api("POST", "/api/account/totp/setup", {}).then(function (result) {
+    C.api("POST", "/api/account/totp/setup", {}).then(function (result) {
       state.busy = false;
       if (!result.data || result.data.ok !== true) {
         fail("", "totpError", result, "无法开始绑定，请重试");
@@ -1922,7 +1865,7 @@
     state.busy = true;
     state.totpError = "";
     render();
-    api("POST", "/api/account/totp/enable", { code: code }).then(function (result) {
+    C.api("POST", "/api/account/totp/enable", { code: code }).then(function (result) {
       state.busy = false;
       if (!result.data || result.data.ok !== true) {
         fail('[data-field="totpCode"]', "totpError", result, "无法启用两步验证，请重试");
@@ -1952,7 +1895,7 @@
     state.busy = true;
     state.totpError = "";
     render();
-    api("POST", path, { password: passwordValue, code: code }).then(function (result) {
+    C.api("POST", path, { password: passwordValue, code: code }).then(function (result) {
       state.busy = false;
       if (!result.data || result.data.ok !== true) {
         fail('[data-field="totpCode"]', "totpError", result, "操作失败，请重试");
@@ -1991,7 +1934,7 @@
 
   function refreshTotp() {
     var token = (totpToken += 1);
-    api("GET", "/api/account/totp").then(function (result) {
+    C.api("GET", "/api/account/totp").then(function (result) {
       if (token !== totpToken) return;
       if (loggedOut(result)) return;
       if (result.data && result.data.ok === true) state.totp = result.data;
@@ -2021,7 +1964,7 @@
       if (!yes) return;
       state.busy = true;
       render();
-      api("DELETE", "/api/account/sessions/" + encodeURIComponent(id)).then(function (result) {
+      C.api("DELETE", "/api/account/sessions/" + encodeURIComponent(id)).then(function (result) {
         if (result.data && result.data.ok === true) {
           if (current) {
             toast("当前会话已撤销，请重新登录");
@@ -2061,7 +2004,7 @@
       state.busy = true;
       state.sessionsError = "";
       render();
-      api("POST", "/api/account/sessions/revoke-others", {}).then(function (result) {
+      C.api("POST", "/api/account/sessions/revoke-others", {}).then(function (result) {
         if (!result.data || result.data.ok !== true) {
           state.busy = false;
           if (loggedOut(result)) return;
@@ -2079,7 +2022,7 @@
     state.busy = true;
     state.sessionsError = "";
     render();
-    api("GET", "/api/account/sessions").then(function (result) {
+    C.api("GET", "/api/account/sessions").then(function (result) {
       state.busy = false;
       if (result.status === 401) {
         location.assign("/login.html");
@@ -2098,7 +2041,7 @@
 
   function loadSystem() {
     var token = loadToken;
-    api("GET", "/api/system/info").then(function (result) {
+    C.api("GET", "/api/system/info").then(function (result) {
       if (token !== loadToken) return;
       if (result.status === 401) return;
       if (!result.data || result.data.ok !== true) {
@@ -2114,9 +2057,9 @@
 
   function loadAccount(token) {
     Promise.all([
-      api("GET", "/api/account/profile"),
-      api("GET", "/api/account/totp"),
-      api("GET", "/api/account/github"),
+      C.api("GET", "/api/account/profile"),
+      C.api("GET", "/api/account/totp"),
+      C.api("GET", "/api/account/github"),
     ]).then(function (results) {
       if (token !== loadToken) return;
       var profile = results[0];
@@ -2174,7 +2117,7 @@
     state.githubError = "";
     state.busy = true;
     render();
-    api("POST", "/api/v1/auth/github/rebind", { current_password: password }).then(function (result) {
+    C.api("POST", "/api/v1/auth/github/rebind", { current_password: password }).then(function (result) {
       if (result.data && result.data.ok === true) {
         location.assign("/api/v1/auth/github/start?intent=bind");
         return;
@@ -2198,7 +2141,7 @@
     state.githubConfirmUnbind = false;
     state.busy = true;
     render();
-    api("POST", "/api/v1/auth/github/unbind").then(function (result) {
+    C.api("POST", "/api/v1/auth/github/unbind").then(function (result) {
       state.busy = false;
       if (loggedOut(result)) return;
       if (!result.data || result.data.ok !== true) {
@@ -2223,7 +2166,7 @@
   }
 
   function loadSessions(token) {
-    api("GET", "/api/account/sessions").then(function (result) {
+    C.api("GET", "/api/account/sessions").then(function (result) {
       if (token !== loadToken) return;
       if (result.status === 401) {
         location.assign("/login.html");
@@ -2243,7 +2186,7 @@
   }
 
   function loadFeatures(token) {
-    api("GET", "/api/settings").then(function (result) {
+    C.api("GET", "/api/settings").then(function (result) {
       if (token !== loadToken) return;
       if (result.status === 401) {
         location.assign("/login.html");
@@ -2264,7 +2207,7 @@
   }
 
   function loadBackup(token) {
-    api("GET", "/api/backup").then(function (result) {
+    C.api("GET", "/api/backup").then(function (result) {
       if (token !== loadToken) return;
       if (result.status === 401) {
         location.assign("/login.html");

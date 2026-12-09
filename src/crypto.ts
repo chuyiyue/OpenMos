@@ -14,6 +14,12 @@ export function resolveContentKey(value: string | undefined): ContentKey {
   return { state: "on", raw };
 }
 
+// Single reader for the VAULT_KEY env secret; every module seals with this.
+export function vaultKeyOf(env: unknown): ContentKey {
+  const raw = (env as Record<string, unknown> | null | undefined)?.["VAULT_KEY"];
+  return resolveContentKey(typeof raw === "string" ? raw : undefined);
+}
+
 // Callers outside message storage (TOTP secrets) reuse the same AES-GCM envelope.
 export async function sealString(key: ContentKey, plaintext: string): Promise<string | null> {
   if (key.state !== "on") return null;

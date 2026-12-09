@@ -20,29 +20,11 @@
   // 邮箱 SMTP 密码同样缓存，管理弹窗重复打开不再多写访问记录。
   var emailSecrets = {};
 
-  function api(method, url, body) {
-    var headers = { accept: "application/json" };
-    var options = { method: method, headers: headers, cache: "no-store" };
-    if (body !== undefined) {
-      headers["content-type"] = "application/json";
-      options.body = JSON.stringify(body);
-    }
-    return fetch(url, options).then(function (response) {
-      return response
-        .json()
-        .catch(function () { return {}; })
-        .then(function (data) { return { status: response.status, data: data || {} }; });
-    });
-  }
 
-  function val(ctrl, name) {
-    var el = ctrl.form.querySelector("[name=\"" + name + "\"]");
-    return el ? el.value.trim() : "";
-  }
 
   // 网关/邮箱卡片沿用 record 的 extra 里放「高级」按钮；条目是列表行，按钮直接放行尾
   function loadEntries() {
-    return api("GET", "/api/vault/entries").then(function (result) {
+    return C.api("GET", "/api/vault/entries").then(function (result) {
       if (result.data && result.data.ok && Array.isArray(result.data.entries)) {
         ENTRIES = result.data.entries;
         delete loadErrors.entries;
@@ -57,7 +39,7 @@
   }
 
   function loadGroups() {
-    return api("GET", "/api/vault/groups").then(function (result) {
+    return C.api("GET", "/api/vault/groups").then(function (result) {
       if (result.data && result.data.ok && Array.isArray(result.data.groups)) {
         GROUPS = result.data.groups;
         delete loadErrors.groups;
@@ -72,7 +54,7 @@
   }
 
   function loadGateways() {
-    return api("GET", "/api/vault/gateways").then(function (result) {
+    return C.api("GET", "/api/vault/gateways").then(function (result) {
       if (result.data && result.data.ok && Array.isArray(result.data.gateways)) {
         GATEWAYS = result.data.gateways;
         delete loadErrors.gateways;
@@ -87,7 +69,7 @@
   }
 
   function loadEmails() {
-    return api("GET", "/api/vault/emails").then(function (result) {
+    return C.api("GET", "/api/vault/emails").then(function (result) {
       if (result.data && result.data.ok && Array.isArray(result.data.emails)) {
         EMAILS = result.data.emails;
         delete loadErrors.emails;
@@ -152,7 +134,7 @@
     if (entry && entry.status === "error" && !force) return;
     var ticket = {};
     gatewayKeys[id] = { status: "loading", value: "", ticket: ticket };
-    api("POST", "/api/vault/reveal", { kind: "gateway", id: id }).then(function (result) {
+    C.api("POST", "/api/vault/reveal", { kind: "gateway", id: id }).then(function (result) {
       if (!gatewayKeys[id] || gatewayKeys[id].ticket !== ticket) return;
       var value = result.data && result.data.ok && result.data.reveal ? result.data.reveal.value : null;
       if (typeof value === "string") {
@@ -229,7 +211,7 @@
     node.setAttribute("data-revealing", "1");
     var button = node.querySelector("[data-entry-show]");
     if (button) button.disabled = true;
-    api("POST", "/api/vault/reveal", { kind: "entry", id: id }).then(function (result) {
+    C.api("POST", "/api/vault/reveal", { kind: "entry", id: id }).then(function (result) {
       if (!node.isConnected) return;
       node.removeAttribute("data-revealing");
       var value = result.data && result.data.ok && result.data.reveal ? result.data.reveal.value : null;
@@ -370,7 +352,7 @@
     if (entry && entry.status === "error" && !force) return;
     var ticket = {};
     emailSecrets[id] = { status: "loading", value: "", ticket: ticket };
-    api("POST", "/api/vault/reveal", { kind: "email", id: id }).then(function (result) {
+    C.api("POST", "/api/vault/reveal", { kind: "email", id: id }).then(function (result) {
       if (!emailSecrets[id] || emailSecrets[id].ticket !== ticket) return;
       var value = result.data && result.data.ok && result.data.reveal ? result.data.reveal.value : null;
       if (typeof value === "string") {
@@ -527,7 +509,7 @@
         });
       },
       onReorder: function (ids) {
-        api("POST", "/api/vault/groups/reorder", { ids: ids }).then(function (result) {
+        C.api("POST", "/api/vault/groups/reorder", { ids: ids }).then(function (result) {
           if (result.data && result.data.ok) loadGroups();
         });
       },
@@ -590,11 +572,11 @@
       bodyHtml: "<label>分组名<input name=\"name\" maxlength=\"60\" autocomplete=\"off\" value=\"" + (editing ? C.escapeHtml(group.name) : "") + "\" /></label>",
       submitLabel: editing ? "保存" : "添加分组",
       onSubmit: function (ctrl) {
-        var name = val(ctrl, "name");
+        var name = C.val(ctrl, "name");
         if (!name) { ctrl.setError("请填写分组名"); return; }
         submitForm(
           ctrl,
-          editing ? api("PATCH", "/api/vault/groups/" + encodeURIComponent(group.id), { name: name }) : api("POST", "/api/vault/groups", { name: name }),
+          editing ? C.api("PATCH", "/api/vault/groups/" + encodeURIComponent(group.id), { name: name }) : C.api("POST", "/api/vault/groups", { name: name }),
           loadGroups
         );
       },
@@ -602,7 +584,7 @@
   }
 
   function deleteVaultGroup(group) {
-    api("DELETE", "/api/vault/groups/" + encodeURIComponent(group.id)).then(function (result) {
+    C.api("DELETE", "/api/vault/groups/" + encodeURIComponent(group.id)).then(function (result) {
       if (result.data && result.data.ok) {
         loadGroups();
         loadEntries();
@@ -619,10 +601,10 @@
       bodyHtml: "<label>分组" + C.groupSelect("group_id", GROUPS || [], item.group_id || "") + "</label>",
       submitLabel: "保存",
       onSubmit: function (ctrl) {
-        var gid = val(ctrl, "group_id");
+        var gid = C.val(ctrl, "group_id");
         submitForm(
           ctrl,
-          api("PATCH", (isEntry ? "/api/vault/entries/" : "/api/vault/gateways/") + encodeURIComponent(item.id), { group_id: gid || null }),
+          C.api("PATCH", (isEntry ? "/api/vault/entries/" : "/api/vault/gateways/") + encodeURIComponent(item.id), { group_id: gid || null }),
           function () {
             C.closeCurrentOverlay();
             if (isEntry) loadEntries();
@@ -764,21 +746,21 @@
       bodyHtml: (editing && item.tail ? C.credentialNotice() : "") + secretFields(item),
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
-        var name = val(ctrl, "name");
-        var password = val(ctrl, "password");
+        var name = C.val(ctrl, "name");
+        var password = C.val(ctrl, "password");
         if (!name) { ctrl.setError("请填写名称"); return; }
         if (!editing && !password) { ctrl.setError("请填写密码"); return; }
-        var payload = { name: name, url: val(ctrl, "url"), username: val(ctrl, "username"), note: val(ctrl, "note"), group_id: val(ctrl, "group_id") || null };
+        var payload = { name: name, url: C.val(ctrl, "url"), username: C.val(ctrl, "username"), note: C.val(ctrl, "note"), group_id: C.val(ctrl, "group_id") || null };
         if (password && password !== revealedPassword && password !== (revealedPassword || "").trim()) payload.password = password;
         submitForm(
           ctrl,
-          editing ? api("PATCH", "/api/vault/entries/" + encodeURIComponent(item.id), payload) : api("POST", "/api/vault/entries", payload),
+          editing ? C.api("PATCH", "/api/vault/entries/" + encodeURIComponent(item.id), payload) : C.api("POST", "/api/vault/entries", payload),
           loadEntries
         );
       },
     });
     if (editing && item.tail) {
-      api("POST", "/api/vault/reveal", { kind: "entry", id: item.id }).then(function (result) {
+      C.api("POST", "/api/vault/reveal", { kind: "entry", id: item.id }).then(function (result) {
         var value = result.data && result.data.ok && result.data.reveal ? result.data.reveal.value : null;
         if (typeof value !== "string" || !value) return;
         revealedPassword = value;
@@ -854,16 +836,16 @@
       bodyHtml: (editing && item.tail ? C.credentialNotice() : "") + gatewayFields(item),
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
-        var name = val(ctrl, "name");
-        var key = val(ctrl, "key");
+        var name = C.val(ctrl, "name");
+        var key = C.val(ctrl, "key");
         if (!name) { ctrl.setError("请填写名称"); return; }
         if (!editing && !key) { ctrl.setError("请填写密钥"); return; }
-        var payload = { name: name, proto: val(ctrl, "proto"), base_url: val(ctrl, "base"), group_id: val(ctrl, "group_id") || null };
+        var payload = { name: name, proto: C.val(ctrl, "proto"), base_url: C.val(ctrl, "base"), group_id: C.val(ctrl, "group_id") || null };
         var keyChanged = !!(key && key !== revealedKey && key !== (revealedKey || "").trim());
         if (keyChanged) payload.key = key;
         submitForm(
           ctrl,
-          editing ? api("PATCH", "/api/vault/gateways/" + encodeURIComponent(item.id), payload) : api("POST", "/api/vault/gateways", payload),
+          editing ? C.api("PATCH", "/api/vault/gateways/" + encodeURIComponent(item.id), payload) : C.api("POST", "/api/vault/gateways", payload),
           function () {
             if (editing && keyChanged) delete gatewayKeys[item.id];
             loadGateways();
@@ -1015,27 +997,27 @@
       bodyHtml: (editing && emailSecretSet(item) ? C.credentialNotice() : "") + emailFields(item),
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
-        var address = val(ctrl, "address");
+        var address = C.val(ctrl, "address");
         if (!address) { ctrl.setError("请填写邮箱地址"); return; }
-        var type = val(ctrl, "type") === "resend" ? "resend" : "smtp";
+        var type = C.val(ctrl, "type") === "resend" ? "resend" : "smtp";
         var payload = {
           address: address,
-          purpose: val(ctrl, "use"),
-          portal: val(ctrl, "portal"),
-          note: val(ctrl, "note"),
+          purpose: C.val(ctrl, "use"),
+          portal: C.val(ctrl, "portal"),
+          note: C.val(ctrl, "note"),
           type: type,
         };
         var secretChanged = false;
         var clearGroup = false;
         if (type === "resend") {
-          var resendKey = val(ctrl, "resend_api_key");
+          var resendKey = C.val(ctrl, "resend_api_key");
           if (resendKey && resendKey !== revealedSecret && resendKey !== (revealedSecret || "").trim()) { payload.resend_api_key = resendKey; secretChanged = true; }
         } else {
-          var smtpHost = val(ctrl, "smtp_host");
-          var smtpPort = val(ctrl, "smtp_port");
-          var smtpSecurity = val(ctrl, "smtp_security");
-          var smtpUser = val(ctrl, "smtp_user");
-          var smtpSecret = val(ctrl, "smtp_secret");
+          var smtpHost = C.val(ctrl, "smtp_host");
+          var smtpPort = C.val(ctrl, "smtp_port");
+          var smtpSecurity = C.val(ctrl, "smtp_security");
+          var smtpUser = C.val(ctrl, "smtp_user");
+          var smtpSecret = C.val(ctrl, "smtp_secret");
           var smtpAny = smtpHost || smtpPort || smtpSecurity || smtpUser || smtpSecret;
           // 从 resend 切回 smtp 且什么都没填时不发配置字段，让服务端保留
           // 密封槽位里的原值（当密码槽位沿用）；原本就是 smtp 的行则照旧
@@ -1056,7 +1038,7 @@
         }
         submitForm(
           ctrl,
-          editing ? api("PATCH", "/api/vault/emails/" + encodeURIComponent(item.id), payload) : api("POST", "/api/vault/emails", payload),
+          editing ? C.api("PATCH", "/api/vault/emails/" + encodeURIComponent(item.id), payload) : C.api("POST", "/api/vault/emails", payload),
           function () {
             if (editing && (secretChanged || clearGroup)) delete emailSecrets[item.id];
             loadEmails();
@@ -1086,7 +1068,7 @@
       submitLabel: "关闭",
       onSubmit: function (c) { c.close(); },
     });
-    api("POST", "/api/vault/reveal", { kind: "entry", id: item.id }).then(function (result) {
+    C.api("POST", "/api/vault/reveal", { kind: "entry", id: item.id }).then(function (result) {
       if (!result.data || !result.data.ok || !result.data.reveal || typeof result.data.reveal.value !== "string") {
         ctrl.setBody(C.emptyState("读取失败", (result.data && result.data.error) || "请稍后重试"));
         return;
@@ -1115,7 +1097,7 @@
     var reload = kind === "secret" ? loadEntries : kind === "gateway" ? loadGateways : loadEmails;
     var dlg = srcEl && srcEl.closest ? srcEl.closest("[data-manage-dialog]") : null;
     
-      api("DELETE", url + encodeURIComponent(item.id)).then(function (result) {
+      C.api("DELETE", url + encodeURIComponent(item.id)).then(function (result) {
         if (result.data && result.data.ok) { C.closeCurrentOverlay(); reload(); }
       });
     

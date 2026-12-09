@@ -10,7 +10,7 @@
 // index.ts 已做过管理员会话校验；写操作在这里补跨站检查，口径与其它模块一致。
 
 import type { Env } from "./env";
-import { isCrossSite, json, readJsonLimited } from "./http";
+import { isCrossSite, json, methodNotAllowed, mutationGate, readJsonBody, readJsonLimited } from "./http";
 import { BackupError } from "./backup-net";
 import {
   backupDue,
@@ -67,29 +67,10 @@ export async function handleBackupRequest(request: Request, env: Env, path: stri
   return null;
 }
 
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
-}
-
 function fail(error: unknown): Response {
   if (error instanceof BackupError) return json({ ok: false, error: error.message }, error.status);
   return json({ ok: false, error: "同步与备份暂时不可用，请确认已经应用数据库迁移" }, 503);
 }
-
-async function readBody(request: Request): Promise<Record<string, unknown> | Response> {
-  const body = await readJsonLimited(request, MAX_BODY_BYTES);
-  if (!body.ok) return json({ ok: false, error: body.error }, body.status);
-  if (!body.value || typeof body.value !== "object" || Array.isArray(body.value)) {
-    return json({ ok: false, error: "请求格式不正确" }, 400);
-  }
-  return body.value as Record<string, unknown>;
-}
-
-async function mutationGate(request: Request): Promise<Response | null> {
-  if (isCrossSite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
-  return null;
-}
-
 async function readState(env: Env): Promise<Response> {
   try {
     const [targets, schedule, intervalHours] = await Promise.all([
@@ -116,8 +97,9 @@ async function readState(env: Env): Promise<Response> {
 async function updateSettings(request: Request, env: Env): Promise<Response> {
   const gate = await mutationGate(request);
   if (gate) return gate;
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   try {
     const saved = await writeBackupSchedule(env.DB, body);
     const actor = await panelActor(request, env);
@@ -158,8 +140,9 @@ function readTarget(value: unknown): TargetId {
 async function testTarget(request: Request, env: Env): Promise<Response> {
   const gate = await mutationGate(request);
   if (gate) return gate;
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   try {
     const target = readTarget(body["target"]);
     const result =
@@ -176,8 +159,9 @@ async function saveTarget(request: Request, env: Env, id: string): Promise<Respo
   const gate = await mutationGate(request);
   if (gate) return gate;
   if (!isTargetId(id)) return json({ ok: false, error: "备份目标不正确" }, 400);
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   const now = Date.now();
   try {
     if (id === "github") {
@@ -253,8 +237,9 @@ async function removeTarget(request: Request, env: Env, id: string): Promise<Res
 async function startRun(request: Request, env: Env): Promise<Response> {
   const gate = await mutationGate(request);
   if (gate) return gate;
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   const now = Date.now();
   try {
     if (body["dry_run"] === true) {

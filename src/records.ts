@@ -29,6 +29,7 @@
 
 import type { D1Database } from "./env";
 import { deniedToolName } from "./registry";
+import { diffTitle, quoted } from "./util";
 
 export interface RecordItem {
   id: string;
@@ -104,21 +105,6 @@ function actorInfo(actor: string, agentNames: Map<string, string>): { label: str
   if (actor.startsWith("agt_")) return { label: "已删除的 Agent", actorId: actor };
   return { label: actor, actorId: null };
 }
-
-function diffTitle(diffJson: string | null): string | null {
-  if (!diffJson) return null;
-  try {
-    const parsed = JSON.parse(diffJson) as { title?: unknown };
-    return typeof parsed.title === "string" && parsed.title ? parsed.title : null;
-  } catch {
-    return null;
-  }
-}
-
-function quoted(title: string | null): string {
-  return title ? `「${title}」` : "";
-}
-
 function base(module: string): { module: string; module_label: string } {
   return { module, module_label: MODULE_LABEL.get(module) ?? module };
 }

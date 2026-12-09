@@ -22,6 +22,9 @@ import { prepare } from "./registry";
 import type { D1Database } from "./env";
 import type { ContentKey } from "./crypto";
 import { MachineError, lookupRegionByIp, machinePublic, openMachineSecret, readGroupId, sealMachineSecret, type PublicMachine } from "./machines";
+import { rowsOf } from "./util";
+import { bytesToHex } from "./util";
+import { newIdHex as newId } from "./util";
 
 export interface ProviderDevice {
   remoteId: string;
@@ -71,20 +74,6 @@ export interface PublicConnection {
 }
 
 const CONN_COLUMNS = "id, provider, name, config_enc, config_tail, last_test_at, last_test_ok, last_error, created_at, updated_at";
-
-function newId(prefix: string): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
-  return prefix + hex;
-}
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
 
 async function getConnection(db: D1Database, id: string): Promise<ConnectionRow | null> {
   const rows = rowsOf<ConnectionRow>(await prepare(db, "SELECT " + CONN_COLUMNS + " FROM provider_connections WHERE id = ?", [id]).all<ConnectionRow>());

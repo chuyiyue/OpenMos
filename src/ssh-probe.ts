@@ -15,6 +15,7 @@
 // ECDSA P-256). Keys with a passphrase are reported, not cracked.
 
 import { connect } from "cloudflare:sockets";
+import { bytesToHex } from "./util";
 
 export type SshAuthType = "password" | "key";
 
@@ -137,17 +138,6 @@ function bigIntToMpintBytes(v: bigint): Uint8Array {
   for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return mpintBytes(bytes);
 }
-
-function bigIntToFixedBytes(v: bigint, length: number): Uint8Array {
-  const out = new Uint8Array(length);
-  let rest = v;
-  for (let i = length - 1; i >= 0 && rest > 0n; i--) {
-    out[i] = Number(rest & 0xffn);
-    rest >>= 8n;
-  }
-  return out;
-}
-
 function bytesToBigInt(bytes: Uint8Array): bigint {
   let v = 0n;
   for (const b of bytes) v = (v << 8n) | BigInt(b);
@@ -192,10 +182,6 @@ class Reader {
   rest(): Uint8Array {
     return this.bytes(this.remaining());
   }
-}
-
-function bytesToHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function b64encode(bytes: Uint8Array): string {

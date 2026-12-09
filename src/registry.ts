@@ -7,6 +7,9 @@ import { readChatResponse, resolveAiModel } from "./ai-model";
 import type { D1Database, Env, WaitCtx } from "./env";
 import { permissionsFromInput, parsePermissions, serializePermissions } from "./permissions";
 import type { AgentPermissions } from "./permissions";
+import { rowsOf } from "./util";
+import { bytesToHex } from "./util";
+import { newIdHex as newId } from "./util";
 
 export interface Tag {
   text: string;
@@ -203,32 +206,17 @@ export function prepare(db: D1Database, sql: string, values: Array<string | numb
   return values.length > 0 ? statement.bind(...values) : statement;
 }
 
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
-
 function asNumber(value: number | string | null | undefined): number | null {
   if (value == null || value === "") return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
 
-function newId(prefix: string): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
-  return prefix + hex;
-}
-
 // Agent ids stay short by request: agt_ plus 12 hex characters.
 function newAgentId(): string {
   const bytes = new Uint8Array(6);
   crypto.getRandomValues(bytes);
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
+  const hex = bytesToHex(bytes);
   return "agt_" + hex;
 }
 

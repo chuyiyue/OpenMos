@@ -14,7 +14,7 @@
 //   POST   /api/misub/profiles/:id/refresh     让 MiSub 刷新订阅组
 //   POST   /api/misub/subscriptions/:id/refresh 让 MiSub 刷新订阅源
 
-import { isCrossSite, json, readJsonLimited } from "./http";
+import { isCrossSite, json, methodNotAllowed, mutationGate, readJsonBody, readJsonLimited } from "./http";
 import type { Env } from "./env";
 import { logOp, panelActor } from "./oplog";
 import {
@@ -83,10 +83,6 @@ export async function handleMisubRequest(request: Request, env: Env, path: strin
   return null;
 }
 
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
-}
-
 // 统一把 MisubError 归一成面板条幅用的 { ok:false, error }，其余异常按
 // 数据库/环境不可用兜底。
 function wrap(handler: () => Promise<Response>): Promise<Response> {
@@ -97,23 +93,6 @@ function wrap(handler: () => Promise<Response>): Promise<Response> {
       return json({ ok: false, error: "暂时无法读取 MiSub 状态" }, 503);
     });
 }
-
-async function mutationGate(request: Request): Promise<Response | null> {
-  if (isCrossSite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
-  return null;
-}
-
-async function readBody(
-  request: Request,
-): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; response: Response }> {
-  const body = await readJsonLimited(request, MAX_BODY_BYTES);
-  if (!body.ok) return { ok: false, response: json({ ok: false, error: body.error }, body.status) };
-  if (!body.value || typeof body.value !== "object" || Array.isArray(body.value)) {
-    return { ok: false, response: json({ ok: false, error: "请求格式不正确" }, 400) };
-  }
-  return { ok: true, value: body.value as Record<string, unknown> };
-}
-
 // GET /api/misub            快照（追加 connections 与 active_id）
 // GET /api/misub?meta=1     不出站元信息
 async function snapshot(request: Request, env: Env): Promise<Response> {
@@ -177,7 +156,7 @@ async function testConnection(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
   const gate = await mutationGate(request);
   if (gate) return gate;
-  const body = await readBody(request);
+  const body = await readJsonBody(request, MAX_BODY_BYTES);
   if (!body.ok) return body.response;
   return wrap(async () => {
     const baseUrl = normalizeMisubBaseUrl(body.value["base_url"]);
@@ -201,7 +180,7 @@ async function connectionsRoute(request: Request, env: Env): Promise<Response> {
   if (method === "POST") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const result = await addMisubConnection(env, {
@@ -237,7 +216,7 @@ async function connectionByIdRoute(request: Request, env: Env, id: string): Prom
   if (method === "PATCH") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const before = await getMisubConnection(env.DB, id);
@@ -344,7 +323,7 @@ async function configRoute(request: Request, env: Env): Promise<Response> {
   if (method === "PUT") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const before = await readMisubConfig(env.DB).catch(() => null);
@@ -372,7 +351,7 @@ async function configRoute(request: Request, env: Env): Promise<Response> {
   if (method === "PATCH") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     if (typeof body.value["refresh_enabled"] !== "boolean") {
       return json({ ok: false, error: "刷新开关格式不正确" }, 400);

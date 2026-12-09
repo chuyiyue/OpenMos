@@ -28,10 +28,10 @@ import {
   openSecret,
   optGroupId,
   optText,
-  rowsOf,
   sealSecret,
   vaultKey,
 } from "./vault";
+import { rowsOf } from "./util";
 
 // 单库上限：500 条。与条目的 60 字符名称上限分开，服务名/账号在真实站点里
 // 更长（"Microsoft 365"、"name@company.example"）。

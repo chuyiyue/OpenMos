@@ -35,6 +35,12 @@
       .replace(/"/g, "&quot;");
   }
 
+  // Trimmed value of a named field inside a dialog form.
+  function val(ctrl, name) {
+    var el = ctrl.form.querySelector("[name=\"" + name + "\"]");
+    return el ? el.value.trim() : "";
+  }
+
   // Visible form is four bullets, a space, and the last four characters.
   function maskTail(tail) {
     return "•••• " + String(tail ?? "").slice(-4);
@@ -694,7 +700,7 @@
     return JSON.stringify(a) === JSON.stringify(b);
   }
 
-  function agentApi(method, url, body) {
+  function api(method, url, body) {
     var headers = { accept: "application/json" };
     var init = { method: method, headers: headers, cache: "no-store" };
     if (body !== undefined) {
@@ -1108,7 +1114,7 @@
       }
     }
     function loadEndpointToken() {
-      agentApi("POST", "/api/agents/" + encodeURIComponent(agentId) + "/reveal-token")
+      api("POST", "/api/agents/" + encodeURIComponent(agentId) + "/reveal-token")
         .then(function (result) {
           if (!result.data || result.data.ok !== true || !result.data.token) return;
           endpointWithToken = mcpEndpoint() + "?token=" + encodeURIComponent(result.data.token);
@@ -1230,7 +1236,7 @@
       permSaving = true;
       syncPermUI();
       var target = clonePerms(permDesired);
-      return agentApi("PATCH", "/api/agents/" + encodeURIComponent(agentId), { permissions: target })
+      return api("PATCH", "/api/agents/" + encodeURIComponent(agentId), { permissions: target })
         .then(function (result) {
           permSaving = false;
           if (result.status === 401) {
@@ -1345,7 +1351,7 @@
 
     function refresh(settings) {
       var silent = !!(settings && settings.silent);
-      return Promise.all([agentApi("GET", "/api/agents"), agentApi("GET", "/api/groups?scope=agent")])
+      return Promise.all([api("GET", "/api/agents"), api("GET", "/api/groups?scope=agent")])
         .then(function (results) {
           if (results[0].status === 401) {
             location.assign("/login.html");
@@ -1393,7 +1399,7 @@
       if (busy || !agent) return Promise.resolve(false);
       interacted = true;
       busy = true;
-      return agentApi("PATCH", "/api/agents/" + encodeURIComponent(agent.id), body)
+      return api("PATCH", "/api/agents/" + encodeURIComponent(agent.id), body)
         .then(function (result) {
           busy = false;
           if (result.status === 401) {
@@ -2001,7 +2007,7 @@
       }).then(function (yes) {
         if (!yes || busy) return;
         busy = true;
-        agentApi("POST", "/api/agents/" + encodeURIComponent(agent.id) + "/rotate")
+        api("POST", "/api/agents/" + encodeURIComponent(agent.id) + "/rotate")
           .then(function (result) {
             busy = false;
             if (result.status === 401) {
@@ -2039,7 +2045,7 @@
       guardAction().then(function (ok) {
         if (!ok) return;
         busy = true;
-        agentApi("PATCH", "/api/agents/" + encodeURIComponent(agent.id), { status: "disabled" })
+        api("PATCH", "/api/agents/" + encodeURIComponent(agent.id), { status: "disabled" })
           .then(function (result) {
             busy = false;
             if (result.status === 401) {
@@ -2070,7 +2076,7 @@
       guardAction().then(function (ok) {
         if (!ok) return;
         busy = true;
-        agentApi("PATCH", "/api/agents/" + encodeURIComponent(agent.id), { status: "active" })
+        api("PATCH", "/api/agents/" + encodeURIComponent(agent.id), { status: "active" })
           .then(function (result) {
             busy = false;
             if (result.status === 401) {
@@ -2104,7 +2110,7 @@
       }).then(function (yes) {
         if (!yes || busy) return;
         busy = true;
-        agentApi("DELETE", "/api/agents/" + encodeURIComponent(agent.id))
+        api("DELETE", "/api/agents/" + encodeURIComponent(agent.id))
           .then(function (result) {
             busy = false;
             if (result.status === 401) {
@@ -2181,7 +2187,7 @@
     }
 
     function loadAgentRecords() {
-      agentApi("GET", "/api/records?agent_id=" + encodeURIComponent(agentId) + "&limit=8")
+      api("GET", "/api/records?agent_id=" + encodeURIComponent(agentId) + "&limit=8")
         .then(function (result) {
           if (result.status === 401) {
             location.assign("/login.html");
@@ -3237,7 +3243,9 @@
   }
 
   window.HiveCommon = {
+    api: api,
     escapeHtml: escapeHtml,
+    val: val,
     maskTail: maskTail,
     statusMeta: statusMeta,
     statusPill: statusPill,

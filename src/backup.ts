@@ -24,6 +24,7 @@ import type { WebdavConfig } from "./backup-webdav";
 import { zipStore } from "./backup-zip";
 import { logOp } from "./oplog";
 import { cronIntervalMs, getCronIntervalHours } from "./settings";
+import { vaultKeyOf } from "./crypto";
 
 export type TargetId = "github" | "webdav";
 export type BackupTrigger = "manual" | "scheduled";
@@ -151,14 +152,8 @@ export async function readPublicTargets(db: D1Database): Promise<Record<TargetId
 }
 
 // ---- 密封 -----------------------------------------------------------------
-
-function sealKey(env: Env): ContentKey {
-  const raw = (env as unknown as Record<string, unknown>)["VAULT_KEY"];
-  return resolveContentKey(typeof raw === "string" ? raw : undefined);
-}
-
 export async function sealTargetSecret(env: Env, plaintext: string): Promise<string> {
-  const key = sealKey(env);
+  const key = vaultKeyOf(env);
   if (key.state === "invalid") throw new BackupError("保险库密钥配置不正确，暂时不能保存机密", 503);
   if (key.state !== "on") throw new BackupError("保险库密钥未配置，暂时不能保存机密", 503);
   const sealed = await sealString(key, plaintext);
@@ -168,7 +163,7 @@ export async function sealTargetSecret(env: Env, plaintext: string): Promise<str
 
 async function openTargetSecret(env: Env, stored: string): Promise<string> {
   if (!stored) return "";
-  const key = sealKey(env);
+  const key = vaultKeyOf(env);
   if (key.state === "invalid") throw new BackupError("保险库密钥配置不正确，无法读取机密", 503);
   if (key.state !== "on") throw new BackupError("保险库密钥未配置，无法读取机密", 503);
   const plain = await decryptString(key.raw, stored);
@@ -744,11 +739,6 @@ async function recordRun(db: D1Database, result: BackupRunResult, actor: string)
     text: `${source}${targetLabel(result.target)}备份 ${result.files} 个文件，${outcome}`,
   });
 }
-
-export async function openStoredTargetSecret(env: Env, row: TargetRow): Promise<string> {
-  return openTargetSecret(env, row.token_enc);
-}
-
 // 面板 reveal：管理员会话里读某个目标已存凭据的明文（GitHub 令牌 /
 // WebDAV 密码）。目标不存在或没存凭据时回空串，不假装有值；存了但
 // 解不开时按 openTargetSecret 的错误口径抛 BackupError。

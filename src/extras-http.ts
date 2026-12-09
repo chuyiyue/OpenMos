@@ -3,7 +3,7 @@
 // admin session; writes pass the same cross-site mutation gate as the
 // registry routes.
 
-import { isCrossSite, json, readJsonLimited } from "./http";
+import { isCrossSite, json, methodNotAllowed, mutationGate, readJsonBody, readJsonLimited, wrap } from "./http";
 import type { Env, WaitCtx } from "./env";
 import {
   createApi,
@@ -38,31 +38,6 @@ export async function handleExtrasRequest(request: Request, env: Env, ctx: WaitC
   return null;
 }
 
-function wrap(handler: () => Promise<Response>): Promise<Response> {
-  return handler().catch((error: unknown) => {
-    if (error instanceof ExtraError) return json({ ok: false, error: error.message }, error.status);
-    return json({ ok: false, error: "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移" }, 503);
-  });
-}
-
-async function mutationGate(request: Request): Promise<Response | null> {
-  if (isCrossSite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
-  return null;
-}
-
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
-}
-
-async function readBody(request: Request): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; response: Response }> {
-  const body = await readJsonLimited(request, MAX_BODY_BYTES);
-  if (!body.ok) return { ok: false, response: json({ ok: false, error: body.error }, body.status) };
-  if (!body.value || typeof body.value !== "object" || Array.isArray(body.value)) {
-    return { ok: false, response: json({ ok: false, error: "请求格式不正确" }, 400) };
-  }
-  return { ok: true, value: body.value as Record<string, unknown> };
-}
-
 function groupFilter(request: Request): string | null {
   const value = new URL(request.url).searchParams.get("group_id");
   return value ? value : null;
@@ -74,12 +49,12 @@ function groupFilter(request: Request): string | null {
 async function appsCollection(request: Request, env: Env): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
-    return wrap(async () => json({ ok: true, apps: await listApps(env.DB) }));
+    return wrap(async () => json({ ok: true, apps: await listApps(env.DB) }), "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
   if (method === "POST") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const created = await createApp(env.DB, body.value, Date.now());
@@ -92,7 +67,7 @@ async function appsCollection(request: Request, env: Env): Promise<Response> {
         text: `添加了应用「${created.name}」`,
       });
       return json({ ok: true, app: created }, 201);
-    });
+    }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("GET, POST");
 }
@@ -102,7 +77,7 @@ async function appOne(request: Request, env: Env, id: string): Promise<Response>
   if (method === "PATCH") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const updated = await updateApp(env.DB, id, body.value, Date.now());
@@ -115,7 +90,7 @@ async function appOne(request: Request, env: Env, id: string): Promise<Response>
         text: `修改了应用「${updated.name}」`,
       });
       return json({ ok: true, app: updated });
-    });
+    }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
   if (method === "DELETE") {
     const gate = await mutationGate(request);
@@ -133,7 +108,7 @@ async function appOne(request: Request, env: Env, id: string): Promise<Response>
         text: `删除了应用「${name}」`,
       });
       return json({ ok: true });
-    });
+    }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("PATCH, DELETE");
 }
@@ -145,12 +120,12 @@ async function skillsCollection(request: Request, env: Env): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
     const groupId = groupFilter(request);
-    return wrap(async () => json({ ok: true, skills: await listSkills(env.DB, groupId) }));
+    return wrap(async () => json({ ok: true, skills: await listSkills(env.DB, groupId) }), "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
   if (method === "POST") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const created = await createSkill(env.DB, body.value, Date.now());
@@ -163,7 +138,7 @@ async function skillsCollection(request: Request, env: Env): Promise<Response> {
         text: `添加了Skills「${created.name}」`,
       });
       return json({ ok: true, skill: created }, 201);
-    });
+    }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("GET, POST");
 }
@@ -173,7 +148,7 @@ async function skillOne(request: Request, env: Env, id: string): Promise<Respons
   if (method === "PATCH") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const updated = await updateSkill(env.DB, id, body.value, Date.now());
@@ -186,7 +161,7 @@ async function skillOne(request: Request, env: Env, id: string): Promise<Respons
         text: `修改了Skills「${updated.name}」`,
       });
       return json({ ok: true, skill: updated });
-    });
+    }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
   if (method === "DELETE") {
     const gate = await mutationGate(request);
@@ -204,7 +179,7 @@ async function skillOne(request: Request, env: Env, id: string): Promise<Respons
         text: `删除了Skills「${name}」`,
       });
       return json({ ok: true });
-    });
+    }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("PATCH, DELETE");
 }
@@ -216,12 +191,12 @@ async function apisCollection(request: Request, env: Env): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
     const groupId = groupFilter(request);
-    return wrap(async () => json({ ok: true, apis: await listApis(env.DB, groupId) }));
+    return wrap(async () => json({ ok: true, apis: await listApis(env.DB, groupId) }), "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
   if (method === "POST") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const created = await createApi(env.DB, body.value, Date.now());
@@ -234,7 +209,7 @@ async function apisCollection(request: Request, env: Env): Promise<Response> {
         text: `添加了API「${created.name}」`,
       });
       return json({ ok: true, api: created }, 201);
-    });
+    }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("GET, POST");
 }
@@ -244,7 +219,7 @@ async function apiOne(request: Request, env: Env, id: string): Promise<Response>
   if (method === "PATCH") {
     const gate = await mutationGate(request);
     if (gate) return gate;
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const updated = await updateApi(env.DB, id, body.value, Date.now());
@@ -257,7 +232,7 @@ async function apiOne(request: Request, env: Env, id: string): Promise<Response>
         text: `修改了API「${updated.name}」`,
       });
       return json({ ok: true, api: updated });
-    });
+    }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
   if (method === "DELETE") {
     const gate = await mutationGate(request);
@@ -275,7 +250,7 @@ async function apiOne(request: Request, env: Env, id: string): Promise<Response>
         text: `删除了API「${name}」`,
       });
       return json({ ok: true });
-    });
+    }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("PATCH, DELETE");
 }

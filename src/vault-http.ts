@@ -8,7 +8,7 @@
 // list carries public fields only, live codes come from /codes, and revealing
 // a secret goes through reveal (kind=totp) with the same audit row.
 
-import { isCrossSite, json, readJsonLimited, rejectsSensitiveWrite } from "./http";
+import { isCrossSite, json, passwordCheckResponse, readJsonBody, readJsonLimited, rejectsSensitiveWrite } from "./http";
 import { verifyPassword } from "./auth";
 import {
   accountPasswordLimited,
@@ -107,33 +107,16 @@ export async function handleVaultRequest(request: Request, env: Env, ctx: WaitCt
   }
 }
 
-async function readBody(request: Request): Promise<Record<string, unknown> | Response> {
-  const parsed = await readJsonLimited(request, MAX_BODY_BYTES);
-  if (!parsed.ok) return json({ ok: false, error: parsed.error }, parsed.status);
-  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
-    return json({ ok: false, error: "请求体格式不正确" }, 400);
-  }
-  return parsed.value as Record<string, unknown>;
-}
-
 // 导入接口的请求体上限放宽到 512 KB（与解析层一致），其余接口仍是 64 KB。
-async function readBodyLimited(request: Request, maxBytes: number): Promise<Record<string, unknown> | Response> {
-  const parsed = await readJsonLimited(request, maxBytes);
-  if (!parsed.ok) return json({ ok: false, error: parsed.error }, parsed.status);
-  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
-    return json({ ok: false, error: "请求体格式不正确" }, 400);
-  }
-  return parsed.value as Record<string, unknown>;
-}
-
 async function entries(request: Request, env: Env): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
     return json({ ok: true, entries: (await listEntries(env.DB)).map(entryPublic) });
   }
   if (method === "POST") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const created = await createEntry(env.DB, env, body, Date.now());
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -151,8 +134,9 @@ async function entries(request: Request, env: Env): Promise<Response> {
 async function entryOneHandler(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH" || method === "PUT") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const updated = await updateEntry(env.DB, env, id, body, Date.now());
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -185,8 +169,9 @@ async function gateways(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, gateways: (await listGateways(env.DB)).map(gatewayPublic) });
   }
   if (method === "POST") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const created = await createGateway(env.DB, env, body, Date.now());
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -204,8 +189,9 @@ async function gateways(request: Request, env: Env): Promise<Response> {
 async function gatewayOneHandler(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH" || method === "PUT") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const updated = await updateGateway(env.DB, env, id, body, Date.now());
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -238,8 +224,9 @@ async function emails(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, emails: (await listEmails(env.DB)).map(emailPublic) });
   }
   if (method === "POST") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const created = await createEmail(env.DB, env, body, Date.now());
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -257,8 +244,9 @@ async function emails(request: Request, env: Env): Promise<Response> {
 async function emailOneHandler(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH" || method === "PUT") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const updated = await updateEmail(env.DB, env, id, body, Date.now());
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -291,8 +279,9 @@ async function groups(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, groups: (await listGroups(env.DB)).map(groupPublic) });
   }
   if (method === "POST") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const created = await createGroup(env.DB, body, Date.now());
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -311,8 +300,9 @@ async function groupReorder(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") {
     return json({ ok: false, error: "方法不允许" }, 405, { allow: "POST" });
   }
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   await reorderGroups(env.DB, body["ids"]);
   await logOp(env.DB, {
     actor: await panelActor(request, env),
@@ -326,8 +316,9 @@ async function groupReorder(request: Request, env: Env): Promise<Response> {
 async function groupOneHandler(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH" || method === "PUT") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const updated = await updateGroup(env.DB, id, body);
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -358,8 +349,9 @@ async function reveal(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") {
     return json({ ok: false, error: "方法不允许" }, 405, { allow: "POST" });
   }
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   const result = await revealSecret(env.DB, env, body, Date.now(), {
     panel: await panelActor(request, env),
     // 面板路径没有 Agent 归属；阶段 6 的 MCP 调用会把名字填在这里
@@ -387,8 +379,9 @@ async function totpEntries(request: Request, env: Env): Promise<Response> {
     });
   }
   if (method === "POST") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const created = await createTotpEntry(env.DB, env, body, Date.now());
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -421,8 +414,9 @@ async function totpImportPreview(request: Request, env: Env): Promise<Response> 
   if (request.method.toUpperCase() !== "POST") {
     return json({ ok: false, error: "方法不允许" }, 405, { allow: "POST" });
   }
-  const body = await readBodyLimited(request, TOTP_MAX_IMPORT_BYTES);
-  if (body instanceof Response) return body;
+  const parsed = await readJsonBody(request, TOTP_MAX_IMPORT_BYTES, "请求体格式不正确");
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   const content = typeof body["content"] === "string" ? body["content"] : "";
   const password = typeof body["password"] === "string" ? body["password"] : undefined;
   const preview = await previewTotpImport(env.DB, content, password);
@@ -433,8 +427,9 @@ async function totpImportConfirm(request: Request, env: Env): Promise<Response> 
   if (request.method.toUpperCase() !== "POST") {
     return json({ ok: false, error: "方法不允许" }, 405, { allow: "POST" });
   }
-  const body = await readBodyLimited(request, TOTP_MAX_IMPORT_BYTES);
-  if (body instanceof Response) return body;
+  const parsed = await readJsonBody(request, TOTP_MAX_IMPORT_BYTES, "请求体格式不正确");
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   const result = await confirmTotpImport(env.DB, env, body["entries"], Date.now());
   if (result.imported > 0) {
     await logOp(env.DB, {
@@ -451,8 +446,9 @@ async function totpImportConfirm(request: Request, env: Env): Promise<Response> 
 async function totpOneHandler(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH" || method === "PUT") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const updated = await updateTotpEntry(env.DB, env, id, body, Date.now());
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -498,17 +494,6 @@ async function checkCurrentPassword(env: Env, userId: string, password: string):
   await clearAccountPasswordFailures(env.DB, userId, now);
   return "ok";
 }
-
-function passwordCheckResponse(status: Exclude<PasswordCheck, "ok">): Response {
-  if (status === "limited") {
-    return json({ ok: false, error: "尝试过多，请稍后再试" }, 429, {
-      "retry-after": String(loginRetryAfterSeconds(Date.now())),
-    });
-  }
-  if (status === "missing") return json({ ok: false, error: "未登录" }, 401);
-  return json({ ok: false, error: "当前密码不正确" }, 401);
-}
-
 async function totpExport(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") {
     return json({ ok: false, error: "方法不允许" }, 405, { allow: "POST" });
@@ -516,8 +501,9 @@ async function totpExport(request: Request, env: Env): Promise<Response> {
   const user = await requireAdminUser(request, env);
   if (user instanceof Response) return user;
   if (rejectsSensitiveWrite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
 
   const currentPassword =
     typeof body["currentPassword"] === "string"

@@ -31,7 +31,7 @@ import {
   updateGithubDisplay,
 } from "./accounts";
 import type { Env } from "./env";
-import { isCrossSite, json, readCookie, readJsonLimited, rejectsSensitiveWrite } from "./http";
+import { isCrossSite, json, methodNotAllowed, readCookie, readJsonLimited, rejectsSensitiveWrite } from "./http";
 import { logOp } from "./oplog";
 import { issueSession, requireAdminUser } from "./session";
 
@@ -404,10 +404,6 @@ function redirect(location: string, cookies: string[]): Response {
   headers.set("cache-control", "no-store");
   for (const cookie of cookies) headers.append("set-cookie", cookie);
   return new Response(null, { status: 302, headers });
-}
-
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
 }
 
 function readCurrentPassword(value: Record<string, unknown>): string | { error: string } {

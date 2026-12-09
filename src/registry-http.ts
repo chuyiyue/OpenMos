@@ -1,6 +1,6 @@
 // Admin REST for the registry. The caller has already checked the session.
 
-import { isCrossSite, json } from "./http";
+import { isCrossSite, json, methodNotAllowed, mutationGate } from "./http";
 import { getSidebarPinLimit } from "./settings";
 import type { Env, WaitCtx } from "./env";
 import {
@@ -532,16 +532,6 @@ function serverResponse(
 function dbError(): Response {
   return json({ ok: false, error: "暂时无法读写注册表。请确认已经创建 D1 并应用迁移" }, 503);
 }
-
-async function mutationGate(request: Request): Promise<Response | null> {
-  if (isCrossSite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
-  return null;
-}
-
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
-}
-
 async function readJson(request: Request): Promise<{ ok: true; value: unknown } | { ok: false; response: Response }> {
   const declared = request.headers.get("content-length");
   if (declared !== null) {

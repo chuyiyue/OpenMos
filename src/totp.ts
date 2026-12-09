@@ -226,7 +226,3 @@ export async function openTotpSecret(key: ContentKey, stored: string): Promise<s
   if (key.state !== "on") return null;
   return decryptString(key.raw, stored);
 }
-
-export function isSealedTotpSecret(stored: string | null): boolean {
-  return stored != null && !stored.startsWith(SECRET_PLAIN_PREFIX);
-}

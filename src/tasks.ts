@@ -6,14 +6,11 @@
 
 import type { D1Database } from "./env";
 import { prepare } from "./registry";
+import { rowsOf, StatusError } from "./util";
+import { bytesToHex } from "./util";
+import { newIdHex as newId } from "./util";
 
-export class TaskError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
+export class TaskError extends StatusError {}
 
 export const TASK_STATUSES = ["queued", "active", "done"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
@@ -50,20 +47,6 @@ const TITLE_MAX = 200;
 const NOTE_MAX = 2000;
 const LABEL_MAX = 64;
 const LIST_LIMIT = 200;
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
-
-function newId(prefix: string): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
-  return prefix + hex;
-}
 
 export function toIso(ms: number | null): string | null {
   return ms == null ? null : new Date(ms).toISOString();

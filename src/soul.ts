@@ -7,14 +7,11 @@
 import type { D1Database, D1PreparedStatement } from "./env";
 import { prepare } from "./registry";
 import { listCoreMemories } from "./memory";
+import { rowsOf, StatusError } from "./util";
+import { bytesToHex } from "./util";
+import { newIdHex as newId } from "./util";
 
-export class SoulError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
+export class SoulError extends StatusError {}
 
 export interface SoulRow {
   id: string;
@@ -48,20 +45,6 @@ export interface SoulVersionRow {
 const MAX_NAME_CHARS = 80;
 const MAX_LABEL_CHARS = 80;
 const MAX_CONTENT_CHARS = 256 * 1024;
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
-
-function newId(prefix: string): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
-  return prefix + hex;
-}
 
 export function soulSummary(row: SoulRow): Record<string, unknown> {
   return {

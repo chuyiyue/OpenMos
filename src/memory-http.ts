@@ -2,7 +2,7 @@
 // (the caller in index.ts has already authenticated); mutations additionally
 // pass the cross-site check here, same as calendar-http.
 
-import { isCrossSite, json, readJsonLimited } from "./http";
+import { isCrossSite, json, readJsonBody, readJsonLimited } from "./http";
 import type { Env, WaitCtx } from "./env";
 import {
   MemError,
@@ -73,8 +73,9 @@ async function memories(request: Request, env: Env, ctx: WaitCtx): Promise<Respo
     return json({ ok: true, memories: rows.map(memoryPublic) });
   }
   if (method === "POST") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const created = await createMemory(env.DB, body, CHANNEL, Date.now(), { ai: { env, ctx } });
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -93,8 +94,9 @@ async function ingest(request: Request, env: Env, ctx: WaitCtx): Promise<Respons
   if (request.method.toUpperCase() !== "POST") {
     return json({ ok: false, error: "方法不允许" }, 405, { allow: "POST" });
   }
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   const result = await ingestMemories(env, body, CHANNEL, Date.now(), ctx);
   await logOp(env.DB, {
     actor: await panelActor(request, env),
@@ -168,8 +170,9 @@ async function tagUntagged(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") {
     return json({ ok: false, error: "方法不允许" }, 405, { allow: "POST" });
   }
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   const result = await tagUntaggedMemories(env, body.limit, CHANNEL, Date.now());
   if (result.tagged > 0) {
     await logOp(env.DB, {
@@ -229,8 +232,9 @@ async function groups(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, groups: rows.map(memoryGroupPublic) });
   }
   if (method === "POST") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const created = await createMemoryGroup(env.DB, body, Date.now());
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -248,8 +252,9 @@ async function groups(request: Request, env: Env): Promise<Response> {
 async function groupOneHandler(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH" || method === "PUT") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const updated = await renameMemoryGroup(env.DB, id, body, Date.now());
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -281,8 +286,9 @@ async function groupOneHandler(request: Request, env: Env, id: string): Promise<
 async function memoryOne(request: Request, env: Env, ctx: WaitCtx, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH" || method === "PUT") {
-    const body = await readBody(request);
-    if (body instanceof Response) return body;
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.value;
     const updated = await updateMemory(env.DB, id, body, CHANNEL, Date.now(), { ai: { env, ctx } });
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -309,11 +315,3 @@ async function memoryOne(request: Request, env: Env, ctx: WaitCtx, id: string): 
   return json({ ok: false, error: "方法不允许" }, 405, { allow: "PATCH, DELETE" });
 }
 
-async function readBody(request: Request): Promise<Record<string, unknown> | Response> {
-  const parsed = await readJsonLimited(request, MAX_BODY_BYTES);
-  if (!parsed.ok) return json({ ok: false, error: parsed.error }, parsed.status);
-  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
-    return json({ ok: false, error: "请求体格式不正确" }, 400);
-  }
-  return parsed.value as Record<string, unknown>;
-}

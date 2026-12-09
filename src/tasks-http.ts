@@ -2,7 +2,7 @@
 // (the caller in index.ts has already authenticated); non-GET requests also
 // pass the cross-site check, same as the registry and calendar panels.
 
-import { isCrossSite, json, readJsonLimited } from "./http";
+import { isCrossSite, json, methodNotAllowed, readJsonBody, readJsonLimited, wrap } from "./http";
 import type { Env, WaitCtx } from "./env";
 import {
   TaskError,
@@ -31,25 +31,6 @@ export async function handleTasksRequest(request: Request, env: Env, ctx: WaitCt
   return null;
 }
 
-function wrap(handler: () => Promise<Response>): Promise<Response> {
-  return handler().catch((error: unknown) => {
-    if (error instanceof TaskError) return json({ ok: false, error: error.message }, error.status);
-    return json({ ok: false, error: "暂时无法读写任务。请确认已经创建 D1 并应用迁移" }, 503);
-  });
-}
-
-async function readBody(request: Request): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; response: Response }> {
-  const body = await readJsonLimited(request, MAX_BODY_BYTES);
-  if (!body.ok) return { ok: false, response: json({ ok: false, error: body.error }, body.status) };
-  if (!body.value || typeof body.value !== "object" || Array.isArray(body.value)) {
-    return { ok: false, response: json({ ok: false, error: "请求格式不正确" }, 400) };
-  }
-  return { ok: true, value: body.value as Record<string, unknown> };
-}
-
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
-}
 
 async function collection(request: Request, env: Env): Promise<Response> {
   const method = request.method.toUpperCase();
@@ -60,10 +41,10 @@ async function collection(request: Request, env: Env): Promise<Response> {
     return wrap(async () => {
       const tasks = await listTasks(env.DB, { status, assignee });
       return json({ ok: true, tasks: tasks.map(taskPublic) });
-    });
+    }, "暂时无法读写任务。请确认已经创建 D1 并应用迁移");
   }
   if (method === "POST") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const created = await createTask(env.DB, body.value, ACTOR, "panel", Date.now());
@@ -76,7 +57,7 @@ async function collection(request: Request, env: Env): Promise<Response> {
         text: `添加了任务「${created.title}」`,
       });
       return json({ ok: true, task: taskPublic(created) }, 201);
-    });
+    }, "暂时无法读写任务。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("GET, POST");
 }
@@ -84,7 +65,7 @@ async function collection(request: Request, env: Env): Promise<Response> {
 async function taskOne(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "PATCH") {
-    const body = await readBody(request);
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
       const updated = await updateTask(env.DB, id, body.value, ACTOR, Date.now());
@@ -97,7 +78,7 @@ async function taskOne(request: Request, env: Env, id: string): Promise<Response
         text: `修改了任务「${updated.title}」`,
       });
       return json({ ok: true, task: taskPublic(updated) });
-    });
+    }, "暂时无法读写任务。请确认已经创建 D1 并应用迁移");
   }
   if (method === "DELETE") {
     return wrap(async () => {
@@ -113,7 +94,7 @@ async function taskOne(request: Request, env: Env, id: string): Promise<Response
         text: `删除了任务「${name}」`,
       });
       return json({ ok: true });
-    });
+    }, "暂时无法读写任务。请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("PATCH, DELETE");
 }
@@ -131,5 +112,5 @@ async function completeOne(request: Request, env: Env, id: string): Promise<Resp
       text: `完成了任务「${completed.title}」`,
     });
     return json({ ok: true, task: taskPublic(completed) });
-  });
+  }, "暂时无法读写任务。请确认已经创建 D1 并应用迁移");
 }

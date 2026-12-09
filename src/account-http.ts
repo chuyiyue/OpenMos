@@ -21,7 +21,7 @@ import type { UserRecord } from "./accounts";
 import { AVATAR_BODY_MAX, deleteAvatarData, getAvatarData, parseAvatarDataUrl, setAvatarData } from "./avatar";
 import { logOp } from "./oplog";
 import type { Env } from "./env";
-import { json, readJsonLimited, readLimitedBytes, rejectsSensitiveWrite } from "./http";
+import { json, methodNotAllowed, passwordCheckResponse, readJsonLimited, readLimitedBytes, rejectsSensitiveWrite } from "./http";
 import { requireAdminUser } from "./session";
 
 const JSON_BODY_BYTES = 8 * 1024;
@@ -255,17 +255,6 @@ async function checkCurrentPassword(
   await clearAccountPasswordFailures(env.DB, userId, now);
   return { status: "ok", user: record };
 }
-
-function passwordCheckResponse(status: Exclude<PasswordCheck, "ok">): Response {
-  if (status === "limited") {
-    return json({ ok: false, error: "尝试过多，请稍后再试" }, 429, {
-      "retry-after": String(loginRetryAfterSeconds(Date.now())),
-    });
-  }
-  if (status === "missing") return json({ ok: false, error: "未登录" }, 401);
-  return json({ ok: false, error: "当前密码不正确" }, 401);
-}
-
 async function readJson(
   request: Request,
 ): Promise<{ ok: true; value: unknown } | { ok: false; response: Response }> {
@@ -319,6 +308,3 @@ function decodePart(value: string): string | null {
   }
 }
 
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
-}

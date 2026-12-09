@@ -163,7 +163,7 @@
         confirmDeleteGroupBySlot(group, slot, function () { deleteGroup(group); });
       },
       onReorder: function (ids) {
-        api("POST", "/api/groups/reorder", { scope: "agent", ids: ids })
+        C.api("POST", "/api/groups/reorder", { scope: "agent", ids: ids })
           .then(function (result) {
             if (!result.data || result.data.ok !== true) {
               state.notice = (result.data && result.data.error) || "排序没有保存，请重试";
@@ -326,24 +326,6 @@
       }
   }
 
-  function api(method, url, body) {
-    var headers = { accept: "application/json" };
-    var options = { method: method, headers: headers, cache: "no-store" };
-    if (body !== undefined) {
-      headers["content-type"] = "application/json";
-      options.body = JSON.stringify(body);
-    }
-    return fetch(url, options).then(function (response) {
-      return response
-        .json()
-        .catch(function () {
-          return {};
-        })
-        .then(function (data) {
-          return { status: response.status, data: data || {} };
-        });
-    });
-  }
 
   function authRedirect(status) {
     if (status !== 401) return false;
@@ -353,10 +335,10 @@
 
   function loadAll() {
     return Promise.all([
-      api("GET", "/api/agents"),
-      api("GET", "/api/groups?scope=agent"),
-      api("GET", "/api/extras/apps"),
-      api("GET", "/api/oauth/apps"),
+      C.api("GET", "/api/agents"),
+      C.api("GET", "/api/groups?scope=agent"),
+      C.api("GET", "/api/extras/apps"),
+      C.api("GET", "/api/oauth/apps"),
     ])
       .then(function (results) {
         if (authRedirect(results[0].status) || authRedirect(results[1].status)) return;
@@ -384,10 +366,7 @@
   }
 
 
-  function cssEscape(value) {
-    return window.CSS && CSS.escape ? CSS.escape(value) : value;
-  }
-
+  
   // ---- 添加 Agent ----
 
   function openCreate() {
@@ -425,7 +404,7 @@
     }
     state.busy = true;
     ctrl.setBusy(true);
-    api("POST", "/api/agents", { name: name, group_id: groupId || null })
+    C.api("POST", "/api/agents", { name: name, group_id: groupId || null })
       .then(function (result) {
         state.busy = false;
         if (authRedirect(result.status)) return;
@@ -464,7 +443,7 @@
         if (state.busy) return;
         state.busy = true;
         ctrl.setBusy(true);
-        api("POST", "/api/groups", { scope: "agent", name: name })
+        C.api("POST", "/api/groups", { scope: "agent", name: name })
           .then(function (result) {
             state.busy = false;
             if (authRedirect(result.status)) return;
@@ -506,7 +485,7 @@
         if (state.busy) return;
         state.busy = true;
         ctrl.setBusy(true);
-        api("PATCH", "/api/groups/" + encodeURIComponent(group.id), { name: name })
+        C.api("PATCH", "/api/groups/" + encodeURIComponent(group.id), { name: name })
           .then(function (result) {
             state.busy = false;
             if (authRedirect(result.status)) return;
@@ -532,7 +511,7 @@
   function deleteGroup(group) {
     
       state.busy = true;
-      api("DELETE", "/api/groups/" + encodeURIComponent(group.id))
+      C.api("DELETE", "/api/groups/" + encodeURIComponent(group.id))
         .then(function (result) {
           state.busy = false;
           if (authRedirect(result.status)) return;
@@ -558,7 +537,7 @@
   function togglePin(agent) {
     if (state.busy) return;
     state.busy = true;
-    api("PATCH", "/api/agents/" + encodeURIComponent(agent.id), { pinned: !agent.pinned_at })
+    C.api("PATCH", "/api/agents/" + encodeURIComponent(agent.id), { pinned: !agent.pinned_at })
       .then(function (result) {
         state.busy = false;
         if (authRedirect(result.status)) return;
@@ -607,7 +586,7 @@
   function copyToken(agent, button) {
     if (state.busy) return;
     state.busy = true;
-    api("POST", "/api/agents/" + encodeURIComponent(agent.id) + "/reveal-token")
+    C.api("POST", "/api/agents/" + encodeURIComponent(agent.id) + "/reveal-token")
       .then(function (result) {
         state.busy = false;
         if (authRedirect(result.status)) return;
@@ -647,7 +626,7 @@
     }).then(function (yes) {
       if (!yes || state.busy) return;
       state.busy = true;
-      api("POST", "/api/agents/" + encodeURIComponent(agent.id) + "/rotate")
+      C.api("POST", "/api/agents/" + encodeURIComponent(agent.id) + "/rotate")
         .then(function (result) {
           state.busy = false;
           if (authRedirect(result.status)) return;
@@ -674,7 +653,7 @@
   function deleteAgent(agent) {
     if (state.busy) return;
     state.busy = true;
-    api("DELETE", "/api/agents/" + encodeURIComponent(agent.id))
+    C.api("DELETE", "/api/agents/" + encodeURIComponent(agent.id))
       .then(function (result) {
         state.busy = false;
         if (authRedirect(result.status)) return;
@@ -700,7 +679,7 @@
   function enableAgent(agent) {
     if (state.busy) return;
     state.busy = true;
-    api("PATCH", "/api/agents/" + encodeURIComponent(agent.id), { status: "active" })
+    C.api("PATCH", "/api/agents/" + encodeURIComponent(agent.id), { status: "active" })
       .then(function (result) {
         state.busy = false;
         if (authRedirect(result.status)) return;
@@ -815,12 +794,7 @@
     });
   }
 
-  function findAppGroup(id) {
-    return state.apps.groups.find(function (item) {
-      return item.id === id;
-    });
-  }
-
+  
   function appCard(item) {
     if (item.source === "oauth") return oauthAppCard(item);
     var id = C.escapeHtml(item.id);
@@ -977,7 +951,7 @@
         if (busy) return;
         busy = true;
         syncMatrix();
-        api("PATCH", "/api/oauth/apps/" + encodeURIComponent(item.id), { permissions: desired })
+        C.api("PATCH", "/api/oauth/apps/" + encodeURIComponent(item.id), { permissions: desired })
           .then(function (result) {
             busy = false;
             if (!result.data || result.data.ok !== true) {
@@ -1001,7 +975,7 @@
       if (target.closest("[data-oapp-reveal]")) {
         if (busy) return;
         busy = true;
-        api("POST", "/api/oauth/apps/" + encodeURIComponent(item.id) + "/reveal-tokens")
+        C.api("POST", "/api/oauth/apps/" + encodeURIComponent(item.id) + "/reveal-tokens")
           .then(function (result) {
             busy = false;
             if (!result.data || result.data.ok !== true) {
@@ -1040,7 +1014,7 @@
           confirmLabel: "删除",
           text: "确定要删除应用「" + item.name + "」吗？删除后它的令牌立即全部失效，外部客户端需要重新授权",
           onConfirm: function () {
-            return api("DELETE", "/api/oauth/apps/" + encodeURIComponent(item.id)).then(function (result) {
+            return C.api("DELETE", "/api/oauth/apps/" + encodeURIComponent(item.id)).then(function (result) {
               if (!result.data || result.data.ok !== true) {
                 throw new Error((result.data && result.data.error) || "删除失败，请重试");
               }
@@ -1111,7 +1085,7 @@
         var note = read("note");
         var groupId = read("group_id") || null;
         ctrl.setBusy(true);
-        api(editing ? "PATCH" : "POST", editing ? "/api/extras/apps/" + encodeURIComponent(item.id) : "/api/extras/apps", {
+        C.api(editing ? "PATCH" : "POST", editing ? "/api/extras/apps/" + encodeURIComponent(item.id) : "/api/extras/apps", {
           name: name,
           type: type,
           note: note,
@@ -1195,7 +1169,7 @@
 
   function deleteApp(item) {
     
-      api("DELETE", "/api/extras/apps/" + encodeURIComponent(item.id))
+      C.api("DELETE", "/api/extras/apps/" + encodeURIComponent(item.id))
         .then(function (result) {
           if (authRedirect(result.status)) return;
           if (!result.data || result.data.ok !== true) {

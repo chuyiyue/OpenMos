@@ -1,3 +1,4 @@
+import { bytesToHex } from "./util";
 // Password and session-token helpers, ported from SMSinBox src/auth.ts.
 // The cookie value is the raw token. Callers persist only sha256Hex(token).
 
@@ -65,12 +66,6 @@ export function sessionCookieHeader(token: string, secure: boolean, maxAgeSecond
   ];
   if (secure) parts.push("Secure");
   return parts.join("; ");
-}
-
-function bytesToHex(bytes: Uint8Array): string {
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
-  return hex;
 }
 
 export function bytesToBase64Url(bytes: Uint8Array): string {

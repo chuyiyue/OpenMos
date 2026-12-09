@@ -3,6 +3,7 @@
 // 用 node 的类型剥离导入这里跑断言。
 
 import { base64UrlToBytes, bytesToBase64Url, secretsEqual, sha256Hex } from "./auth";
+import { bytesToHex } from "./util";
 
 export const ACCESS_TOKEN_PREFIX = "hvm_oat_";
 export const REFRESH_TOKEN_PREFIX = "hvm_ort_";
@@ -18,8 +19,7 @@ export function randomOAuthSecret(prefix: string): string {
 export function newOAuthId(prefix: string): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
+  const hex = bytesToHex(bytes);
   return prefix + hex;
 }
 

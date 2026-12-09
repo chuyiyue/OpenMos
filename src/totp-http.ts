@@ -29,7 +29,7 @@ import {
 } from "./accounts";
 import { resolveContentKey } from "./crypto";
 import type { Env } from "./env";
-import { isCrossSite, json, readCookie, readJsonLimited } from "./http";
+import { isCrossSite, json, methodNotAllowed, readCookie, readJsonLimited } from "./http";
 import { issueSession, requireAdminUser } from "./session";
 import { logOp } from "./oplog";
 import {
@@ -489,6 +489,3 @@ function ticketLimited(now: number): Response {
   });
 }
 
-function methodNotAllowed(allow: string): Response {
-  return json({ ok: false, error: "方法不允许" }, 405, { allow });
-}

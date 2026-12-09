@@ -7,10 +7,6 @@
     function p(n) { return (n < 10 ? "0" : "") + n; }
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
-  function val(ctrl, name) {
-    var el = ctrl.form.querySelector("[name=\"" + name + "\"]");
-    return el ? el.value.trim() : "";
-  }
 
   // Soul 页签的接口助手（记忆页签仍是页内数据，不走这里）
   function soulApi(method, url, body) {
@@ -42,20 +38,6 @@
   var proposalsLoaded = false;
   var proposalsError = "";
 
-  function api(method, url, body) {
-    var headers = { accept: "application/json" };
-    var options = { method: method, headers: headers, cache: "no-store" };
-    if (body !== undefined) {
-      headers["content-type"] = "application/json";
-      options.body = JSON.stringify(body);
-    }
-    return fetch(url, options).then(function (response) {
-      return response
-        .json()
-        .catch(function () { return {}; })
-        .then(function (data) { return { status: response.status, data: data || {} }; });
-    });
-  }
 
   function fmtTime(ms) {
     if (!ms) return "";
@@ -70,7 +52,7 @@
   }
 
   function loadMemories() {
-    api("GET", "/api/memory")
+    C.api("GET", "/api/memory")
       .then(function (result) {
         memoryLoaded = true;
         if (result.data && result.data.ok && Array.isArray(result.data.memories)) {
@@ -92,7 +74,7 @@
   }
 
   function loadProposals() {
-    api("GET", "/api/memory/proposals")
+    C.api("GET", "/api/memory/proposals")
       .then(function (result) {
         proposalsLoaded = true;
         if (result.data && result.data.ok && Array.isArray(result.data.proposals)) {
@@ -200,19 +182,7 @@
     );
   }
 
-  function memoryFacts(item) {
-    var facts = [
-      ["来源", C.escapeHtml(item.source || "未注明")],
-      ["更新时间", C.escapeHtml(fmtTime(item.updated_at))],
-    ];
-    if (item.weight) facts.push(["权重", String(item.weight)]);
-    if (item.ai_state === "pending") facts.push(["AI", "待后台补全"]);
-    else if (item.ai_state === "split") facts.push(["AI", "已拆分打标"]);
-    else if (item.ai_state === "tagged") facts.push(["AI", "已打标"]);
-    else if (item.ai_state === "failed") facts.push(["AI", "处理失败，已整段保存"]);
-    return facts;
-  }
-
+  
   function sentenceOf(content) {
     var text = String(content || "").trim();
     if (!text) return "";
@@ -542,7 +512,7 @@
           ctrl.close();
           return;
         }
-        var text = val(ctrl, "text");
+        var text = C.val(ctrl, "text");
         if (!text) {
           ctrl.setError("请填写要保存的内容");
           return;
@@ -550,10 +520,10 @@
         var payload = { text: text };
         var tagsEl = ctrl.form.querySelector("[name=\"tags\"]");
         if (tagsEl && tagsEl.value) payload.tags = tagsEl.value.split(",").filter(function (t) { return !!t; });
-        var scope = val(ctrl, "scope");
+        var scope = C.val(ctrl, "scope");
         if (scope) payload.scope = scope;
         if (ctrl.setBusy) ctrl.setBusy(true);
-        api("POST", "/api/memory/ingest", payload)
+        C.api("POST", "/api/memory/ingest", payload)
           .then(function (result) {
             if (ctrl.setBusy) ctrl.setBusy(false);
             if (result.data && result.data.ok) {
@@ -589,7 +559,7 @@
       bodyHtml: memoryFields(item),
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
-        var title = val(ctrl, "title");
+        var title = C.val(ctrl, "title");
         if (!title) { ctrl.setError("请填写标题"); return; }
         var weightEl = ctrl.form.querySelector("[name=\"weight\"]");
         var weight = weightEl ? Number(weightEl.value) : 0;
@@ -597,21 +567,21 @@
           ctrl.setError("权重需在 0 到 100 之间");
           return;
         }
-        var tags = val(ctrl, "tags")
+        var tags = C.val(ctrl, "tags")
           .split(/[,，、]/)
           .map(function (t) { return t.trim(); })
           .filter(function (t) { return !!t; });
         var payload = {
           title: title,
-          scope: val(ctrl, "scope") || "全局",
-          content: val(ctrl, "content"),
+          scope: C.val(ctrl, "scope") || "全局",
+          content: C.val(ctrl, "content"),
           weight: Math.floor(weight),
           tags: tags,
         };
         if (ctrl.setBusy) ctrl.setBusy(true);
         var request = editing
-          ? api("PATCH", "/api/memory/" + encodeURIComponent(item.id), payload)
-          : api("POST", "/api/memory", payload);
+          ? C.api("PATCH", "/api/memory/" + encodeURIComponent(item.id), payload)
+          : C.api("POST", "/api/memory", payload);
         request
           .then(function (result) {
             if (result.data && result.data.ok) {
@@ -668,7 +638,7 @@
       bodyHtml: soulFields(item),
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
-        var agent = val(ctrl, "agent");
+        var agent = C.val(ctrl, "agent");
         if (!agent) { ctrl.setError("请填写 Agent"); return; }
         var contentEl = ctrl.form.querySelector("[name=\"content\"]");
         var content = contentEl ? contentEl.value : "";
@@ -695,7 +665,7 @@
   }
 
   function patchMemory(item, payload, okText) {
-    return api("PATCH", "/api/memory/" + encodeURIComponent(item.id), payload).then(function (result) {
+    return C.api("PATCH", "/api/memory/" + encodeURIComponent(item.id), payload).then(function (result) {
       if (result.data && result.data.ok) {
         if (okText) setMemNotice(okText, "ok");
         refreshMemories();
@@ -731,7 +701,7 @@
 
   function tagMemory(item, srcEl) {
     if (srcEl) srcEl.disabled = true;
-    api("POST", "/api/memory/" + encodeURIComponent(item.id) + "/tag")
+    C.api("POST", "/api/memory/" + encodeURIComponent(item.id) + "/tag")
       .then(function (result) {
         C.closeCurrentOverlay();
         if (result.data && result.data.ok) {
@@ -752,7 +722,7 @@
 
   function tagAllMemories(srcEl) {
     if (srcEl) srcEl.disabled = true;
-    api("POST", "/api/memory/tag-untagged", {})
+    C.api("POST", "/api/memory/tag-untagged", {})
       .then(function (result) {
         if (result.data && result.data.ok) {
           if (result.data.scanned === 0) setMemNotice("没有待打标的记忆", "ok");
@@ -782,7 +752,7 @@
     }).then(function (yes) {
       if (srcEl) srcEl.disabled = false;
       if (!yes) return;
-      api("POST", "/api/memory/tags/merge", {})
+      C.api("POST", "/api/memory/tags/merge", {})
         .then(function (result) {
           if (result.data && result.data.ok) {
             var merged = Object.keys(result.data.mapping || {}).length;
@@ -807,7 +777,7 @@
   function removeMemory(item, srcEl) {
     var dlg = srcEl && srcEl.closest ? srcEl.closest("[data-manage-dialog]") : null;
     
-      api("DELETE", "/api/memory/" + encodeURIComponent(item.id)).then(function (result) {
+      C.api("DELETE", "/api/memory/" + encodeURIComponent(item.id)).then(function (result) {
         if (result.data && result.data.ok) { C.closeCurrentOverlay(); loadMemories(); }
       });
     
@@ -1305,7 +1275,7 @@
 
   function decideProposal(id, action, srcEl) {
     if (srcEl) srcEl.disabled = true;
-    api("POST", "/api/memory/proposals/" + encodeURIComponent(id) + "/" + action)
+    C.api("POST", "/api/memory/proposals/" + encodeURIComponent(id) + "/" + action)
       .then(function (result) {
         if (result.data && result.data.ok) {
           setMemNotice(action === "approve" ? "已批准提案，改动已落库并写入审计" : "已拒绝提案", "ok");

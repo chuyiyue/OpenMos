@@ -19,14 +19,10 @@ import { getGroup, prepare } from "./registry";
 import type { D1Database } from "./env";
 import { decryptString, resolveContentKey, sealString, type ContentKey } from "./crypto";
 import { sshProbe, SshProbeError } from "./ssh-probe";
+import { rowsOf, StatusError } from "./util";
+export { vaultKeyOf } from "./crypto";
 
-export class MachineError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
+export class MachineError extends StatusError {}
 
 export const MACHINE_KINDS = ["server", "cloud", "worker"];
 
@@ -129,12 +125,6 @@ const COLUMNS =
   "id, kind, name, region, spec, description, version, status, binding, last_heartbeat_at, note, hostname, os, ip, ssh_host, ssh_port, ssh_user, auth_type, ssh_secret_enc, ssh_tail, kernel, arch, probe_status, probe_at, probe_error, host_fingerprint, vendor, access_note, cf_account_id, platform, team_id, api_token_enc, api_token_tail, connection_id, remote_id, remote_name, last_sync_at, ai_summary, ai_tags, created_at, updated_at, group_id, remote_state, icon, icon_manual";
 
 const ID_PREFIX: Record<string, string> = { server: "sv_", cloud: "pc_", worker: "wk_" };
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
 
 export function machinePublic(row: MachineRow): PublicMachine {
   return {
@@ -240,12 +230,6 @@ async function writeAudit(
 // Secret sealing. Same shape as the vault: the key comes from the VAULT_KEY
 // worker secret; writing a secret without a usable key is a clear 503, and
 // everything else keeps working.
-
-export function vaultKeyOf(env: unknown): ContentKey {
-  const raw = (env as Record<string, unknown> | null | undefined)?.["VAULT_KEY"];
-  return resolveContentKey(typeof raw === "string" ? raw : undefined);
-}
-
 export async function sealMachineSecret(key: ContentKey, plaintext: string): Promise<string> {
   if (key.state === "invalid") throw new MachineError(503, "保险库密钥配置不正确，暂时不能保存机密");
   if (key.state !== "on") throw new MachineError(503, "保险库密钥未配置，暂时不能保存机密");

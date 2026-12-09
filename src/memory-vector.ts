@@ -9,18 +9,14 @@
 
 import { prepare } from "./registry";
 import type { D1Database, Env } from "./env";
+import { rowsOf } from "./util";
+import { bytesToHex } from "./util";
 
 export const VECTOR_MODEL = "@cf/baai/bge-m3";
 export const VECTOR_DIMENSIONS = 1024;
 export const VECTOR_TOP_K = 30;
 export const RRF_K = 60;
 export const VECTOR_BACKFILL_BATCH = 50;
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
 
 export interface VectorMemorySeed {
   id: string;
@@ -41,8 +37,7 @@ export function memoryVectorText(row: { title?: string | null; content?: string 
 export async function memoryContentHash(row: { title?: string | null; content?: string | null }): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(memoryVectorText(row)));
   const bytes = new Uint8Array(digest);
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
+  const hex = bytesToHex(bytes);
   return hex;
 }
 

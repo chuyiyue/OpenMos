@@ -9,12 +9,7 @@ import type { D1Database, Env, WaitCtx } from "./env";
 import { readChatResponse, resolveAiModel } from "./ai-model";
 import type { D1Database, Env } from "./env";
 import { markMemoryVectorDirty, rrfFuse, vectorSearchIds } from "./memory-vector";
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
+import { rowsOf } from "./util";
 
 export class MemError extends Error {
   status: number;
@@ -664,22 +659,6 @@ export async function listMemoriesAudited(db: D1Database, options: ListOptions, 
   }
   return rows;
 }
-
-export async function searchMemoriesAudited(
-  db: D1Database,
-  query: string,
-  scope: string | null,
-  options: PageOptions,
-  channel: Channel,
-  now: number,
-): Promise<MemoryRow[]> {
-  const rows = await searchMemories(db, query, scope, options);
-  if (channel.auditReads) {
-    await audit(db, { memoryId: null, actor: channel.actor, action: "search", diff: { query, scope, count: rows.length } }, now);
-  }
-  return rows;
-}
-
 // 手工排序参数：置顶恒在最前；组内按 相关度 × (1 + α·weight/100) × 时间衰减。
 // 时间衰减用半衰期，口径集中在这里，避免检索、面板两处各自算。
 export const HYBRID_WEIGHT_ALPHA = 0.5;

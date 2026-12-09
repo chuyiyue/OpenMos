@@ -7,14 +7,9 @@
 
 import { prepare } from "./registry";
 import type { D1Database } from "./env";
+import { rowsOf, StatusError } from "./util";
 
-export class ExtraError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
+export class ExtraError extends StatusError {}
 
 // ---------------------------------------------------------------------------
 // Rows and public shapes
@@ -103,12 +98,6 @@ const API_COLUMNS =
   "CASE WHEN a.group_id IS NOT NULL AND g.id IS NULL THEN NULL ELSE a.group_id END AS group_id, " +
   "a.created_at, a.updated_at";
 const API_FROM = "FROM apis AS a LEFT JOIN groups AS g ON g.id = a.group_id AND g.scope = 'mcp'";
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
 
 // ---------------------------------------------------------------------------
 // Input reading. Panel and MCP share these so the same payload is judged the

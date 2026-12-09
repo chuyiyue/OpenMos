@@ -2,6 +2,7 @@
 
 import { sha256Hex } from "./auth";
 import type { D1Database } from "./env";
+import { isMissingSchemaMeta, rowsOf } from "./util";
 
 export interface UserRecord {
   id: string;
@@ -68,44 +69,12 @@ export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 export function isUniqueViolation(error: unknown): boolean {
   return error instanceof Error && error.message.includes("UNIQUE constraint failed");
 }
-
-function isMissingSchemaMeta(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /no such table:?\s*schema_meta/i.test(message);
-}
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
-
 function changesOf(result: unknown): number {
   if (!result || typeof result !== "object") return 0;
   const meta = (result as { meta?: { changes?: unknown } }).meta;
   const changes = meta?.changes;
   return typeof changes === "number" && Number.isFinite(changes) ? changes : 0;
 }
-
-export async function findUserByUsername(db: D1Database, username: string): Promise<UserRecord | null> {
-  return db
-    .prepare(
-      "SELECT id, username, password_hash, role, disabled_at, created_at FROM users WHERE username = ?",
-    )
-    .bind(username)
-    .first<UserRecord>();
-}
-
-export async function findUserById(
-  db: D1Database,
-  userId: string,
-): Promise<Omit<UserRecord, "password_hash"> | null> {
-  return db
-    .prepare("SELECT id, username, role, disabled_at, created_at FROM users WHERE id = ?")
-    .bind(userId)
-    .first<Omit<UserRecord, "password_hash">>();
-}
-
 export async function findUserRecordById(db: D1Database, userId: string): Promise<UserRecord | null> {
   return db
     .prepare(
@@ -125,29 +94,9 @@ export async function listUserRecords(db: D1Database): Promise<UserRecord[]> {
     .all<UserRecord>();
   return rowsOf(result);
 }
-
-export async function insertUser(
-  db: D1Database,
-  user: { id: string; username: string; passwordHash: string; role: "admin" | "member"; createdAt: number },
-): Promise<void> {
-  await db
-    .prepare("INSERT INTO users (id, username, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(user.id, user.username, user.passwordHash, user.role, user.createdAt)
-    .run();
-}
-
 export async function updatePasswordHash(db: D1Database, userId: string, passwordHash: string): Promise<void> {
   await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(passwordHash, userId).run();
 }
-
-export async function updateUsername(db: D1Database, userId: string, username: string): Promise<void> {
-  await db.prepare("UPDATE users SET username = ? WHERE id = ?").bind(username, userId).run();
-}
-
-export async function ensureAdmin(db: D1Database, userId: string): Promise<void> {
-  await db.prepare("UPDATE users SET role = 'admin', disabled_at = NULL WHERE id = ?").bind(userId).run();
-}
-
 // The one admin may set a display-only username (a nickname). It lives in
 // schema_meta, never on the users row: login stays on the stored username.
 export async function getProfileUsername(db: D1Database): Promise<string> {
@@ -175,15 +124,6 @@ export async function setProfileUsername(db: D1Database, username: string): Prom
     .bind(PROFILE_USERNAME_KEY, username)
     .run();
 }
-
-export async function setUserRole(db: D1Database, userId: string, role: "admin" | "member"): Promise<void> {
-  await db.prepare("UPDATE users SET role = ? WHERE id = ?").bind(role, userId).run();
-}
-
-export async function setUserDisabledAt(db: D1Database, userId: string, disabledAt: number | null): Promise<void> {
-  await db.prepare("UPDATE users SET disabled_at = ? WHERE id = ?").bind(disabledAt, userId).run();
-}
-
 export async function deleteUserSessions(db: D1Database, userId: string): Promise<void> {
   await db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId).run();
 }

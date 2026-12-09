@@ -412,7 +412,7 @@
         });
       },
       onReorder: function (ids) {
-        api("POST", "/api/groups/reorder", { scope: "mcp", ids: ids })
+        C.api("POST", "/api/groups/reorder", { scope: "mcp", ids: ids })
           .then(function () { return refreshGroups(); })
           .then(render)
           .catch(function () { refreshGroups().then(render); });
@@ -772,21 +772,6 @@
     if (server.snapshot) state.snapshotText = JSON.stringify(server.snapshot, null, 2);
   }
 
-  function api(method, url, body) {
-    var headers = { accept: "application/json" };
-    var options = { method: method, headers: headers, cache: "no-store" };
-    if (body !== undefined) {
-      headers["content-type"] = "application/json";
-      options.body = JSON.stringify(body);
-    }
-    return fetch(url, options).then(function (response) {
-      return response.json().catch(function () {
-        return {};
-      }).then(function (data) {
-        return { status: response.status, data: data || {} };
-      });
-    });
-  }
 
   function authRedirect(status) {
     if (status !== 401) return false;
@@ -848,7 +833,7 @@
     var body = payload();
     // 登记弹窗不再问标题，后端又要求标题非空，用名称兜底。
     if (creating && !body.title) body.title = body.name;
-    api(creating ? "POST" : "PUT", url, body)
+    C.api(creating ? "POST" : "PUT", url, body)
       .then(function (result) {
         state.busy = false;
         var ok = showResult(result, creating ? "已登记" : "已保存");
@@ -872,7 +857,7 @@
     if (!server || state.busy) return;
     state.busy = true;
     ctrl.setBusy(true);
-    api("PUT", "/api/mcp-servers/" + encodeURIComponent(server.id), { snapshot_json: state.snapshotText })
+    C.api("PUT", "/api/mcp-servers/" + encodeURIComponent(server.id), { snapshot_json: state.snapshotText })
       .then(function (result) {
         state.busy = false;
         var ok = showResult(result, "已保存手填快照");
@@ -898,7 +883,7 @@
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
     button.textContent = "刷新中…";
-    api("POST", "/api/mcp-servers/" + encodeURIComponent(id) + "/refresh-snapshot")
+    C.api("POST", "/api/mcp-servers/" + encodeURIComponent(id) + "/refresh-snapshot")
       .then(function (result) {
         if (authRedirect(result.status)) return;
         var data = result.data;
@@ -936,7 +921,7 @@
     var dlg = srcEl && srcEl.closest ? srcEl.closest("[data-manage-dialog]") : null;
     
       state.busy = true;
-      api("DELETE", "/api/mcp-servers/" + encodeURIComponent(id))
+      C.api("DELETE", "/api/mcp-servers/" + encodeURIComponent(id))
         .then(function (result) {
           state.busy = false;
           if (authRedirect(result.status)) return;
@@ -978,7 +963,7 @@
   }
 
   function refreshGroups() {
-    return api("GET", "/api/groups?scope=mcp")
+    return C.api("GET", "/api/groups?scope=mcp")
       .then(function (result) {
         if (result.data && result.data.ok === true) state.groups = result.data.groups || [];
       })
@@ -1013,7 +998,7 @@
         }
         state.busy = true;
         ctrl.setBusy(true);
-        api("POST", "/api/groups", { scope: "mcp", name: name })
+        C.api("POST", "/api/groups", { scope: "mcp", name: name })
           .then(function (result) {
             state.busy = false;
             if (authRedirect(result.status)) return;
@@ -1050,7 +1035,7 @@
         }
         state.busy = true;
         ctrl.setBusy(true);
-        api("PATCH", "/api/groups/" + encodeURIComponent(group.id), { name: name })
+        C.api("PATCH", "/api/groups/" + encodeURIComponent(group.id), { name: name })
           .then(function (result) {
             state.busy = false;
             if (authRedirect(result.status)) return;
@@ -1077,7 +1062,7 @@
     var slotScope = activeTab === "skills" || activeTab === "api" ? activeTab : "mcp";
     
       state.busy = true;
-      api("DELETE", "/api/groups/" + encodeURIComponent(group.id))
+      C.api("DELETE", "/api/groups/" + encodeURIComponent(group.id))
         .then(function (result) {
           state.busy = false;
           if (authRedirect(result.status)) return;
@@ -1136,14 +1121,7 @@
     });
   }
 
-  function findLocalGroup(scope, id) {
-    var store = localStore(scope);
-    if (!store) return null;
-    return store.groups.find(function (group) {
-      return group.id === id;
-    });
-  }
-
+  
   function authOptions(current) {
     return ["无", "Bearer 令牌", "Bearer API Key", "API Key", "Admin Token", "OAuth"]
       .map(function (option) {
@@ -1243,7 +1221,7 @@
         }
         var collection = scope === "skills" ? "/api/extras/skills" : "/api/extras/apis";
         ctrl.setBusy(true);
-        api(editing ? "PATCH" : "POST", editing ? collection + "/" + encodeURIComponent(item.id) : collection, payload)
+        C.api(editing ? "PATCH" : "POST", editing ? collection + "/" + encodeURIComponent(item.id) : collection, payload)
           .then(function (result) {
             if (authRedirect(result.status)) return;
             var saved = result.data && (scope === "skills" ? result.data.skill : result.data.api);
@@ -1304,28 +1282,13 @@
     });
   }
 
-  function deleteLocalGroup(scope, group) {
-    
-      var store = localStore(scope);
-      if (!store) return;
-      store.groups = store.groups.filter(function (item) {
-        return item.id !== group.id;
-      });
-      store.items.forEach(function (item) {
-        if (item.group_id === group.id) item.group_id = null;
-      });
-      state.notice = "已删除分组";
-      state.noticeKind = "ok";
-      render();
-    
-  }
-
+  
   function deleteLocalItem(scope, item) {
     
       var store = localStore(scope);
       if (!store) return;
       var collection = scope === "skills" ? "/api/extras/skills" : "/api/extras/apis";
-      api("DELETE", collection + "/" + encodeURIComponent(item.id))
+      C.api("DELETE", collection + "/" + encodeURIComponent(item.id))
         .then(function (result) {
           if (authRedirect(result.status)) return;
           if (!result.data || result.data.ok !== true) {
@@ -1352,11 +1315,11 @@
 
   function load() {
     Promise.all([
-      api("GET", "/api/mcp-servers"),
-      api("GET", "/api/mcp-audit"),
-      api("GET", "/api/groups?scope=mcp"),
-      api("GET", "/api/extras/skills"),
-      api("GET", "/api/extras/apis"),
+      C.api("GET", "/api/mcp-servers"),
+      C.api("GET", "/api/mcp-audit"),
+      C.api("GET", "/api/groups?scope=mcp"),
+      C.api("GET", "/api/extras/skills"),
+      C.api("GET", "/api/extras/apis"),
     ])
       .then(function (results) {
         if (authRedirect(results[0].status) || authRedirect(results[1].status)) return;

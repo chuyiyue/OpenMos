@@ -8,25 +8,7 @@
     function p(n) { return (n < 10 ? "0" : "") + n; }
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
-  function val(ctrl, name) {
-    var el = ctrl.form.querySelector("[name=\"" + name + "\"]");
-    return el ? el.value.trim() : "";
-  }
 
-  function api(method, url, body) {
-    var headers = { accept: "application/json" };
-    var options = { method: method, headers: headers, cache: "no-store" };
-    if (body !== undefined) {
-      headers["content-type"] = "application/json";
-      options.body = JSON.stringify(body);
-    }
-    return fetch(url, options).then(function (response) {
-      return response
-        .json()
-        .catch(function () { return {}; })
-        .then(function (data) { return { status: response.status, data: data || {} }; });
-    });
-  }
 
   // ------------------------------------------------------------------ tasks
   var STATUS_OPTIONS = [
@@ -44,7 +26,7 @@
   function loadTasks() {
     if (taskState.loading) return;
     taskState.loading = true;
-    api("GET", "/api/tasks").then(function (res) {
+    C.api("GET", "/api/tasks").then(function (res) {
       taskState.loading = false;
       if (res.status === 401) { location.assign("/login.html?next=" + encodeURIComponent(location.pathname)); return; }
       if (!res.data.ok) { taskState.error = res.data.error || "任务读取失败"; render(); return; }
@@ -86,19 +68,19 @@
       bodyHtml: taskFields(item),
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
-        var title = val(ctrl, "title");
+        var title = C.val(ctrl, "title");
         if (!title) { ctrl.setError("请填写标题"); return; }
         var payload = {
           title: title,
-          from: val(ctrl, "from"),
-          assignee: val(ctrl, "assignee"),
-          note: val(ctrl, "note"),
-          status: val(ctrl, "status") || "queued",
+          from: C.val(ctrl, "from"),
+          assignee: C.val(ctrl, "assignee"),
+          note: C.val(ctrl, "note"),
+          status: C.val(ctrl, "status") || "queued",
         };
         ctrl.setBusy(true);
         var request = editing
-          ? api("PATCH", "/api/tasks/" + encodeURIComponent(item.id), payload)
-          : api("POST", "/api/tasks", payload);
+          ? C.api("PATCH", "/api/tasks/" + encodeURIComponent(item.id), payload)
+          : C.api("POST", "/api/tasks", payload);
         request.then(function (res) {
           if (!res.data.ok) { ctrl.setBusy(false); ctrl.setError(res.data.error || "保存失败"); return; }
           ctrl.close();
@@ -112,7 +94,7 @@
   }
 
   function completeTask(item) {
-    api("POST", "/api/tasks/" + encodeURIComponent(item.id) + "/complete").then(function (res) {
+    C.api("POST", "/api/tasks/" + encodeURIComponent(item.id) + "/complete").then(function (res) {
       if (!res.data.ok) { taskState.error = res.data.error || "操作失败"; render(); return; }
       refreshTasks();
     }).catch(function () {
@@ -123,7 +105,7 @@
 
   function deleteTask(item, anchor) {
     
-      api("DELETE", "/api/tasks/" + encodeURIComponent(item.id)).then(function (res) {
+      C.api("DELETE", "/api/tasks/" + encodeURIComponent(item.id)).then(function (res) {
         if (!res.data.ok) { taskState.error = res.data.error || "删除失败"; render(); return; }
         C.closeCurrentOverlay();
         refreshTasks();
@@ -237,7 +219,7 @@
   }
 
   function setDefaultCalendar(item) {
-    api("PATCH", "/api/calendar/calendars/" + encodeURIComponent(item.id), { is_default: true }).then(function (res) {
+    C.api("PATCH", "/api/calendar/calendars/" + encodeURIComponent(item.id), { is_default: true }).then(function (res) {
       setNotice(res.data.ok ? "已设为默认日历" : (res.data.error || "设置失败"), !res.data.ok);
       cal.loaded = false;
       loadCalendar();
@@ -247,7 +229,7 @@
   function refreshCalendarNow(item) {
     setNotice("正在刷新订阅…", false);
     render();
-    api("POST", "/api/calendar/calendars/" + encodeURIComponent(item.id) + "/refresh").then(function (res) {
+    C.api("POST", "/api/calendar/calendars/" + encodeURIComponent(item.id) + "/refresh").then(function (res) {
       var sync = res.data.sync || {};
       setNotice(res.data.ok ? (sync.ok ? "刷新完成：新增 " + (sync.added || 0) + "、更新 " + (sync.updated || 0) + "、删除 " + (sync.deleted || 0) : "刷新失败：" + (sync.error || "未知错误")) : (res.data.error || "刷新失败"), !(res.data.ok && sync.ok));
       cal.loaded = false;
@@ -257,7 +239,7 @@
 
   function deleteCalendar(item, anchor) {
     
-      api("DELETE", "/api/calendar/calendars/" + encodeURIComponent(item.id)).then(function (res) {
+      C.api("DELETE", "/api/calendar/calendars/" + encodeURIComponent(item.id)).then(function (res) {
         setNotice(res.data.ok ? "日历已删除" : (res.data.error || "删除失败"), !res.data.ok);
         C.closeCurrentOverlay();
         cal.loaded = false;
@@ -293,13 +275,13 @@
 
   function editEventInstance(inst, scope) {
     if (scope === "single") {
-      api("GET", "/api/calendar/events/" + encodeURIComponent(inst.event_id)).then(function (res) {
+      C.api("GET", "/api/calendar/events/" + encodeURIComponent(inst.event_id)).then(function (res) {
         openEditEvent(inst, res.data.ok ? res.data.event : null);
       });
       return;
     }
     inst.scope = scope;
-    api("GET", "/api/calendar/events/" + encodeURIComponent(inst.master_id)).then(function (res) {
+    C.api("GET", "/api/calendar/events/" + encodeURIComponent(inst.master_id)).then(function (res) {
       openEditEvent(inst, res.data.ok ? res.data.event : null);
     });
   }
@@ -308,7 +290,7 @@
     var doDelete = function () {
       var url = "/api/calendar/events/" + encodeURIComponent(inst.is_exception && scope === "instance" ? inst.event_id : inst.master_id);
       if (scope === "instance" && !inst.is_exception) url += "?scope=instance&instance_start=" + encodeURIComponent(inst.start);
-      api("DELETE", url).then(function (res) {
+      C.api("DELETE", url).then(function (res) {
         setNotice(res.data.ok ? "日程已删除" : (res.data.error || "删除失败"), !res.data.ok);
         C.closeCurrentOverlay();
         cal.loaded = false;
@@ -406,9 +388,9 @@
     var from = new Date(Date.UTC(cal.year, cal.month, 1) - 7 * 86400000).toISOString();
     var to = new Date(Date.UTC(cal.year, cal.month + 1, 1) + 7 * 86400000).toISOString();
     Promise.all([
-      api("GET", "/api/calendar/calendars"),
-      api("GET", "/api/calendar/events?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to)),
-      api("GET", "/api/calendar/feeds"),
+      C.api("GET", "/api/calendar/calendars"),
+      C.api("GET", "/api/calendar/events?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to)),
+      C.api("GET", "/api/calendar/feeds"),
     ]).then(function (results) {
       cal.loading = false;
       if (results[0].status === 401) { location.assign("/login.html?next=" + encodeURIComponent(location.pathname + "#calendar")); return; }
@@ -604,14 +586,14 @@
         "<label>或选择文件<input type=\"file\" name=\"ics_file\" accept=\".ics,text/calendar\" /></label></div>",
       submitLabel: "添加",
       onSubmit: function (c) {
-        var kind = val(c, "kind");
-        var name = val(c, "name");
+        var kind = C.val(c, "kind");
+        var name = C.val(c, "name");
         if (!name) { c.setError("请填写名称"); return; }
         if (kind === "mirror") {
-          var url = val(c, "source_url");
+          var url = C.val(c, "source_url");
           if (!/^https?:\/\//i.test(url)) { c.setError("请填写 http 或 https 的 ICS 链接"); return; }
           c.setBusy(true);
-          api("POST", "/api/calendar/calendars", { name: name, kind: "mirror", source_url: url }).then(function (res) {
+          C.api("POST", "/api/calendar/calendars", { name: name, kind: "mirror", source_url: url }).then(function (res) {
             c.setBusy(false);
             if (!res.data.ok) { c.setError(res.data.error || "添加失败"); return; }
             var sync = res.data.sync || {};
@@ -623,10 +605,10 @@
           return;
         }
         if (kind === "import") {
-          var ics = val(c, "ics");
+          var ics = C.val(c, "ics");
           if (!ics) { c.setError("请粘贴 ICS 内容或选择文件"); return; }
           c.setBusy(true);
-          api("POST", "/api/calendar/import", { new_calendar_name: name, ics: ics }).then(function (res) {
+          C.api("POST", "/api/calendar/import", { new_calendar_name: name, ics: ics }).then(function (res) {
             c.setBusy(false);
             if (!res.data.ok) { c.setError(res.data.error || "导入失败"); return; }
             var report = res.data.import || {};
@@ -640,7 +622,7 @@
           return;
         }
         c.setBusy(true);
-        api("POST", "/api/calendar/calendars", { name: name, kind: "native", color: val(c, "color") || "#CC785C", timezone: val(c, "timezone") || browserTz }).then(function (res) {
+        C.api("POST", "/api/calendar/calendars", { name: name, kind: "native", color: C.val(c, "color") || "#CC785C", timezone: C.val(c, "timezone") || browserTz }).then(function (res) {
           c.setBusy(false);
           if (!res.data.ok) { c.setError(res.data.error || "添加失败"); return; }
           setNotice("日历已添加", false);
@@ -684,10 +666,10 @@
         "<label>时区<input name=\"timezone\" maxlength=\"64\" value=\"" + C.escapeHtml(item.timezone || browserTz) + "\" autocomplete=\"off\" /></label>",
       submitLabel: "保存",
       onSubmit: function (c) {
-        var name = val(c, "name");
+        var name = C.val(c, "name");
         if (!name) { c.setError("请填写名称"); return; }
         c.setBusy(true);
-        api("PATCH", "/api/calendar/calendars/" + encodeURIComponent(item.id), { name: name, color: val(c, "color"), timezone: val(c, "timezone") }).then(function (res) {
+        C.api("PATCH", "/api/calendar/calendars/" + encodeURIComponent(item.id), { name: name, color: C.val(c, "color"), timezone: C.val(c, "timezone") }).then(function (res) {
           c.setBusy(false);
           if (!res.data.ok) { c.setError(res.data.error || "保存失败"); return; }
           setNotice("日历已更新", false);
@@ -748,18 +730,18 @@
   }
 
   function readEventForm(c) {
-    var tzid = val(c, "tzid") || browserTz;
+    var tzid = C.val(c, "tzid") || browserTz;
     var allDay = c.form.querySelector("[name=\"all_day\"]").checked;
-    var startParts = parseLocalInput(val(c, "start"));
-    var endParts = parseLocalInput(val(c, "end"));
+    var startParts = parseLocalInput(C.val(c, "start"));
+    var endParts = parseLocalInput(C.val(c, "end"));
     if (!startParts || !endParts) return { error: "请填写完整的开始和结束时间" };
     var payload = {
-      title: val(c, "title"),
-      calendar_id: val(c, "calendar_id"),
+      title: C.val(c, "title"),
+      calendar_id: C.val(c, "calendar_id"),
       all_day: allDay,
       tzid: tzid,
-      location: val(c, "location"),
-      description: val(c, "description"),
+      location: C.val(c, "location"),
+      description: C.val(c, "description"),
     };
     if (allDay) {
       payload.start = dateKeyOf(startParts.y, startParts.mo, startParts.d);
@@ -768,7 +750,7 @@
       payload.start = new Date(wallToUtcMs(startParts.y, startParts.mo, startParts.d, startParts.h, startParts.mi, tzid)).toISOString();
       payload.end = new Date(wallToUtcMs(endParts.y, endParts.mo, endParts.d, endParts.h, endParts.mi, tzid)).toISOString();
     }
-    payload.rrule = buildRrule(val(c, "repeat"), val(c, "until"), startParts);
+    payload.rrule = buildRrule(C.val(c, "repeat"), C.val(c, "until"), startParts);
     if (!payload.title) return { error: "请填写标题" };
     return { payload: payload };
   }
@@ -784,7 +766,7 @@
         var read = readEventForm(c);
         if (read.error) { c.setError(read.error); return; }
         c.setBusy(true);
-        api("POST", "/api/calendar/events", read.payload).then(function (res) {
+        C.api("POST", "/api/calendar/events", read.payload).then(function (res) {
           c.setBusy(false);
           if (!res.data.ok) { c.setError(res.data.error || "添加失败"); return; }
           var conflicts = res.data.conflicts || [];
@@ -798,7 +780,7 @@
   }
 
   function openEventDetail(inst) {
-    api("GET", "/api/calendar/events/" + encodeURIComponent(inst.master_id)).then(function (res) {
+    C.api("GET", "/api/calendar/events/" + encodeURIComponent(inst.master_id)).then(function (res) {
       var ev = res.data.ok ? res.data.event : null;
       var owner = calById(inst.calendar_id);
       var facts = [
@@ -855,7 +837,7 @@
           url = "/api/calendar/events/" + encodeURIComponent(ev ? ev.id : inst.event_id);
         }
         c.setBusy(true);
-        api("PATCH", url, payload).then(function (res) {
+        C.api("PATCH", url, payload).then(function (res) {
           c.setBusy(false);
           if (!res.data.ok) { c.setError(res.data.error || "保存失败"); return; }
           setNotice("日程已保存", false);
@@ -879,10 +861,10 @@
         "<p class=\"subtle\">链接里的令牌就是凭证，只在创建时显示一次；哪台设备丢了就吊销哪条</p>",
       submitLabel: "创建",
       onSubmit: function (c) {
-        var name = val(c, "name");
+        var name = C.val(c, "name");
         if (!name) { c.setError("请填写设备名称"); return; }
         c.setBusy(true);
-        api("POST", "/api/calendar/feeds", { name: name, calendar_id: val(c, "calendar_id") || null }).then(function (res) {
+        C.api("POST", "/api/calendar/feeds", { name: name, calendar_id: C.val(c, "calendar_id") || null }).then(function (res) {
           c.setBusy(false);
           if (!res.data.ok) { c.setError(res.data.error || "创建失败"); return; }
           c.showResult("<p>订阅地址只显示这一次，请立刻复制到设备日历里</p>" + C.copyLine(res.data.feed.url, "复制订阅地址"), "完成");
@@ -902,7 +884,7 @@
       danger: true,
     }).then(function (yes) {
       if (!yes) return;
-      api("DELETE", "/api/calendar/feeds/" + encodeURIComponent(feed.id)).then(function (res) {
+      C.api("DELETE", "/api/calendar/feeds/" + encodeURIComponent(feed.id)).then(function (res) {
         setNotice(res.data.ok ? "订阅已吊销" : (res.data.error || "吊销失败"), !res.data.ok);
         C.closeCurrentOverlay();
         cal.loaded = false;

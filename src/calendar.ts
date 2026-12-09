@@ -6,14 +6,11 @@
 import { randomToken, sha256Hex } from "./auth";
 import type { D1Database } from "./env";
 import { prepare } from "./registry";
+import { rowsOf, StatusError } from "./util";
+import { bytesToHex } from "./util";
+import { newIdHex as newId } from "./util";
 
-export class CalError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
+export class CalError extends StatusError {}
 
 export interface CalendarRow {
   id: string;
@@ -87,20 +84,6 @@ export interface Instance {
 const MAX_WINDOW_MS = 395 * 24 * 60 * 60 * 1000; // 13 months
 const MAX_INSTANCES_PER_EVENT = 1000;
 const MAX_GENERATED = 10000;
-
-function rowsOf<T>(value: { results?: T[] } | T[] | null | undefined): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray(value.results)) return value.results;
-  return [];
-}
-
-function newId(prefix: string): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
-  return prefix + hex;
-}
 
 export function toIso(ms: number): string {
   return new Date(ms).toISOString();
@@ -213,11 +196,6 @@ export function localToUtc(y: number, mo: number, d: number, h: number, mi: numb
   utc = guess - tzOffsetMs(utc, tzid);
   return utc;
 }
-
-function localPartsToUtc(p: LocalParts, tzid: string): number {
-  return localToUtc(p.y, p.mo, p.d, p.h, p.mi, p.s, tzid);
-}
-
 function addDays(y: number, mo: number, d: number, days: number): { y: number; mo: number; d: number } {
   const t = new Date(Date.UTC(y, mo - 1, d + days));
   return { y: t.getUTCFullYear(), mo: t.getUTCMonth() + 1, d: t.getUTCDate() };

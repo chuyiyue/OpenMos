@@ -36,20 +36,6 @@
   ];
   var RING_LEN = 100; // pathLength 归一化后的圆环总长
 
-  function api(method, url, body) {
-    var headers = { accept: "application/json" };
-    var options = { method: method, headers: headers, cache: "no-store" };
-    if (body !== undefined) {
-      headers["content-type"] = "application/json";
-      options.body = JSON.stringify(body);
-    }
-    return fetch(url, options).then(function (response) {
-      return response
-        .json()
-        .catch(function () { return {}; })
-        .then(function (data) { return { status: response.status, data: data || {} }; });
-    });
-  }
 
   function rootEl() {
     return document.querySelector("[data-totp-root]");
@@ -131,7 +117,7 @@
   // ---------- 数据 ----------
 
   function loadGroups() {
-    return api("GET", "/api/vault/groups").then(function (result) {
+    return C.api("GET", "/api/vault/groups").then(function (result) {
       if (result.data && result.data.ok && Array.isArray(result.data.groups)) {
         S.groups = result.data.groups;
         paint();
@@ -161,7 +147,7 @@
         var name = input ? input.value.trim() : "";
         if (!name) { ctrl.setError("请填写分组名"); return; }
         ctrl.setBusy(true);
-        api(editing ? "PATCH" : "POST", editing ? "/api/vault/groups/" + encodeURIComponent(group.id) : "/api/vault/groups", { name: name })
+        C.api(editing ? "PATCH" : "POST", editing ? "/api/vault/groups/" + encodeURIComponent(group.id) : "/api/vault/groups", { name: name })
           .then(function (result) {
             ctrl.setBusy(false);
             if (!result.data || !result.data.ok) {
@@ -195,7 +181,7 @@
           danger: true,
         }).then(function (yes) {
           if (!yes) return;
-          api("DELETE", "/api/vault/groups/" + encodeURIComponent(group.id)).then(function (result) {
+          C.api("DELETE", "/api/vault/groups/" + encodeURIComponent(group.id)).then(function (result) {
             if (result.data && result.data.ok) {
               loadGroups();
               loadEntries();
@@ -204,7 +190,7 @@
         });
       },
       onReorder: function (ids) {
-        api("POST", "/api/vault/groups/reorder", { ids: ids }).then(function (result) {
+        C.api("POST", "/api/vault/groups/reorder", { ids: ids }).then(function (result) {
           if (result.data && result.data.ok) loadGroups();
         });
       },
@@ -215,7 +201,7 @@
   }
 
   function loadEntries() {
-    return api("GET", "/api/vault/totp").then(function (result) {
+    return C.api("GET", "/api/vault/totp").then(function (result) {
       if (result.data && result.data.ok && Array.isArray(result.data.entries)) {
         S.entries = result.data.entries;
         S.vaultKeySet = result.data.vaultKeySet !== false;
@@ -241,7 +227,7 @@
   function fetchCodes() {
     if (S.fetchingCodes || !S.entries || !S.entries.length) return;
     S.fetchingCodes = true;
-    api("GET", "/api/vault/totp/codes").then(function (result) {
+    C.api("GET", "/api/vault/totp/codes").then(function (result) {
       S.fetchingCodes = false;
       if (result.data && result.data.ok && Array.isArray(result.data.entries)) {
         var map = {};
@@ -695,7 +681,7 @@
           ai_read: formVal(c.form, "ai_read") === "1",
         };
         c.setBusy(true);
-        api("POST", "/api/vault/totp", payload).then(function (result) {
+        C.api("POST", "/api/vault/totp", payload).then(function (result) {
           c.setBusy(false);
           if (result.data && result.data.ok) {
             c.close();
@@ -800,7 +786,7 @@
     function loadManageSecret(notify) {
       if (!secretInput0 || secretInput0.getAttribute("data-loaded")) return;
       if (eyeBtn0) eyeBtn0.disabled = true;
-      api("POST", "/api/vault/reveal", { kind: "totp", id: entry.id }).then(function (result) {
+      C.api("POST", "/api/vault/reveal", { kind: "totp", id: entry.id }).then(function (result) {
         if (eyeBtn0) eyeBtn0.disabled = false;
         if (!dialog.isConnected) return;
         var value = result.data && result.data.ok && result.data.reveal ? result.data.reveal.value : null;
@@ -848,7 +834,7 @@
       }
 
       if (target.closest("[data-totp-delete]")) {
-        api("DELETE", "/api/vault/totp/" + encodeURIComponent(entry.id)).then(function (result) {
+        C.api("DELETE", "/api/vault/totp/" + encodeURIComponent(entry.id)).then(function (result) {
           if (result.data && result.data.ok) {
             ctrl.close();
             C.toast("已删除");
@@ -875,7 +861,7 @@
           note: formVal(dialog, "note"),
           ai_read: formVal(dialog, "ai_read") === "1",
         };
-        api("PATCH", "/api/vault/totp/" + encodeURIComponent(entry.id), payload).then(function (result) {
+        C.api("PATCH", "/api/vault/totp/" + encodeURIComponent(entry.id), payload).then(function (result) {
           if (result.data && result.data.ok) {
             ctrl.close();
             C.toast("已保存");
@@ -1368,7 +1354,7 @@
       var payload = { content: content };
       if (pwEl && pwEl.value) payload.password = pwEl.value;
       setIoError("");
-      api("POST", "/api/vault/totp/import/preview", payload).then(function (result) {
+      C.api("POST", "/api/vault/totp/import/preview", payload).then(function (result) {
         if (result.data && result.data.ok && Array.isArray(result.data.items)) {
           ioState.preview = result.data;
           ioState.selected = {};
@@ -1459,7 +1445,7 @@
       if (target.closest("[data-io-import]")) {
         var entries = selectedEntries();
         if (!entries.length) return;
-        api("POST", "/api/vault/totp/import/confirm", { entries: entries }).then(function (result) {
+        C.api("POST", "/api/vault/totp/import/confirm", { entries: entries }).then(function (result) {
           if (result.data && result.data.ok) {
             var imported = typeof result.data.imported === "number" ? result.data.imported : entries.length;
             var skipped = typeof result.data.skipped === "number" ? result.data.skipped : 0;
@@ -1486,7 +1472,7 @@
         if (scope === "group") payload2.group_id = S.groupFilter === "__none__" ? null : S.groupFilter;
         if (encrypt && pwEl2) payload2.password = pwEl2.value;
         setExpError("");
-        api("POST", "/api/vault/totp/export", payload2).then(function (result) {
+        C.api("POST", "/api/vault/totp/export", payload2).then(function (result) {
           if (result.data && result.data.ok && typeof result.data.content === "string") {
             var blob = new Blob([result.data.content], { type: "application/octet-stream" });
             var url = URL.createObjectURL(blob);
