@@ -17,6 +17,14 @@
 
 import { AgendaError } from "./types";
 
+// 管理员可配的可信域白名单（默认不启用）：命中（含子域名）即放行该主机，
+// 否则走下方默认的域名校验。白名单只补强信任，不能拿来绕过 https 协议约束。
+export function trustedDomainAllows(trusted: string[] | null | undefined, hostname: string): boolean {
+  if (!trusted || trusted.length === 0) return false;
+  const host = hostname.toLowerCase().trim().replace(/\.$/, "");
+  return trusted.some((domain) => host === domain || host.endsWith("." + domain));
+}
+
 export const AGENDA_FETCH_MAX_ATTEMPTS = 3;
 export const AGENDA_FETCH_BACKOFF_BASE_MS = 400;
 export const AGENDA_FETCH_BACKOFF_MAX_MS = 8_000;
@@ -30,6 +38,8 @@ export interface AgendaFetchOptions {
   // 凭据已刷新、可以重试原请求。
   onUnauthorized?: () => Promise<boolean>;
   fetchImpl?: typeof fetch;
+  // 管理员可配的可信域白名单（默认 null = 不启用）；重定向每一跳都适用。
+  trustedDomains?: string[] | null;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -103,8 +113,9 @@ function checkHost(hostname: string): HostVerdict {
   return { ok: true };
 }
 
-// 出站地址白名单校验：仅 HTTPS、默认端口、无 userinfo、主机合法。
-export function assertSafeHttpsUrl(raw: string): URL {
+// 出站地址白名单校验：仅 HTTPS、默认端口、无 userinfo、主机合法。trusted 非空
+// 且命中时放行该主机（管理员显式信任），否则走默认域名校验。
+export function assertSafeHttpsUrl(raw: string, trusted?: string[] | null): URL {
   let url: URL;
   try {
     url = new URL(raw.trim());
@@ -114,8 +125,11 @@ export function assertSafeHttpsUrl(raw: string): URL {
   if (url.protocol !== "https:") throw new AgendaError(400, "ssrf", "仅支持 https:// 的订阅地址");
   if (url.username || url.password) throw new AgendaError(400, "ssrf", "地址里不能带用户名密码");
   if (url.port && url.port !== "443") throw new AgendaError(400, "ssrf", "仅支持默认端口");
-  const verdict = checkHost(url.hostname.replace(/^\[|\]$/g, ""));
-  if (!verdict.ok) throw new AgendaError(400, "ssrf", "订阅地址被拒绝：" + (verdict.reason ?? "不安全的主机"));
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  if (!trustedDomainAllows(trusted, host)) {
+    const verdict = checkHost(host);
+    if (!verdict.ok) throw new AgendaError(400, "ssrf", "订阅地址被拒绝：" + (verdict.reason ?? "不安全的主机"));
+  }
   return url;
 }
 
@@ -174,7 +188,7 @@ export async function agendaFetchSafe(
   init: RequestInit,
   options: AgendaFetchOptions = {},
 ): Promise<{ response: Response; finalUrl: URL }> {
-  let url = assertSafeHttpsUrl(rawUrl);
+  let url = assertSafeHttpsUrl(rawUrl, options.trustedDomains);
   for (let hop = 0; hop <= AGENDA_MAX_REDIRECTS; hop += 1) {
     const response = await agendaFetchRaw(url, { ...init, redirect: "manual" }, options);
     if (response.status >= 300 && response.status < 400) {
@@ -183,8 +197,8 @@ export async function agendaFetchSafe(
       if (hop === AGENDA_MAX_REDIRECTS) {
         throw new AgendaError(502, "ssrf", "重定向次数超出上限");
       }
-      // 相对 Location 以当前地址为基准解析，再整体重新校验。
-      url = assertSafeHttpsUrl(new URL(location, url.toString()).toString());
+      // 相对 Location 以当前地址为基准解析，再整体重新校验（白名单同样逐跳适用）。
+      url = assertSafeHttpsUrl(new URL(location, url.toString()).toString(), options.trustedDomains);
       continue;
     }
     return { response, finalUrl: url };

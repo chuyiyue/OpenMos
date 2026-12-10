@@ -1,7 +1,7 @@
 // 日程与待办聚合（Agenda）的共享类型与错误口径（方案 §5–§7）。
 // 只读接入：所有事项来自第三方，OpenMos 是聚合、缓存与提醒网关。
 
-import type { D1Database } from "../env";
+import type { D1Database, Env } from "../env";
 import { StatusError } from "../util";
 
 // 同步错误分类。错误码持久化在 agenda_sync_state.error_code，驱动引擎的
@@ -145,7 +145,11 @@ export interface SyncPage {
   nextPageToken: string | null;
   nextCursor: string | null;
   // 仅当本页收尾且完整快照已到手时为 true：引擎才会提交 generation 删除。
+  // 注意：带服务游标（syncToken/deltaLink/updatedMin）的增量响应只含变更，
+  // 不是完整快照，必须为 false——否则引擎会把未变更事项误墓碑。
   snapshotComplete: boolean;
+  // 服务游标失效（如 Google 410 Gone）：引擎清空游标，下一轮安全全量重同步。
+  cursorLost?: boolean;
   // 304 类未变更：提交成功但不提升 generation、不做缺失删除。
   unchanged?: boolean;
   etag: string | null;
@@ -161,6 +165,7 @@ export interface ConnectionResult {
 // access token），只在同步生命周期内存活，不落日志、不回传前端。
 export interface ProviderContext {
   db: D1Database;
+  env: Env;
   account: AgendaAccountRow;
   credential: string | null;
   now: number;
