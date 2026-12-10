@@ -597,9 +597,9 @@
   // moment they are flipped, PATCH with the complete set). The host only
   // picks where it opens (centered dialog vs side panel) and passes an
   // onChanged(message) callback so its own list can refresh.
-  // Permission model: a read/write matrix over ten domains plus three
-  // advanced domains (agents_other / soul_other / totp), each also a
-  // read/write pair in its own separate menu. The server stores
+  // Permission model: a read/write matrix over the domains plus the
+  // advanced domains (agents_other / soul_other / totp / agenda_reminders),
+  // each also a read/write pair in its own separate menu. The server stores
   // permissions as an object ({domain: {read, write}, ..., advanced:
   // {key: {read, write}}}); rows that have not been re-saved yet may still
   // carry the legacy array form or the old boolean advanced switches,
@@ -615,6 +615,7 @@
     ["soul", "Soul"],
     ["tasks", "任务"],
     ["calendar", "日历"],
+    ["agenda", "日程聚合"],
     ["vault", "保险库"],
     ["machines", "云计算资源"],
   ];
@@ -622,6 +623,7 @@
     ["agents_other", "操作其他 Agent"],
     ["soul_other", "操作其他 Soul"],
     ["totp", "操作2FA"],
+    ["agenda_reminders", "读取日程提醒"],
   ];
   // Legacy triple list ([key, label, hint]) kept for the permDomains export.
   var PERM_DOMAINS = [
@@ -633,6 +635,7 @@
     ["soul_write_any", "代写他人 Soul", "写入其他 Agent 的 Soul，默认不给任何 Agent"],
     ["tasks", "任务", "任务的查看与处理"],
     ["calendar", "日历", "日程的查看与编辑"],
+    ["agenda", "日程聚合", "聚合日程与待办的只读查询（agenda_* 工具）"],
     ["vault", "保险库", "保险库条目的取用"],
     ["machines", "云计算资源", "服务器、云主机与 Workers 的状态与操作"],
   ];

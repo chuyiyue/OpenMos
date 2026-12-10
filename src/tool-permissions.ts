@@ -74,6 +74,20 @@ export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
   vault_2fa_list: { advanced: { key: "totp", op: "read" } },
   vault_2fa_get_code: { advanced: { key: "totp", op: "read" } },
   tasks_get: { domain: "tasks", op: "read" },
+  // ---- agenda（P0-C 只读聚合）----
+  // agenda.read 域门 + handler 内的 agenda_meta 数据源级访问限制
+  //（mcp_agent_sources，缺省不限制）；查询层服务端过滤，未授权集合不泄露。
+  agenda_list: { domain: "agenda", op: "read" },
+  agenda_today: { domain: "agenda", op: "read" },
+  agenda_upcoming: { domain: "agenda", op: "read" },
+  agenda_search: { domain: "agenda", op: "read" },
+  agenda_get_item: { domain: "agenda", op: "read" },
+  agenda_list_todos: { domain: "agenda", op: "read" },
+  agenda_list_countdowns: { domain: "agenda", op: "read" },
+  agenda_list_sources: { domain: "agenda", op: "read" },
+  // 提醒规则读取是纯高级域工具：只认 agenda_reminders.read（写预留，
+  // 本阶段没有 agenda.reminders.write 工具）。
+  agenda_list_reminders: { advanced: { key: "agenda_reminders", op: "read" } },
   // 操作其他 Agent 是纯高级域工具：只认 agents_other，不挂任何普通域。
   // 「只能操作其他 Agent」的自我门分两层判，见文件头。
   agents_list: { advanced: { key: "agents_other", op: "read" } },
@@ -128,6 +142,7 @@ const ADVANCED_LABEL: Record<AdvancedPermission, string> = {
   agents_other: "操作其他 Agent",
   soul_other: "操作其他 Soul",
   totp: "操作2FA",
+  agenda_reminders: "读取日程提醒",
 };
 
 // tools/list 的可见性：域权限与高级域要求都要过。Soul 归属门与 agents

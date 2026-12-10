@@ -56,6 +56,8 @@ import { syncDueMirrors } from "./calendar";
 import { migrateLegacyAgenda } from "./agenda/migrate";
 import { sweepDueAgendaSyncs } from "./agenda/sync";
 import { handleAgendaOauthCallback, handleAgendaRequest } from "./agenda/agenda-http";
+import { handleAgendaFeed } from "./agenda/p0c-http";
+import { sweepDueReminderJobs } from "./agenda/reminders";
 import { refreshActiveSnapshots } from "./registry";
 import { issueSession, publicUser, requireAdminUser } from "./session";
 import { getAvatarData } from "./avatar";
@@ -109,6 +111,9 @@ export default {
       // this stays ahead of the session gate like login and the TOTP ticket.
       const feed = /^\/cal\/([A-Za-z0-9_-]+)\.ics$/.exec(path);
       if (feed && feed[1]) return handleCalendarFeed(request, env, feed[1]);
+      // Agenda 只读聚合订阅 feed（P0-C）：同一口径——令牌即凭据，会话门之前。
+      const agendaFeed = /^\/agenda\/feed\/([A-Za-z0-9_-]+)\.ics$/.exec(path);
+      if (agendaFeed && agendaFeed[1]) return handleAgendaFeed(request, env, agendaFeed[1]);
 
       // GitHub OAuth: the config probe is anonymous and start/callback are
       // a cross-site redirect pair, so they stay ahead of the session gate.
@@ -236,8 +241,11 @@ export default {
       // 两者的失败都只写状态、保留缓存，不影响本轮其它任务。
       await migrateLegacyAgenda(env, Date.now());
       await sweepDueAgendaSyncs(env, Date.now());
+      // 提醒扫描与聚合同步共用这轮 cron（小时触发，不新增 cron trigger）：
+      // 同步先重算任务，扫描再发送，天然按新版本执行。
+      await sweepDueReminderJobs(env, Date.now());
     } catch {
-      // 聚合迁移/同步失败留给下一轮 cron；缓存不受影响。
+      // 聚合迁移/同步/提醒失败留给下一轮 cron；缓存与任务状态不受影响。
     }
     try {
       await syncAllConnections(env.DB, vaultKeyOf(env), Date.now());
