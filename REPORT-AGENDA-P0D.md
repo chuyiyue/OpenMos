@@ -1,7 +1,7 @@
 # REPORT-AGENDA-P0D — 日程与待办聚合网关 P0-D（兼容迁移、备份、首页和审计）
 
 - 分支：`task/agenda-p0d`，基底 main `cd226c6`（开工前核对一致，未变动）
-- 提交：feat 提交 `__FEAT_HASH__`，报告提交见 git log 第二个 `docs(agenda): P0-D` 提交
+- 提交：feat 提交 `85ace1f`（28 文件，+2305/−27），本报告为第二个提交 `docs(agenda): P0-D 交付报告 REPORT-AGENDA-P0D`
 - git 身份核对：`user.name = chuyiyue`，`user.email = 92413270+chuyiyue@users.noreply.github.com`（`git config --local` 已核对）
 - 红线遵守：只做到本地提交，**未推分支、未建 PR、未合 main、未部署**；无新增依赖（wrangler 由 npx 临时拉起 4.173.0，playwright-core 1.65.1 + chromium-1255 复用机器既有缓存，仓库无 package.json）；未归档/未删除/未清理旧表；未动设置页 TOTP 的 `data-1p-ignore`；凭据只存 enc1: 密文或哈希；0079–0081 与旧表零改动；出站重试上限沿用 P0-A 出站层（未改动）
 
