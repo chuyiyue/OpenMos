@@ -82,7 +82,8 @@ const db = {
   },
 };
 
-for (const name of ["0006_calendar.sql", "0079_agenda.sql"]) {
+// P1 起 schema 追加 0083（capability 列）；回归脚本按最新迁移跑。
+for (const name of ["0006_calendar.sql", "0079_agenda.sql", "0083_agenda_p1.sql"]) {
   sqlite.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
 }
 
@@ -416,8 +417,8 @@ expectThrow("重定向到内网被拒", () => redirectPrivate, () => true);
 
 // --------------------------------------------------------------------------- Registry
 const descriptors = listProviderDescriptors();
-// P0-B 起内置 google / microsoft（P0-A 断言原为 ["ics"]，随注册表扩展更新）。
-expect("注册表声明内置适配器", descriptors.map((d) => d.id).sort(), ["google", "ics", "microsoft"]);
+// P0-B 起内置 google / microsoft；P1 起内置 caldav / todoist（断言随注册表扩展更新）。
+expect("注册表声明内置适配器", descriptors.map((d) => d.id).sort(), ["caldav", "google", "ics", "microsoft", "todoist"]);
 expect("ics 能力声明", descriptors[0].capabilities, { calendar: true, todos: false, incremental: false, webhook: false });
 expect("配置表单字段含密文订阅地址", descriptors[0].configFields.map((f) => [f.key, f.secret]), [["source_url", true]]);
 expect("getProvider(ics) 返回适配器", getProvider("ics") != null, true);

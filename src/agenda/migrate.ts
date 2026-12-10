@@ -10,6 +10,7 @@ import type { D1Database, Env } from "../env";
 import { prepare } from "../registry";
 import { newIdHex as newId, rowsOf } from "../util";
 import { sealCredential } from "./credentials";
+import { isAggregateFeedUrl } from "./accounts";
 
 export interface MigrationReport {
   migrated: number;
@@ -61,6 +62,13 @@ export async function migrateLegacyAgenda(env: Env, now: number): Promise<Migrat
       continue;
     }
     if (!cal.source_url) {
+      report.skipped += 1;
+      continue;
+    }
+    // 防循环（P1）：旧镜像若指向 OpenMos 自己的聚合订阅输出，跳过不迁移，
+    // 写上标记避免每轮重复判定。
+    if (isAggregateFeedUrl(cal.source_url)) {
+      await prepare(db, "INSERT INTO agenda_meta (key, value_json, updated_at) VALUES (?, '\"skipped_loop\"', ?) ON CONFLICT(key) DO NOTHING", [key, now]).run();
       report.skipped += 1;
       continue;
     }

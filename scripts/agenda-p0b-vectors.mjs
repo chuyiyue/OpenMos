@@ -85,7 +85,7 @@ const db = {
   },
 };
 
-for (const name of ["0001_admin_sessions.sql", "0003_admin_accounts.sql", "0023_user_ops.sql", "0079_agenda.sql", "0080_agenda_oauth.sql"]) {
+for (const name of ["0001_admin_sessions.sql", "0003_admin_accounts.sql", "0023_user_ops.sql", "0079_agenda.sql", "0080_agenda_oauth.sql", "0083_agenda_p1.sql"]) {
   sqlite.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
 }
 
@@ -587,7 +587,7 @@ expect("清空白名单即停用", await loadTrustedDomains(db), null);
 
 // --------------------------------------------------------------------------- 12. Registry
 const descriptors = listProviderDescriptors();
-expect("注册表含 ics/google/microsoft", descriptors.map((d) => d.id).sort(), ["google", "ics", "microsoft"]);
+expect("注册表含 ics/google/microsoft/caldav/todoist", descriptors.map((d) => d.id).sort(), ["caldav", "google", "ics", "microsoft", "todoist"]);
 const gDesc = descriptors.find((d) => d.id === "google");
 expect("google 能力与授权方式", [gDesc.auth.method, gDesc.capabilities], ["oauth", { calendar: true, todos: true, incremental: true, webhook: false }]);
 expect("getProvider(google/microsoft) 可用", [getProvider("google") != null, getProvider("microsoft") != null], [true, true]);

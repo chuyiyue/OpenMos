@@ -70,6 +70,8 @@ export interface AgendaSyncStateRow {
   lease_until: number | null;
   lease_token: number | null;
   page_token: string | null;
+  // P1：适配器探测到的实际服务能力（JSON 文本），显式记录降级，不假装支持。
+  capability: string | null;
 }
 
 export interface AgendaEventRow {
@@ -223,6 +225,10 @@ export interface SyncPage {
   cursorLost?: boolean;
   // 304 类未变更：提交成功但不提升 generation、不做缺失删除。
   unchanged?: boolean;
+  // P1：适配器探测到的实际能力（JSON 文本），如 {"incremental":true,
+  // "mode":"sync-token"}；引擎随游标一并提交到 agenda_sync_state.capability。
+  // 不支持增量 / VTODO 的服务在这里显式记录降级，绝不假装支持。
+  capabilities?: string | null;
   etag: string | null;
   lastModified: string | null;
 }

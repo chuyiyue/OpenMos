@@ -6,7 +6,7 @@
   var A = window.AgendaCore;
   var state = A.state;
 
-  var PROVIDER_LABELS = { ics: "ICS 订阅", google: "Google", microsoft: "Microsoft" };
+  var PROVIDER_LABELS = { ics: "ICS 订阅", google: "Google", microsoft: "Microsoft", caldav: "CalDAV", todoist: "Todoist" };
 
   var AUTH_STATUS = {
     pending: ["idle", "待授权"],
@@ -26,6 +26,9 @@
       '<button type="button" class="secondary" data-account-sync="' + C.escapeHtml(account.id) + '">立即同步</button> ';
     if (account.provider === "google" || account.provider === "microsoft") {
       actions += '<button type="button" class="secondary" data-account-authorize="' + C.escapeHtml(account.id) + '">授权</button> ';
+    }
+    if (account.provider === "caldav" || account.provider === "todoist") {
+      actions += '<button type="button" class="secondary" data-account-authorize="' + C.escapeHtml(account.id) + '">验证</button> ';
     }
     actions +=
       '<button type="button" class="secondary" data-account-toggle="' + C.escapeHtml(account.id) + '">' + (account.enabled ? "暂停" : "启用") + "</button> " +
@@ -56,6 +59,17 @@
       ["最后同步", source.last_synced_at ? C.escapeHtml(C.formatMinute(source.last_synced_at) || "未知") : "从未"],
     ];
     if (source.error_code) facts.push(["最近错误", C.escapeHtml(source.error_code + (source.error_message ? " · " + source.error_message : ""))]);
+    if (source.capability) {
+      try {
+        var cap = JSON.parse(source.capability);
+        var capText = cap.incremental ? (cap.mode === "sync-token" ? "增量（sync-token）" : "增量") : "全量 + ETag（无增量）";
+        if (cap.provider === "caldav") capText += cap.vtodo ? " · 含 VTODO" : " · 仅 VEVENT";
+        if (cap.webhook === false) capText += " · 无 webhook";
+        facts.push(["实际能力", capText]);
+      } catch (error) {
+        /* 能力记录不可解析就不展示，不影响其它事实 */
+      }
+    }
     if (account && account.provider === "google" || account && account.provider === "microsoft") {
       facts.push(["提醒", source.reminder_enabled ? "开" : "关"]);
     }
@@ -72,7 +86,7 @@
   function accountsSection() {
     var body = state.accounts.length
       ? C.list(state.accounts.map(accountCard).join(""))
-      : C.emptyState("还没有接入账户", "添加 ICS 订阅或连接 Google / Microsoft 后，同步会自动开始");
+      : C.emptyState("还没有接入账户", "添加 ICS 订阅、连接 Google / Microsoft、配置 CalDAV 或 Todoist 后，同步会自动开始");
     var add =
       '<button type="button" data-action="add-account">添加数据源</button>';
     return C.section("账户", state.accounts.length ? state.accounts.length + " 个" : "", body, add);

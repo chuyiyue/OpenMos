@@ -95,6 +95,7 @@ for (const name of [
   "0080_agenda_oauth.sql",
   "0081_agenda_p0c.sql",
   "0082_agenda_p0d.sql",
+  "0083_agenda_p1.sql",
 ]) {
   sqlite.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
 }
@@ -245,7 +246,7 @@ run("INSERT INTO agenda_feeds (id, label, token_hash, mode, collections_json, in
 
   // 全新库恢复 + 逐表核对（真实恢复链路，不是文档）。
   const fresh = new DatabaseSync(":memory:");
-  for (const name of ["0001_admin_sessions.sql", "0003_admin_accounts.sql", "0006_calendar.sql", "0008_tasks.sql", "0023_user_ops.sql", "0079_agenda.sql", "0080_agenda_oauth.sql", "0081_agenda_p0c.sql", "0082_agenda_p0d.sql"]) {
+  for (const name of ["0001_admin_sessions.sql", "0003_admin_accounts.sql", "0006_calendar.sql", "0008_tasks.sql", "0023_user_ops.sql", "0079_agenda.sql", "0080_agenda_oauth.sql", "0081_agenda_p0c.sql", "0082_agenda_p0d.sql", "0083_agenda_p1.sql"]) {
     fresh.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
   }
   const freshDb = {

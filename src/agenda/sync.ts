@@ -326,6 +326,8 @@ export async function syncCollection(
     let newEtag = baseInput.etag;
     let newLastModified = baseInput.lastModified;
     let newCursor = baseInput.cursor;
+    // P1 能力记录：适配器每页报告的探测结果，只在成功提交时落库。
+    let newCapability = state?.capability ?? null;
     let unchanged = true;
     let snapshotComplete = false;
 
@@ -342,6 +344,7 @@ export async function syncCollection(
       newLastModified = result.lastModified ?? newLastModified;
       // cursorLost（如 syncToken 410 失效）必须清空游标，不能用 ?? 兜住旧值。
       newCursor = result.cursorLost ? null : result.nextCursor ?? newCursor;
+      newCapability = result.capabilities ?? newCapability;
       snapshotComplete = result.snapshotComplete;
       pageToken = result.nextPageToken;
       if (!pageToken) break;
@@ -360,8 +363,8 @@ export async function syncCollection(
       // 304：提交成功但不提升 generation，不做缺失删除。
       await fencedUpdate(
         db, collection.id, token,
-        "last_attempt_at = ?, last_success_at = ?, next_sync_at = ?, failure_count = 0, error_code = NULL, error_message = NULL, page_token = NULL",
-        [now, now, now + AGENDA_SYNC_INTERVAL_MS],
+        "last_attempt_at = ?, last_success_at = ?, next_sync_at = ?, failure_count = 0, error_code = NULL, error_message = NULL, page_token = NULL, capability = ?",
+        [now, now, now + AGENDA_SYNC_INTERVAL_MS, newCapability],
       );
       return { collectionId, ok: true, unchanged: true, upserted, deleted };
     }
@@ -371,16 +374,16 @@ export async function syncCollection(
       // fencing；generation 提交失败时租约已被接管，直接终止。
       await fencedUpdate(
         db, collection.id, token,
-        "cursor = ?, etag = ?, last_modified = ?, generation = ?, last_attempt_at = ?, last_success_at = ?, next_sync_at = ?, failure_count = 0, error_code = NULL, error_message = NULL, page_token = NULL",
-        [newCursor, newEtag, newLastModified, generation, now, now, now + AGENDA_SYNC_INTERVAL_MS],
+        "cursor = ?, etag = ?, last_modified = ?, generation = ?, last_attempt_at = ?, last_success_at = ?, next_sync_at = ?, failure_count = 0, error_code = NULL, error_message = NULL, page_token = NULL, capability = ?",
+        [newCursor, newEtag, newLastModified, generation, now, now, now + AGENDA_SYNC_INTERVAL_MS, newCapability],
       );
       deleted += await tombstoneStaleGeneration(db, collection, generation, now);
     } else {
       // 未收尾（游标失效/提供方限制）：只提交游标，不动 generation 与缓存。
       await fencedUpdate(
         db, collection.id, token,
-        "cursor = ?, etag = ?, last_modified = ?, last_attempt_at = ?, next_sync_at = ?, page_token = NULL",
-        [newCursor, newEtag, newLastModified, now, now + AGENDA_SYNC_INTERVAL_MS],
+        "cursor = ?, etag = ?, last_modified = ?, last_attempt_at = ?, next_sync_at = ?, page_token = NULL, capability = ?",
+        [newCursor, newEtag, newLastModified, now, now + AGENDA_SYNC_INTERVAL_MS, newCapability],
       );
     }
 

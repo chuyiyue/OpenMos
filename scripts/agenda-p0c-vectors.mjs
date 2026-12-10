@@ -94,6 +94,7 @@ for (const name of [
   "0079_agenda.sql",
   "0080_agenda_oauth.sql",
   "0081_agenda_p0c.sql",
+  "0083_agenda_p1.sql",
 ]) {
   sqlite.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
 }

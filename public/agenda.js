@@ -231,14 +231,35 @@
 
   // ---- 数据源设置弹窗 -----------------------------------------------------------
 
+  function verifyCredentialsAccount(accountId) {
+    A.api("POST", "/api/agenda/accounts/" + encodeURIComponent(accountId) + "/authorize", {}).then(function (res) {
+      if (res.data && res.data.ok) {
+        C.toast("凭据验证通过，发现 " + (res.data.discovered || 0) + " 个集合");
+      } else {
+        C.toast((res.data && res.data.error) || "凭据验证未通过，请在账户卡片里重试", "danger");
+      }
+      refreshTab();
+    });
+  }
+
   function openAddAccountDialog() {
-    C.openFormDialog({
+    var ctrl = C.openFormDialog({
       title: "添加数据源",
       bodyHtml:
         '<label>名称<input name="label" maxlength="128" autocomplete="off" placeholder="如 我的日历" /></label>' +
-        '<label>类型<select name="provider"><option value="ics">ICS 订阅</option><option value="google">Google</option><option value="microsoft">Microsoft</option></select></label>' +
-        '<label>ICS 订阅地址<input name="source_url" placeholder="https://…" autocomplete="off" /></label>' +
-        '<p class="field-hint">Google / Microsoft 先建账户，保存后在账户卡片里点「授权」' + "</p>",
+        '<label>类型<select name="provider"><option value="ics">ICS 订阅</option><option value="google">Google</option><option value="microsoft">Microsoft</option><option value="caldav">CalDAV / iCloud 日历</option><option value="todoist">Todoist</option></select></label>' +
+        '<div data-kind-fields="ics"><label>ICS 订阅地址<input name="source_url" maxlength="2000" placeholder="https://…" autocomplete="off" /></label></div>' +
+        '<div data-kind-fields="caldav" hidden>' +
+          '<label>服务器地址<input name="server_url" maxlength="2000" autocomplete="off" placeholder="https://caldav.example.com/" /></label>' +
+          '<label>用户名<input name="username" maxlength="256" autocomplete="off" /></label>' +
+          '<label>应用专用密码<input name="password" type="password" maxlength="256" autocomplete="new-password" /></label>' +
+          '<p class="field-hint">iCloud 在 appleid.apple.com 生成应用专用密码；凭据加密保存，接口不回显</p>' +
+        "</div>" +
+        '<div data-kind-fields="todoist" hidden>' +
+          '<label>API 令牌<input name="api_token" type="password" maxlength="256" autocomplete="new-password" /></label>' +
+          '<p class="field-hint">在 Todoist 设置的「集成」区块生成 API 令牌</p>' +
+        "</div>" +
+        '<p class="field-hint">Google / Microsoft 先建账户，保存后在账户卡片里点「授权」</p>',
       submitLabel: "添加",
       onSubmit: function (ctrl) {
         var label = C.val(ctrl, "label");
@@ -248,20 +269,41 @@
         }
         var provider = C.val(ctrl, "provider") || "ics";
         var payload = { provider: provider, label: label };
-        var sourceUrl = C.val(ctrl, "source_url");
         if (provider === "ics") {
+          var sourceUrl = C.val(ctrl, "source_url");
           if (!sourceUrl) {
             ctrl.setError("ICS 数据源需要订阅地址");
             return;
           }
           payload.source_url = sourceUrl;
+        } else if (provider === "caldav") {
+          var serverUrl = C.val(ctrl, "server_url");
+          var username = C.val(ctrl, "username");
+          var password = C.val(ctrl, "password");
+          if (!serverUrl || !username || !password) {
+            ctrl.setError("请填写服务器地址、用户名与应用专用密码");
+            return;
+          }
+          payload.config = { server_url: serverUrl, username: username, password: password };
+        } else if (provider === "todoist") {
+          var apiToken = C.val(ctrl, "api_token");
+          if (!apiToken) {
+            ctrl.setError("请填写 Todoist API 令牌");
+            return;
+          }
+          payload.config = { api_token: apiToken };
         }
         ctrl.setBusy(true);
         A.api("POST", "/api/agenda/accounts", payload).then(function (res) {
           ctrl.setBusy(false);
           if (res.data && res.data.ok) {
             ctrl.close();
-            C.toast("账户已创建，同步将自动开始");
+            if (provider === "caldav" || provider === "todoist") {
+              C.toast("账户已创建，正在验证凭据并发现集合");
+              verifyCredentialsAccount(res.data.account.id);
+            } else {
+              C.toast("账户已创建，同步将自动开始");
+            }
             refreshTab();
           } else {
             ctrl.setError((res.data && res.data.error) || "创建失败");
@@ -269,9 +311,31 @@
         });
       },
     });
+    var providerSelect = ctrl.form.querySelector('[name="provider"]');
+    function syncProviderFields() {
+      var provider = providerSelect ? providerSelect.value : "ics";
+      ctrl.form.querySelectorAll("[data-kind-fields]").forEach(function (box) {
+        box.hidden = box.getAttribute("data-kind-fields").split(" ").indexOf(provider) === -1;
+      });
+    }
+    if (providerSelect) providerSelect.addEventListener("change", syncProviderFields);
+    syncProviderFields();
   }
 
   function authorizeAccount(accountId) {
+    var account = A.accountById(accountId);
+    if (account && (account.provider === "caldav" || account.provider === "todoist")) {
+      C.toast("正在验证凭据并发现集合");
+      A.api("POST", "/api/agenda/accounts/" + encodeURIComponent(accountId) + "/authorize", {}).then(function (res) {
+        if (res.data && res.data.ok) {
+          C.toast("凭据验证通过，发现 " + (res.data.discovered || 0) + " 个集合");
+        } else {
+          C.toast((res.data && res.data.error) || "验证未通过", "danger");
+        }
+        refreshTab();
+      });
+      return;
+    }
     A.api("POST", "/api/agenda/accounts/" + encodeURIComponent(accountId) + "/authorize", {}).then(function (res) {
       if (res.data && res.data.ok) {
         window.open(res.data.authorize_url, "_blank", "noopener");

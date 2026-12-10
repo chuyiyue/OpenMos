@@ -24,9 +24,10 @@ import {
   saveTrustedDomains,
   updateAccount,
   updateCollection,
+  verifyAccountCredentials,
 } from "./accounts";
 import { handleOAuthCallback, isOAuthProvider, publicOAuthApp, saveOAuthApp, startAuthorization } from "./oauth";
-import { listProviderDescriptors } from "./providers/registry";
+import { getProvider, listProviderDescriptors } from "./providers/registry";
 import { syncCollection } from "./sync";
 import { handleAgendaP0cRequest } from "./p0c-http";
 import { handleAgendaP0dRequest } from "./p0d-http";
@@ -127,10 +128,18 @@ async function accountsCollection(request: Request, env: Env, admin: ActiveUser)
     const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
+      let config: Record<string, string> | undefined;
+      if (body.value.config && typeof body.value.config === "object" && !Array.isArray(body.value.config)) {
+        config = {};
+        for (const [key, value] of Object.entries(body.value.config as Record<string, unknown>)) {
+          if (typeof value === "string") config[key] = value;
+        }
+      }
       const account = await createAccount(env.DB, env, {
         provider: String(body.value.provider ?? ""),
         label: String(body.value.label ?? ""),
         source_url: typeof body.value.source_url === "string" ? body.value.source_url : undefined,
+        config,
       }, Date.now());
       await logOp(env.DB, {
         actor: admin.username,
@@ -194,6 +203,23 @@ async function startAuthorize(request: Request, env: Env, admin: ActiveUser, id:
   return wrap(async () => {
     const account = await getAccount(env.DB, id);
     if (!account) return json({ ok: false, error: "账户不存在" }, 404);
+    // 凭据型数据源（P1：CalDAV / Todoist）：同一端点做凭据验证 + 发现。
+    const provider = getProvider(account.provider);
+    if (provider && provider.auth.method === "credentials") {
+      const result = await verifyAccountCredentials(env.DB, env, id, fetch, Date.now());
+      await logOp(env.DB, {
+        actor: admin.username,
+        module: "日程与待办",
+        action: result.ok ? "验证" : "修改",
+        targetId: id,
+        targetName: account.label,
+        text: result.ok
+          ? `凭据验证通过（${account.label}），发现 ${result.discovered} 个集合`
+          : `凭据验证失败（${account.label}）：${result.message}`,
+      });
+      if (!result.ok) return json({ ok: false, error: result.message }, 400);
+      return json({ ok: true, verified: true, discovered: result.discovered });
+    }
     if (!isOAuthProvider(account.provider)) {
       return json({ ok: false, error: "该数据源不使用 OAuth 授权" }, 400);
     }
@@ -211,9 +237,12 @@ async function manualSync(request: Request, env: Env, admin: ActiveUser, id: str
     const account = await getAccount(env.DB, id);
     if (!account) return json({ ok: false, error: "账户不存在" }, 404);
     const now = Date.now();
-    // OAuth 账户若还没有任何集合（如授权回调时发现失败），先跑一次发现。
+    // OAuth 账户若还没有任何集合（如授权回调时发现失败），先跑一次发现；
+    // 凭据型数据源（P1：CalDAV / Todoist）同样先发现再同步。ICS 不需要。
     const existing = await listCollections(env.DB);
-    if (!existing.some((c) => c.account_id === id) && isOAuthProvider(account.provider)) {
+    const accountProvider = getProvider(account.provider);
+    const implicitDiscover = accountProvider != null && accountProvider.auth.method !== "ics_url";
+    if (!existing.some((c) => c.account_id === id) && implicitDiscover) {
       try {
         await discoverAndPersist(env.DB, env, account, fetch, now);
       } catch {

@@ -590,6 +590,7 @@ export interface SourceItemView extends SourceView {
   reminder_enabled: boolean;
   error_code: string | null;
   error_message: string | null;
+  capability: string | null;
   next_sync_at: number | null;
   account_enabled: boolean;
   auth_status: string;
@@ -611,6 +612,9 @@ export async function listSourceViews(db: D1Database, now: number): Promise<Sour
       reminder_enabled: collection.reminder_enabled === 1,
       error_code: state?.error_code ?? null,
       error_message: state?.error_message ?? null,
+      // P1：适配器探测到的实际能力（如 caldav 不支持 sync-token 时显式降级为
+      // 全量 + ETag），面板据此如实展示，不假装支持。
+      capability: state?.capability ?? null,
       next_sync_at: state?.next_sync_at ?? null,
       account_enabled: collection.account_enabled === 1,
       auth_status: collection.auth_status,

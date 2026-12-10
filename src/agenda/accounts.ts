@@ -8,7 +8,29 @@ import { newIdHex as newId, rowsOf } from "../util";
 import { revealCredential, sealCredential } from "./credentials";
 import { deleteAccountOAuthData } from "./oauth";
 import { getProvider } from "./providers/registry";
+import { assertSafeHttpsUrl } from "./http";
 import { AgendaError, type AgendaAccountRow, type AgendaCollectionRow, type ProviderContext } from "./types";
+
+// ---- 防循环：聚合 feed 令牌不允许登记为输入源 ------------------------------
+// OpenMos 自己的只读订阅输出（/agenda/feed/:token.ics 与旧 /cal/:token.ics）
+// 不能再作为 ICS 订阅或 CalDAV 服务器地址登记，否则同步引擎会把自己的输出
+// 当输入，造成循环同步。路径形态命中即拒绝，令牌是否在库不区分。
+
+const AGGREGATE_FEED_PATH_RE = /^\/(?:agenda\/feed|cal)\/([A-Za-z0-9_-]+)\.ics$/;
+
+export function isAggregateFeedUrl(rawUrl: string): boolean {
+  try {
+    return AGGREGATE_FEED_PATH_RE.test(new URL(rawUrl).pathname);
+  } catch {
+    return false;
+  }
+}
+
+export function assertNotAggregateFeedInput(rawUrl: string): void {
+  if (isAggregateFeedUrl(rawUrl)) {
+    throw new AgendaError(400, "parse", "OpenMos 的聚合订阅输出不能登记为输入源，这会造成循环同步");
+  }
+}
 
 // ---- 账户 ------------------------------------------------------------------
 
@@ -40,11 +62,12 @@ export async function getAccount(db: D1Database, id: string): Promise<AgendaAcco
 }
 
 // 创建接入账户：ics 走订阅地址凭据（密封）；oauth 先建 pending 账户，授权成功后
-// 由回调写入远端身份与令牌引用。
+// 由回调写入远端身份与令牌引用；credentials（P1：CalDAV 应用密码、Todoist
+// API 令牌）按适配器声明的表单字段收齐后整体密封成一份 JSON。
 export async function createAccount(
   db: D1Database,
   env: Env,
-  input: { provider: string; label: string; source_url?: string },
+  input: { provider: string; label: string; source_url?: string; config?: Record<string, string> },
   now: number,
 ): Promise<AgendaAccountRow> {
   const provider = getProvider(input.provider);
@@ -57,11 +80,31 @@ export async function createAccount(
   if (provider.auth.method === "ics_url") {
     const sourceUrl = input.source_url?.trim();
     if (!sourceUrl) throw new AgendaError(400, "no_credential", "ICS 数据源需要订阅地址");
+    // 防循环：聚合 feed 令牌不允许登记为输入源。
+    assertNotAggregateFeedInput(sourceUrl);
     credentialRef = await sealCredential(env, sourceUrl);
     if (credentialRef == null) throw new AgendaError(503, "no_credential", "VAULT_KEY 未配置，无法密封订阅地址");
     remoteAccountId = "ics:" + (await sha256Hex(sourceUrl));
   } else if (provider.auth.method === "oauth") {
     remoteAccountId = "pending:" + newId("");
+  } else if (provider.auth.method === "credentials") {
+    // 只收适配器声明的字段；secret 字段与普通字段一起密封，永不落明文。
+    const config: Record<string, string> = {};
+    for (const field of provider.configFields) {
+      const raw = input.config?.[field.key];
+      const value = typeof raw === "string" ? raw.trim() : "";
+      if (field.required && !value) throw new AgendaError(400, "parse", "请填写" + field.label);
+      if (value.length > 2000) throw new AgendaError(400, "parse", field.label + "过长");
+      config[field.key] = value;
+    }
+    if (config.server_url) {
+      assertSafeHttpsUrl(config.server_url, await loadTrustedDomains(db));
+      assertNotAggregateFeedInput(config.server_url);
+    }
+    const sealedPayload = JSON.stringify(config);
+    credentialRef = await sealCredential(env, sealedPayload);
+    if (credentialRef == null) throw new AgendaError(503, "no_credential", "VAULT_KEY 未配置，无法密封凭据");
+    remoteAccountId = provider.id + ":" + (await sha256Hex(provider.configFields.map((field) => config[field.key] ?? "").join("\n")));
   } else {
     throw new AgendaError(400, "unknown_provider", "该数据源暂不支持面板创建");
   }
@@ -179,8 +222,35 @@ export async function discoverAndPersist(
   return created;
 }
 
-export async function listCollections(db: D1Database): Promise<Array<AgendaCollectionRow & { account_label: string; provider: string }>> {
-  return rowsOf(
+// 凭据型数据源（P1：CalDAV / Todoist）的验证 + 发现：面板「验证」按钮与
+// 授权按钮同一端点（POST /api/agenda/accounts/:id/authorize）。验证失败置
+// auth_status=error，不动已缓存数据；成功置 ok 并立即发现集合。
+export async function verifyAccountCredentials(
+  db: D1Database,
+  env: Env,
+  accountId: string,
+  fetchImpl: typeof fetch,
+  now: number,
+): Promise<{ ok: boolean; discovered: number; message: string }> {
+  const account = await getAccount(db, accountId);
+  if (!account) throw new AgendaError(404, "unknown", "账户不存在");
+  const provider = getProvider(account.provider);
+  if (!provider || provider.auth.method !== "credentials") {
+    throw new AgendaError(400, "unknown_provider", "该数据源不使用凭据验证");
+  }
+  const credential = await revealCredential(env, account.credential_ref);
+  const ctx: ProviderContext = { db, env, account, credential, now, fetchImpl };
+  const result = await provider.checkConnection(ctx);
+  if (!result.ok) {
+    await prepare(db, "UPDATE agenda_accounts SET auth_status = 'error', updated_at = ? WHERE id = ?", [now, account.id]).run();
+    return { ok: false, discovered: 0, message: result.message ?? "连接失败" };
+  }
+  await prepare(db, "UPDATE agenda_accounts SET auth_status = 'ok', updated_at = ? WHERE id = ?", [now, account.id]).run();
+  const discovered = await discoverAndPersist(db, env, account, fetchImpl, now);
+  return { ok: true, discovered, message: result.message ?? "连接成功" };
+}
+
+export async function listCollections(db: D1Database): Promise<Array<AgendaCollectionRow & { account_label: string; provider: string }>> {  return rowsOf(
     await prepare(
       db,
       `SELECT c.*, a.label AS account_label, a.provider
