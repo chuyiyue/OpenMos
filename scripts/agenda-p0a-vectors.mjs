@@ -418,7 +418,7 @@ expectThrow("重定向到内网被拒", () => redirectPrivate, () => true);
 // --------------------------------------------------------------------------- Registry
 const descriptors = listProviderDescriptors();
 // P0-B 起内置 google / microsoft；P1 起内置 caldav / todoist（断言随注册表扩展更新）。
-expect("注册表声明内置适配器", descriptors.map((d) => d.id).sort(), ["caldav", "google", "ics", "microsoft", "todoist"]);
+expect("注册表声明内置适配器", descriptors.map((d) => d.id).sort(), ["caldav", "google", "ics", "microsoft", "ticktick", "todoist"]);
 expect("ics 能力声明", descriptors[0].capabilities, { calendar: true, todos: false, incremental: false, webhook: false });
 expect("配置表单字段含密文订阅地址", descriptors[0].configFields.map((f) => [f.key, f.secret]), [["source_url", true]]);
 expect("getProvider(ics) 返回适配器", getProvider("ics") != null, true);

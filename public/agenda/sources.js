@@ -6,7 +6,7 @@
   var A = window.AgendaCore;
   var state = A.state;
 
-  var PROVIDER_LABELS = { ics: "ICS 订阅", google: "Google", microsoft: "Microsoft", caldav: "CalDAV", todoist: "Todoist" };
+  var PROVIDER_LABELS = { ics: "ICS 订阅", google: "Google", microsoft: "Microsoft", caldav: "CalDAV", todoist: "Todoist", ticktick: "TickTick" };
 
   var AUTH_STATUS = {
     pending: ["idle", "待授权"],
@@ -24,7 +24,7 @@
   function accountCard(account) {
     var actions =
       '<button type="button" class="secondary" data-account-sync="' + C.escapeHtml(account.id) + '">立即同步</button> ';
-    if (account.provider === "google" || account.provider === "microsoft") {
+    if (account.provider === "google" || account.provider === "microsoft" || account.provider === "ticktick") {
       actions += '<button type="button" class="secondary" data-account-authorize="' + C.escapeHtml(account.id) + '">授权</button> ';
     }
     if (account.provider === "caldav" || account.provider === "todoist") {
@@ -63,6 +63,7 @@
       try {
         var cap = JSON.parse(source.capability);
         var capText = cap.incremental ? (cap.mode === "sync-token" ? "增量（sync-token）" : "增量") : "全量 + ETag（无增量）";
+        if (cap.provider === "ticktick") capText = "全量快照（官方 API 无增量游标）";
         if (cap.provider === "caldav") capText += cap.vtodo ? " · 含 VTODO" : " · 仅 VEVENT";
         if (cap.webhook === false) capText += " · 无 webhook";
         facts.push(["实际能力", capText]);
@@ -86,7 +87,7 @@
   function accountsSection() {
     var body = state.accounts.length
       ? C.list(state.accounts.map(accountCard).join(""))
-      : C.emptyState("还没有接入账户", "添加 ICS 订阅、连接 Google / Microsoft、配置 CalDAV 或 Todoist 后，同步会自动开始");
+      : C.emptyState("还没有接入账户", "添加 ICS 订阅、连接 Google / Microsoft / TickTick、配置 CalDAV 或 Todoist 后，同步会自动开始");
     var add =
       '<button type="button" data-action="add-account">添加数据源</button>';
     return C.section("账户", state.accounts.length ? state.accounts.length + " 个" : "", body, add);

@@ -587,7 +587,7 @@ expect("清空白名单即停用", await loadTrustedDomains(db), null);
 
 // --------------------------------------------------------------------------- 12. Registry
 const descriptors = listProviderDescriptors();
-expect("注册表含 ics/google/microsoft/caldav/todoist", descriptors.map((d) => d.id).sort(), ["caldav", "google", "ics", "microsoft", "todoist"]);
+expect("注册表含既有适配器 + ticktick（P2）", descriptors.map((d) => d.id).sort(), ["caldav", "google", "ics", "microsoft", "ticktick", "todoist"]);
 const gDesc = descriptors.find((d) => d.id === "google");
 expect("google 能力与授权方式", [gDesc.auth.method, gDesc.capabilities], ["oauth", { calendar: true, todos: true, incremental: true, webhook: false }]);
 expect("getProvider(google/microsoft) 可用", [getProvider("google") != null, getProvider("microsoft") != null], [true, true]);

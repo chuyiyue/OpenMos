@@ -23,7 +23,7 @@ import { sealCredential, revealCredential } from "./credentials";
 import { agendaFetchRaw, assertSafeHttpsUrl } from "./http";
 import { AgendaError, type AgendaAccountRow } from "./types";
 
-export const OAUTH_PROVIDERS = ["google", "microsoft"] as const;
+export const OAUTH_PROVIDERS = ["google", "microsoft", "ticktick"] as const;
 export type OAuthProviderId = (typeof OAUTH_PROVIDERS)[number];
 
 export function isOAuthProvider(id: string): id is OAuthProviderId {
@@ -87,6 +87,12 @@ interface ProviderSpec {
   userinfoUrl: string;
   scope: string;
   extraAuthParams: Record<string, string>;
+  // 官方文档未写 PKCE 的服务（如 TickTick）关闭 code_challenge，缺省按
+  // RFC 7636 带 S256 PKCE。
+  pkce?: boolean;
+  // 令牌端点的客户端鉴权方式：form（缺省，client_id/secret 走表单字段）或
+  // basic（官方文档要求 client_id/secret 走 Basic Auth 头，如 TickTick）。
+  clientAuth?: "form" | "basic";
   // 从 userinfo 响应里取稳定账户标识与展示名。
   remoteAccountOf: (body: Record<string, unknown>) => { id: string; name: string | null };
 }
@@ -120,6 +126,36 @@ const SPECS: Record<OAuthProviderId, ProviderSpec> = {
             ? body.displayName
             : null,
     }),
+  },
+  // TickTick 官方 Open API（developer.ticktick.com/api#/openapi，P2 核验）：
+  // 授权页 / 令牌端点在 ticktick.com，数据 API 在 api.ticktick.com/open/v1；
+  // scope 只有 tasks:read / tasks:write，只读接入只申请 tasks:read；文档未写
+  // PKCE、令牌端点要求 client_id/secret 走 Basic Auth 头。
+  ticktick: {
+    authorizeUrl: () => "https://ticktick.com/oauth/authorize",
+    tokenUrl: () => "https://ticktick.com/oauth/token",
+    userinfoUrl: "https://api.ticktick.com/open/v1/user",
+    scope: "tasks:read",
+    extraAuthParams: {},
+    pkce: false,
+    clientAuth: "basic",
+    remoteAccountOf: (body) => {
+      const id =
+        typeof body.id === "string" && body.id
+          ? body.id
+          : typeof body.userId === "string" && body.userId
+            ? body.userId
+            : typeof body.username === "string" && body.username
+              ? body.username
+              : "";
+      const name =
+        typeof body.username === "string" && body.username
+          ? body.username
+          : typeof body.email === "string"
+            ? body.email
+            : null;
+      return { id, name };
+    },
   },
 };
 
@@ -199,10 +235,13 @@ export async function startAuthorization(
     response_type: "code",
     scope: spec.scope,
     state,
-    code_challenge: challenge,
-    code_challenge_method: "S256",
     ...spec.extraAuthParams,
   });
+  // 未文档化 PKCE 的服务（ticktick）不带 code_challenge。
+  if (spec.pkce !== false) {
+    params.set("code_challenge", challenge);
+    params.set("code_challenge_method", "S256");
+  }
   return { authorizeUrl: spec.authorizeUrl(tenantOf(app)) + "?" + params.toString(), state, expiresAt };
 }
 
@@ -210,11 +249,20 @@ async function postTokenRequest(
   url: string,
   form: Record<string, string>,
   fetchImpl: typeof fetch,
+  clientAuth: "form" | "basic" = "form",
 ): Promise<Record<string, unknown>> {
+  const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
+  const body = { ...form };
+  // basic：client_id/secret 改走 Basic Auth 头（官方文档口径，如 TickTick）。
+  if (clientAuth === "basic" && body.client_id) {
+    headers.authorization = "Basic " + btoa(body.client_id + ":" + (body.client_secret ?? ""));
+    delete body.client_id;
+    delete body.client_secret;
+  }
   const response = await agendaFetchRaw(assertSafeHttpsUrl(url), {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: new URLSearchParams(form).toString(),
+    headers,
+    body: new URLSearchParams(body).toString(),
   }, { fetchImpl });
   if (!response.ok) {
     let detail = "";
@@ -337,12 +385,12 @@ export async function handleOAuthCallback(
     code,
     redirect_uri: origin + oauthCallbackPath(provider),
     client_id: app.client_id,
-    code_verifier: verifier,
   };
+  if (spec.pkce !== false) form.code_verifier = verifier;
   const secret = await revealCredential(env, app.client_secret_ref);
   if (secret) form.client_secret = secret;
 
-  const tokenBody = await postTokenRequest(spec.tokenUrl(tenantOf(app)), form, fetchImpl);
+  const tokenBody = await postTokenRequest(spec.tokenUrl(tenantOf(app)), form, fetchImpl, spec.clientAuth ?? "form");
   const accessToken = tokenBody.access_token;
   if (typeof accessToken !== "string" || !accessToken) {
     throw new AgendaError(502, "auth", "令牌端点未返回 access_token");
@@ -451,6 +499,7 @@ export async function refreshAccessToken(
     await clearRefreshLease(db, accountId, leaseToken);
     return false;
   }
+  const spec = specOf(app.provider);
   const form: Record<string, string> = {
     grant_type: "refresh_token",
     refresh_token: bundle.refresh_token,
@@ -460,7 +509,7 @@ export async function refreshAccessToken(
   if (secret) form.client_secret = secret;
 
   try {
-    const tokenBody = await postTokenRequest(specOf(app.provider).tokenUrl(tenantOf(app)), form, fetchImpl);
+    const tokenBody = await postTokenRequest(spec.tokenUrl(tenantOf(app)), form, fetchImpl, spec.clientAuth ?? "form");
     const accessToken = tokenBody.access_token;
     if (typeof accessToken !== "string" || !accessToken) throw new AgendaError(502, "auth", "刷新未返回 access_token");
     const expiresIn = typeof tokenBody.expires_in === "number" ? tokenBody.expires_in : 3600;

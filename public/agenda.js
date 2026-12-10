@@ -247,7 +247,7 @@
       title: "添加数据源",
       bodyHtml:
         '<label>名称<input name="label" maxlength="128" autocomplete="off" placeholder="如 我的日历" /></label>' +
-        '<label>类型<select name="provider"><option value="ics">ICS 订阅</option><option value="google">Google</option><option value="microsoft">Microsoft</option><option value="caldav">CalDAV / iCloud 日历</option><option value="todoist">Todoist</option></select></label>' +
+        '<label>类型<select name="provider"><option value="ics">ICS 订阅</option><option value="google">Google</option><option value="microsoft">Microsoft</option><option value="caldav">CalDAV / iCloud 日历</option><option value="todoist">Todoist</option><option value="ticktick">TickTick（滴答清单）</option></select></label>' +
         '<div data-kind-fields="ics"><label>ICS 订阅地址<input name="source_url" maxlength="2000" placeholder="https://…" autocomplete="off" /></label></div>' +
         '<div data-kind-fields="caldav" hidden>' +
           '<label>服务器地址<input name="server_url" maxlength="2000" autocomplete="off" placeholder="https://caldav.example.com/" /></label>' +
@@ -259,7 +259,7 @@
           '<label>API 令牌<input name="api_token" type="password" maxlength="256" autocomplete="new-password" /></label>' +
           '<p class="field-hint">在 Todoist 设置的「集成」区块生成 API 令牌</p>' +
         "</div>" +
-        '<p class="field-hint">Google / Microsoft 先建账户，保存后在账户卡片里点「授权」</p>',
+        '<p class="field-hint">Google / Microsoft / TickTick 先建账户，保存后在账户卡片里点「授权」；TickTick 的 OAuth 应用在 developer.ticktick.com/manage 注册</p>',
       submitLabel: "添加",
       onSubmit: function (ctrl) {
         var label = C.val(ctrl, "label");
@@ -301,6 +301,8 @@
             if (provider === "caldav" || provider === "todoist") {
               C.toast("账户已创建，正在验证凭据并发现集合");
               verifyCredentialsAccount(res.data.account.id);
+            } else if (provider === "google" || provider === "microsoft" || provider === "ticktick") {
+              C.toast("账户已创建，请在账户卡片里点「授权」完成绑定");
             } else {
               C.toast("账户已创建，同步将自动开始");
             }
