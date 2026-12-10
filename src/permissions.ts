@@ -31,6 +31,7 @@ export const PERMISSION_DOMAINS = [
   "soul",
   "tasks",
   "calendar",
+  "agenda",
   "vault",
   "machines",
 ] as const;
@@ -42,7 +43,9 @@ export type PermissionOp = "read" | "write";
 // agents_other 是 agents_* 四个工具的唯一门（读 = 列表与取令牌，写 = 轮换
 // 与启停）；soul_other 管他人 Soul 的读/写（写仍走待审草稿）；totp.read 是
 // 保险库取码工具的唯一门（不再叠 vault 域读），totp.write 预留。
-export const ADVANCED_PERMISSIONS = ["agents_other", "soul_other", "totp"] as const;
+// agenda_reminders：日程提醒规则的读取（agenda_list_reminders 的唯一门）；
+// write 预留给未来的提醒写类工具，本阶段不开放。
+export const ADVANCED_PERMISSIONS = ["agents_other", "soul_other", "totp", "agenda_reminders"] as const;
 
 export type AdvancedPermission = (typeof ADVANCED_PERMISSIONS)[number];
 
@@ -63,6 +66,7 @@ function emptyAdvanced(): AdvancedGrants {
     agents_other: { read: false, write: false },
     soul_other: { read: false, write: false },
     totp: { read: false, write: false },
+    agenda_reminders: { read: false, write: false },
   };
 }
 

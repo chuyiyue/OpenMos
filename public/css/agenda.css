@@ -1,0 +1,61 @@
+/* 日程与待办聚合页（P0-C，/agenda.html）：全部颜色走 tokens，零新增变量。
+   组件复用现有 .record / .cal-* / .segmented / .copy-line 体系。 */
+
+.agenda-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 20px;
+}
+
+.agenda-filters .segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.agenda-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* ⓘ 折叠提示：小圆圈图标，文字在 title / aria-label 里，不占正文 */
+.agenda-hint {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--field-border);
+  border-radius: 50%;
+  color: var(--text-3);
+  font-size: 11px;
+  font-style: italic;
+  line-height: 1;
+  cursor: help;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+
+.agenda-hint:hover, .agenda-hint:focus-visible { color: var(--text); border-color: var(--border-strong); }
+
+/* 议程列表按日分组 */
+.agenda-day-group { margin-bottom: 4px; }
+
+.agenda-day-head {
+  margin: 14px 0 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+/* 详情侧滑面板里的分区块 */
+.agenda-detail-block { margin-top: 18px; }
+
+.agenda-detail-block .manage-subhead { margin-bottom: 6px; }
+
+.agenda-detail-block .card-actions { margin-top: 10px; }
+
+/* 来源色点也出现在卡片 pill 位 */
+.record .badge .agenda-dot { display: inline-block; width: 10px; height: 10px; }

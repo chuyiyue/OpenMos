@@ -3,6 +3,7 @@
 @import url("/css/components.css");
 @import url("/css/shell.css");
 @import url("/css/pages.css");
+@import url("/css/agenda.css");
 
 [hidden] { display: none !important; }
 

@@ -72,6 +72,77 @@ export interface AgendaSyncStateRow {
   page_token: string | null;
 }
 
+export interface AgendaEventRow {
+  id: string;
+  collection_id: string;
+  remote_id: string;
+  remote_key: string;
+  uid: string;
+  recurrence_id: number | null;
+  recurrence_of: string | null;
+  title: string;
+  description: string | null;
+  location: string | null;
+  starts_at: number;
+  ends_at: number;
+  all_day: number;
+  start_date: string | null;
+  end_date: string | null;
+  tzid: string;
+  rrule: string | null;
+  extras_json: string | null;
+  status: string;
+  remote_url: string | null;
+  remote_updated_at: number | null;
+  generation: number;
+  deleted_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface AgendaTodoRow {
+  id: string;
+  collection_id: string;
+  remote_id: string;
+  title: string;
+  note: string | null;
+  status: string;
+  due_at: number | null;
+  due_date: string | null;
+  completed_at: number | null;
+  parent_remote_id: string | null;
+  remote_url: string | null;
+  remote_updated_at: number | null;
+  extras_json: string | null;
+  generation: number;
+  deleted_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface AgendaReminderRuleRow {
+  id: string;
+  scope_kind: "global" | "collection" | "item";
+  scope_id: string | null;
+  offset_minutes: number | null;
+  local_time: string | null;
+  timezone: string;
+  channels_json: string;
+  enabled: number;
+  created_at: number;
+  updated_at: number;
+}
+
+// 发送前的聚合来源信息：面板与 MCP 共用的 source 块。
+export type AgendaSourceStatus =
+  | "not_connected"
+  | "syncing"
+  | "ok"
+  | "stale"
+  | "auth_failed"
+  | "sync_failed"
+  | "paused";
+
 // 标准化事件。remoteKey 是适配器给出的稳定 remote identity（如
 // "uid|master"、"uid|1735689600000"），非 NULL，作为幂等 upsert 的唯一键。
 export interface NormalizedEvent {

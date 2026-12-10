@@ -15,6 +15,7 @@ import type { D1Database, Env } from "../env";
 import { prepare } from "../registry";
 import { newIdHex as newId, rowsOf } from "../util";
 import { revealCredential } from "./credentials";
+import { recomputeCollectionReminders } from "./reminders";
 import { getProvider } from "./providers/registry";
 import {
   AgendaError,
@@ -386,6 +387,13 @@ export async function syncCollection(
     await prepare(db, "UPDATE agenda_collections SET last_success_at = ?, updated_at = ? WHERE id = ?", [now, now, collection.id]).run();
     if (account.auth_status !== "ok") {
       await prepare(db, "UPDATE agenda_accounts SET auth_status = 'ok', updated_at = ? WHERE id = ?", [now, account.id]).run();
+    }
+    // 同步成功后重算该集合的提醒任务（P0-C）：源改期/删除在这里撤销旧
+    // 任务并重建。重算失败不影响同步结果本身。
+    try {
+      await recomputeCollectionReminders(db, env, collection.id, now);
+    } catch {
+      // 留给下一轮同步后重算或发送前检查兜底。
     }
     return { collectionId, ok: true, upserted, deleted };
   } catch (error) {

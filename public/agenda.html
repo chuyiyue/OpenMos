@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>日程与待办聚合 · OpenMos</title>
+    <script src="/theme-boot.js"></script>
+    <script>try{document.documentElement.setAttribute("data-sidebar",localStorage.getItem("openmos-sidebar")==="collapsed"?"collapsed":"expanded")}catch(error){document.documentElement.setAttribute("data-sidebar","expanded")}</script>
+    <link rel="stylesheet" href="/style.css" />
+      <link rel="icon" href="/logo-mark.png" type="image/png" />
+  </head>
+  <body>
+    <div class="app-layout">
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand-row">
+          <a class="brand" href="/">
+            <span class="mark" aria-hidden="true"><img src="/logo-mark.png" alt="" /></span>
+            <span class="brand-name">OpenMos</span>
+          </a>
+          <button type="button" class="sidebar-collapse ghost icon-btn" aria-label="收起侧栏" title="收起侧栏" aria-expanded="true">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-chevron-left"/></svg>
+          </button>
+        </div>
+        <nav class="sidebar-nav" aria-label="主导航"></nav>
+        <div class="sidebar-devices">
+          <div id="sidebar-agents" class="device-list"></div>
+        </div>
+        <div class="sidebar-footer">
+          <a class="account-btn" href="/settings.html" title="设置" aria-label="设置">
+            <span class="account-avatar" aria-hidden="true">管</span>
+            <span class="account-name btn-label">管理员</span>
+          </a>
+          <a class="account-logout ghost" href="/login.html" title="登录" aria-label="前往登录">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-log-out"/></svg>
+          </a>
+        </div>
+        <script src="/registry.js"></script>
+        <script src="/sidebar-boot.js"></script>
+      </aside>
+      <div class="main">
+        <header class="topbar">
+          <button id="menu-toggle" class="ghost icon-btn" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-menu"/></svg>
+          </button>
+          <h1 class="topbar-title">日程与待办聚合</h1>
+          <div class="topbar-actions">
+            <button class="ghost icon-btn" type="button" data-theme-toggle aria-label="主题：跟随系统">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-sun"/></svg>
+              <span class="btn-label sr-only">主题：跟随系统</span>
+            </button>
+          </div>
+        </header>
+        <div class="page" id="page"></div>
+      </div>
+    </div>
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+    <script src="/common.js"></script>
+    <script src="/shell.js"></script>
+    <script src="/agenda/api.js"></script>
+    <script src="/agenda/overview.js"></script>
+    <script src="/agenda/calendar.js"></script>
+    <script src="/agenda/todos.js"></script>
+    <script src="/agenda/reminders.js"></script>
+    <script src="/agenda/sources.js"></script>
+    <script src="/agenda.js"></script>
+  </body>
+</html>

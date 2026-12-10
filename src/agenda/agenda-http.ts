@@ -28,6 +28,7 @@ import {
 import { handleOAuthCallback, isOAuthProvider, publicOAuthApp, saveOAuthApp, startAuthorization } from "./oauth";
 import { listProviderDescriptors } from "./providers/registry";
 import { syncCollection } from "./sync";
+import { handleAgendaP0cRequest } from "./p0c-http";
 import { AgendaError } from "./types";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -68,7 +69,8 @@ export async function handleAgendaRequest(
   if (collection && collection[1]) return collectionOne(request, env, admin, collection[1]);
   const app = new RegExp(`^/api/agenda/oauth-apps/(${ID_RE})$`).exec(path);
   if (app && app[1]) return oauthAppOne(request, env, admin, app[1]);
-  return null;
+  // P0-C 只读聚合展示 / 倒数日 / 提醒 / 订阅 feed 管理面。
+  return handleAgendaP0cRequest(request, env, ctx, path, admin);
 }
 
 // OAuth 回调：在会话门之前由 index.ts 直接调用（跨站 GET 重定向）。
