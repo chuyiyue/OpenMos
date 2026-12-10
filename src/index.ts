@@ -58,6 +58,7 @@ import { sweepDueAgendaSyncs } from "./agenda/sync";
 import { handleAgendaOauthCallback, handleAgendaRequest } from "./agenda/agenda-http";
 import { handleAgendaFeed } from "./agenda/p0c-http";
 import { sweepDueReminderJobs } from "./agenda/reminders";
+import { agendaPageRedirect, agendaP0dEnabled, agendaSchedulerEnabled } from "./agenda/p0d";
 import { refreshActiveSnapshots } from "./registry";
 import { issueSession, publicUser, requireAdminUser } from "./session";
 import { getAvatarData } from "./avatar";
@@ -193,6 +194,14 @@ export default {
         if (agenda) return agenda;
       }
       if (path === "/api" || path.startsWith("/api/")) return json({ ok: false, error: "未找到" }, 404);
+      // P0-D 页面路由切换（会话门之后，未登录仍先去登录页）：flag 开 → 旧
+      // tasks-calendar.html 302 到新聚合页；flag 关（回滚）→ /agenda.html 302
+      // 回旧页。hash 原样带过去（#calendar / #tasks 在新页内也是页签）。
+      const pageTarget = agendaPageRedirect(path, await agendaP0dEnabled(env.DB));
+      if (pageTarget) {
+        const headers = new Headers({ location: pageTarget + url.hash, "cache-control": "no-store" });
+        return new Response(null, { status: 302, headers });
+      }
       return env.ASSETS.fetch(request);
     } catch {
       return json({ ok: false, error: "服务器错误" }, 500);
@@ -235,15 +244,19 @@ export default {
       // Mirror sources retry on the next sweep; failures keep the old data.
     }
     try {
-      // 日程与待办聚合线（P0-A）：旧镜像订阅幂等映射为 agenda 账户/集合
+      // 日程与待办聚合线（P0-A/P0-C）：旧镜像订阅幂等映射为 agenda 账户/集合
       //（只读旧表，不搬迁数据，第一轮聚合同步自行拉全量）；聚合同步走独立
       // 租约与 next_sync_at 节奏，与上面的旧镜像并行到 P0-B/C 切换时下线。
       // 两者的失败都只写状态、保留缓存，不影响本轮其它任务。
-      await migrateLegacyAgenda(env, Date.now());
-      await sweepDueAgendaSyncs(env, Date.now());
-      // 提醒扫描与聚合同步共用这轮 cron（小时触发，不新增 cron trigger）：
-      // 同步先重算任务，扫描再发送，天然按新版本执行。
-      await sweepDueReminderJobs(env, Date.now());
+      // P0-D feature flag 关闭（回滚态）时整个新调度器停用——不迁移、不同步、
+      // 不扫提醒；旧镜像同步（syncDueMirrors）不受影响，新旧表一律保留。
+      if (await agendaSchedulerEnabled(env.DB)) {
+        await migrateLegacyAgenda(env, Date.now());
+        await sweepDueAgendaSyncs(env, Date.now());
+        // 提醒扫描与聚合同步共用这轮 cron（小时触发，不新增 cron trigger）：
+        // 同步先重算任务，扫描再发送，天然按新版本执行。
+        await sweepDueReminderJobs(env, Date.now());
+      }
     } catch {
       // 聚合迁移/同步/提醒失败留给下一轮 cron；缓存与任务状态不受影响。
     }

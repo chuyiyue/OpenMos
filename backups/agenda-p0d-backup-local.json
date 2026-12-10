@@ -1,0 +1,605 @@
+{
+  "format": "openmos.agenda-p0d-backup",
+  "format_version": 1,
+  "created_at": 1796922912224,
+  "created_at_iso": "2026-12-10T17:15:12.224Z",
+  "table_count": 19,
+  "row_count": 13,
+  "redacted": [
+    {
+      "table": "agenda_oauth_tokens",
+      "count": 0
+    },
+    {
+      "table": "agenda_oauth_states",
+      "count": 0
+    },
+    {
+      "table": "calendar_feed_tokens",
+      "count": 0
+    }
+  ],
+  "tables": [
+    {
+      "name": "calendars",
+      "columns": [
+        "id",
+        "name",
+        "color",
+        "kind",
+        "source_url",
+        "source_etag",
+        "source_last_modified",
+        "last_sync_at",
+        "sync_status",
+        "sync_error",
+        "timezone",
+        "ctag",
+        "is_default",
+        "created_by",
+        "created_at",
+        "updated_at",
+        "sync_fail_count"
+      ],
+      "rows": [
+        [
+          "cal_default",
+          "默认日历",
+          "#D97757",
+          "native",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "Asia/Shanghai",
+          1,
+          1,
+          "system",
+          0,
+          0,
+          0
+        ],
+        [
+          "cal_legacy",
+          "旧日历",
+          "#CC785C",
+          "native",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "Asia/Shanghai",
+          1,
+          0,
+          null,
+          1796922525295,
+          1796922525295,
+          0
+        ]
+      ],
+      "count": 2,
+      "sha256": "77a0db0db67a2016bd024d082caf002f9693d64e1f72232341c59534b95d5d8f"
+    },
+    {
+      "name": "events",
+      "columns": [
+        "id",
+        "calendar_id",
+        "uid",
+        "title",
+        "description",
+        "location",
+        "starts_at",
+        "ends_at",
+        "tzid",
+        "all_day",
+        "rrule",
+        "exdates",
+        "rdates",
+        "recurrence_of",
+        "recurrence_id",
+        "status",
+        "etag",
+        "source",
+        "created_by",
+        "external_id",
+        "content_hash",
+        "tags_json",
+        "ai_status",
+        "related_json",
+        "deleted_at",
+        "created_at",
+        "updated_at"
+      ],
+      "rows": [
+        [
+          "evt_legacy1",
+          "cal_legacy",
+          "uid-l1",
+          "旧日程一",
+          null,
+          null,
+          1796922525295,
+          1796926125295,
+          "Asia/Shanghai",
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "confirmed",
+          1,
+          "panel",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          1796922525295,
+          1796922525295
+        ]
+      ],
+      "count": 1,
+      "sha256": "d46061f1bf8dfe2c46f5018e00f3cd54695399854e95165c627b072c0e5cbca4"
+    },
+    {
+      "name": "tasks",
+      "columns": [
+        "id",
+        "title",
+        "note",
+        "status",
+        "assignee",
+        "from_label",
+        "source",
+        "ai_status",
+        "ai_summary",
+        "created_at",
+        "updated_at",
+        "completed_at"
+      ],
+      "rows": [
+        [
+          "task_l1",
+          "旧任务一",
+          null,
+          "queued",
+          null,
+          null,
+          "panel",
+          null,
+          null,
+          1796922525295,
+          1796922525295,
+          null
+        ],
+        [
+          "task_49b66ccd523c73f39dc591be66621810",
+          "回滚态可写",
+          null,
+          "queued",
+          null,
+          "管理员",
+          "panel",
+          null,
+          null,
+          1796922875058,
+          1796922875058,
+          null
+        ],
+        [
+          "task_21346b1aa2ea79e477098233cd032a3e",
+          "回滚态可写",
+          null,
+          "queued",
+          null,
+          "管理员",
+          "panel",
+          null,
+          null,
+          1796922888632,
+          1796922888632,
+          null
+        ]
+      ],
+      "count": 3,
+      "sha256": "bcd6d5720df83517407241ede538b99f874c4f41a4a53aa3b9e22e1359d13612"
+    },
+    {
+      "name": "task_audit",
+      "columns": [
+        "id",
+        "task_id",
+        "actor",
+        "action",
+        "diff_json",
+        "created_at"
+      ],
+      "rows": [
+        [
+          "aud_893d2f32a2dfa31ddc6cf292d75ba07c",
+          "task_49b66ccd523c73f39dc591be66621810",
+          "user",
+          "create",
+          "{\"title\":\"回滚态可写\",\"status\":\"queued\",\"assignee\":null}",
+          1796922875058
+        ],
+        [
+          "aud_72a91b92f1e38950c21fe475a0b4730f",
+          "task_21346b1aa2ea79e477098233cd032a3e",
+          "user",
+          "create",
+          "{\"title\":\"回滚态可写\",\"status\":\"queued\",\"assignee\":null}",
+          1796922888632
+        ]
+      ],
+      "count": 2,
+      "sha256": "e59cd7fe2ecdb4ced24e67cee3fdf9e191c90ee1d5472f5aee19097cd226459f"
+    },
+    {
+      "name": "calendar_audit",
+      "columns": [
+        "id",
+        "event_id",
+        "calendar_id",
+        "actor",
+        "action",
+        "diff_json",
+        "created_at"
+      ],
+      "rows": [],
+      "count": 0,
+      "sha256": "76b077d08628f9f305a10fa37c5285cce37af0160659b5939431cfda6cc5aa97"
+    },
+    {
+      "name": "agenda_meta",
+      "columns": [
+        "key",
+        "value_json",
+        "updated_at"
+      ],
+      "rows": [
+        [
+          "p0d_enabled",
+          "\"on\"",
+          1796922890186
+        ]
+      ],
+      "count": 1,
+      "sha256": "a0ac02b54b7114e35cf2712fb0f2fc5b136c4f2daea261fc183ddcc0d3fe6e67"
+    },
+    {
+      "name": "agenda_accounts",
+      "columns": [
+        "id",
+        "provider",
+        "label",
+        "remote_account_id",
+        "credential_ref",
+        "enabled",
+        "auth_status",
+        "created_at",
+        "updated_at"
+      ],
+      "rows": [
+        [
+          "agac_seed",
+          "ics",
+          "种子订阅",
+          "remote:seed",
+          null,
+          1,
+          "ok",
+          1796922525295,
+          1796922525295
+        ]
+      ],
+      "count": 1,
+      "sha256": "1edfc8bfdae8478f6bf7f7f2c6abe847d82c7070ee92e1f5afc2f728d257ebbb"
+    },
+    {
+      "name": "agenda_collections",
+      "columns": [
+        "id",
+        "account_id",
+        "remote_id",
+        "kind",
+        "name",
+        "color",
+        "timezone",
+        "enabled",
+        "visible",
+        "reminder_enabled",
+        "last_success_at",
+        "created_at",
+        "updated_at"
+      ],
+      "rows": [
+        [
+          "agcl_seed",
+          "agac_seed",
+          "r:seed",
+          "calendar",
+          "种子日历",
+          "#4F6D8A",
+          "Asia/Shanghai",
+          1,
+          1,
+          1,
+          1796922525295,
+          1796922525295,
+          1796922525295
+        ]
+      ],
+      "count": 1,
+      "sha256": "af34b8cbc3c93a209be994fb7305c8d835064933e75373d43d8b51bfed68ddfd"
+    },
+    {
+      "name": "agenda_events",
+      "columns": [
+        "id",
+        "collection_id",
+        "remote_id",
+        "remote_key",
+        "uid",
+        "recurrence_id",
+        "recurrence_of",
+        "title",
+        "description",
+        "location",
+        "starts_at",
+        "ends_at",
+        "all_day",
+        "start_date",
+        "end_date",
+        "tzid",
+        "rrule",
+        "extras_json",
+        "status",
+        "remote_url",
+        "remote_updated_at",
+        "generation",
+        "deleted_at",
+        "created_at",
+        "updated_at"
+      ],
+      "rows": [
+        [
+          "agev_seed",
+          "agcl_seed",
+          "rid:seed",
+          "rk:seed",
+          "uid-seed",
+          null,
+          null,
+          "聚合日程一",
+          null,
+          null,
+          1797008925295,
+          1797012525295,
+          0,
+          null,
+          null,
+          "Asia/Shanghai",
+          null,
+          null,
+          "confirmed",
+          null,
+          null,
+          1,
+          null,
+          1796922525295,
+          1796922525295
+        ]
+      ],
+      "count": 1,
+      "sha256": "a14cb2766f831dc3abb9c76531252f34106588e80196cd10cae3c9460f30f6d5"
+    },
+    {
+      "name": "agenda_todos",
+      "columns": [
+        "id",
+        "collection_id",
+        "remote_id",
+        "title",
+        "note",
+        "status",
+        "due_at",
+        "due_date",
+        "completed_at",
+        "parent_remote_id",
+        "remote_url",
+        "remote_updated_at",
+        "extras_json",
+        "generation",
+        "deleted_at",
+        "created_at",
+        "updated_at"
+      ],
+      "rows": [
+        [
+          "agtd_seed",
+          "agcl_seed",
+          "rid:seed-t",
+          "聚合待办一",
+          null,
+          "needs_action",
+          1797095325295,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          1,
+          null,
+          1796922525295,
+          1796922525295
+        ]
+      ],
+      "count": 1,
+      "sha256": "c88a180056b3c0402094032c26ed74b82f902a7a95ed61e07f8a426031e52967"
+    },
+    {
+      "name": "agenda_sync_state",
+      "columns": [
+        "collection_id",
+        "cursor",
+        "etag",
+        "last_modified",
+        "last_attempt_at",
+        "last_success_at",
+        "next_sync_at",
+        "failure_count",
+        "error_code",
+        "error_message",
+        "generation",
+        "lease_until",
+        "lease_token",
+        "page_token"
+      ],
+      "rows": [],
+      "count": 0,
+      "sha256": "30eea72f4328820dd39836b35dea0f1bba76add0b5d19ceb97bbca33dfa5d954"
+    },
+    {
+      "name": "agenda_pins",
+      "columns": [
+        "id",
+        "item_kind",
+        "item_id",
+        "display_label",
+        "countdown_mode",
+        "pinned_at",
+        "created_at"
+      ],
+      "rows": [],
+      "count": 0,
+      "sha256": "f8374195f6bf1c54992c497f477cd9d3d2d2b63c2c84994da7916584ab25cf27"
+    },
+    {
+      "name": "agenda_reminder_rules",
+      "columns": [
+        "id",
+        "scope_kind",
+        "scope_id",
+        "offset_minutes",
+        "local_time",
+        "timezone",
+        "channels_json",
+        "enabled",
+        "created_at",
+        "updated_at"
+      ],
+      "rows": [],
+      "count": 0,
+      "sha256": "82620e19988d94ce4bbd0e84bce0d71c69e495ab70588caae085d71b4c357bc5"
+    },
+    {
+      "name": "agenda_reminder_jobs",
+      "columns": [
+        "id",
+        "rule_id",
+        "item_id",
+        "occurrence_key",
+        "scheduled_at",
+        "status",
+        "attempts",
+        "next_attempt_at",
+        "lease_until",
+        "lease_token",
+        "payload_version",
+        "created_at",
+        "updated_at"
+      ],
+      "rows": [],
+      "count": 0,
+      "sha256": "f168b0f97f9300b838410ff9c645b26a1a1571d576b52bebf3cb12a833673766"
+    },
+    {
+      "name": "agenda_delivery_log",
+      "columns": [
+        "id",
+        "job_id",
+        "channel",
+        "status",
+        "attempt",
+        "idempotency_key",
+        "delivered_at",
+        "error_code"
+      ],
+      "rows": [],
+      "count": 0,
+      "sha256": "4010d6cc9a04a1c0eb71738d7d5ad4255b2840f94dde9dd02ee1074cac43fdc8"
+    },
+    {
+      "name": "agenda_feeds",
+      "columns": [
+        "id",
+        "label",
+        "token_hash",
+        "mode",
+        "collections_json",
+        "include_todos",
+        "revoked_at",
+        "last_used_at",
+        "created_at",
+        "updated_at"
+      ],
+      "rows": [],
+      "count": 0,
+      "sha256": "552174114d06b7409d884615a0dd5b4a65800bb885dc7d95406ae23f3f73be0f"
+    },
+    {
+      "name": "agenda_notify_channels",
+      "columns": [
+        "id",
+        "type",
+        "target_ref",
+        "enabled",
+        "created_at",
+        "updated_at"
+      ],
+      "rows": [],
+      "count": 0,
+      "sha256": "aa69d7e17373a8627bc9aedf2d225a9ff7ad9697a6738a8eac006177152915e9"
+    },
+    {
+      "name": "agenda_notifications",
+      "columns": [
+        "id",
+        "job_id",
+        "title",
+        "body",
+        "item_kind",
+        "item_id",
+        "created_at",
+        "read_at"
+      ],
+      "rows": [],
+      "count": 0,
+      "sha256": "6b9c37b00a878346c1608bf74b3f8f4f9e3f72aea731ae2314b82a5e4f1d519f"
+    },
+    {
+      "name": "agenda_oauth_apps",
+      "columns": [
+        "provider",
+        "client_id",
+        "client_secret_ref",
+        "extra_json",
+        "created_at",
+        "updated_at"
+      ],
+      "rows": [],
+      "count": 0,
+      "sha256": "793ce63d1d6c7f8eb137f8ee0450930ca1980b74f1f29013d64938252d948d9e"
+    }
+  ]
+}

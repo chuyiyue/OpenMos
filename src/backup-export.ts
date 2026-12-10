@@ -367,6 +367,233 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
     ]);
   }
 
+  // ---- 日程与待办聚合（P0-D 起纳入备份范围） ---------------------------------
+  // 口径与上文一致：credential_ref / target_ref / client_secret_ref 是 enc1:
+  // 密文原样导出；agenda_feeds.token_hash 是不可逆哈希不导出；
+  // agenda_oauth_tokens / agenda_oauth_states 整表不导出（OAuth token、
+  // PKCE verifier、state 哈希一律不进包）。
+  const agendaAccounts = await rows(
+    db,
+    "SELECT id, provider, label, remote_account_id, credential_ref, enabled, auth_status, created_at, updated_at FROM agenda_accounts ORDER BY id ASC",
+  );
+  for (const row of agendaAccounts) {
+    entity("agenda_accounts", `agenda/accounts/${segment(row["id"], "agac")}.json`, row, [
+      "id",
+      "provider",
+      "label",
+      "remote_account_id",
+      "credential_ref",
+      "enabled",
+      "auth_status",
+      "created_at",
+      "updated_at",
+    ]);
+  }
+
+  const agendaCollections = await rows(
+    db,
+    "SELECT id, account_id, remote_id, kind, name, color, timezone, enabled, visible, reminder_enabled, last_success_at, created_at, updated_at FROM agenda_collections ORDER BY id ASC",
+  );
+  for (const row of agendaCollections) {
+    entity("agenda_collections", `agenda/collections/${segment(row["id"], "agcl")}.json`, row, [
+      "id",
+      "account_id",
+      "remote_id",
+      "kind",
+      "name",
+      "color",
+      "timezone",
+      "enabled",
+      "visible",
+      "reminder_enabled",
+      "last_success_at",
+      "created_at",
+      "updated_at",
+    ]);
+  }
+
+  const agendaEvents = await rows(
+    db,
+    "SELECT id, collection_id, remote_id, remote_key, uid, recurrence_id, recurrence_of, title, description, location, starts_at, ends_at, all_day, start_date, end_date, tzid, rrule, extras_json, status, remote_url, remote_updated_at, generation, deleted_at, created_at, updated_at FROM agenda_events ORDER BY id ASC",
+  );
+  for (const row of agendaEvents) {
+    entity("agenda_events", `agenda/events/${segment(row["id"], "agev")}.json`, row, [
+      "id",
+      "collection_id",
+      "remote_id",
+      "remote_key",
+      "uid",
+      "recurrence_id",
+      "recurrence_of",
+      "title",
+      "description",
+      "location",
+      "starts_at",
+      "ends_at",
+      "all_day",
+      "start_date",
+      "end_date",
+      "tzid",
+      "rrule",
+      "extras_json",
+      "status",
+      "remote_url",
+      "remote_updated_at",
+      "generation",
+      "deleted_at",
+      "created_at",
+      "updated_at",
+    ]);
+  }
+
+  const agendaTodos = await rows(
+    db,
+    "SELECT id, collection_id, remote_id, title, note, status, due_at, due_date, completed_at, parent_remote_id, remote_url, remote_updated_at, extras_json, generation, deleted_at, created_at, updated_at FROM agenda_todos ORDER BY id ASC",
+  );
+  for (const row of agendaTodos) {
+    entity("agenda_todos", `agenda/todos/${segment(row["id"], "agtd")}.json`, row, [
+      "id",
+      "collection_id",
+      "remote_id",
+      "title",
+      "note",
+      "status",
+      "due_at",
+      "due_date",
+      "completed_at",
+      "parent_remote_id",
+      "remote_url",
+      "remote_updated_at",
+      "extras_json",
+      "generation",
+      "deleted_at",
+      "created_at",
+      "updated_at",
+    ]);
+  }
+
+  const agendaPins = await rows(db, "SELECT id, item_kind, item_id, display_label, countdown_mode, pinned_at, created_at FROM agenda_pins ORDER BY id ASC");
+  for (const row of agendaPins) {
+    entity("agenda_pins", `agenda/pins/${segment(row["id"], "agpin")}.json`, row, ["id", "item_kind", "item_id", "display_label", "countdown_mode", "pinned_at", "created_at"]);
+  }
+
+  const agendaRules = await rows(
+    db,
+    "SELECT id, scope_kind, scope_id, offset_minutes, local_time, timezone, channels_json, enabled, updated_at, created_at FROM agenda_reminder_rules ORDER BY id ASC",
+  );
+  for (const row of agendaRules) {
+    entity("agenda_reminder_rules", `agenda/reminder-rules/${segment(row["id"], "agrr")}.json`, row, [
+      "id",
+      "scope_kind",
+      "scope_id",
+      "offset_minutes",
+      "local_time",
+      "timezone",
+      "channels_json",
+      "enabled",
+      "updated_at",
+      "created_at",
+    ]);
+  }
+
+  const agendaJobs = await rows(
+    db,
+    "SELECT id, rule_id, item_id, occurrence_key, scheduled_at, status, attempts, next_attempt_at, lease_until, lease_token, payload_version, created_at, updated_at FROM agenda_reminder_jobs ORDER BY id ASC",
+  );
+  for (const row of agendaJobs) {
+    entity("agenda_reminder_jobs", `agenda/reminder-jobs/${segment(row["id"], "agjb")}.json`, row, [
+      "id",
+      "rule_id",
+      "item_id",
+      "occurrence_key",
+      "scheduled_at",
+      "status",
+      "attempts",
+      "next_attempt_at",
+      "lease_until",
+      "lease_token",
+      "payload_version",
+      "created_at",
+      "updated_at",
+    ]);
+  }
+
+  const agendaDeliveries = await rows(
+    db,
+    "SELECT id, job_id, channel, status, attempt, idempotency_key, delivered_at, error_code FROM agenda_delivery_log ORDER BY id ASC",
+  );
+  for (const row of agendaDeliveries) {
+    entity("agenda_delivery_log", `agenda/deliveries/${segment(row["id"], "agdl")}.json`, row, [
+      "id",
+      "job_id",
+      "channel",
+      "status",
+      "attempt",
+      "idempotency_key",
+      "delivered_at",
+      "error_code",
+    ]);
+  }
+
+  // 订阅 feed：token_hash 不导出（不可逆），恢复后需重新生成订阅地址。
+  const agendaFeeds = await rows(
+    db,
+    "SELECT id, label, mode, collections_json, include_todos, revoked_at, last_used_at, created_at, updated_at FROM agenda_feeds ORDER BY id ASC",
+  );
+  for (const row of agendaFeeds) {
+    entity("agenda_feeds", `agenda/feeds/${segment(row["id"], "agfd")}.json`, row, [
+      "id",
+      "label",
+      "mode",
+      "collections_json",
+      "include_todos",
+      "revoked_at",
+      "last_used_at",
+      "created_at",
+      "updated_at",
+    ]);
+  }
+
+  const agendaChannels = await rows(
+    db,
+    "SELECT id, type, target_ref, enabled, created_at, updated_at FROM agenda_notify_channels ORDER BY id ASC",
+  );
+  for (const row of agendaChannels) {
+    entity("agenda_notify_channels", `agenda/channels/${segment(row["id"], "agnc")}.json`, row, ["id", "type", "target_ref", "enabled", "created_at", "updated_at"]);
+  }
+
+  const agendaNotifications = await rows(
+    db,
+    "SELECT id, job_id, title, body, item_kind, item_id, created_at, read_at FROM agenda_notifications ORDER BY id ASC",
+  );
+  for (const row of agendaNotifications) {
+    entity("agenda_notifications", `agenda/notifications/${segment(row["id"], "agnt")}.json`, row, [
+      "id",
+      "job_id",
+      "title",
+      "body",
+      "item_kind",
+      "item_id",
+      "created_at",
+      "read_at",
+    ]);
+  }
+
+  const agendaOauthApps = await rows(
+    db,
+    "SELECT provider, client_id, client_secret_ref, extra_json, created_at, updated_at FROM agenda_oauth_apps ORDER BY provider ASC",
+  );
+  for (const row of agendaOauthApps) {
+    entity("agenda_oauth_apps", `agenda/oauth-apps/${segment(row["provider"], "agoa")}.json`, row, [
+      "provider",
+      "client_id",
+      "client_secret_ref",
+      "extra_json",
+      "created_at",
+      "updated_at",
+    ]);
+  }
+
   // ---- 云计算资源（服务器 / 连接 / Workers 元数据） -----------------------
   const machines = await rows(
     db,
@@ -621,6 +848,18 @@ export function backupSummary(counts: Record<string, number>): string {
     ["tasks", "任务"],
     ["calendars", "日历"],
     ["events", "日程"],
+    ["agenda_accounts", "聚合账户"],
+    ["agenda_collections", "聚合集合"],
+    ["agenda_events", "聚合日程"],
+    ["agenda_todos", "聚合待办"],
+    ["agenda_pins", "重要日期"],
+    ["agenda_reminder_rules", "提醒规则"],
+    ["agenda_reminder_jobs", "提醒任务"],
+    ["agenda_delivery_log", "投递记录"],
+    ["agenda_feeds", "聚合订阅"],
+    ["agenda_notify_channels", "提醒渠道"],
+    ["agenda_notifications", "站内提醒"],
+    ["agenda_oauth_apps", "OAuth 应用"],
     ["machines", "云主机"],
     ["groups", "分组"],
     ["vault_entries", "保险库条目"],

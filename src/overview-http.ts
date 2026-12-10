@@ -110,7 +110,6 @@ function actorLabel(actor: string, agentNames: Map<string, string>): string {
 export async function buildOverviewStats(db: D1Database, now: number) {
   const agentGroups = await groupCounts(db, "agents", "status");
   const serverGroups = await groupCounts(db, "mcp_servers", "status");
-  const taskGroups = await groupCounts(db, "tasks", "status");
   const machineKinds = await groupCounts(db, "machines", "kind");
   const machineStatuses = await groupCounts(db, "machines", "status");
   const sum = (map: Map<string, number>) => [...map.values()].reduce((a, b) => a + b, 0);
@@ -129,17 +128,18 @@ export async function buildOverviewStats(db: D1Database, now: number) {
     },
     memories: await countWhere(db, "SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL"),
     souls: await countWhere(db, "SELECT COUNT(*) AS n FROM souls"),
+    // P0-D：任务/日历统计改走 agenda 聚合缓存（旧 tasks/events 表保留，不再
+    // 作为首页统计口径；历史数据在「历史数据」只读区查看与导出）。
     tasks: {
-      total: sum(taskGroups),
-      queued: taskGroups.get("queued") ?? 0,
-      active: taskGroups.get("active") ?? 0,
-      done: taskGroups.get("done") ?? 0,
+      total: await countWhere(db, "SELECT COUNT(*) AS n FROM agenda_todos WHERE deleted_at IS NULL"),
+      open: await countWhere(db, "SELECT COUNT(*) AS n FROM agenda_todos WHERE deleted_at IS NULL AND status = 'needs_action'"),
+      done: await countWhere(db, "SELECT COUNT(*) AS n FROM agenda_todos WHERE deleted_at IS NULL AND status = 'completed'"),
     },
     calendars: {
-      total: await countWhere(db, "SELECT COUNT(*) AS n FROM calendars"),
+      total: await countWhere(db, "SELECT COUNT(*) AS n FROM agenda_collections WHERE kind = 'calendar'"),
       events_next_7d: await countWhere(
         db,
-        "SELECT COUNT(*) AS n FROM events WHERE deleted_at IS NULL AND status <> 'cancelled' AND starts_at >= ? AND starts_at < ?",
+        "SELECT COUNT(*) AS n FROM agenda_events WHERE deleted_at IS NULL AND status <> 'cancelled' AND starts_at >= ? AND starts_at < ?",
         [now, now + 7 * DAY_MS],
       ),
     },
@@ -347,13 +347,14 @@ async function buildAlerts(db: D1Database, now: number): Promise<AlertItem[]> {
     alerts.push({ kind: "agent_disabled", text: `Agent「${agent.name}」已停用`, at: null });
   }
 
-  const staleTasks = await allRows<{ title: string; updated_at: number }>(
+  // P0-D：逾期提醒改走 agenda 聚合的待办（旧 tasks 表已退役写入，不再产生新数据）。
+  const overdueTodos = await allRows<{ title: string; due_at: number | null; due_date: string | null }>(
     db,
-    "SELECT title, updated_at FROM tasks WHERE status = 'active' AND updated_at < ? ORDER BY updated_at ASC",
-    [now - 7 * DAY_MS],
+    "SELECT title, due_at, due_date FROM agenda_todos WHERE deleted_at IS NULL AND status = 'needs_action' AND COALESCE(due_at, 0) > 0 AND due_at < ? ORDER BY due_at ASC LIMIT 5",
+    [now],
   );
-  for (const task of staleTasks) {
-    alerts.push({ kind: "task_stale", text: `任务「${task.title}」进行中超过 7 天没有进展`, at: task.updated_at });
+  for (const todo of overdueTodos) {
+    alerts.push({ kind: "task_overdue", text: `待办「${todo.title}」已逾期`, at: todo.due_at });
   }
 
   // 注册表条目因探活失败被自动停用（管理员手动停用且快照 ok/manual

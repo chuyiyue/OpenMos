@@ -29,6 +29,8 @@ import { handleOAuthCallback, isOAuthProvider, publicOAuthApp, saveOAuthApp, sta
 import { listProviderDescriptors } from "./providers/registry";
 import { syncCollection } from "./sync";
 import { handleAgendaP0cRequest } from "./p0c-http";
+import { handleAgendaP0dRequest } from "./p0d-http";
+import { agendaApiDisabledResponse, agendaP0dEnabled, isP0dFlagPath } from "./p0d";
 import { AgendaError } from "./types";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -44,6 +46,9 @@ export async function handleAgendaRequest(
   admin: ActiveUser,
 ): Promise<Response | null> {
   void ctx;
+  // P0-D 回滚态：feature flag 关闭时整个 /api/agenda 只剩 flag 管理端点可用
+  // （否则回滚后无法再打开），其余聚合入口统一 410。
+  if (!isP0dFlagPath(path) && !(await agendaP0dEnabled(env.DB))) return agendaApiDisabledResponse();
   if (path === "/api/agenda/providers") {
     if (request.method.toUpperCase() !== "GET") return methodNotAllowed("GET");
     return wrap(async () => json({ ok: true, providers: listProviderDescriptors() }), "暂时无法读取数据源列表");
@@ -70,7 +75,10 @@ export async function handleAgendaRequest(
   const app = new RegExp(`^/api/agenda/oauth-apps/(${ID_RE})$`).exec(path);
   if (app && app[1]) return oauthAppOne(request, env, admin, app[1]);
   // P0-C 只读聚合展示 / 倒数日 / 提醒 / 订阅 feed 管理面。
-  return handleAgendaP0cRequest(request, env, ctx, path, admin);
+  const p0c = await handleAgendaP0cRequest(request, env, ctx, path, admin);
+  if (p0c) return p0c;
+  // P0-D：feature flag、历史数据只读区与旧数据导出。
+  return handleAgendaP0dRequest(request, env, ctx, path, admin);
 }
 
 // OAuth 回调：在会话门之前由 index.ts 直接调用（跨站 GET 重定向）。
@@ -78,6 +86,8 @@ export async function handleAgendaOauthCallback(request: Request, env: Env, path
   const match = /^\/api\/agenda\/oauth\/([A-Za-z0-9_-]+)\/callback$/.exec(path);
   if (!match || !match[1] || !isOAuthProvider(match[1])) return null;
   if (request.method.toUpperCase() !== "GET") return methodNotAllowed("GET");
+  // P0-D 回滚态：聚合入口关闭时 OAuth 回调同样拒绝。
+  if (!(await agendaP0dEnabled(env.DB))) return agendaApiDisabledResponse();
   return wrap(async () => {
     const now = Date.now();
     const result = await handleOAuthCallback(env.DB, env, request, match[1]!, fetch, now);

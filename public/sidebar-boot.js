@@ -133,4 +133,22 @@
   markAccount();
   injectCollapseButton();
   applySidebarState(readCollapsed(), false);
+
+  // P0-D 回滚态导航：feature flag 关闭时把「日程与待办」换回旧「任务与日历」
+  // 入口（与服务端路由切换同一口径）。开关读取失败时保持新导航不变。
+  function applyRollbackNav() {
+    if (!window.fetch) return;
+    fetch("/api/agenda/p0d/flag", { headers: { accept: "application/json" } })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (!data || data.enabled !== false) return;
+        var legacy = { key: "tasks-calendar", title: "任务与日历", href: "/tasks-calendar.html", icon: "icon-tasks", script: "/tasks-calendar.js" };
+        window.OPENMOS_MODULES = (window.OPENMOS_MODULES || []).map(function (item) {
+          return item.key === "agenda" ? legacy : item;
+        });
+        renderNav();
+      })
+      .catch(function () { /* 读不到开关就保持新导航 */ });
+  }
+  applyRollbackNav();
 })();

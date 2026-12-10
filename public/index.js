@@ -62,8 +62,8 @@
       machines.total,
       machines.total ? kind.server + " 台服务器 · " + kind.cloud + " 台云主机 · " + kind.worker + " 个 Worker" : "还没有机器",
     ]);
-    var tasks = stats.tasks || { total: 0, queued: 0, active: 0, done: 0 };
-    cards.push(["任务", tasks.total, tasks.total ? tasks.active + " 个进行中，" + tasks.queued + " 个排队，" + tasks.done + " 个已完成" : "还没有任务"]);
+    var tasks = stats.tasks || { total: 0, open: 0, done: 0 };
+    cards.push(["待办", tasks.total, tasks.total ? tasks.open + " 个未完成，" + tasks.done + " 个已完成" : "还没有待办"]);
     cards.push(["记忆", stats.memories || 0, stats.memories ? "" : "还没有记忆"]);
     cards.push(["Soul", stats.souls || 0, stats.souls ? "个 Agent 的人格定义" : "还没有 Soul"]);
     var calendars = stats.calendars || { total: 0, events_next_7d: 0 };
@@ -95,9 +95,9 @@
   }
 
   var ALERT_TONES = {
-    calendar_sync: { tone: "danger", icon: "calendar", href: "tasks-calendar.html#calendar" },
+    calendar_sync: { tone: "danger", icon: "calendar", href: "agenda.html#sources" },
     backup_failed: { tone: "danger", icon: "settings", href: "/settings.html" },
-    task_stale: { tone: "warn", icon: "tasks", href: "tasks-calendar.html#tasks" },
+    task_overdue: { tone: "warn", icon: "tasks", href: "agenda.html#todos" },
     backup_never: { tone: "warn", icon: "settings", href: "/settings.html" },
     backup_auto_invalid: { tone: "warn", icon: "settings", href: "/settings.html" },
     agent_disabled: { tone: "info", icon: "bot", href: "agents.html" },
@@ -381,7 +381,7 @@
       ["mcp-skills", "MCP 与 Skills"],
       ["machines", "云计算资源"],
       ["memory-soul", "记忆与 Soul"],
-      ["tasks-calendar", "任务与日历"],
+      ["tasks-calendar", "日程与待办"],
       ["vault", "保险库"],
       ["settings", "设置"],
       ["groups", "分组"],

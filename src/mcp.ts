@@ -39,6 +39,7 @@ import {
   upsertSoulByName,
 } from "./soul";
 import { logOp } from "./oplog";
+import { agendaP0dEnabled, LEGACY_WRITE_RETIRED } from "./agenda/p0d";
 import {
   CalError,
   calendarPublic,
@@ -1589,6 +1590,8 @@ async function callCalendarTool(env: Env, id: unknown, name: string, args: Recor
     return toolResult(id, { instances: instances.map(instancePublic) });
   }
   if (name === "calendar_create_event") {
+    // P0-D：旧写入工具退役——flag 开启时返回明确错误与迁移说明，不偷偷创建本地记录。
+    if (await agendaP0dEnabled(env.DB)) return toolResult(id, LEGACY_WRITE_RETIRED, true);
     const created = await createEvent(env.DB, args, agentId, "mcp", now);
     const conflicts = args.check_conflict === false
       ? []
@@ -1596,6 +1599,7 @@ async function callCalendarTool(env: Env, id: unknown, name: string, args: Recor
     return toolResult(id, { event: eventPublic(created), conflicts });
   }
   if (name === "calendar_update_event") {
+    if (await agendaP0dEnabled(env.DB)) return toolResult(id, LEGACY_WRITE_RETIRED, true);
     const eventId = argString(args, "event_id");
     if (!eventId) return toolResult(id, "请提供 event_id", true);
     const etag = typeof args.etag === "number" ? args.etag : null;
@@ -1603,6 +1607,7 @@ async function callCalendarTool(env: Env, id: unknown, name: string, args: Recor
     return toolResult(id, { event: eventPublic(updated) });
   }
   if (name === "calendar_delete_event") {
+    if (await agendaP0dEnabled(env.DB)) return toolResult(id, LEGACY_WRITE_RETIRED, true);
     const eventId = argString(args, "event_id");
     if (!eventId) return toolResult(id, "请提供 event_id", true);
     const result = await deleteEvent(env.DB, eventId, args, agentId, now);
@@ -1761,11 +1766,14 @@ async function callTasksTool(env: Env, id: unknown, name: string, args: Record<s
     return toolResult(id, { tasks: tasks.map(taskPublic) });
   }
   if (name === "tasks_create") {
+    // P0-D：同上，旧任务写入退役。
+    if (await agendaP0dEnabled(env.DB)) return toolResult(id, LEGACY_WRITE_RETIRED, true);
     const from = await agentName(env.DB, agentId);
     const created = await createTask(env.DB, { ...args, from: from ?? undefined }, agentId, "agent", now);
     return toolResult(id, { task: taskPublic(created) });
   }
   if (name === "tasks_update") {
+    if (await agendaP0dEnabled(env.DB)) return toolResult(id, LEGACY_WRITE_RETIRED, true);
     const taskId = argString(args, "task_id");
     if (!taskId) return toolResult(id, "请提供 task_id", true);
     const { task_id: _omit, ...fields } = args;
@@ -1773,6 +1781,7 @@ async function callTasksTool(env: Env, id: unknown, name: string, args: Record<s
     return toolResult(id, { task: taskPublic(updated) });
   }
   if (name === "tasks_complete") {
+    if (await agendaP0dEnabled(env.DB)) return toolResult(id, LEGACY_WRITE_RETIRED, true);
     const taskId = argString(args, "task_id");
     if (!taskId) return toolResult(id, "请提供 task_id", true);
     const completed = await completeTask(env.DB, taskId, agentId, now);
