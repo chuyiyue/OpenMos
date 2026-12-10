@@ -1,0 +1,206 @@
+// Agenda 出站层（方案 §7.2 / §12）：所有适配器的远端请求都走这里。
+//
+// 重试必须带上限（Cloudflare 配额是硬约束）：
+//   - 每次同步的远端请求最多 AGENDA_FETCH_MAX_ATTEMPTS 次。
+//   - 429 读取并尊重 Retry-After（封顶 AGENDA_RETRY_AFTER_MAX_MS，避免把
+//     单次 Workers 调用拖死在服务器指定的超长等待上）。
+//   - 网络错误与 5xx 指数退避加抖动，封顶 AGENDA_FETCH_BACKOFF_MAX_MS。
+//   - 401 先给适配器一次刷新令牌的机会（onUnauthorized），刷新不了就按
+//     auth 失败提示重新授权；403 直接按权限不足结束，不重试。
+//
+// SSRF：仅允许 HTTPS，且订阅地址一律要求域名——环回/内网/链路本地/CGNAT/
+// 云元数据、十进制与十六进制等非域名 IP 编码、IPv4/IPv6 字面量全部拒绝；
+// 重定向手动跟随，每一跳重新校验，最多 AGENDA_MAX_REDIRECTS 跳。Workers
+// 无法在 fetch 前拿到 DNS 解析结果做逐 IP 校验，这里按方案 §12 的口径做
+// 域名与重定向校验，并把该局限如实写进报告；生产实际出口在 Cloudflare
+// 边缘，无法触达自内网。
+
+import { AgendaError } from "./types";
+
+export const AGENDA_FETCH_MAX_ATTEMPTS = 3;
+export const AGENDA_FETCH_BACKOFF_BASE_MS = 400;
+export const AGENDA_FETCH_BACKOFF_MAX_MS = 8_000;
+export const AGENDA_RETRY_AFTER_MAX_MS = 20_000;
+export const AGENDA_MAX_REDIRECTS = 3;
+// 与旧镜像同步一致的响应上限：超过直接拒绝，不读完。
+export const AGENDA_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+
+export interface AgendaFetchOptions {
+  // 401 时的一次性令牌刷新钩子（P0-B OAuth 适配器提供）；返回 true 表示
+  // 凭据已刷新、可以重试原请求。
+  onUnauthorized?: () => Promise<boolean>;
+  fetchImpl?: typeof fetch;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function randomJitter(spread: number): number {
+  const bytes = new Uint32Array(1);
+  crypto.getRandomValues(bytes);
+  return (bytes[0]! % (spread + 1));
+}
+
+function backoffDelay(attempt: number): number {
+  const delay = Math.min(AGENDA_FETCH_BACKOFF_BASE_MS * 2 ** (attempt - 1), AGENDA_FETCH_BACKOFF_MAX_MS);
+  return delay + randomJitter(Math.floor(delay / 2));
+}
+
+function retryAfterMs(response: Response): number {
+  const raw = response.headers.get("retry-after");
+  if (!raw) return AGENDA_FETCH_BACKOFF_MAX_MS;
+  const seconds = Number(raw.trim());
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000, AGENDA_RETRY_AFTER_MAX_MS);
+  const at = Date.parse(raw.trim());
+  if (Number.isFinite(at)) return Math.min(Math.max(0, at - Date.now()), AGENDA_RETRY_AFTER_MAX_MS);
+  return AGENDA_RETRY_AFTER_MAX_MS;
+}
+
+// ---- SSRF 校验 -------------------------------------------------------------
+
+interface HostVerdict {
+  ok: boolean;
+  reason?: string;
+}
+
+function ipv4ToNumber(host: string): number | null {
+  const parts = host.split(".");
+  if (parts.length !== 4) return null;
+  let value = 0;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (n > 255) return null;
+    value = value * 256 + n;
+  }
+  return value;
+}
+
+const BLOCKED_HOSTNAMES = new Set([
+  "localhost",
+  "metadata.google.internal",
+  "metadata.goog",
+  "instance-data",
+]);
+
+// 订阅地址一律要求域名：IP 字面量（十进制/十六进制/IPv4/IPv6，含映射与
+// 等价编码）全部拒绝。真实订阅都是域名；IP 直连既绕不开 DNS 侧的风险，
+// 也没有理由放行。
+function checkHost(hostname: string): HostVerdict {
+  let host = hostname.toLowerCase().trim();
+  while (host.endsWith(".")) host = host.slice(0, -1);
+  if (!host) return { ok: false, reason: "主机名为空" };
+  if (host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
+    return { ok: false, reason: "内网/本地域名被拒绝" };
+  }
+  if (BLOCKED_HOSTNAMES.has(host)) return { ok: false, reason: "本地/元数据主机名被拒绝" };
+  if (/^\d+$/.test(host)) return { ok: false, reason: "十进制形式 IP 被拒绝" };
+  if (ipv4ToNumber(host) != null) return { ok: false, reason: "IPv4 字面量地址被拒绝，请使用域名" };
+  if (host.includes(":")) return { ok: false, reason: "IPv6 字面量地址被拒绝，请使用域名" };
+  // 点分但无字母 g-z：十六进制/点分整数等非域名编码。
+  if (!/[g-z]/.test(host) && host.includes(".")) return { ok: false, reason: "非域名编码地址被拒绝" };
+  return { ok: true };
+}
+
+// 出站地址白名单校验：仅 HTTPS、默认端口、无 userinfo、主机合法。
+export function assertSafeHttpsUrl(raw: string): URL {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    throw new AgendaError(400, "ssrf", "订阅地址格式不正确");
+  }
+  if (url.protocol !== "https:") throw new AgendaError(400, "ssrf", "仅支持 https:// 的订阅地址");
+  if (url.username || url.password) throw new AgendaError(400, "ssrf", "地址里不能带用户名密码");
+  if (url.port && url.port !== "443") throw new AgendaError(400, "ssrf", "仅支持默认端口");
+  const verdict = checkHost(url.hostname.replace(/^\[|\]$/g, ""));
+  if (!verdict.ok) throw new AgendaError(400, "ssrf", "订阅地址被拒绝：" + (verdict.reason ?? "不安全的主机"));
+  return url;
+}
+
+// ---- 带上限重试的请求 ---------------------------------------------------------
+
+// 5xx / 网络错误时指数退避加抖动后重试；429 尊重 Retry-After；401 走一次
+// 刷新钩子；403 不重试。attempts 耗尽按错误分类抛 AgendaError。
+export async function agendaFetchRaw(url: URL, init: RequestInit, options: AgendaFetchOptions = {}): Promise<Response> {
+  const doFetch = options.fetchImpl ?? fetch;
+  let attempt = 0;
+  let refreshed = false;
+  for (;;) {
+    attempt += 1;
+    let response: Response;
+    try {
+      response = await doFetch(url.toString(), init);
+    } catch (error) {
+      if (attempt >= AGENDA_FETCH_MAX_ATTEMPTS) {
+        throw new AgendaError(502, "network", "网络错误：" + (error instanceof Error ? error.message : "未知"));
+      }
+      await sleep(backoffDelay(attempt));
+      continue;
+    }
+    if (response.status === 429) {
+      if (attempt >= AGENDA_FETCH_MAX_ATTEMPTS) {
+        throw new AgendaError(429, "rate_limited", "对方限流，已按 Retry-After 重试仍被拒绝");
+      }
+      await sleep(retryAfterMs(response));
+      continue;
+    }
+    if (response.status === 401) {
+      if (!refreshed && options.onUnauthorized) {
+        refreshed = true;
+        const ok = await options.onUnauthorized();
+        if (ok) continue;
+      }
+      throw new AgendaError(401, "auth", "授权已失效，请重新授权");
+    }
+    if (response.status === 403) {
+      throw new AgendaError(403, "forbidden", "权限不足");
+    }
+    if (response.status >= 500) {
+      if (attempt >= AGENDA_FETCH_MAX_ATTEMPTS) {
+        throw new AgendaError(502, "server", "对方服务错误：HTTP " + response.status);
+      }
+      await sleep(backoffDelay(attempt));
+      continue;
+    }
+    return response;
+  }
+}
+
+// SSRF 安全的 GET：手动跟随重定向，每一跳重新校验目标地址。
+export async function agendaFetchSafe(
+  rawUrl: string,
+  init: RequestInit,
+  options: AgendaFetchOptions = {},
+): Promise<{ response: Response; finalUrl: URL }> {
+  let url = assertSafeHttpsUrl(rawUrl);
+  for (let hop = 0; hop <= AGENDA_MAX_REDIRECTS; hop += 1) {
+    const response = await agendaFetchRaw(url, { ...init, redirect: "manual" }, options);
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location) return { response, finalUrl: url };
+      if (hop === AGENDA_MAX_REDIRECTS) {
+        throw new AgendaError(502, "ssrf", "重定向次数超出上限");
+      }
+      // 相对 Location 以当前地址为基准解析，再整体重新校验。
+      url = assertSafeHttpsUrl(new URL(location, url.toString()).toString());
+      continue;
+    }
+    return { response, finalUrl: url };
+  }
+  throw new AgendaError(502, "ssrf", "重定向次数超出上限");
+}
+
+// 读取响应体并限制大小：先看 content-length，再按实际字节数封顶。
+export async function readBoundedText(response: Response): Promise<string> {
+  const declared = Number(response.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > AGENDA_MAX_RESPONSE_BYTES) {
+    throw new AgendaError(413, "parse", "订阅内容过大");
+  }
+  const buffer = await response.arrayBuffer();
+  if (buffer.byteLength > AGENDA_MAX_RESPONSE_BYTES) {
+    throw new AgendaError(413, "parse", "订阅内容过大");
+  }
+  return new TextDecoder().decode(buffer);
+}

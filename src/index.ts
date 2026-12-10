@@ -53,6 +53,8 @@ import { handleOAuthAdmin, handleOAuthPublic } from "./oauth-http";
 import { handleExtrasRequest } from "./extras-http";
 import { handleGithubAuthedRequest, handleGithubPublicRequest } from "./github";
 import { syncDueMirrors } from "./calendar";
+import { migrateLegacyAgenda } from "./agenda/migrate";
+import { sweepDueAgendaSyncs } from "./agenda/sync";
 import { refreshActiveSnapshots } from "./registry";
 import { issueSession, publicUser, requireAdminUser } from "./session";
 import { getAvatarData } from "./avatar";
@@ -211,6 +213,16 @@ export default {
       await syncDueMirrors(env.DB, Date.now());
     } catch {
       // Mirror sources retry on the next sweep; failures keep the old data.
+    }
+    try {
+      // 日程与待办聚合线（P0-A）：旧镜像订阅幂等映射为 agenda 账户/集合
+      //（只读旧表，不搬迁数据，第一轮聚合同步自行拉全量）；聚合同步走独立
+      // 租约与 next_sync_at 节奏，与上面的旧镜像并行到 P0-B/C 切换时下线。
+      // 两者的失败都只写状态、保留缓存，不影响本轮其它任务。
+      await migrateLegacyAgenda(env, Date.now());
+      await sweepDueAgendaSyncs(env, Date.now());
+    } catch {
+      // 聚合迁移/同步失败留给下一轮 cron；缓存不受影响。
     }
     try {
       await syncAllConnections(env.DB, vaultKeyOf(env), Date.now());
