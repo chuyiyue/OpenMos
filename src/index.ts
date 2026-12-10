@@ -55,6 +55,7 @@ import { handleGithubAuthedRequest, handleGithubPublicRequest } from "./github";
 import { syncDueMirrors } from "./calendar";
 import { migrateLegacyAgenda } from "./agenda/migrate";
 import { sweepDueAgendaSyncs } from "./agenda/sync";
+import { handleAgendaOauthCallback, handleAgendaRequest } from "./agenda/agenda-http";
 import { refreshActiveSnapshots } from "./registry";
 import { issueSession, publicUser, requireAdminUser } from "./session";
 import { getAvatarData } from "./avatar";
@@ -115,6 +116,14 @@ export default {
       const githubPublic = await handleGithubPublicRequest(request, env, path);
       if (githubPublic) return githubPublic;
 
+      // Agenda OAuth 回调：提供方重定向回来的跨站 GET，必须在会话门之前处理；
+      // 回调内部自行校验 state 绑定的管理员会话（防 CSRF/混淆/重放），不走
+      // requireAdminUser 放行逻辑。
+      if (path.startsWith("/api/agenda/oauth/")) {
+        const agendaCallback = await handleAgendaOauthCallback(request, env, path);
+        if (agendaCallback) return agendaCallback;
+      }
+
       const admin = await requireAdminUser(request, env, { crossSite: wantsCrossSiteCheck(path) });
       if (admin instanceof Response) {
         // A cross-site refusal must keep its 403 text. deny() would also drop a cookie that is still valid.
@@ -172,6 +181,12 @@ export default {
       if (oauthAdmin) return oauthAdmin;
       const extras = await handleExtrasRequest(request, env, wait, path);
       if (extras) return extras;
+      // 日程与待办聚合管理面（P0-B）：账户/集合/OAuth 启动/手动同步/健康状态，
+      // 全部在管理员会话门之后，与既有面板接口同一套校验。
+      if (path === "/api/agenda" || path.startsWith("/api/agenda/")) {
+        const agenda = await handleAgendaRequest(request, env, wait, path, admin);
+        if (agenda) return agenda;
+      }
       if (path === "/api" || path.startsWith("/api/")) return json({ ok: false, error: "未找到" }, 404);
       return env.ASSETS.fetch(request);
     } catch {

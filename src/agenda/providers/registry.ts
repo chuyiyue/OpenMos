@@ -1,13 +1,15 @@
 // Provider Registry（方案 §5）：声明每个数据源的授权方式、能力、配置表单
 // 字段与适配器。新增服务只需在这里注册适配器，不重复造前端页面、MCP 工具
-// 或同步引擎。P0-A 只内置 ICS；Google/Microsoft/CalDAV/Todoist 分别在
-// P0-B/P1 落地后在此注册。
+// 或同步引擎。内置 ICS（P0-A）与 Google / Microsoft（P0-B）；CalDAV/Todoist
+// 在 P1 落地后在此注册。
 
 import type {
   AgendaProvider,
   ProviderDescriptor,
 } from "./provider";
 import { icsProvider } from "./ics";
+import { googleProvider } from "./google";
+import { microsoftProvider } from "./microsoft";
 
 const providers = new Map<string, AgendaProvider>();
 
@@ -37,6 +39,8 @@ function ensureBuiltinRegistered(): void {
   if (builtinRegistered) return;
   builtinRegistered = true;
   registerProvider(icsProvider);
+  registerProvider(googleProvider);
+  registerProvider(microsoftProvider);
 }
 
 export type { AgendaProvider, ProviderDescriptor } from "./provider";

@@ -308,7 +308,7 @@ export async function syncCollection(
     const provider = getProvider(account.provider);
     if (!provider) throw new AgendaError(400, "unknown_provider", "未知数据源：" + account.provider);
     const credential = await revealCredential(env, account.credential_ref);
-    const ctx = { db, account, credential, now, fetchImpl };
+    const ctx = { db, env, account, credential, now, fetchImpl };
 
     const state = await readSyncState(db, collection.id);
     const generation = (state?.generation ?? 0) + 1;
@@ -339,7 +339,8 @@ export async function syncCollection(
       }
       newEtag = result.etag ?? newEtag;
       newLastModified = result.lastModified ?? newLastModified;
-      newCursor = result.nextCursor ?? newCursor;
+      // cursorLost（如 syncToken 410 失效）必须清空游标，不能用 ?? 兜住旧值。
+      newCursor = result.cursorLost ? null : result.nextCursor ?? newCursor;
       snapshotComplete = result.snapshotComplete;
       pageToken = result.nextPageToken;
       if (!pageToken) break;

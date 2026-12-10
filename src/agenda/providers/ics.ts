@@ -4,6 +4,7 @@
 // src/agenda/http.ts。
 
 import { parseIcs, type ParsedEvent } from "../../calendar";
+import { loadTrustedDomains } from "../accounts";
 import { AgendaError, type NormalizedEvent, type ProviderContext, type RemoteCollection, type SyncInput, type SyncPage } from "../types";
 import { agendaFetchSafe, assertSafeHttpsUrl, readBoundedText } from "../http";
 import type { AgendaProvider } from "./provider";
@@ -64,7 +65,9 @@ function inWindow(item: NormalizedEvent, windowFromMs: number, windowToMs: numbe
 
 async function fetchSource(ctx: ProviderContext, headers: Record<string, string>): Promise<Response> {
   if (!ctx.credential) throw new AgendaError(400, "no_credential", "订阅地址缺失，请重新配置");
-  const { response } = await agendaFetchSafe(ctx.credential, { headers }, { fetchImpl: ctx.fetchImpl });
+  // 管理员可配的可信域白名单（默认不启用），逐跳生效。
+  const trustedDomains = await loadTrustedDomains(ctx.db);
+  const { response } = await agendaFetchSafe(ctx.credential, { headers }, { fetchImpl: ctx.fetchImpl, trustedDomains });
   if (!response.ok) throw new AgendaError(502, "server", "订阅源返回 HTTP " + response.status);
   return response;
 }
@@ -90,7 +93,7 @@ export const icsProvider: AgendaProvider = {
 
   // ICS 一个地址一个日历：发现即验证地址可达并尽量取 X-WR-CALNAME。
   async discover(ctx: ProviderContext): Promise<RemoteCollection[]> {
-    assertSafeHttpsUrl(ctx.credential ?? "");
+    assertSafeHttpsUrl(ctx.credential ?? "", await loadTrustedDomains(ctx.db));
     const response = await fetchSource(ctx, ICS_HEADERS);
     const text = await readBoundedText(response);
     const name = /^X-WR-CALNAME:(.+)$/m.exec(text)?.[1]?.trim();
@@ -104,11 +107,12 @@ export const icsProvider: AgendaProvider = {
   },
 
   async sync(ctx: ProviderContext, input: SyncInput): Promise<SyncPage> {
-    assertSafeHttpsUrl(ctx.credential ?? "");
+    const trustedDomains = await loadTrustedDomains(ctx.db);
+    assertSafeHttpsUrl(ctx.credential ?? "", trustedDomains);
     const headers: Record<string, string> = { ...ICS_HEADERS };
     if (input.etag) headers["if-none-match"] = input.etag;
     if (input.lastModified) headers["if-modified-since"] = input.lastModified;
-    const { response } = await agendaFetchSafe(ctx.credential ?? "", { headers }, { fetchImpl: ctx.fetchImpl });
+    const { response } = await agendaFetchSafe(ctx.credential ?? "", { headers }, { fetchImpl: ctx.fetchImpl, trustedDomains });
 
     // 未变更：不算新快照，不改 generation，也不触发缺失删除。
     if (response.status === 304) {

@@ -416,7 +416,8 @@ expectThrow("重定向到内网被拒", () => redirectPrivate, () => true);
 
 // --------------------------------------------------------------------------- Registry
 const descriptors = listProviderDescriptors();
-expect("注册表声明 ics", descriptors.map((d) => d.id), ["ics"]);
+// P0-B 起内置 google / microsoft（P0-A 断言原为 ["ics"]，随注册表扩展更新）。
+expect("注册表声明内置适配器", descriptors.map((d) => d.id).sort(), ["google", "ics", "microsoft"]);
 expect("ics 能力声明", descriptors[0].capabilities, { calendar: true, todos: false, incremental: false, webhook: false });
 expect("配置表单字段含密文订阅地址", descriptors[0].configFields.map((f) => [f.key, f.secret]), [["source_url", true]]);
 expect("getProvider(ics) 返回适配器", getProvider("ics") != null, true);
