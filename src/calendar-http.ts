@@ -33,9 +33,26 @@ import {
   findConflicts,
 } from "./calendar";
 import { logOp, panelActor } from "./oplog";
+import { legacyWriteBlocked } from "./agenda/p0d";
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // ICS imports can be sizeable.
 const ACTOR = "user";
+
+// P0-D：原生日历写入退役（新建日历/事件、修改、删除、ICS 导入）。feature flag
+// 开启时返回 410 + 迁移说明，不偷偷创建本地记录；flag 关闭（回滚态）恢复原行为。
+// 读接口与镜像刷新（同步动作，非新建）不受影响。
+async function retiredWrite(request: Request, env: Env): Promise<Response | null> {
+  const blocked = await legacyWriteBlocked(env.DB);
+  if (!blocked) return null;
+  await logOp(env.DB, {
+    actor: await panelActor(request, env),
+    module: "日程与待办",
+    action: "拒绝",
+    targetId: "legacy_calendar_write",
+    text: "旧原生日历写入已退役，返回 410 与迁移说明（未写入任何本地记录）",
+  });
+  return blocked;
+}
 
 export async function handleCalendarRequest(request: Request, env: Env, ctx: WaitCtx, path: string): Promise<Response | null> {
   void ctx;
@@ -94,6 +111,8 @@ async function calendars(request: Request, env: Env): Promise<Response> {
     return wrap(async () => json({ ok: true, calendars: (await listCalendars(env.DB)).map(calendarPublic) }));
   }
   if (method === "POST") {
+    const retired = await retiredWrite(request, env);
+    if (retired) return retired;
     const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
@@ -119,6 +138,10 @@ async function calendars(request: Request, env: Env): Promise<Response> {
 
 async function calendarOne(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
+  if (method === "PATCH" || method === "DELETE") {
+    const retired = await retiredWrite(request, env);
+    if (retired) return retired;
+  }
   if (method === "PATCH") {
     const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
@@ -191,6 +214,8 @@ async function events(request: Request, env: Env): Promise<Response> {
     });
   }
   if (method === "POST") {
+    const retired = await retiredWrite(request, env);
+    if (retired) return retired;
     const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
@@ -215,6 +240,10 @@ async function events(request: Request, env: Env): Promise<Response> {
 
 async function eventOne(request: Request, env: Env, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
+  if (method === "PATCH" || method === "DELETE") {
+    const retired = await retiredWrite(request, env);
+    if (retired) return retired;
+  }
   if (method === "GET") {
     return wrap(async () => {
       const row = await getEvent(env.DB, id);
@@ -269,6 +298,8 @@ async function eventOne(request: Request, env: Env, id: string): Promise<Respons
 
 async function importRoute(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
+  const retired = await retiredWrite(request, env);
+  if (retired) return retired;
   const body = await readJsonBody(request, MAX_BODY_BYTES);
   if (!body.ok) return body.response;
   if (typeof body.value.ics !== "string" || !body.value.ics.trim()) {

@@ -13,6 +13,7 @@
     ["calendar", "日历"],
     ["todos", "待办"],
     ["sources", "数据源"],
+    ["history", "历史数据"],
   ];
 
   function currentTab() {
@@ -30,6 +31,7 @@
     if (state.tab === "todos" && !state.loaded.todos) jobs.push(A.loadTodos());
     if (state.tab === "sources" && !state.loaded.feeds) jobs.push(A.loadFeeds());
     if (state.tab === "sources" && !state.loaded.rules) jobs.push(A.loadReminders());
+    if (state.tab === "history" && window.AgendaHistory) jobs.push(window.AgendaHistory.load());
     if (jobs.length) {
       Promise.all(jobs).then(render);
     }
@@ -41,8 +43,9 @@
       state.tab === "calendar" ? views.calendar()
       : state.tab === "todos" ? views.todos()
       : state.tab === "sources" ? views.sources()
+      : state.tab === "history" ? views.history()
       : views.overview();
-    var filterBar = state.tab === "sources"
+    var filterBar = state.tab === "sources" || state.tab === "history"
       ? ""
       : '<div class="agenda-filters" role="group" aria-label="按来源过滤">' + A.sourceChips() + "</div>";
     var head =
@@ -67,6 +70,7 @@
       state.loaded.feeds = false;
       state.loaded.rules = false;
     }
+    if (state.tab === "history" && window.AgendaHistory) window.AgendaHistory.state.loaded = false;
     ensureLoaded();
     render();
   }
