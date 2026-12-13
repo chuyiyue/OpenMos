@@ -60,9 +60,11 @@
 }
 
 /* Claude-inspired warm palette on the SMSinBox token names.
-   Light surfaces are warm ivory. Dark surfaces are warm gray, not cool black.
+   Light surfaces are warm ivory. Dark surfaces follow an Eigengrau
+   (#16161D) blue-violet ladder: bg -> surface -> raised -> hover each
+   get their own lightness step, no flat fills, no pure black/gray.
    Terracotta is reserved for primary buttons, the selected nav state, and emphasis.
-   The sidebar follows the theme: ivory in light mode, warm gray in dark mode.
+   The sidebar follows the theme: ivory in light mode, the bg step in dark mode.
 
    ==========================================================================
    响应式断点统一口径表 (Responsive Breakpoints Specification)
@@ -236,29 +238,29 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #262624;
-  --bg-sunken: #1F1E1D;
-  --surface: #30302E;
-  --surface-hover: #3A3A36;
-  --surface-raised: #30302E;
-  --field-bg: #1F1E1D;
-  --overlay: rgba(20, 19, 18, 0.62);
+  --bg: #16161D;
+  --bg-sunken: #101017;
+  --surface: #1E1E28;
+  --surface-hover: #2E2E40;
+  --surface-raised: #262633;
+  --field-bg: #101017;
+  --overlay: rgba(10, 10, 20, 0.62);
 
-  --border: #3E3E3A;
-  --border-strong: #524E48;
-  --field-border: #8A8576;
+  --border: #2E2E44;
+  --border-strong: #3C3C58;
+  --field-border: #7A7A96;
 
-  --text: #ECEAE2;
-  --text-2: #C4C0B4;
-  --text-3: #ABA79B;
+  --text: #E9E9F2;
+  --text-2: #C3C3D6;
+  --text-3: #9E9EBC;
 
   --accent: #D97757;
   --accent-hover: #E08A6C;
   --accent-button: #D97757;
   --accent-button-hover: #E08A6C;
   --accent-button-active: #C9694A;
-  --on-accent: #141413;
-  --accent-soft: #453630;
+  --on-accent: #16161D;
+  --accent-soft: #33334E;
   --accent-text: #E7A08A;
   --focus: #E7A08A;
   --focus-ring: rgba(217, 119, 87, 0.40);
@@ -275,37 +277,37 @@
   --info: #8FB0CC;
   --info-text: #A9C4DB;
   --info-soft: rgba(143, 176, 204, 0.16);
-  --on-danger: #141413;
+  --on-danger: #16161D;
   --danger-bg: var(--danger-soft);
   --ok-bg: var(--success-soft);
   --warn-bg: var(--warning-soft);
 
-  --switch-knob: #ECEAE2;
-  --toast-bg: #ECEAE2;
-  --toast-ink: #141413;
+  --switch-knob: #E9E9F2;
+  --toast-bg: #E9E9F2;
+  --toast-ink: #16161D;
 
-  --sidebar-bg: #262624;
-  --sidebar-bg-hover: #30302E;
-  --sidebar-active-bg: #3A3A36;
-  --sidebar-border: #3E3E3A;
-  --sidebar-text: #C4C0B4;
-  --sidebar-text-strong: #ECEAE2;
-  --sidebar-text-muted: #ABA79B;
-  --sidebar-icon: #ABA79B;
-  --sidebar-active-ink: #ECEAE2;
+  --sidebar-bg: #16161D;
+  --sidebar-bg-hover: #1E1E28;
+  --sidebar-active-bg: #2E2E40;
+  --sidebar-border: #2E2E44;
+  --sidebar-text: #C3C3D6;
+  --sidebar-text-strong: #E9E9F2;
+  --sidebar-text-muted: #9E9EBC;
+  --sidebar-icon: #9E9EBC;
+  --sidebar-active-ink: #E9E9F2;
   --sidebar-mark-bg: transparent;
   --sidebar-mark-border: transparent;
 
-  --avatar-1: #453630;
-  --avatar-2: #3A3832;
-  --avatar-3: #343832;
-  --avatar-4: #3E3832;
-  --avatar-5: #3A342E;
-  --avatar-6: #32322E;
+  --avatar-1: #23233A;
+  --avatar-2: #1F1F30;
+  --avatar-3: #292942;
+  --avatar-4: #26263E;
+  --avatar-5: #2C2C46;
+  --avatar-6: #202031;
 
-  --shadow-1: 0 1px 1px rgba(0, 0, 0, 0.30);
-  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --shadow-3: 0 16px 48px rgba(0, 0, 0, 0.60);
+  --shadow-1: 0 1px 1px rgba(6, 6, 14, 0.30);
+  --shadow-2: 0 8px 24px rgba(6, 6, 14, 0.45);
+  --shadow-3: 0 16px 48px rgba(6, 6, 14, 0.60);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -313,29 +315,29 @@
   :root:not([data-theme]) {
     color-scheme: dark;
 
-    --bg: #262624;
-    --bg-sunken: #1F1E1D;
-    --surface: #30302E;
-    --surface-hover: #3A3A36;
-    --surface-raised: #30302E;
-    --field-bg: #1F1E1D;
-    --overlay: rgba(20, 19, 18, 0.62);
+    --bg: #16161D;
+    --bg-sunken: #101017;
+    --surface: #1E1E28;
+    --surface-hover: #2E2E40;
+    --surface-raised: #262633;
+    --field-bg: #101017;
+    --overlay: rgba(10, 10, 20, 0.62);
 
-    --border: #3E3E3A;
-    --border-strong: #524E48;
-    --field-border: #8A8576;
+    --border: #2E2E44;
+    --border-strong: #3C3C58;
+    --field-border: #7A7A96;
 
-    --text: #ECEAE2;
-    --text-2: #C4C0B4;
-    --text-3: #ABA79B;
+    --text: #E9E9F2;
+    --text-2: #C3C3D6;
+    --text-3: #9E9EBC;
 
     --accent: #D97757;
     --accent-hover: #E08A6C;
     --accent-button: #D97757;
     --accent-button-hover: #E08A6C;
     --accent-button-active: #C9694A;
-    --on-accent: #141413;
-    --accent-soft: #453630;
+    --on-accent: #16161D;
+    --accent-soft: #33334E;
     --accent-text: #E7A08A;
     --focus: #E7A08A;
     --focus-ring: rgba(217, 119, 87, 0.40);
@@ -352,36 +354,36 @@
     --info: #8FB0CC;
     --info-text: #A9C4DB;
     --info-soft: rgba(143, 176, 204, 0.16);
-    --on-danger: #141413;
+    --on-danger: #16161D;
     --danger-bg: var(--danger-soft);
     --ok-bg: var(--success-soft);
     --warn-bg: var(--warning-soft);
 
-    --switch-knob: #ECEAE2;
-    --toast-bg: #ECEAE2;
-    --toast-ink: #141413;
+    --switch-knob: #E9E9F2;
+    --toast-bg: #E9E9F2;
+    --toast-ink: #16161D;
 
-    --sidebar-bg: #262624;
-    --sidebar-bg-hover: #30302E;
-    --sidebar-active-bg: #3A3A36;
-    --sidebar-border: #3E3E3A;
-    --sidebar-text: #C4C0B4;
-    --sidebar-text-strong: #ECEAE2;
-    --sidebar-text-muted: #ABA79B;
-    --sidebar-icon: #ABA79B;
-    --sidebar-active-ink: #ECEAE2;
+    --sidebar-bg: #16161D;
+    --sidebar-bg-hover: #1E1E28;
+    --sidebar-active-bg: #2E2E40;
+    --sidebar-border: #2E2E44;
+    --sidebar-text: #C3C3D6;
+    --sidebar-text-strong: #E9E9F2;
+    --sidebar-text-muted: #9E9EBC;
+    --sidebar-icon: #9E9EBC;
+    --sidebar-active-ink: #E9E9F2;
     --sidebar-mark-bg: transparent;
     --sidebar-mark-border: transparent;
 
-    --avatar-1: #453630;
-    --avatar-2: #3A3832;
-    --avatar-3: #343832;
-    --avatar-4: #3E3832;
-    --avatar-5: #3A342E;
-    --avatar-6: #32322E;
+    --avatar-1: #23233A;
+    --avatar-2: #1F1F30;
+    --avatar-3: #292942;
+    --avatar-4: #26263E;
+    --avatar-5: #2C2C46;
+    --avatar-6: #202031;
 
-    --shadow-1: 0 1px 1px rgba(0, 0, 0, 0.30);
-    --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.45);
-    --shadow-3: 0 16px 48px rgba(0, 0, 0, 0.60);
+    --shadow-1: 0 1px 1px rgba(6, 6, 14, 0.30);
+    --shadow-2: 0 8px 24px rgba(6, 6, 14, 0.45);
+    --shadow-3: 0 16px 48px rgba(6, 6, 14, 0.60);
   }
 }

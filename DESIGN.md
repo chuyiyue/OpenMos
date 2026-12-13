@@ -25,7 +25,7 @@
 | 陶土色拆成两档 | `--accent #CC785C`：标志、装饰、大面积点缀。`--accent-button #B5573A`（白字 4.78:1）：主按钮底。`--accent-text #9C4A30`：陶土色小字（5.06–5.80:1）。原因：`#CC785C` 配白字只有 **3.28:1**，配纸底只有 **3.11:1**，小字不达 WCAG AA（§4.4） |
 | 备选主按钮 | 想让按钮底就是字面 `#CC785C`：把 `--on-accent` 改成墨色 `#141413`（5.63:1）。两套预设都写在 §4.4，二选一，默认第一套 |
 | 字体 | 标题衬线 **Newsreader**（自托管，OFL，替代专有的 Copernicus）；正文/界面 **Inter**（自托管）；代码/令牌/ID **JetBrains Mono**（自托管）。中文：标题走系统宋体系（Songti SC / Source Han Serif SC / Noto Serif CJK SC），正文走系统黑体系（PingFang SC / Noto Sans SC / 微软雅黑）。三个拉丁字体共约 147 KB（实测见 §6.1） |
-| 暗色 | **保留，但改成暖深灰（沿用现有 `#262624` 系），默认主题从“跟随系统”改成“浅色”**。理由：卡片要求“全站暖纸底”；暗色只做用户主动选择，且要修掉现有暗色里白字压陶土 3.12:1 的问题 |
+| 暗色 | **保留，但底色改走本征灰（Eigengrau）`#16161D` 蓝紫色相阶梯，四档明暗分明（背景/卡片/浮层/悬浮态各一档），默认主题为“浅色”**。理由：暗色只做用户主动选择；夜间观感以带蓝紫调的本征灰最舒适；要修掉现有暗色里白字压陶土 3.12:1 的问题 |
 | 圆角 | 统一 12px（卡片、面板、弹窗、按钮、输入框）；8px 只给内嵌小件（标签内芯、代码块） |
 | 阴影 | 卡片零阴影；浮层（弹窗、菜单、吐司）用暖色柔影 |
 | 顶栏 | 桌面端顶栏不再 sticky，页面标题用 36px 衬线“编辑部式”标题（不加小标题）；手机端保留紧凑 sticky 顶栏（要留着菜单键） |
@@ -152,7 +152,7 @@
 | `--bg` | `#FAF9F5` | `#FAF9F5` | 纸：页面、`.main`、侧栏、`.panel`、弹窗外层 |
 | `--surface` | `#EFE9DE` | `#FFFFFF` | 羊皮纸：叶子卡片 `.card`、`article.record`、`.auth-card`、`.totp-card`、`.session-row` |
 | `--surface-hover` | `#E8E1D3` | `#F3F1E8` | 卡片/行/次按钮/幽灵按钮悬停 |
-| `--surface-raised`（新增） | `#FAF9F5` | — | 浮层底：`.modal-card`、`.pop-menu`、`.action-menu-card`、`.group-manager-pop`、`.cs-list`。浅色下等于纸；暗色下等于 `--surface`（浮层比页面亮一档） |
+| `--surface-raised`（新增） | `#FAF9F5` | — | 浮层底：`.modal-card`、`.pop-menu`、`.action-menu-card`、`.group-manager-pop`、`.cs-list`。浅色下等于纸；暗色下是独立一档 `#262633`，介于卡片 `#1E1E28` 与悬浮态 `#2E2E40` 之间 |
 | `--bg-sunken` | `#E6DFD0` | `#F0EEE6` | 凹槽：`.page-tabs/.segmented` 轨道、徽标/标签底、`code` 底、`.inline-panel`、`.confirm-panel` |
 | `--field-bg`（新增） | `#FAF9F5` | — | 输入框/文本域/自定义下拉 `.cs-btn` 底（落在羊皮纸卡片上比卡片亮，落在纸上靠边框区分） |
 | `--overlay` | `rgba(20,20,19,.42)` | `rgba(31,30,29,.42)` | 弹窗遮罩（暖黑） |
@@ -281,56 +281,65 @@
 
 ## 5. 暗色模式立场
 
-**保留暗色，但降级为“用户主动选择”，并改为暖深灰。**
+**保留暗色，但降级为“用户主动选择”，底色改走本征灰（Eigengrau）蓝紫色相阶梯。**（2026-12-13 Roye 令取代旧口径「改为暖深灰」：暗色背景锚点 `#16161D`，四档明暗分明。）
 
-- 保留理由：①面板是管理员日常工具，夜间使用是真实场景；② 现有暗色已经是暖深灰（`#262624` 这一档），不是冷黑，和 Claude 风格不冲突；③ 删掉会牵动 `theme-boot.js`、`shell.js`（`THEME_CYCLE`、顶栏切换钮、图标）和 `tokens.css` 近 150 行，收益很小。
+- 保留理由：①面板是管理员日常工具，夜间使用是真实场景；② 暗色只做用户主动选择，不与“全站暖纸底”的浅色默认冲突；③ 删掉会牵动 `theme-boot.js`、`shell.js`（`THEME_CYCLE`、顶栏切换钮、图标）和 `tokens.css` 近 150 行，收益很小。
 - 默认改浅色：`public/theme-boot.js` 缺省值由 `"system"` 改为 `"light"`（`stored` 为空时），`public/shell.js:9` 的 `THEME_CYCLE` 仍保留 `system → light → dark` 三态（用户可以选“跟随系统”）。这样新访问者和未设置过的人看到的是暖纸，符合“全站铺 `#FAF9F5`”。**已选择过主题的用户（`localStorage["openmos-theme"]` 已存在）不受影响。** OAuth 授权页也引了 `/theme-boot.js`，行为一致。
-- 暗色里不用纯黑（不低于 `#1F1E1D`）、不用发光绿字。
-- 暗色的陶土按钮要换字色：浅色用白字，**暗色按钮底 `#D97757` 配墨字 `#141413`（5.90:1）**；现状暗色白字 3.12:1 不达标。
+- 色相口径：全阶梯带蓝紫色相（B 通道最高、R/G 依次，色相约 240°），不用纯黑、不用 R=G=B 纯灰平涂。阴影走深蓝紫 `rgba(6, 6, 14, …)`。最深的凹槽 `--bg-sunken` = `--field-bg` = `#101017`。
+- **四档明暗（验收硬项）**：层级靠明暗差区分，不许同色平铺，相邻档 RGB 阶差 ≥ 8（B 通道 11–13）：
+
+| 档位 | 变量 | 色值 | RGB | 用途 |
+| --- | --- | --- | --- | --- |
+| 背景（最深） | `--bg`（锚点，固定） | `#16161D` | 22,22,29 | 页面底、`.main`、侧栏底 `--sidebar-bg` |
+| 卡片 | `--surface` | `#1E1E28` | 30,30,40 | `article.record`、`.card`、`.auth-card`；侧栏悬停 `--sidebar-bg-hover` 同档 |
+| 浮层/弹窗/菜单 | `--surface-raised` | `#262633` | 38,38,51 | `.modal-card`、`.pop-menu`、`.action-menu-card` 等；不得与卡片同色 |
+| 悬浮/选中 | `--surface-hover`、`--sidebar-active-bg` | `#2E2E40` | 46,46,64 | 行/按钮/菜单项悬停、侧栏选中；独立一档，不得与静止态同色 |
+
+- 暗色的陶土按钮要换字色：浅色用白字，**暗色按钮底 `#D97757` 配墨字 `#16161D`（5.77:1，压 hover `#E08A6C` 6.88:1）**；旧暗色白字 3.12:1 不达标。
 
 暗色 token（写入 `:root[data-theme="dark"]`，**并原样复制进 `@media (prefers-color-scheme: dark) { :root[data-theme="system"], :root:not([data-theme]) { … } }`**；这两份必须逐项一致，建议给 `scripts/check.mjs` 加一条“两块声明集合相等”的断言）：
 
 ```css
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #262624;             --bg-sunken: #1F1E1D;
-  --surface: #30302E;        --surface-hover: #3A3A36;
-  --surface-raised: #30302E; --field-bg: #1F1E1D;
-  --overlay: rgba(20, 19, 18, 0.62);
-  --border: #3E3E3A;         --border-strong: #524E48;   --field-border: #8A8576;
-  --text: #ECEAE2;           --text-2: #C4C0B4;          --text-3: #ABA79B;
+  --bg: #16161D;             --bg-sunken: #101017;
+  --surface: #1E1E28;        --surface-hover: #2E2E40;
+  --surface-raised: #262633; --field-bg: #101017;
+  --overlay: rgba(10, 10, 20, 0.62);
+  --border: #2E2E44;         --border-strong: #3C3C58;   --field-border: #7A7A96;
+  --text: #E9E9F2;           --text-2: #C3C3D6;          --text-3: #9E9EBC;
 
   --accent: #D97757;         --accent-hover: #E08A6C;
   --accent-button: #D97757;  --accent-button-hover: #E08A6C;  --accent-button-active: #C9694A;
-  --on-accent: #141413;
-  --accent-soft: #453630;    --accent-text: #E7A08A;
+  --on-accent: #16161D;
+  --accent-soft: #33334E;    --accent-text: #E7A08A;
   --focus: #E7A08A;          --focus-ring: rgba(217, 119, 87, 0.40);
 
   --success: #86B26A;  --success-text: #A5C98B;  --success-soft: rgba(134, 178, 106, 0.16);
   --warning: #D9A441;  --warning-text: #E3BE72;  --warning-soft: rgba(217, 164, 65, 0.16);
   --danger:  #E8776A;  --danger-text:  #F0968B;  --danger-soft:  rgba(232, 119, 106, 0.16);
   --info:    #8FB0CC;  --info-text:    #A9C4DB;  --info-soft:    rgba(143, 176, 204, 0.16);
-  --on-danger: #141413;
+  --on-danger: #16161D;
   --danger-bg: var(--danger-soft);  --ok-bg: var(--success-soft);  --warn-bg: var(--warning-soft);
 
-  --switch-knob: #ECEAE2;
-  --toast-bg: #ECEAE2;  --toast-ink: #141413;
+  --switch-knob: #E9E9F2;
+  --toast-bg: #E9E9F2;  --toast-ink: #16161D;
 
-  --sidebar-bg: #262624;  --sidebar-bg-hover: #30302E;  --sidebar-active-bg: #3A3A36;
-  --sidebar-border: #3E3E3A;
-  --sidebar-text: #C4C0B4;  --sidebar-text-strong: #ECEAE2;
-  --sidebar-text-muted: #ABA79B;  --sidebar-icon: #ABA79B;
-  --sidebar-active-ink: #ECEAE2;
+  --sidebar-bg: #16161D;  --sidebar-bg-hover: #1E1E28;  --sidebar-active-bg: #2E2E40;
+  --sidebar-border: #2E2E44;
+  --sidebar-text: #C3C3D6;  --sidebar-text-strong: #E9E9F2;
+  --sidebar-text-muted: #9E9EBC;  --sidebar-icon: #9E9EBC;
+  --sidebar-active-ink: #E9E9F2;
   --sidebar-mark-bg: transparent;  --sidebar-mark-border: transparent;
-  /* --avatar-1…6：保持现值（暖灰褐） */
+  /* --avatar-1…6：蓝紫色相阶梯内的一组装饰底（#23233A/#1F1F30/#292942/#26263E/#2C2C46/#202031） */
 
-  --shadow-1: 0 1px 1px rgba(0, 0, 0, 0.30);
-  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --shadow-3: 0 16px 48px rgba(0, 0, 0, 0.60);
+  --shadow-1: 0 1px 1px rgba(6, 6, 14, 0.30);
+  --shadow-2: 0 8px 24px rgba(6, 6, 14, 0.45);
+  --shadow-3: 0 16px 48px rgba(6, 6, 14, 0.60);
 }
 ```
 
-暗色对比度（已计算）：`--text` on bg/surface 12.59 / 10.98；`--text-2` 8.34 / 7.27；`--text-3 #ABA79B` on bg / surface / hover 6.30 / 5.50 / 4.75；墨字 on `#D97757` 5.90、on `#E08A6C` 7.04；`--accent-text #E7A08A` on bg / surface / accent-soft 7.07 / 6.17 / 5.37；`--field-border #8A8576` on surface / bg 3.59 / 4.11；成功/警告/危险/信息文字 on surface 7.13 / 7.48 / 5.95 / 7.31；墨字 on `--danger #E8776A` 6.39。
+暗色对比度（WCAG 实测）：`--text` on bg/surface/raised/hover 14.92 / 13.69 / 12.36 / 11.01；`--text-2` 10.37 / 9.51 / 8.60 / 7.65；`--text-3 #9E9EBC` on bg/surface/raised/hover 6.92 / 6.35 / 5.73 / 5.10（全部 ≥ 4.5）；墨字 on `#D97757` 5.77、on `#E08A6C` 6.88；`--accent-text #E7A08A` on bg / surface / accent-soft 8.39 / 7.70 / 5.68；`--accent #D97757` on bg 5.77；`--field-border #7A7A96` on field-bg / surface 4.56 / 3.97；成功/警告/危险/信息文字 on surface 8.91 / 9.34 / 7.42 / 9.13；墨字 on `--danger #E8776A` 6.24；吐司墨字 on `--toast-bg #E9E9F2` 14.92。
 
 ---
 
@@ -794,7 +803,7 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 - [ ] 页面标题 Newsreader 400（桌面 36px），无顶栏小标题，中文标题无负字距、字重 400
 - [ ] 登录页未登录状态下字体与标志都能加载（`curl` 验证 200）
 - [ ] 圆角统一 12px（内嵌小件 8px）；卡片零阴影
-- [ ] 暗色为暖深灰；默认浅色；暗色两份声明一致
+- [ ] 暗色为本征灰（`#16161D` 锚点）四档阶梯，四档明暗分明不同色平铺；默认浅色；暗色两份声明一致
 - [ ] 明文凭据 + 点击复制行为不变，且有清晰的复制反馈与一次性风险提示
 - [ ] `node scripts/check.mjs` 通过；1280/768/390 三档截图无横向滚动、无遮挡
 - [ ] 未新增构建步骤/依赖；未引用任何外部字体 CDN
@@ -815,7 +824,7 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 4. 字体：标题 Newsreader 400（衬线），界面 Inter，代码/ID/令牌 JetBrains Mono；三个 woff2 放 public/fonts/ 自托管（不要用任何 CDN）。中文标题走系统宋体栈，正文走系统黑体栈；中文标题不要 500/600 字重、不要负字距。阅读正文（记忆内容、Soul、指引）用衬线 17px / 行高 1.7 / 最宽 38em。
 5. 必须同步改 src/index.ts 的 isPublicAsset()，放行 /fonts/，并把新标志 /logo-mark.png 加进 PUBLIC_ASSETS，否则登录页拿不到字体和标志。
 6. 桌面端顶栏改成不 sticky 的编辑部页头：标题 --fs-display，与 .page 左对齐；手机端保留紧凑 sticky 顶栏。
-7. 暗色模式保留，改成暖深灰（DESIGN.md §5），默认主题改为浅色（public/theme-boot.js）。暗色里主按钮是 #D97757 + 墨字。
+7. 暗色模式保留，改成本征灰蓝紫色相阶梯（DESIGN.md §5：`#16161D` 锚点、背景/卡片/浮层/悬浮态四档分明），默认主题为浅色（public/theme-boot.js）。暗色里主按钮是 #D97757 + 墨字。
 8. 凭据明文展示 + 点击复制是用户的既定产品决策，不要改回掩码，不要动 reveal 流程；只做 §8.12 规定的样式、复制反馈和一次性风险提示。
 9. 不要引入构建步骤、npm 依赖或外部字体。不要往 DOM 里加第二个 h1。
 10. 每个阶段（DESIGN.md §13）一次提交；每次提交前跑 node scripts/check.mjs。不要 push、不要部署，除非用户明确要求。完成后在 acceptance-shots-claude/ 放 before/after 截图（1280/768/390，浅色+暗色），并按 §13 总验收清单逐条自检后汇报。

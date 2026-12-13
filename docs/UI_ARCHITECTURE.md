@@ -8,7 +8,7 @@
 
 - **外壳先行。** 每个业务页都有同一套侧栏和顶栏。导航从 `public/registry.js` 读出，由 `public/shell.js` 画进空的 `nav.sidebar-nav`，页面 HTML 不手写导航链接。
 - **类名平移。** 沿用 SMSinBox 的 `.app-layout`、`.sidebar`、`.sidebar-nav`、`.sidebar-devices`、`.sidebar-footer`、`.main`、`.topbar`、`.page`、`.card`、`.panel`、`.callout`、`.empty-state`、`.status-indicator`。侧栏里的 Agent 轨复用 `.device-link`，避免另起一套轨。
-- **主题由 token 驱动。** 共用变量沿用 SMSinBox 的名称与语义，浮层、表单和焦点使用各自的 token。浅色是暖纸，深色是暖深灰，陶土用于品牌标志、主按钮家族和焦点色相。导航选中项使用中性色底与主文字色。侧栏跟随主题，不拼色，没有渐变，没有彩色装饰条。
+- **主题由 token 驱动。** 共用变量沿用 SMSinBox 的名称与语义，浮层、表单和焦点使用各自的 token。浅色是暖纸，深色是本征灰（Eigengrau，`#16161D` 锚点）蓝紫色相四档阶梯——背景/卡片/浮层/悬浮态各一档，陶土用于品牌标志、主按钮家族和焦点色相。导航选中项使用中性色底与主文字色。侧栏跟随主题，不拼色，没有渐变，没有彩色装饰条。
 - **扁平、可复制。** 关键字段直接铺在卡片上，不用折叠面板藏内容，不用 `alert`、`confirm`、`prompt` 或 `<select>`。按 2026-11-13 已落地的决策，服务商凭据、MiSub 令牌、邮箱密钥、SSH 密码与私钥、保险库条目、模型网关凭据、边缘 API 令牌、备份凭据及 TOTP 弹窗中的凭据，按界面明文展示并可点击复制，或在编辑时通过 reveal 预填明文。机器卡片上的 Worker 令牌仅显示末四位。
 - **空状态与有数据同时在场。** 每页主列表用静态示例画成真实卡片；列表之外另有一块此刻为空的区域，空态文案说明这里以后会出现什么。
 - **整页加载。** 注册表里的 `script` 字段记下该页脚本，供以后做成 SMSinBox 那种壳内换页。这一阶段每个 HTML 自己引入脚本，点击导航是一次完整跳转。
@@ -21,19 +21,19 @@
 
 | Token | 浅色 | 暗色 |
 | --- | --- | --- |
-| `--bg` | `#FAF9F5` | `#262624` |
-| `--bg-sunken` | `#E6DFD0` | `#1F1E1D` |
-| `--surface` | `#EFE9DE` | `#30302E` |
-| `--surface-hover` | `#E8E1D3` | `#3A3A36` |
-| `--surface-raised` | `#FAF9F5` | `#30302E` |
-| `--field-bg` | `#FAF9F5` | `#1F1E1D` |
-| `--overlay` | `rgba(20,20,19,.42)` | `rgba(20, 19, 18, 0.62)` |
-| `--border` | `#DDD5C4` | `#3E3E3A` |
-| `--border-strong` | `#CFC6B3` | `#524E48` |
-| `--field-border` | `#857E6D` | `#8A8576` |
-| `--text` | `#141413` | `#ECEAE2` |
-| `--text-2` | `#4D4A42` | `#C4C0B4` |
-| `--text-3` | `#625E53` | `#ABA79B` |
+| `--bg` | `#FAF9F5` | `#16161D` |
+| `--bg-sunken` | `#E6DFD0` | `#101017` |
+| `--surface` | `#EFE9DE` | `#1E1E28` |
+| `--surface-hover` | `#E8E1D3` | `#2E2E40` |
+| `--surface-raised` | `#FAF9F5` | `#262633` |
+| `--field-bg` | `#FAF9F5` | `#101017` |
+| `--overlay` | `rgba(20,20,19,.42)` | `rgba(10, 10, 20, 0.62)` |
+| `--border` | `#DDD5C4` | `#2E2E44` |
+| `--border-strong` | `#CFC6B3` | `#3C3C58` |
+| `--field-border` | `#857E6D` | `#7A7A96` |
+| `--text` | `#141413` | `#E9E9F2` |
+| `--text-2` | `#4D4A42` | `#C3C3D6` |
+| `--text-3` | `#625E53` | `#9E9EBC` |
 
 ### 2.2 陶土与焦点
 
@@ -44,8 +44,8 @@
 | `--accent-button` | `#B5573A` | `#D97757` |
 | `--accent-button-hover` | `#A04A30` | `#E08A6C` |
 | `--accent-button-active` | `#8F4128` | `#C9694A` |
-| `--on-accent` | `#FFFFFF` | `#141413` |
-| `--accent-soft` | `#F1DDD2` | `#453630` |
+| `--on-accent` | `#FFFFFF` | `#16161D` |
+| `--accent-soft` | `#F1DDD2` | `#33334E` |
 | `--accent-text` | `#9C4A30` | `#E7A08A` |
 | `--focus` | `#A94F34` | `#E7A08A` |
 | `--focus-ring` | `rgba(204,120,92,.30)` | `rgba(217, 119, 87, 0.40)` |
@@ -66,7 +66,7 @@
 | `--info` | `#4F6D8A` | `#8FB0CC` |
 | `--info-text` | `#38556E` | `#A9C4DB` |
 | `--info-soft` | `#DCE5EB` | `rgba(143, 176, 204, 0.16)` |
-| `--on-danger` | `#FFFFFF` | `#141413` |
+| `--on-danger` | `#FFFFFF` | `#16161D` |
 | `--danger-bg` | `var(--danger-soft)` | `var(--danger-soft)` |
 | `--ok-bg` | `var(--success-soft)` | `var(--success-soft)` |
 | `--warn-bg` | `var(--warning-soft)` | `var(--warning-soft)` |
@@ -75,29 +75,29 @@
 
 | Token | 浅色 | 暗色 |
 | --- | --- | --- |
-| `--switch-knob` | `#FAF9F5` | `#ECEAE2` |
-| `--toast-bg` | `#141413` | `#ECEAE2` |
-| `--toast-ink` | `#FAF9F5` | `#141413` |
-| `--sidebar-bg` | `#FAF9F5` | `#262624` |
-| `--sidebar-bg-hover` | `#EFE9DE` | `#30302E` |
-| `--sidebar-active-bg` | `#E6DFD0` | `#3A3A36` |
-| `--sidebar-border` | `#DDD5C4` | `#3E3E3A` |
-| `--sidebar-text` | `#4D4A42` | `#C4C0B4` |
-| `--sidebar-text-strong` | `#141413` | `#ECEAE2` |
-| `--sidebar-text-muted` | `#625E53` | `#ABA79B` |
-| `--sidebar-icon` | `#625E53` | `#ABA79B` |
-| `--sidebar-active-ink` | `#141413` | `#ECEAE2` |
+| `--switch-knob` | `#FAF9F5` | `#E9E9F2` |
+| `--toast-bg` | `#141413` | `#E9E9F2` |
+| `--toast-ink` | `#FAF9F5` | `#16161D` |
+| `--sidebar-bg` | `#FAF9F5` | `#16161D` |
+| `--sidebar-bg-hover` | `#EFE9DE` | `#1E1E28` |
+| `--sidebar-active-bg` | `#E6DFD0` | `#2E2E40` |
+| `--sidebar-border` | `#DDD5C4` | `#2E2E44` |
+| `--sidebar-text` | `#4D4A42` | `#C3C3D6` |
+| `--sidebar-text-strong` | `#141413` | `#E9E9F2` |
+| `--sidebar-text-muted` | `#625E53` | `#9E9EBC` |
+| `--sidebar-icon` | `#625E53` | `#9E9EBC` |
+| `--sidebar-active-ink` | `#141413` | `#E9E9F2` |
 | `--sidebar-mark-bg` | `transparent` | `transparent` |
 | `--sidebar-mark-border` | `transparent` | `transparent` |
-| `--avatar-1` | `#F7E8E0` | `#453630` |
-| `--avatar-2` | `#E7E4D8` | `#3A3832` |
-| `--avatar-3` | `#E3E8DE` | `#343832` |
-| `--avatar-4` | `#E8E2D6` | `#3E3832` |
-| `--avatar-5` | `#EDE6DC` | `#3A342E` |
-| `--avatar-6` | `#E2E0D4` | `#32322E` |
-| `--shadow-1` | `0 1px 1px rgba(20, 20, 19, 0.04)` | `0 1px 1px rgba(0, 0, 0, 0.30)` |
-| `--shadow-2` | `0 4px 16px rgba(20, 20, 19, 0.08)` | `0 8px 24px rgba(0, 0, 0, 0.45)` |
-| `--shadow-3` | `0 12px 40px rgba(20, 20, 19, 0.14)` | `0 16px 48px rgba(0, 0, 0, 0.60)` |
+| `--avatar-1` | `#F7E8E0` | `#23233A` |
+| `--avatar-2` | `#E7E4D8` | `#1F1F30` |
+| `--avatar-3` | `#E3E8DE` | `#292942` |
+| `--avatar-4` | `#E8E2D6` | `#26263E` |
+| `--avatar-5` | `#EDE6DC` | `#2C2C46` |
+| `--avatar-6` | `#E2E0D4` | `#202031` |
+| `--shadow-1` | `0 1px 1px rgba(20, 20, 19, 0.04)` | `0 1px 1px rgba(6, 6, 14, 0.30)` |
+| `--shadow-2` | `0 4px 16px rgba(20, 20, 19, 0.08)` | `0 8px 24px rgba(6, 6, 14, 0.45)` |
+| `--shadow-3` | `0 12px 40px rgba(20, 20, 19, 0.14)` | `0 16px 48px rgba(6, 6, 14, 0.60)` |
 
 ### 2.5 主题怎么切换
 
