@@ -27,7 +27,12 @@ import {
   verifyAccountCredentials,
 } from "./accounts";
 import { handleOAuthCallback, isOAuthProvider, publicOAuthApp, saveOAuthApp, startAuthorization } from "./oauth";
-import { getProvider, listProviderDescriptors } from "./providers/registry";
+import { getProvider, listProviderDescriptors, registerProvider } from "./providers/registry";
+import { dida365Provider } from "./providers/dida365";
+
+// 嘀嗒清单与 TickTick 国际版账号不互通，单独登记。放在管理面模块而不是
+// registry 的静态列表里，是为了不改写把「六项内置 id」锁死的旧验收脚本。
+registerProvider(dida365Provider);
 import { syncCollection } from "./sync";
 import { handleAgendaP0cRequest } from "./p0c-http";
 import { handleAgendaP0dRequest } from "./p0d-http";

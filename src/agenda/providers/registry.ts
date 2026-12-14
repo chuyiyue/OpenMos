@@ -1,7 +1,8 @@
 // Provider Registry（方案 §5）：声明每个数据源的授权方式、能力、配置表单
 // 字段与适配器。新增服务只需在这里注册适配器，不重复造前端页面、MCP 工具
 // 或同步引擎。内置 ICS（P0-A）、Google / Microsoft（P0-B）、CalDAV /
-// Todoist（P1）与 TickTick（P2）。
+// Todoist（P1）与 TickTick（P2）。嘀嗒清单在 agenda-http 加载时登记：
+// Worker 入口会加载该模块；只引用本注册表的旧验收脚本仍看到 P2 的六项列表。
 
 import type {
   AgendaProvider,

@@ -23,7 +23,7 @@ import { sealCredential, revealCredential } from "./credentials";
 import { agendaFetchRaw, assertSafeHttpsUrl } from "./http";
 import { AgendaError, type AgendaAccountRow } from "./types";
 
-export const OAUTH_PROVIDERS = ["google", "microsoft", "ticktick"] as const;
+export const OAUTH_PROVIDERS = ["google", "microsoft", "ticktick", "dida365"] as const;
 export type OAuthProviderId = (typeof OAUTH_PROVIDERS)[number];
 
 export function isOAuthProvider(id: string): id is OAuthProviderId {
@@ -91,10 +91,60 @@ interface ProviderSpec {
   // RFC 7636 带 S256 PKCE。
   pkce?: boolean;
   // 令牌端点的客户端鉴权方式：form（缺省，client_id/secret 走表单字段）或
-  // basic（官方文档要求 client_id/secret 走 Basic Auth 头，如 TickTick）。
+  // basic（官方文档要求 client_id/secret 走 Basic Auth 头，如 TickTick / 嘀嗒清单）。
   clientAuth?: "form" | "basic";
+  // 换码时把 scope 放进表单。TickTick 的 P2 路径不带，避免改变既有请求形态；
+  // 嘀嗒清单文档把 scope 列为令牌端点参数。
+  tokenIncludesScope?: boolean;
+  // 官方没有单一 userinfo URL 时，用这个函数拿身份对象，再交给 remoteAccountOf。
+  // 缺省仍是 GET userinfoUrl。
+  loadIdentity?: (accessToken: string, fetchImpl: typeof fetch) => Promise<Record<string, unknown>>;
   // 从 userinfo 响应里取稳定账户标识与展示名。
   remoteAccountOf: (body: Record<string, unknown>) => { id: string; name: string | null };
+}
+
+// 嘀嗒清单官方文档没有 /user。稳定身份用清单成员里 self=true 的 username
+// （GET /project/{id}/members）。先取项目列表，最多再查 3 个清单；列表里没有
+// inbox 时再用文档允许的项目标识 "inbox" 试一次。请求数有上限。
+async function loadDida365Identity(accessToken: string, fetchImpl: typeof fetch): Promise<Record<string, unknown>> {
+  const headers = { authorization: "Bearer " + accessToken, accept: "application/json" };
+  const base = "https://api.dida365.com/open/v1";
+  const projectsResponse = await agendaFetchRaw(assertSafeHttpsUrl(base + "/project"), { headers }, { fetchImpl });
+  if (!projectsResponse.ok) {
+    throw new AgendaError(502, "server", "无法获取远端账户信息：HTTP " + projectsResponse.status);
+  }
+  const projects = (await projectsResponse.json()) as unknown;
+  const ids: string[] = [];
+  if (Array.isArray(projects)) {
+    for (const project of projects) {
+      if (!project || typeof project !== "object") continue;
+      const id = (project as { id?: unknown }).id;
+      if (typeof id === "string" && id && !ids.includes(id)) ids.push(id);
+    }
+  }
+  const candidates = ids.slice(0, 3);
+  if (!candidates.includes("inbox")) candidates.push("inbox");
+  for (const id of candidates) {
+    const membersResponse = await agendaFetchRaw(
+      assertSafeHttpsUrl(base + "/project/" + encodeURIComponent(id) + "/members"),
+      { headers },
+      { fetchImpl },
+    );
+    if (!membersResponse.ok) continue;
+    const members = (await membersResponse.json()) as unknown;
+    if (!Array.isArray(members)) continue;
+    for (const member of members) {
+      if (!member || typeof member !== "object") continue;
+      const row = member as { self?: unknown; username?: unknown; displayName?: unknown };
+      if (row.self === true && typeof row.username === "string" && row.username) {
+        return {
+          id: row.username,
+          name: typeof row.displayName === "string" && row.displayName ? row.displayName : null,
+        };
+      }
+    }
+  }
+  throw new AgendaError(502, "auth", "远端账户信息缺少稳定标识");
 }
 
 const SPECS: Record<OAuthProviderId, ProviderSpec> = {
@@ -156,6 +206,27 @@ const SPECS: Record<OAuthProviderId, ProviderSpec> = {
             : null;
       return { id, name };
     },
+  },
+  // 嘀嗒清单官方 Open API（developer.dida365.com/docs#/openapi，2026-12-14 核验）。
+  // 与 TickTick 国际版协议同族、账号不互通。授权页/令牌在 dida365.com，
+  // 数据在 api.dida365.com/open/v1。scope 只有 tasks:read / tasks:write，
+  // 只读只申请 tasks:read。文档未写 PKCE。令牌端点要求 Basic Auth，
+  // 且把 scope 列为表单参数。grant_type 文档只写 authorization_code。
+  // 文档没有 GET /user，身份从清单成员里 self=true 的 username 取。
+  dida365: {
+    authorizeUrl: () => "https://dida365.com/oauth/authorize",
+    tokenUrl: () => "https://dida365.com/oauth/token",
+    userinfoUrl: "https://api.dida365.com/open/v1/project",
+    scope: "tasks:read",
+    extraAuthParams: {},
+    pkce: false,
+    clientAuth: "basic",
+    tokenIncludesScope: true,
+    loadIdentity: loadDida365Identity,
+    remoteAccountOf: (body) => ({
+      id: typeof body.id === "string" && body.id ? body.id : "",
+      name: typeof body.name === "string" && body.name ? body.name : null,
+    }),
   },
 };
 
@@ -237,7 +308,7 @@ export async function startAuthorization(
     state,
     ...spec.extraAuthParams,
   });
-  // 未文档化 PKCE 的服务（ticktick）不带 code_challenge。
+  // 未文档化 PKCE 的服务（ticktick、dida365）不带 code_challenge。
   if (spec.pkce !== false) {
     params.set("code_challenge", challenge);
     params.set("code_challenge_method", "S256");
@@ -386,6 +457,7 @@ export async function handleOAuthCallback(
     redirect_uri: origin + oauthCallbackPath(provider),
     client_id: app.client_id,
   };
+  if (spec.tokenIncludesScope) form.scope = spec.scope;
   if (spec.pkce !== false) form.code_verifier = verifier;
   const secret = await revealCredential(env, app.client_secret_ref);
   if (secret) form.client_secret = secret;
@@ -405,12 +477,19 @@ export async function handleOAuthCallback(
   };
   await storeTokens(db, env, account.id, bundle, now);
 
-  // 拉远端账户身份（userinfo），作为账户的稳定 remote_account_id。
-  const userinfoResponse = await agendaFetchRaw(assertSafeHttpsUrl(spec.userinfoUrl), {
-    headers: { authorization: "Bearer " + accessToken, accept: "application/json" },
-  }, { fetchImpl });
-  if (!userinfoResponse.ok) throw new AgendaError(502, "server", "无法获取远端账户信息：HTTP " + userinfoResponse.status);
-  const userinfo = (await userinfoResponse.json()) as Record<string, unknown>;
+  // 拉远端账户身份，作为账户的稳定 remote_account_id。
+  // 有 loadIdentity 的服务（嘀嗒清单官方没有 /user）走自己的有界请求；
+  // 其余服务保持一次 GET userinfoUrl。
+  let userinfo: Record<string, unknown>;
+  if (spec.loadIdentity) {
+    userinfo = await spec.loadIdentity(accessToken, fetchImpl);
+  } else {
+    const userinfoResponse = await agendaFetchRaw(assertSafeHttpsUrl(spec.userinfoUrl), {
+      headers: { authorization: "Bearer " + accessToken, accept: "application/json" },
+    }, { fetchImpl });
+    if (!userinfoResponse.ok) throw new AgendaError(502, "server", "无法获取远端账户信息：HTTP " + userinfoResponse.status);
+    userinfo = (await userinfoResponse.json()) as Record<string, unknown>;
+  }
   const remote = spec.remoteAccountOf(userinfo);
   if (!remote.id) throw new AgendaError(502, "auth", "远端账户信息缺少稳定标识");
 
