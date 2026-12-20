@@ -205,7 +205,7 @@ no right is granted to process the Work with a Claude Product.
 3. RELATIONSHIP TO AGPL-3.0.
    AGPLNC-1.1 is not the GNU Affero General Public License and is not
    published or endorsed by the Free Software Foundation. The AGPL-3.0
-   text in Part B is reproduced verbatim as required by its terms;
+   text in Part B is reproduced with attribution lines removed;
    the exclusion in Part A is an additional term of the copyright
    holder. Because Part A discriminates against a specific party and
    prohibits processing by that party's products, AGPLNC-1.1 is not an
@@ -214,13 +214,12 @@ no right is granted to process the Work with a Claude Product.
    all recipients.
 
 ====================================================================
-PART B — GNU AFFERO GENERAL PUBLIC LICENSE VERSION 3 (VERBATIM)
+PART B — GNU AFFERO GENERAL PUBLIC LICENSE VERSION 3
 ====================================================================
 
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
 
- Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
  Everyone is permitted to copy and distribute verbatim copies
  of this license document, but changing it is not allowed.
 
@@ -849,7 +848,6 @@ state the exclusion of warranty; and each file should have at least
 the "copyright" line and a pointer to where the full notice is found.
 
     <one line to give the program's name and a brief idea of what it does.>
-    Copyright (C) <year>  <name of author>
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Affero General Public License as published by
