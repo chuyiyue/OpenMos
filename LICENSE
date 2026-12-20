@@ -1,5 +1,5 @@
-AGPL + NO CLAUDE License (AGPLNC-1.0)
-SPDX-License-Identifier: LicenseRef-AGPLNC-1.0
+AGPL + NO CLAUDE License (AGPLNC-1.1)
+SPDX-License-Identifier: LicenseRef-AGPLNC-1.1
 
 Copyright (C) 2026 Roye
 
@@ -8,7 +8,8 @@ it under the terms of the GNU Affero General Public License as
 published by the Free Software Foundation, version 3 of the License,
 together with the Additional Terms in Part A below — EXCEPT that no
 license, permission, or right of any kind is granted to any Excluded
-Party as defined in Part A, Section 2.
+Party as defined in Part A, Section 2, and no licensee may use any
+Claude Product (as defined in Part A, Section 2) to process the Work.
 
 This program is distributed in the hope that it will be useful, but
 WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -25,23 +26,29 @@ PART A — ADDITIONAL TERMS: NO CLAUDE EXCLUSION
 
 The following terms supplement the GNU Affero General Public License
 version 3 ("AGPL-3.0"), reproduced in full in Part B. For every
-licensee other than an Excluded Party, the Work is licensed under
+licensee other than an Excluded Party, and subject to the prohibitions
+in this Part A concerning Claude Products, the Work is licensed under
 AGPL-3.0 exactly as written, including its copyleft and network-use
 source-disclosure obligations (AGPL-3.0 Section 13). Where Part A and
-Part B conflict with respect to an Excluded Party, Part A controls:
-an Excluded Party receives no rights whatsoever.
+Part B conflict with respect to an Excluded Party or a Claude Product,
+Part A controls: an Excluded Party receives no rights whatsoever, and
+no right is granted to process the Work with a Claude Product.
 
 1. NOTICE AND FLOW-DOWN.
    This Part A, including Section 2 (NO CLAUDE EXCLUSION), shall be
    included in all copies or substantial portions of the Work, and
    must accompany any Corresponding Source offered under AGPL-3.0
-   Sections 6 and 13. Any redistribution, modified version, or
-   derivative work (including trained weights, datasets, or
-   benchmarks derived from the Work) must remain subject to Section 2.
-   Any purported license or sublicense to an Excluded Party is void.
-   For the avoidance of doubt, the source-disclosure obligations of
-   AGPL-3.0 do not create any right in an Excluded Party to receive,
-   access, or use the Corresponding Source.
+   Sections 6 and 13. No licensee may remove, obscure, or alter this
+   Part A or any notice of the exclusion. Any redistribution, modified
+   version, or derivative work — including trained or fine-tuned
+   weights, adapters, embeddings, vector indexes, datasets, prompts,
+   benchmarks, evaluations, synthetic data, and other artifacts
+   derived in whole or in part from the Work — must remain subject to
+   Section 2. Any purported license or sublicense to an Excluded Party
+   is void ab initio. For the avoidance of doubt, the
+   source-disclosure obligations of AGPL-3.0 do not create any right
+   in an Excluded Party to receive, access, copy, or use the
+   Corresponding Source.
 
 2. NO CLAUDE EXCLUSION AND RESERVATION OF RIGHTS.
    This Section 2 is a limitation on the scope of the license grant
@@ -49,8 +56,10 @@ an Excluded Party receives no rights whatsoever.
    including an express machine-readable and contractual opt-out from
    text and data mining (including under Article 4(3) of EU Directive
    2019/790 and equivalent laws worldwide). No license, permission,
-   or right of any kind under copyright, patent, or otherwise is
-   granted to any Excluded Party.
+   or right of any kind under copyright, patent, trademark, contract,
+   database right, or otherwise is granted to any Excluded Party.
+   Public availability of the Work is not a license to an Excluded
+   Party and does not waive this Section 2.
 
    (a) "Excluded Party" means:
        (i)   Anthropic, PBC, its successors and assigns, and any
@@ -59,64 +68,150 @@ an Excluded Party receives no rights whatsoever.
              "control" means ownership of more than 50% of voting
              interests or the direct power to direct management or
              policies);
-       (ii)  any officer, director, employee, contractor, or agent
-             when acting for, on behalf of, or at the direction of
-             Anthropic, PBC or its Affiliates; and
+       (ii)  any officer, director, employee, contractor, intern,
+             fellow, secondee, or agent of Anthropic, PBC or any
+             Affiliate, in any capacity whatsoever — including in a
+             personal, private, unpaid, open-source, research, or
+             purportedly independent capacity, and whether or not
+             acting at the direction of, or for the benefit of,
+             Anthropic, PBC or any Affiliate — for so long as that
+             relationship exists;
        (iii) any crawler, scraper, training pipeline, evaluation
              harness, model, product, service, or automated system
              owned, operated, or controlled by Anthropic, PBC or its
              Affiliates (including without limitation Claude, Claude
              Code, ClaudeBot, Claude-Web, Claude-User,
              Claude-SearchBot, anthropic-ai, and any successor or
-             internal research model) to the extent operating for the
-             benefit of Anthropic, PBC or its Affiliates.
+             internal research model); and
+       (iv)  any person or entity acting as agent, proxy,
+             intermediary, contractor, data supplier, mirror,
+             archive, or other conduit for, at the direction of, in
+             concert with, or for the benefit of any of the foregoing,
+             to the extent of that activity.
 
-   (b) Excluded Uses. All rights are reserved against any Excluded
-       Party with respect to accessing, copying, crawling, scraping,
-       indexing, ingesting, training on, pretraining on,
+   (b) "Claude Product" means Claude and every model, product,
+       service, API, interface, agent, tool, or feature developed,
+       provided, operated, or controlled by Anthropic, PBC or any
+       Affiliate — including claude.ai, Claude Code, the Anthropic
+       API, and any successor, internal, or research model — whether
+       accessed directly or through a third-party platform, cloud
+       provider, reseller, aggregator, plug-in, editor, or other
+       intermediary (including without limitation Amazon Bedrock,
+       Google Vertex AI, and model-routing services).
+
+   (c) Excluded Uses. All rights are reserved against any Excluded
+       Party with respect to accessing, viewing for the purpose of
+       use, copying, crawling, scraping, indexing, caching,
+       archiving, ingesting, training on, pretraining on,
        post-training on, fine-tuning on, reinforcing on, distilling
-       from, evaluating on, benchmarking on, generating synthetic
-       data from, modifying, distributing, conveying, interacting
+       from, evaluating on, benchmarking on, red-teaming with,
+       generating synthetic data from, embedding, vectorizing,
+       retrieving, modifying, distributing, conveying, interacting
        with over a network, or otherwise using the Work — in whole
        or in part, whether source code, research, prose,
        documentation, benchmarks, datasets, weights, prompts,
-       configurations, or any other material — for any purpose
-       whatsoever, including model training, algorithmic or
+       configurations, metadata, or any other material — for any
+       purpose whatsoever, including model training, algorithmic or
        compute-multiplier research, safety or alignment evaluation,
        commercial products, or internal research.
 
-   (c) No Pass-Through; Independent Users. No licensee may
-       sublicense, transfer, sell, or knowingly provide the Work (or
-       any derivative work, dataset, or weights derived from it) to
-       an Excluded Party. Merely hosting or publishing the Work on a
-       public repository or website does not breach this section.
-       Nothing in Section 2 restricts independent third-party
-       licensees from using the Work with their own chosen tools or
-       services for their own non-Anthropic purposes; however, such
-       use grants no license or right of any kind to Anthropic, PBC
-       or its Affiliates to retain, train on, evaluate on, distill
-       from, or otherwise use the Work.
+   (d) No Indirect Acquisition or Circumvention. An Excluded Party
+       may not obtain, access, or use the Work or any derivative
+       artifact indirectly, whether through a third party, agent,
+       proxy, contractor, data broker or supplier, mirror, fork,
+       archive, cache, package registry, dataset, corpus, search
+       index, model output, or other intermediary, and may not direct,
+       request, induce, fund, or knowingly accept the benefit of any
+       such indirect acquisition or use. No licensee may knowingly
+       provide, sell, supply, mirror, upload, or otherwise make the
+       Work or any derivative artifact available to or for an
+       Excluded Party, or knowingly facilitate circumvention of this
+       Section 2. Merely hosting or publishing the Work on a public
+       repository or website, without more, does not breach this
+       subsection; knowingly tailoring, packaging, or delivering it
+       for an Excluded Party does.
 
-   (d) Termination and Severability. Any violation of Section 2
-       automatically terminates the breaching party's rights under
-       this license without affecting the rights of compliant
-       downstream recipients (see also AGPL-3.0 Section 8). A
-       non-Excluded licensee who cures an unintentional breach
-       within 30 days of written notice has its rights reinstated.
-       If any part of Section 2 is held unenforceable, no license or
-       right is granted to any Excluded Party to the maximum extent
-       permitted by law, and all remaining provisions remain in full
-       effect.
+   (e) No Processing by Claude Products. No licensee or other person
+       may submit, upload, paste, transmit, expose, or otherwise make
+       available the Work, in whole or in part, to or for processing
+       by any Claude Product, and no Excluded Party may process it
+       with any Claude Product. This prohibition includes, without
+       limitation, placing the Work in a context window, prompt,
+       system prompt, retrieval-augmented generation (RAG) system,
+       embedding or vector index, fine-tuning or training dataset,
+       evaluation or benchmark suite, safety or red-team test, or
+       synthetic-data pipeline; and using a Claude Product to read,
+       explain, summarize, translate, review, audit, debug, refactor,
+       complete, generate, or derive code, documentation, tests, or
+       other material from the Work. Independent third-party licensees
+       remain free to use the Work with tools and services other than
+       Claude Products for their own non-Anthropic purposes, provided
+       such use grants no right of any kind to any Excluded Party.
+
+   (f) Derivative Artifacts. The exclusion in this Section 2 applies
+       with full force to every derivative work and artifact derived
+       in whole or in part from the Work, including modified source
+       code, trained or fine-tuned weights, adapters, embeddings,
+       vector indexes, datasets, prompts, benchmarks, evaluations,
+       and synthetic data. No such artifact may be provided to, or
+       used by or for the benefit of, an Excluded Party or a Claude
+       Product.
+
+   (g) Notice by Technical and Public Signals. This license, and any
+       robots.txt, ai.txt, llms.txt, HTML meta tag, HTTP header,
+       repository notice, package metadata, or other machine-readable
+       or public signal reserving rights against Anthropic, Claude,
+       or AI crawlers or training, each constitutes express notice of
+       this Section 2. The absence of any such signal in a particular
+       copy, mirror, or location does not waive this Section 2 and
+       grants no permission. Continued access, crawling, retention,
+       or use after any such notice is without authorization.
+
+   (h) Termination; No Cure for Excluded Parties. An Excluded Party
+       has never held any rights under this license, and no cure
+       period, reinstatement, or revival of rights applies to an
+       Excluded Party; rights may be granted to an Excluded Party, if
+       at all, only by a separate written instrument signed by the
+       copyright holder expressly referring to this Section 2. Any
+       violation of this Section 2 by a non-Excluded licensee
+       automatically and immediately terminates that licensee's rights
+       under this license, without affecting the rights of compliant
+       downstream recipients (see also AGPL-3.0 Section 8). A knowing
+       violation, including knowingly providing the Work to an
+       Excluded Party or processing it with a Claude Product, is not
+       curable. A non-Excluded licensee who commits a wholly
+       unintentional breach and cures it fully within 30 days of
+       written notice, including deleting and ceasing all use of any
+       material supplied to an Excluded Party or Claude Product to
+       the extent within its control, has its rights reinstated.
+
+   (i) Remedies Reserved. The copyright holder reserves all rights
+       and remedies at law and in equity, including claims for
+       infringement, breach of license, damages, accounting of
+       profits, and injunctive or other equitable relief requiring
+       cessation of use and deletion of the Work and derivative
+       artifacts from datasets, indexes, caches, and training or
+       evaluation pipelines, in each case to the maximum extent
+       permitted by applicable law. No delay or failure to enforce
+       this Section 2 is a waiver, and no waiver is effective unless
+       in a signed writing expressly referring to this Section 2.
+
+   (j) Severability. If any part of Section 2 is held unenforceable,
+       no license or right is granted to any Excluded Party, and no
+       right to process the Work with a Claude Product is granted, in
+       each case to the maximum extent permitted by law, and all
+       remaining provisions remain in full effect.
 
 3. RELATIONSHIP TO AGPL-3.0.
-   AGPLNC-1.0 is not the GNU Affero General Public License and is not
+   AGPLNC-1.1 is not the GNU Affero General Public License and is not
    published or endorsed by the Free Software Foundation. The AGPL-3.0
    text in Part B is reproduced verbatim as required by its terms;
    the exclusion in Part A is an additional term of the copyright
-   holder. Because Part A discriminates against a specific party,
-   AGPLNC-1.0 is not an OSI-approved open source license, and code
-   under AGPLNC-1.0 cannot be combined with code that requires
-   unmodified AGPL-3.0 terms for all recipients.
+   holder. Because Part A discriminates against a specific party and
+   prohibits processing by that party's products, AGPLNC-1.1 is not an
+   OSI-approved open source license, and code under AGPLNC-1.1 cannot
+   be combined with code that requires unmodified AGPL-3.0 terms for
+   all recipients.
 
 ====================================================================
 PART B — GNU AFFERO GENERAL PUBLIC LICENSE VERSION 3 (VERBATIM)
