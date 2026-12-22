@@ -9,7 +9,7 @@
 // 高级域与普通域彼此独立、互不附带：agents_other = 操作其他 Agent
 // （agents_* 工具只认它、没有对应普通域），soul_other = 操作其他 Soul
 // （自己名下的 Soul 归 soul 域），totp = 保险库验证码（vault_2fa_* 工具
-// 只认 totp.read，与管条目/邮箱/网关的 vault 域彻底分开）。机器明文凭据
+// 只认 totp.read，与管条目/网关的 vault 域彻底分开）。机器明文凭据
 // （machines_get_access）不再有高级门，只归 machines 域读 + 审计。
 //
 // 旧格式是一个 JSON 数组（["mcp","memory",…]），只表达「这个域开着」。

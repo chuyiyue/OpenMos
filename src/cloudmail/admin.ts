@@ -2,7 +2,7 @@ import { revealCredential, sealCredential } from "../agenda/credentials";
 import type { Env } from "../env";
 import { json, methodNotAllowed, mutationGate, readJsonBody } from "../http";
 import { toolPermissionOf } from "../tool-permissions";
-import { panelActor } from "../oplog";
+import { logOp, panelActor } from "../oplog";
 import { cleanCloudMail, listCloudMailAddresses, rows, testCloudMail, type Connection } from "./service";
 import {
   asRecord, bodyGrantNames, bodyGrantOf, isPermissionClass, operationNames, operations, permissionClassLabels,
@@ -148,7 +148,7 @@ async function save(env: Env, body: Config, current?: Connection) {
 }
 
 export async function handleCloudMailAdmin(request: Request, env: Env, path: string): Promise<Response | null> {
-  const match = /^\/api\/cloudmail(?:\/(connections)\/([a-f0-9-]{36})(\/(?:test|addresses))?)?$/.exec(path);
+  const match = /^\/api\/cloudmail(?:\/(connections)\/([a-f0-9-]{36})(\/(?:test|addresses|credential))?)?$/.exec(path);
   if (!match) return null;
   const [, resource, id, test] = match;
   const method = request.method;
@@ -168,7 +168,7 @@ export async function handleCloudMailAdmin(request: Request, env: Env, path: str
       const apps = await rows(db, "SELECT id, name FROM oauth_apps ORDER BY name");
       const links = await rows(db, "SELECT connection_id, app_id AS app, agent_id AS agent FROM cloudmail_oauth_links");
       const agents = await rows(db, "SELECT id, name FROM agents ORDER BY name");
-      return json({ ok: true, connections: connections.map((row) => ({ ...row, credential: "••••••••", accounts: JSON.parse(row.accounts) })),
+      return json({ ok: true, connections: connections.map((row) => ({ ...row, accounts: JSON.parse(row.accounts) })),
         grants, agents, apps, links, operations: operationNames.map((key) => ({ key, route: operations[key].route,
           write: operations[key].method !== "GET", admin: /^(allEmail|user|regKey)\//.test(operations[key].route) })),
         // 授权矩阵的四个分类、各自的展开结果，以及「按 Agent 归并后每个分类是否全勾」——
@@ -204,6 +204,19 @@ export async function handleCloudMailAdmin(request: Request, env: Env, path: str
     if (resource === "connections" && id) {
       const current = await db.prepare("SELECT * FROM cloudmail_connections WHERE id=?").bind(id).first<Connection>();
       if (!current) return json({ ok: false, error: "连接不存在" }, 404);
+      if (test === "/credential" && method === "POST") {
+        const value = await revealCredential(env, current.credential_enc);
+        if (!value) return json({ ok: false, error: "凭据无法读取" }, 409);
+        await logOp(db, {
+          actor: await panelActor(request, env),
+          module: "API",
+          action: "查看",
+          targetId: id,
+          targetName: current.name,
+          text: `查看邮局连接「${current.name}」的密码`,
+        });
+        return json({ ok: true, value });
+      }
       if (test === "/test" && method === "POST") {
         return json({ ok: true, ...await testCloudMail(env, current, await panelActor(request, env)) });
       }

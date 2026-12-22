@@ -49,9 +49,9 @@ OpenMos 是为多个 AI Agent 准备的「中枢」：每个 Agent 的身份、�
 
 ### 保险库
 
-- 账号密码条目、模型网关（多协议密钥）、邮箱（按类型：SMTP 配置或 Resend API Key）
+- 账号密码条目、模型网关（多协议密钥）
 - 验证码（TOTP）：扫码、手动或从 Aegis / 2FAS / Google Authenticator 迁移导入，当前码与下一个码同屏显示，支持加密导出
-- 所有明文查看都先写访问记录再放行；保险库条目、邮箱与网关可经 MCP 读写（vault 域），明文同样先审计后放行；验证码走独立的高级域（操作2FA），与保险库域互不附带，且每条可单独开关是否允许 AI 读取
+- 所有明文查看都先写访问记录再放行；保险库条目与网关可经 MCP 读写（vault 域），明文同样先审计后放行；验证码走独立的高级域（操作2FA），与保险库域互不附带，且每条可单独开关是否允许 AI 读取
 
 ### 总览、日志与备份
 
@@ -71,15 +71,16 @@ POST /mcp
 Authorization: Bearer <agent-token>
 ```
 
-也支持把令牌放在接入地址的 `?token=` 参数里（请求头优先）。`tools/list` 只返回该 Agent 权限覆盖的工具，`tools/call` 每次再按域与读写复查。共 76 个工具：
+也支持把令牌放在接入地址的 `?token=` 参数里（请求头优先）。`tools/list` 返回基础读取工具和该身份授权的工具，`tools/call` 每次复查权限。OAuth 应用继续按应用授权校验。下表列出静态工具：
 
 | 域 | 工具 |
 | --- | --- |
+| 基础日志 | `logs_list` |
 | MCP 注册表 | `mcp_search`、`mcp_list`、`mcp_get`、`mcp_create`、`mcp_update`、`mcp_delete` |
 | Skills / API | `skills_list`、`skills_get`、`skills_create`、`skills_update`、`skills_delete`、`apis_list`、`apis_get`、`apis_create`、`apis_update`、`apis_delete` |
 | 记忆 | `memory_list`、`memory_search`、`memory_get`、`memory_remember`、`memory_upsert`、`memory_delete` |
 | Soul | `soul_list`、`soul_get`、`soul_update`、`soul_patch`、`soul_diff` |
-| 保险库 | `vault_list_entries`、`vault_get_entry`、`vault_create_entry`、`vault_update_entry`、`vault_delete_entry`、`vault_list_emails`、`vault_get_email`、`vault_create_email`、`vault_update_email`、`vault_delete_email`、`vault_list_gateways`、`vault_get_gateway`、`vault_create_gateway`、`vault_update_gateway`、`vault_delete_gateway` |
+| 保险库 | `vault_list_entries`、`vault_get_entry`、`vault_create_entry`、`vault_update_entry`、`vault_delete_entry`、`vault_list_gateways`、`vault_get_gateway`、`vault_create_gateway`、`vault_update_gateway`、`vault_delete_gateway` |
 | 验证码（高级域 操作2FA） | `vault_2fa_list`、`vault_2fa_get_code` |
 | 其他 Agent（高级域 操作其他 Agent） | `agents_list`、`agents_get`、`agents_rotate_token`、`agents_set_enabled` |
 | 任务 | `tasks_list`、`tasks_get`、`tasks_create`、`tasks_update`、`tasks_complete` |

@@ -45,6 +45,7 @@ const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
   CREATE TABLE agents(id TEXT PRIMARY KEY, name TEXT, token_hash TEXT, status TEXT, permissions TEXT, last_seen_at INTEGER, call_count INTEGER);
   CREATE TABLE oauth_apps(id TEXT PRIMARY KEY, name TEXT);
+  CREATE TABLE user_ops(id INTEGER PRIMARY KEY, at INTEGER, actor TEXT, module TEXT, action TEXT, target_id TEXT, target_name TEXT, text TEXT);
 `);
 sqlite.exec(readFileSync(new URL("../migrations/0084_cloudmail.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0086_cloudmail_created_at.sql", import.meta.url), "utf8"));
@@ -186,6 +187,13 @@ const fixtures = {
 };
 
 try {
+  sqlite.exec(`INSERT INTO user_ops(at, actor, module, action, target_name, text) VALUES
+    (1, 'fixture', '任务', '添加', 'title', 'detail'),
+    (2, 'fixture', '保险库', '查看', 'sensitive name', 'sensitive detail')`);
+  const baseline = await rpc("tools/call", { name: "logs_list", arguments: { limit: 1 } }, "other");
+  check("Agent 基础日志只返回公开板块元数据", baseline.result?.structuredContent?.entries, [
+    { at: 1, module: "任务", action: "添加" },
+  ]);
   const created = await admin("POST", "", config);
   check("管理员保存连接", created.ok);
   const id = created.id;
@@ -476,6 +484,26 @@ try {
   sqlite.prepare(`INSERT INTO cloudmail_audit
     (id, connection_id, actor, operation, approval_id, started, state)
     VALUES (?, ?, 'agent', 'send_email', ?, ?, 'pending')`).run(crypto.randomUUID(), id, historicalApproval, Date.now() + 10000);
+  sqlite.prepare("INSERT INTO cloudmail_addresses VALUES (?, 7, 'fixture@example.com')").run(id);
+  const retained = {
+    cloudmail_connections: "id,alias,name,base,email,credential_enc,accounts,enabled,max_rate,max_concurrent,version,edit_token,failures,blocked_until,created_at",
+    cloudmail_grants: "*",
+    cloudmail_oauth_links: "*",
+    cloudmail_mail_scope: "*",
+    cloudmail_audit: "id,connection_id,actor,operation,started,elapsed,state,count,lease_until",
+  };
+  const snapshot = () => Object.fromEntries(Object.entries(retained).map(([table, columns]) =>
+    [table, sqlite.prepare(`SELECT ${columns} FROM ${table} ORDER BY rowid`).all()]));
+  const beforeMigration = snapshot();
+  sqlite.exec(readFileSync(new URL("../migrations/0087_cloudmail_remove_legacy.sql", import.meta.url), "utf8"));
+  for (const [table, rows] of Object.entries(snapshot())) {
+    check("迁移保留行与数据 " + table, rows, beforeMigration[table]);
+  }
+  check("旧审批与地址表已删除", sqlite.prepare("SELECT name FROM sqlite_schema WHERE name IN ('cloudmail_approvals', 'cloudmail_addresses')").all(), []);
+  check("旧审批字段已删除", [
+    sqlite.prepare("PRAGMA table_info(cloudmail_connections)").all().some((column) => column.name === "approval"),
+    sqlite.prepare("PRAGMA table_info(cloudmail_audit)").all().some((column) => column.name === "approval_id"),
+  ], [false, false]);
   check("更新连接并重置会话", (await update({})).ok);
   failure = { route: "login", once: true };
   check("登录业务失败脱敏", await call("identity"), "upstream_business");
@@ -484,24 +512,29 @@ try {
   check("管理员测试只发一条身份请求", calls.slice(adminStart).filter((entry) => entry.route === "my/loginUserInfo").length, 1);
   check("管理员邮箱选择可看到范围外的候选", (await admin("POST", "/connections/" + id + "/addresses", {})).data.length, 2);
   const tools = (await rpc("tools/list", {})).result.tools;
+  sqlite.prepare("UPDATE agents SET permissions=? WHERE id='other'").run(JSON.stringify({
+    vault: { read: true, write: true },
+  }));
+  const withVault = (await rpc("tools/list", {}, "other")).result.tools.map((tool) => tool.name);
+  check("保险库条目与网关仍可通过 MCP 发现", ["vault_get_entry", "vault_get_gateway"].every((name) => withVault.includes(name)));
+  check("保险库邮箱工具已从 MCP 消失", withVault.some((name) => /^vault_.*_emails?$/.test(name)), false);
   check("工具列表无审批状态工具", tools.some((tool) => tool.name === "cloudmail_approval_status"), false);
   check("CloudMail schema 无审批参数", tools.filter((tool) => tool.name.startsWith("test_"))
     .every((tool) => !Object.hasOwn(tool.inputSchema.properties, "approval_id")));
   const start = calls.length;
-  const auditCount = () => sqlite.prepare("SELECT count(*) AS n FROM cloudmail_audit WHERE connection_id=? AND operation='send_email' AND actor='agent' AND state='ok' AND approval_id IS NULL").get(id).n;
+  const auditCount = () => sqlite.prepare("SELECT count(*) AS n FROM cloudmail_audit WHERE connection_id=? AND operation='send_email' AND actor='agent' AND state='ok'").get(id).n;
   const audited = auditCount();
-  check("旧连接保留的审批字段不阻拦授权写操作", sqlite.prepare("SELECT approval FROM cloudmail_connections WHERE id=?").get(id).approval, 1);
   check("授权写操作直接执行", await call("send_email", fixtures.send_email), { data: null });
   check("直接执行只发一个写请求", calls.slice(start).map((entry) => entry.route), ["email/send"]);
   check("直接执行写入审计", auditCount(), audited + 1);
   check("拒绝旧审批参数", await call("send_email", { ...fixtures.send_email, approval_id: crypto.randomUUID() }), "invalid_arguments");
+  const settings = await admin("POST", "/connections/" + id + "/credential");
+  check("管理员设置读取完整凭据", settings.value, PASSWORD);
+  check("连接列表不返回凭据", JSON.stringify(await admin()).includes(PASSWORD), false);
   const connection = (await admin()).connections.find((item) => item.id === id);
   check("创建时间来自连接记录", connection.created_at > 0);
   check("最后活动来自审计", connection.last_activity_at,
     sqlite.prepare("SELECT max(started) AS started FROM cloudmail_audit WHERE connection_id=? AND state<>'pending'").get(id).started);
-  check("旧审批与审计关联保留", sqlite.prepare(`SELECT p.state AS approval_state, a.state AS audit_state
-    FROM cloudmail_approvals p JOIN cloudmail_audit a ON a.approval_id=p.id WHERE p.id=?`).get(historicalApproval),
-    Object.assign(Object.create(null), { approval_state: "pending", audit_state: "pending" }));
   check("管理面板不返回审批队列", Object.hasOwn(await admin(), "approvals"), false);
   const beforeRead = calls.length;
   failure = { route: "my/loginUserInfo", http: 401, once: true };

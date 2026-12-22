@@ -10,18 +10,7 @@
 
   // Soul 页签的接口助手（记忆页签仍是页内数据，不走这里）
   function soulApi(method, url, body) {
-    var headers = { accept: "application/json" };
-    var options = { method: method, headers: headers, cache: "no-store" };
-    if (body !== undefined) {
-      headers["content-type"] = "application/json";
-      options.body = JSON.stringify(body);
-    }
-    return fetch(url, options).then(function (response) {
-      return response
-        .json()
-        .catch(function () { return {}; })
-        .then(function (data) { return { status: response.status, data: data || {} }; });
-    });
+    return C.api(method, url, body);
   }
   // 与其它板块同一套卡片菜单入口：record 的 extra 里放「高级」按钮
   // 记忆走真后端 /api/memory；加改删后一律以服务端返回为准重新拉取

@@ -56,7 +56,7 @@
       ],
       actions:
         '<button type="button" class="secondary" data-rule-toggle="' + C.escapeHtml(rule.id) + '">' + (rule.enabled === 1 ? "停用" : "启用") + "</button> " +
-        '<button type="button" class="danger" data-rule-delete="' + C.escapeHtml(rule.id) + '">删除</button>',
+        '<button type="button" class="danger" data-confirm-delete data-delete-name="提醒规则" data-delete-effect="这条规则将停止发送提醒" data-rule-delete="' + C.escapeHtml(rule.id) + '">删除</button>',
     });
   }
 
@@ -130,7 +130,7 @@
       ],
       actions:
         '<button type="button" class="secondary" data-channel-toggle="' + C.escapeHtml(channel.id) + '">' + (channel.enabled ? "停用" : "启用") + "</button> " +
-        '<button type="button" class="danger" data-channel-delete="' + C.escapeHtml(channel.id) + '">删除</button>',
+        '<button type="button" class="danger" data-confirm-delete data-delete-name="提醒渠道" data-delete-effect="此渠道将无法再发送提醒" data-channel-delete="' + C.escapeHtml(channel.id) + '">删除</button>',
     });
   }
 
@@ -168,7 +168,7 @@
             title: ruleText(rule),
             status: rule.enabled === 1 ? "enabled" : "disabled",
             facts: [["渠道", C.escapeHtml(channelsText(rule))]],
-            actions: '<button type="button" class="danger" data-rule-delete="' + C.escapeHtml(rule.id) + '">删除</button>',
+            actions: '<button type="button" class="danger" data-confirm-delete data-delete-name="提醒规则" data-delete-effect="这条规则将停止发送提醒" data-rule-delete="' + C.escapeHtml(rule.id) + '">删除</button>',
           });
         }).join(""))
       : C.emptyState("这个事项还没有专属提醒", "不配置时按数据源或全局规则生效");

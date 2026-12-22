@@ -540,7 +540,6 @@
       items: byKind(uiKind),
       groupOf: function (item) { return item.group_id || null; },
       renderItem: function (item) { return cardFor(uiKind, item); },
-      ungroupedTitle: state.groups.length ? "未分组" : title,
       cardGrid: true,
       emptyTitle: "暂无内容",
       emptyText: "点上方按钮添加",
@@ -1458,7 +1457,7 @@
                 (meta.length ? "<span class=\"subtle\">" + C.escapeHtml(meta.join(" · ")) + "</span>" : "") +
                 "</div>" +
                 "<button type=\"button\" class=\"ghost\" data-snap-spawn=\"" + sid + "\"" + (snap.status && snap.status !== "ready" ? " disabled" : "") + ">新建机器</button>" +
-                "<button type=\"button\" class=\"ghost\" data-confirm-delete data-snap-del=\"" + sid + "\">删除</button></div>"
+                "<button type=\"button\" class=\"ghost\" data-confirm-delete data-delete-effect=\"删除后无法用该快照创建新机器\" data-snap-del=\"" + sid + "\">删除</button></div>"
               );
             })
             .join("")
@@ -1587,8 +1586,7 @@
     var entry = connCreds[conn.id];
     if (entry && entry.status === "ok") return entry.value ? copyValueHtml(entry.value) : "已保存";
     if (entry && entry.status === "error") {
-      var tail = conn.config_tail ? "末四位 " + C.escapeHtml(conn.config_tail) : "已保存";
-      return "<span class=\"copy-text\" data-conn-cred-retry=\"" + C.escapeHtml(conn.id) + "\" title=\"读取失败，点击重试\">" + tail + "</span>";
+      return "<span class=\"copy-text\" data-conn-cred-retry=\"" + C.escapeHtml(conn.id) + "\" title=\"读取失败，点击重试\">读取失败，重试</span>";
     }
     if (kick) ensureConnCred(conn.id);
     return "读取中";
@@ -1664,22 +1662,21 @@
     var entry = workerTokens[item.id];
     if (entry && entry.status === "ok") return entry.value ? copyValueHtml(entry.value) : "未填写";
     if (entry && entry.status === "error") {
-      var tail = item.api_token_tail ? "末四位 " + C.escapeHtml(item.api_token_tail) : "未填写";
-      return "<span class=\"copy-text\" data-worker-token-retry=\"" + C.escapeHtml(item.id) + "\" title=\"读取失败，点击重试\">" + tail + "</span>";
+      return "<span class=\"copy-text\" data-worker-token-retry=\"" + C.escapeHtml(item.id) + "\" title=\"读取失败，点击重试\">读取失败，重试</span>";
     }
     if (entry && entry.status === "loading") return "读取中";
     if (kick) {
       ensureWorkerToken(item.id);
       return "读取中";
     }
-    return item.api_token_tail ? "末四位 " + C.escapeHtml(item.api_token_tail) : "未填写";
+    return item.api_token_tail ? "读取中" : "未填写";
   }
 
   function workerTokenHtml(item, kick) {
     if (!item.api_token_tail && !(workerTokens[item.id] && workerTokens[item.id].status === "ok" && workerTokens[item.id].value)) {
       return "未填写";
     }
-    if (!kick && !workerTokens[item.id]) return "末四位 " + C.escapeHtml(item.api_token_tail);
+    if (!kick && !workerTokens[item.id]) return "读取中";
     return "<span data-worker-token=\"" + C.escapeHtml(item.id) + "\">" + workerTokenInner(item, !!kick) + "</span>";
   }
 
@@ -1792,7 +1789,6 @@
     var cards = state.connections
       .map(function (conn) {
         var selected = connPanelState && connPanelState.selectedId === conn.id;
-        var cred = conn.config_tail ? connCredHtml(conn) : "已保存";
         return C.record({
           id: conn.id,
           className: "conn-card" + (selected ? " is-selected" : ""),
@@ -1802,7 +1798,6 @@
           corner: selected ? C.badge("已选", "accent") : '<span class="conn-pick-hint">查看</span>',
           facts: [
             ["已接入设备", connDeviceCount(conn) + " 台"],
-            ["凭据", cred],
           ],
           manage: "provider:" + conn.id,
         });
@@ -2623,7 +2618,7 @@
       if (listState.accountId) {
         btns += "<button type=\"button\" class=\"secondary\" data-wact=\"console\" data-url=\"" + C.escapeHtml("https://dash.cloudflare.com/" + listState.accountId + "/workers/services/view/" + w.name + "/production") + "\">控制台</button>";
       }
-      btns += "<button type=\"button\" class=\"danger\" data-confirm-delete data-wact=\"delete\" data-name=\"" + C.escapeHtml(w.name) + "\">删除</button>";
+      btns += "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-effect=\"该 Worker 将停止提供服务\" data-wact=\"delete\" data-name=\"" + C.escapeHtml(w.name) + "\">删除</button>";
       return btns;
     }
     function loadWorkers() {

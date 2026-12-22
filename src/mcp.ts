@@ -40,7 +40,7 @@ import {
   soulVersionStatus,
   upsertSoulByName,
 } from "./soul";
-import { logOp } from "./oplog";
+import { listBasicOps, logOp } from "./oplog";
 import { agendaP0dEnabled, LEGACY_WRITE_RETIRED } from "./agenda/p0d";
 import {
   CalError,
@@ -119,24 +119,19 @@ import {
 } from "./extras";
 import {
   VaultError,
-  createEmail,
   createEntry,
   createGateway,
-  deleteEmail,
   deleteEntry,
   deleteGateway,
-  emailPublic,
   entryPublic,
   gatewayPublic,
-  listEmails,
   listEntries,
   listGateways,
   revealSecret,
-  updateEmail,
   updateEntry,
   updateGateway,
 } from "./vault";
-import type { EmailRow, GatewayRow, VaultEntryRow } from "./vault";
+import type { GatewayRow, VaultEntryRow } from "./vault";
 import { getTotpCodeForAgent, listTotpForAgent } from "./vault-totp";
 import { GuideError, listGuideForAgent } from "./vault-guide";
 import { callAgendaMcpTool } from "./agenda/mcp-tools";
@@ -603,6 +598,15 @@ const TOOLS = [
     },
   },
   {
+    name: "logs_list",
+    description: "读取基础板块最近的操作时间、板块与动作",
+    inputSchema: {
+      type: "object",
+      properties: { limit: { type: "integer", minimum: 1, maximum: 100 } },
+      additionalProperties: false,
+    },
+  },
+  {
     name: "tasks_list",
     description: "【旧本地任务，legacy】列出旧本地任务（面板与 Agent 之间传递的工作项），可按状态或分配对象过滤。状态为 queued（排队）、active（进行中）、done（已完成）。id 语义不变；聚合待办请改用 agenda_list_todos",
     inputSchema: {
@@ -975,79 +979,6 @@ const TOOLS = [
     },
   },
   {
-    name: "vault_list_emails",
-    description: "列出保险库的发信邮箱（类型、地址、用途、入口、备注与配置概况），不含明文。type=smtp 回 SMTP 服务器/端口/加密方式/用户名与密码是否已设；type=resend 只回 API Key 是否已设",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  },
-  {
-    name: "vault_get_email",
-    description: "按 email_id 或 address 取一个发信邮箱并回凭据明文（type=smtp 回密码，type=resend 回 API Key）。放行前先写一条访问记录（审计失败就不返回明文），与面板「查看」同一条路径。只在当前任务确实需要发信时调用，不要把凭据写入记忆、日志或文件",
-    inputSchema: {
-      type: "object",
-      properties: {
-        email_id: { type: "string", description: "邮箱 id" },
-        address: { type: "string", description: "邮箱地址" },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "vault_create_email",
-    description: "新建一个发信邮箱，字段与校验与面板新建一致。type 取 smtp 或 resend（缺省 smtp）。smtp：SMTP 组逐字段可选，给了任一 smtp_* 就按该组保存，服务器可单填，加密方式空默认 ssl、端口空按加密方式取 465/587/25、用户名空默认邮箱地址，密码非空才密封；smtp 不给任何 smtp_* 则整组留空。resend：只收 resend_api_key（可空，密封保存），不要再给 smtp_* 配置",
-    inputSchema: {
-      type: "object",
-      properties: {
-        address: { type: "string", description: "邮箱地址" },
-        purpose: { type: "string", description: "用途" },
-        portal: { type: "string", description: "入口" },
-        note: { type: "string", description: "备注" },
-        type: { type: "string", description: "邮箱类型：smtp 或 resend，缺省 smtp" },
-        smtp_host: { type: "string", description: "SMTP 服务器（type=smtp 时用，可单填）" },
-        smtp_port: { type: "integer", description: "SMTP 端口；缺省按加密方式取 465 / 587 / 25" },
-        smtp_security: { type: "string", description: "加密方式 ssl、starttls 或 none；空默认 ssl" },
-        smtp_user: { type: "string", description: "SMTP 用户名，缺省用邮箱地址" },
-        smtp_secret: { type: "string", description: "SMTP 密码（密封保存），可空" },
-        resend_api_key: { type: "string", description: "type=resend 的 API Key（密封保存），可空" },
-      },
-      required: ["address"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "vault_update_email",
-    description: "局部更新一个发信邮箱：用 email_id 或 address 定位，只改给出的字段。可给 type 切换类型（smtp 或 resend）：切到 resend 会清空 SMTP 服务器/端口/加密方式/用户名，密封槽位保留并当 API Key 槽位（没给新 key 就沿用原值）；切回 smtp 该槽位保留当密码槽位、配置列沿用库里已有值。smtp：不给任何 smtp_* 字段则不动已存 SMTP 组；给了字段就逐字段可选、缺省补齐（空密码保留原密文）。resend：只认 resend_api_key，不给或空表示不改。只给 address 时它仅作定位、不能改地址；改地址要带 email_id 再给新 address",
-    inputSchema: {
-      type: "object",
-      properties: {
-        email_id: { type: "string", description: "邮箱 id" },
-        address: { type: "string", description: "邮箱地址" },
-        purpose: { type: "string", description: "用途" },
-        portal: { type: "string", description: "入口" },
-        note: { type: "string", description: "备注" },
-        type: { type: "string", description: "邮箱类型：smtp 或 resend；切换时按描述处理密封槽位" },
-        smtp_host: { type: "string", description: "SMTP 服务器（type=smtp 时用，可单填）" },
-        smtp_port: { type: "integer", description: "SMTP 端口；缺省按加密方式取 465 / 587 / 25" },
-        smtp_security: { type: "string", description: "加密方式 ssl、starttls 或 none；空默认 ssl" },
-        smtp_user: { type: "string", description: "SMTP 用户名；空默认邮箱地址" },
-        smtp_secret: { type: "string", description: "SMTP 密码（密封保存）；空表示保留原密码" },
-        resend_api_key: { type: "string", description: "type=resend 的 API Key（密封保存）；不给或空表示保留原值" },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "vault_delete_email",
-    description: "按 email_id 或 address 删除一个发信邮箱（真删行）",
-    inputSchema: {
-      type: "object",
-      properties: {
-        email_id: { type: "string", description: "邮箱 id" },
-        address: { type: "string", description: "邮箱地址" },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
     name: "vault_list_gateways",
     description: "列出保险库的模型网关（名称、协议、地址、模型、密钥末四位、状态、分组），不含密钥明文",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -1238,7 +1169,7 @@ async function listTools(request: Request, env: Env, id: unknown): Promise<Respo
   if (!token) return rpcResult(id, { tools: TOOLS });
   const auth = await authenticateMcp(env, token, Date.now());
   if (!auth.ok) return rpcError(id, -32001, auth.error, 401);
-  const tools = TOOLS.filter((tool) => toolVisibleToAgent(tool.name, auth.permissions));
+  const tools = TOOLS.filter((tool) => toolVisibleToAgent(tool.name, auth.permissions, auth.oauth));
   return rpcResult(id, { tools: [...tools, ...await cloudMailTools(env.DB, auth)] });
 }
 
@@ -1259,10 +1190,17 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
   const fields = record as { query?: unknown; tag?: unknown; server_id?: unknown; name?: unknown };
   // 每次调用都按 (域, 操作, advanced) 复查，不靠 tools/list 的过滤结果。
   // 被拒也要在调用记录里留痕（沿用 mcp_fetch_audit，不新建表）。
-  const denial = toolAccessError(name, auth.permissions, auth.agentName, record as Record<string, unknown>, auth.agentId);
+  const denial = toolAccessError(name, auth.permissions, auth.agentName, record as Record<string, unknown>, auth.agentId, auth.oauth);
   if (denial !== null) {
     if (toolPermissionOf(name)) await recordToolDenied(env.DB, auth.agentId, name, Date.now());
     return rpcError(id, -32003, denial, 403);
+  }
+  if (name === "logs_list") {
+    const { limit = 30 } = record as { limit?: unknown };
+    if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return rpcError(id, -32602, "条数须为 1 至 100 的整数");
+    }
+    return toolResult(id, { entries: await listBasicOps(env.DB, limit) });
   }
   if (name === "mcp_search") {
     const query = readString(fields.query);
@@ -1345,7 +1283,7 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
   }
   if (name.startsWith("memory_")) {
     try {
-      return await callMemoryTool(env, ctx, id, name, record as Record<string, unknown>, auth.agentId);
+      return await callMemoryTool(env, ctx, id, name, record as Record<string, unknown>, auth.agentId, auth.oauth);
     } catch (error) {
       if (error instanceof MemError) return toolResult(id, error.message, true);
       throw error;
@@ -1426,7 +1364,7 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
   }
   if (name.startsWith("calendar_")) {
     try {
-      return await callCalendarTool(env, id, name, record as Record<string, unknown>, auth.agentId);
+      return await callCalendarTool(env, id, name, record as Record<string, unknown>, auth.agentId, auth.oauth);
     } catch (error) {
       if (error instanceof CalError) return toolResult(id, error.message, true);
       throw error;
@@ -1434,7 +1372,7 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
   }
   if (name.startsWith("tasks_")) {
     try {
-      return await callTasksTool(env, id, name, record as Record<string, unknown>, auth.agentId);
+      return await callTasksTool(env, id, name, record as Record<string, unknown>, auth.agentId, auth.oauth);
     } catch (error) {
       if (error instanceof TaskError) return toolResult(id, error.message, true);
       throw error;
@@ -2134,11 +2072,11 @@ async function callAgentsTool(
 }
 
 // vault_* 工具组（vault_2fa_* 除外，那组只认 totp.read、走
-// callVaultTotpTool）：保险库条目 / 邮箱 / 模型网关的读写，全部复用
+// callVaultTotpTool）：保险库条目 / 模型网关的读写，全部复用
 // vault.ts 的面板同款函数（createEntry / updateEntry / …自带校验与密封）。
 // 明文只从 vault_get_* 出：revealSecret 先写 vault_access_log（actor =
 // 调用 Agent 名）与 oplog 再解密，审计写不进就不返回明文（fail-closed）。
-// 定位口径与同类工具一致：先 id 后 name（邮箱按 address 定位），name 只
+// 定位口径与同类工具一致：先 id 后 name，name 只
 // 作定位时不能改名。
 async function callVaultTool(
   env: Env,
@@ -2151,10 +2089,6 @@ async function callVaultTool(
   if (name === "vault_list_entries") {
     const rows = await listEntries(env.DB);
     return toolResult(id, { entries: rows.map(entryPublic) });
-  }
-  if (name === "vault_list_emails") {
-    const rows = await listEmails(env.DB);
-    return toolResult(id, { emails: rows.map(emailPublic) });
   }
   if (name === "vault_list_gateways") {
     const rows = await listGateways(env.DB);
@@ -2172,17 +2106,6 @@ async function callVaultTool(
       null
     );
   };
-  const resolveEmail = async (): Promise<EmailRow | null> => {
-    const emailId = argString(args, "email_id") ?? "";
-    const address = argString(args, "address") ?? "";
-    if (!emailId.trim() && !address.trim()) return null;
-    const rows = await listEmails(env.DB);
-    return (
-      (emailId.trim() ? rows.find((row) => row.id === emailId.trim()) : undefined) ??
-      (address.trim() ? rows.find((row) => row.address === address.trim()) : undefined) ??
-      null
-    );
-  };
   const resolveGateway = async (): Promise<GatewayRow | null> => {
     const gatewayId = argString(args, "gateway_id") ?? "";
     const gatewayName = argString(args, "name") ?? "";
@@ -2195,39 +2118,25 @@ async function callVaultTool(
     );
   };
 
-  if (name === "vault_get_entry" || name === "vault_get_email" || name === "vault_get_gateway") {
-    const kind = name === "vault_get_entry" ? "entry" : name === "vault_get_email" ? "email" : "gateway";
-    const row = kind === "entry" ? await resolveEntry() : kind === "email" ? await resolveEmail() : await resolveGateway();
+  if (name === "vault_get_entry" || name === "vault_get_gateway") {
+    const kind = name === "vault_get_entry" ? "entry" : "gateway";
+    const row = kind === "entry" ? await resolveEntry() : await resolveGateway();
     if (!row) {
       const hint =
         kind === "entry"
           ? "请提供 entry_id 或 name"
-          : kind === "email"
-            ? "请提供 email_id 或 address"
-            : "请提供 gateway_id 或 name";
+          : "请提供 gateway_id 或 name";
       const given =
         kind === "entry"
           ? (argString(args, "entry_id") ?? "") || (argString(args, "name") ?? "")
-          : kind === "email"
-            ? (argString(args, "email_id") ?? "") || (argString(args, "address") ?? "")
-            : (argString(args, "gateway_id") ?? "") || (argString(args, "name") ?? "");
+          : (argString(args, "gateway_id") ?? "") || (argString(args, "name") ?? "");
       if (!given.trim()) return toolResult(id, hint, true);
-      return toolResult(id, kind === "entry" ? "条目不存在" : kind === "email" ? "邮箱不存在" : "网关不存在", true);
+      return toolResult(id, kind === "entry" ? "条目不存在" : "网关不存在", true);
     }
     const revealed = await revealSecret(env.DB, env, { kind, id: row.id }, now, { panel: agentName, agent: agentName });
     if (kind === "entry") {
       const entry = row as VaultEntryRow;
       return toolResult(id, { entry: { ...entryPublic(entry), password: revealed.value } });
-    }
-    if (kind === "email") {
-      const email = row as EmailRow;
-      // 明文按类型命名：smtp 回 smtp_secret（密码），resend 回
-      // resend_api_key（API Key）。两者都走 revealSecret 的同一条审计门。
-      const pub = emailPublic(email);
-      const secret = email.smtp_secret ? revealed.value : "";
-      return toolResult(id, {
-        email: pub.type === "resend" ? { ...pub, resend_api_key: secret } : { ...pub, smtp_secret: secret },
-      });
     }
     const gateway = row as GatewayRow;
     return toolResult(id, { gateway: { ...gatewayPublic(gateway), key: revealed.value } });
@@ -2244,18 +2153,6 @@ async function callVaultTool(
       text: `添加了保险库条目「${created.name}」`,
     });
     return toolResult(id, { entry: entryPublic(created) });
-  }
-  if (name === "vault_create_email") {
-    const created = await createEmail(env.DB, env, args, now);
-    await logOp(env.DB, {
-      actor: agentName,
-      module: "保险库",
-      action: "添加",
-      targetId: created.id,
-      targetName: created.address,
-      text: `添加了发信邮箱「${created.address}」`,
-    });
-    return toolResult(id, { email: emailPublic(created) });
   }
   if (name === "vault_create_gateway") {
     const created = await createGateway(env.DB, env, args, now);
@@ -2302,39 +2199,6 @@ async function callVaultTool(
       text: `修改了保险库条目「${updated.name}」`,
     });
     return toolResult(id, { entry: entryPublic(updated) });
-  }
-  if (name === "vault_update_email" || name === "vault_delete_email") {
-    const emailId = argString(args, "email_id") ?? "";
-    const row = await resolveEmail();
-    if (!row) {
-      if (!emailId.trim() && !(argString(args, "address") ?? "").trim()) return toolResult(id, "请提供 email_id 或 address", true);
-      return toolResult(id, "邮箱不存在", true);
-    }
-    if (name === "vault_delete_email") {
-      const deleted = await deleteEmail(env.DB, row.id);
-      await logOp(env.DB, {
-        actor: agentName,
-        module: "保险库",
-        action: "删除",
-        targetId: row.id,
-        targetName: deleted.address,
-        text: `删除了发信邮箱「${deleted.address}」`,
-      });
-      return toolResult(id, { email: emailPublic(deleted), deleted: true });
-    }
-    const { email_id: _omit, ...patch } = args;
-    const patchBody: Record<string, unknown> = { ...patch };
-    if (!emailId.trim()) delete patchBody.address;
-    const updated = await updateEmail(env.DB, env, row.id, patchBody, now);
-    await logOp(env.DB, {
-      actor: agentName,
-      module: "保险库",
-      action: "修改",
-      targetId: row.id,
-      targetName: updated.address,
-      text: `修改了发信邮箱「${updated.address}」`,
-    });
-    return toolResult(id, { email: emailPublic(updated) });
   }
   if (name === "vault_update_gateway" || name === "vault_delete_gateway") {
     const gatewayId = argString(args, "gateway_id") ?? "";

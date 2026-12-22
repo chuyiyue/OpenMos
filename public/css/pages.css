@@ -953,23 +953,6 @@ article.node-card .card-meta {
   button.add-button.misub-add-conn::after { content: none; }
 }
 
-/* 邮箱按类型：类型分段下的配置区跟着类型切换。面板本身也是 grid，保持
-   表单字段间距；[hidden] 必须显式压回 none，别让 display:grid 盖掉它 */
-.email-type-panel { display: grid; gap: 12px; }
-.email-type-panel[hidden] { display: none; }
-
-/* 邮箱类型分段在手机上整行等分、标签不换行；不动全局 .segmented */
-@media (max-width: 639px) {
-  .email-type-segmented {
-    display: flex;
-    flex-wrap: nowrap;
-    width: 100%;
-  }
-  .email-type-segmented .segment {
-    flex: 1 1 0;
-    white-space: nowrap;
-  }
-}
 /* 代理页签（MiSub） */
 .misub-search { width: 100%; margin-bottom: 10px; }
 .misub-chip-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
@@ -1125,59 +1108,19 @@ article.mcp-project-card .card-actions {
 }
 .cm-i:hover::after, .cm-i:focus::after { opacity: 1; }
 
-/* 手机上卡片更窄：气泡宽度留出两侧内边距，右缘贴齐所在行，
-   既不出卡片也不向上压标题 */
-@media (max-width: 639px) {
-  /* 开关行的 ⓘ 不再自己定位：气泡改挂到整行上，从行首向下展开 */
-  .cm-switch-row { position: relative; }
-  .cm-switch-row .cm-i { position: static; }
-  .cm-i::after {
-    max-width: min(200px, calc(100vw - 96px));
-  }
-  .cm-switch-row .cm-i::after {
-    left: 0;
-    top: calc(100% + 6px);
-  }
-}
-
-/* 连接表单：两列窄字段，长字段整行；整块之间 12px 节奏 */
-.cm-form .modal-body.cm-form, .cm-form .cm-form-grid { display: grid; gap: 12px; }
-.cm-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.cm-form-grid .cm-span { grid-column: 1 / -1; }
-.cm-form-grid label { display: grid; gap: 6px; font-size: var(--fs-sm); color: var(--text-2); }
-/* 标签文字与它的 ⓘ 同一行；ⓘ 紧跟文字，不浮到输入框上方 */
 .cm-caption { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .cm-caption .cm-i { margin-left: 0; }
-.cm-switches { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 20px; }
-.cm-form-grid .cm-switch-row { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-base); color: var(--text); cursor: pointer; }
-.cm-switch {
-  position: relative;
-  flex: none;
-  width: 42px;
-  min-width: 42px;
-  height: 24px;
-  min-height: 24px;
-  padding: 0;
-  border: 1px solid var(--field-border);
-  border-radius: 999px;
-  background: var(--bg-sunken);
-  cursor: pointer;
-}
-.cm-switch .cm-switch-knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--text-3);
-  transition: left var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
-}
-.cm-switch[aria-checked="true"] { background: var(--text); border-color: transparent; }
-.cm-switch[aria-checked="true"] .cm-switch-knob { left: 21px; background: var(--bg); }
-.cm-block { display: grid; gap: 12px; margin-top: 20px; min-width: 0; }
-.cm-block-head { display: flex; align-items: center; gap: 6px; }
-.cm-block-head h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-family: var(--font-serif-title); font-size: var(--fs-md); font-weight: 400; }
+.cm-form { display: grid; gap: 24px; }
+.cm-block { min-width: 0; }
+.cm-block-head { margin-bottom: 12px; }
+.cm-block-head h3 { margin: 0; font-family: var(--font-serif-title); font-size: var(--fs-lg); font-weight: 400; }
+.cm-block-head p { margin: 4px 0 0; }
+.perm-row.cm-setting-row { min-height: 48px; gap: 12px; }
+.cm-setting-row > input, .cm-password-control { width: min(60%, 320px); min-width: 0; }
+.cm-password-control { display: flex; align-items: center; gap: 8px; }
+.cm-password-control textarea { min-width: 0; flex: 1; field-sizing: content; overflow-wrap: anywhere; resize: none; }
+.cm-password-control button { flex: none; }
+
 .cm-scope-empty { display: grid; gap: 10px; justify-items: start; }
 .cm-scope-empty p { margin: 0; }
 .cm-scope-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
@@ -1242,7 +1185,6 @@ article.mcp-project-card .card-actions {
 .cm-oclass .cm-i::after { width: 200px; white-space: normal; }
 
 @media (max-width: 639px) {
-  .cm-form-grid { grid-template-columns: minmax(0, 1fr); }
   .cm-oagent input[type="checkbox"] { width: 20px; height: 20px; }
 }
 

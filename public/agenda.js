@@ -555,14 +555,12 @@
     var accountDelete = target.closest("[data-account-delete]");
     if (accountDelete) {
       var delId = accountDelete.getAttribute("data-account-delete");
-      if (window.confirm("断开该数据源并清除缓存事项？此操作不可恢复")) {
-        A.api("DELETE", "/api/agenda/accounts/" + encodeURIComponent(delId)).then(function (res) {
-          if (res.data && res.data.ok) {
-            C.toast("已断开");
-            refreshTab();
-          } else C.toast("断开失败", "danger");
-        });
-      }
+      A.api("DELETE", "/api/agenda/accounts/" + encodeURIComponent(delId)).then(function (res) {
+        if (res.data && res.data.ok) {
+          C.toast("已断开");
+          refreshTab();
+        } else C.toast("断开失败", "danger");
+      });
       return;
     }
     var collectionToggle = target.closest("[data-collection-toggle]");
@@ -584,14 +582,12 @@
     }
     var feedRevoke = target.closest("[data-feed-revoke]");
     if (feedRevoke) {
-      if (window.confirm("吊销后该订阅地址立即失效，无法恢复")) {
-        A.api("DELETE", "/api/agenda/feeds/" + encodeURIComponent(feedRevoke.getAttribute("data-feed-revoke"))).then(function (res) {
-          if (res.data && res.data.ok) {
-            C.toast("已吊销");
-            A.loadFeeds().then(render);
-          } else C.toast("吊销失败", "danger");
-        });
-      }
+      A.api("DELETE", "/api/agenda/feeds/" + encodeURIComponent(feedRevoke.getAttribute("data-feed-revoke"))).then(function (res) {
+        if (res.data && res.data.ok) {
+          C.toast("已吊销");
+          A.loadFeeds().then(render);
+        } else C.toast("吊销失败", "danger");
+      });
       return;
     }
     var ruleToggle = target.closest("[data-rule-toggle]");

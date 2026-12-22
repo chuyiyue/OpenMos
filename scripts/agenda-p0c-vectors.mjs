@@ -570,11 +570,11 @@ const permsAgendaRead = permissionsFromInput({ agenda: { read: true, write: fals
 const permsAgendaReminders = permissionsFromInput({ advanced: { agenda_reminders: { read: true, write: false } } }).permissions;
 const permsNone = permissionsFromInput({}).permissions;
 
-expect("无 agenda.read 时 agenda 工具不可见", [
+expect("空权限 Agent 可见日程基础读取", [
   toolVisibleToAgent("agenda_list", permsNone),
   toolVisibleToAgent("agenda_today", permsNone),
   toolVisibleToAgent("agenda_list_countdowns", permsNone),
-], [false, false, false]);
+], [true, true, true]);
 expect("有 agenda.read 时可见", [
   toolVisibleToAgent("agenda_list", permsAgendaRead),
   toolVisibleToAgent("agenda_list_todos", permsAgendaRead),
@@ -584,7 +584,7 @@ expect("agenda_list_reminders 需高级域", [
   toolVisibleToAgent("agenda_list_reminders", permsAgendaRead),
   toolVisibleToAgent("agenda_list_reminders", permsAgendaReminders),
 ], [false, true]);
-expect("调用侧同口径拒绝", toolAccessError("agenda_list", permsNone, "agent-a", {}), "该 Agent 没有 agenda 的读取权限，无法调用这个工具");
+expect("调用侧默认允许基础读取", toolAccessError("agenda_list", permsNone, "agent-a", {}), null);
 expect("提醒工具拒绝文案", toolAccessError("agenda_list_reminders", permsAgendaRead, "agent-a", {}), "该 Agent 没有「读取日程提醒」的读取权限，无法调用这个工具");
 
 // 服务端数据源级过滤。

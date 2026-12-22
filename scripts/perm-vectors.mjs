@@ -223,7 +223,7 @@ expect("PATCH null 拒绝", permissionsFromInput(null), { ok: false, status: 400
 // ---- 工具分类表自检 ---------------------------------------------------------
 
 const TOOL_NAMES = Object.keys(TOOL_PERMISSIONS);
-expect("静态工具分类共 77 个", TOOL_NAMES.length, 77);
+expect("静态工具分类共 73 个", TOOL_NAMES.length, 73);
 expect(
   "所有带普通域的工具，其域都在 PERMISSION_DOMAINS 内",
   TOOL_NAMES.filter((name) => TOOL_PERMISSIONS[name].domain !== undefined && !PERMISSION_DOMAINS.includes(TOOL_PERMISSIONS[name].domain)),
@@ -231,7 +231,7 @@ expect(
 );
 expect(
   "纯高级域工具覆盖 Agent、验证码与日程提醒",
-  TOOL_NAMES.filter((name) => TOOL_PERMISSIONS[name].domain === undefined).sort(),
+  TOOL_NAMES.filter((name) => TOOL_PERMISSIONS[name].domain === undefined && !TOOL_PERMISSIONS[name].agentOnly).sort(),
   ["agenda_list_reminders", "agents_get", "agents_list", "agents_rotate_token", "agents_set_enabled", "vault_2fa_get_code", "vault_2fa_list"].sort(),
 );
 expect(
@@ -278,7 +278,7 @@ expect(
 expect(
   "写工具清单与管理员裁定一致（op=write 的普通域写工具；纯高级域写工具 op 缺席、看 advanced）",
   TOOL_NAMES.filter((name) => TOOL_PERMISSIONS[name].op === "write").sort(),
-  ["apis_create", "apis_delete", "apis_update", "calendar_create_event", "calendar_delete_event", "calendar_update_event", "machines_create", "machines_delete", "machines_report", "machines_update", "mcp_create", "mcp_delete", "mcp_update", "memory_delete", "memory_remember", "memory_upsert", "skills_create", "skills_delete", "skills_update", "soul_patch", "soul_update", "tasks_complete", "tasks_create", "tasks_update", "vault_create_email", "vault_create_entry", "vault_create_gateway", "vault_delete_email", "vault_delete_entry", "vault_delete_gateway", "vault_update_email", "vault_update_entry", "vault_update_gateway"].sort(),
+  ["apis_create", "apis_delete", "apis_update", "calendar_create_event", "calendar_delete_event", "calendar_update_event", "machines_create", "machines_delete", "machines_report", "machines_update", "mcp_create", "mcp_delete", "mcp_update", "memory_delete", "memory_remember", "memory_upsert", "skills_create", "skills_delete", "skills_update", "soul_patch", "soul_update", "tasks_complete", "tasks_create", "tasks_update", "vault_create_entry", "vault_create_gateway", "vault_delete_entry", "vault_delete_gateway", "vault_update_entry", "vault_update_gateway"].sort(),
 );
 expect(
   "纯高级域写工具清单（agents_other.write）",
@@ -290,9 +290,22 @@ expect("未知工具没有分类", toolPermissionOf("no_such_tool"), null);
 // ---- 工具校验矩阵的关键格 ----------------------------------------------------
 
 const denied = parsePermissions(null);
-expect("全关：mcp_search 被拒", toolAccessError("mcp_search", denied, "agent-a", {}), "该 Agent 没有 mcp 的读取权限，无法调用这个工具");
+expect("基础读取 mcp_search", toolAccessError("mcp_search", denied, "agent-a", {}), null);
 expect("全关：memory_upsert 被拒", toolAccessError("memory_upsert", denied, "agent-a", {}), "该 Agent 没有 memory 的写入权限，无法调用这个工具");
-expect("全关：tools/list 里一个工具都不出现", TOOL_NAMES.filter((name) => toolVisibleToAgent(name, denied)), []);
+const basicTools = [
+  "logs_list", "mcp_search", "mcp_list", "skills_list", "skills_get", "apis_list", "apis_get",
+  "memory_list", "memory_search", "memory_get", "tasks_list", "tasks_get",
+  "calendar_list_calendars", "calendar_list_events", "calendar_get_event", "calendar_search",
+  "agenda_list", "agenda_today", "agenda_upcoming", "agenda_search", "agenda_get_item",
+  "agenda_list_todos", "agenda_list_countdowns", "agenda_list_sources",
+];
+expect("空权限 Agent 仅看到基础读取", TOOL_NAMES.filter((name) => toolVisibleToAgent(name, denied)).sort(), basicTools.sort());
+for (const name of basicTools) expect("默认允许 " + name, toolAccessError(name, denied, "agent-a", {}), null);
+expect("OAuth 应用基础读取仍需授权", toolVisibleToAgent("tasks_list", denied, true), false);
+expect("空权限 Agent 无保险库", toolVisibleToAgent("vault_get_entry", denied), false);
+expect("空权限 Agent 无 2FA", toolVisibleToAgent("vault_2fa_get_code", denied), false);
+expect("空权限 Agent 无连接凭据", toolVisibleToAgent("mcp_get", denied), false);
+expect("空权限 Agent 无任务写入", toolVisibleToAgent("tasks_create", denied), false);
 
 const readOnly = parsePermissions('["mcp","memory"]');
 expect("只读 Agent：memory_list 放行", toolAccessError("memory_list", readOnly, "agent-a", {}), null);
@@ -308,7 +321,7 @@ expect("读写俱全：memory_get 放行", toolAccessError("memory_get", readWri
 
 const writeOnly = parsePermissions('{"memory":{"read":false,"write":true}}');
 expect("只给 write：memory_upsert 放行", toolAccessError("memory_upsert", writeOnly, "agent-a", {}), null);
-expect("只给 write：memory_list 仍需 read", toolAccessError("memory_list", writeOnly, "agent-a", {}), "该 Agent 没有 memory 的读取权限，无法调用这个工具");
+expect("基础读取 memory_list", toolAccessError("memory_list", writeOnly, "agent-a", {}), null);
 
 // mcp / skills 写工具：与读工具同域，写要本域 write（2026-11-10 新增六个写工具）
 const mcpReadOnly = parsePermissions('{"mcp":{"read":true,"write":false}}');
@@ -319,12 +332,12 @@ expect("mcp 只读：mcp_delete 被拒", toolAccessError("mcp_delete", mcpReadOn
 expect("mcp 只读：tools/list 无 mcp_create", toolVisibleToAgent("mcp_create", mcpReadOnly), false);
 const mcpWriteOnly = parsePermissions('{"mcp":{"read":false,"write":true}}');
 expect("mcp 只写：mcp_create 放行", toolAccessError("mcp_create", mcpWriteOnly, "agent-a", {}), null);
-expect("mcp 只写：mcp_list 仍需 read", toolAccessError("mcp_list", mcpWriteOnly, "agent-a", {}), "该 Agent 没有 mcp 的读取权限，无法调用这个工具");
+expect("基础读取 mcp_list", toolAccessError("mcp_list", mcpWriteOnly, "agent-a", {}), null);
 const skillsWriteOnly = parsePermissions('{"skills":{"read":false,"write":true}}');
 expect("skills 只写：skills_create 放行", toolAccessError("skills_create", skillsWriteOnly, "agent-a", {}), null);
 expect("skills 只写：skills_update 放行", toolAccessError("skills_update", skillsWriteOnly, "agent-a", {}), null);
 expect("skills 只写：skills_delete 放行", toolAccessError("skills_delete", skillsWriteOnly, "agent-a", {}), null);
-expect("skills 只写：skills_get 仍需 read", toolAccessError("skills_get", skillsWriteOnly, "agent-a", {}), "该 Agent 没有 skills 的读取权限，无法调用这个工具");
+expect("基础读取 skills_get", toolAccessError("skills_get", skillsWriteOnly, "agent-a", {}), null);
 expect("全关：skills_delete 被拒", toolAccessError("skills_delete", denied, "agent-a", {}), "该 Agent 没有 skills 的写入权限，无法调用这个工具");
 expect("mcp_create 无 advanced", TOOL_PERMISSIONS.mcp_create.advanced, undefined);
 expect("skills_create 无 advanced", TOOL_PERMISSIONS.skills_create.advanced, undefined);
@@ -364,13 +377,10 @@ expect("只有 totp.write：取码仍被拒（要 read）", toolAccessError("vau
 expect("vault read：vault_list_entries 放行", toolAccessError("vault_list_entries", vaultRead, "agent-a", {}), null);
 expect("vault read：vault_get_gateway 放行", toolAccessError("vault_get_gateway", vaultRead, "agent-a", {}), null);
 expect("vault read：vault_create_entry 被拒", toolAccessError("vault_create_entry", vaultRead, "agent-a", {}), "该 Agent 没有 vault 的写入权限，无法调用这个工具");
-expect("vault read：tools/list 无 vault_create_email", toolVisibleToAgent("vault_create_email", vaultRead), false);
 const vaultWrite = parsePermissions('{"vault":{"read":false,"write":true}}');
 expect("vault 只写：vault_create_gateway 放行", toolAccessError("vault_create_gateway", vaultWrite, "agent-a", {}), null);
-expect("vault 只写：vault_update_email 放行", toolAccessError("vault_update_email", vaultWrite, "agent-a", {}), null);
 expect("vault 只写：vault_delete_entry 放行", toolAccessError("vault_delete_entry", vaultWrite, "agent-a", {}), null);
 expect("vault 只写：vault_list_gateways 仍需 read", toolAccessError("vault_list_gateways", vaultWrite, "agent-a", {}), "该 Agent 没有 vault 的读取权限，无法调用这个工具");
-expect("全关：vault_get_email 被拒", toolAccessError("vault_get_email", denied, "agent-a", {}), "该 Agent 没有 vault 的读取权限，无法调用这个工具");
 
 // api 写工具：与读工具同域，写要 api write
 const apiReadOnly = parsePermissions('{"api":{"read":true,"write":false}}');
@@ -381,12 +391,12 @@ expect("api 只读：apis_delete 被拒", toolAccessError("apis_delete", apiRead
 expect("api 只读：tools/list 无 apis_create", toolVisibleToAgent("apis_create", apiReadOnly), false);
 const apiWriteOnly = parsePermissions('{"api":{"read":false,"write":true}}');
 expect("api 只写：apis_create 放行", toolAccessError("apis_create", apiWriteOnly, "agent-a", {}), null);
-expect("api 只写：apis_list 仍需 read", toolAccessError("apis_list", apiWriteOnly, "agent-a", {}), "该 Agent 没有 api 的读取权限，无法调用这个工具");
+expect("基础读取 apis_list", toolAccessError("apis_list", apiWriteOnly, "agent-a", {}), null);
 
 // tasks_get：tasks 域 read
 const tasksRead = parsePermissions('{"tasks":{"read":true,"write":false}}');
 expect("tasks read：tasks_get 放行", toolAccessError("tasks_get", tasksRead, "agent-a", {}), null);
-expect("全关：tasks_get 被拒", toolAccessError("tasks_get", denied, "agent-a", {}), "该 Agent 没有 tasks 的读取权限，无法调用这个工具");
+expect("基础读取 tasks_get", toolAccessError("tasks_get", denied, "agent-a", {}), null);
 
 // machines 写工具：条目 CRUD 要 machines write
 expect("machines 只读：machines_create 被拒", toolAccessError("machines_create", machinesRead, "agent-a", {}), "该 Agent 没有 machines 的写入权限，无法调用这个工具");
@@ -502,7 +512,7 @@ expect(
 );
 expect("全域授予：soul_update 写他人也放行", toolAccessError("soul_update", full, "agent-a", { agent_name: "agent-b" }), null);
 expect("全域授予：soul_get 读他人也放行", toolAccessError("soul_get", full, "agent-a", { agent_name: "agent-b" }), null);
-expect("全域授予：tools/list 覆盖全部 77 个工具", TOOL_NAMES.filter((name) => toolVisibleToAgent(name, full)).length, 77);
+expect("全域授予：tools/list 覆盖全部 73 个工具", TOOL_NAMES.filter((name) => toolVisibleToAgent(name, full)).length, 73);
 
 // 分类表与裁定一致：mcp_get 无高级门；soul 归属门不在分类表、在 toolAccessError
 expect("mcp_get 无 advanced", TOOL_PERMISSIONS.mcp_get.advanced, undefined);
@@ -512,4 +522,4 @@ if (failures > 0) {
   console.error(`\n${failures}/${checks} 条不符`);
   process.exit(1);
 }
-console.log(`\n全部通过：${checks} 条检查（旧数组映射 / 旧布尔高级迁移 / 垃圾输入全关 / 新对象直通 / parse-serialize 往返 / hasGrant-hasAdvanced / PATCH 过渡兼容 / 77 个工具的分类与校验矩阵）`);
+console.log(`\n全部通过：${checks} 条检查（旧数组映射 / 旧布尔高级迁移 / 垃圾输入全关 / 新对象直通 / parse-serialize 往返 / hasGrant-hasAdvanced / PATCH 过渡兼容 / 73 个工具的分类与校验矩阵）`);

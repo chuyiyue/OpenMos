@@ -7,7 +7,7 @@
 //     agents_set_enabled）只认 agents_other（操作其他 Agent），域里没有
 //     agents 这个普通域，权限矩阵上只能在高级行里勾；
 //   - vault_2fa_*（保险库验证码）只认 totp.read。2FA 与保险库其余功能
-//     （vault 域的条目/邮箱/网关读写工具）彻底分开、互不附带——有 vault
+//     （vault 域的条目/网关读写工具）彻底分开、互不附带——有 vault
 //     读写取不了码，只有 totp 也看不见碰不了条目（2026-11-10 Roye 定）。
 // tools/list 与 tools/call 都只读这一份表，别再在别处重复分类。
 // Soul 的归属门（读/写他人 Soul 要 soul_other 对应操作）与 agents_* 的
@@ -25,6 +25,7 @@ export interface ToolPermission {
   op?: PermissionOp;
   // 高级域要求（key + 操作）：普通工具是「域之上再加一道」，纯高级域
   // 工具有且只有这一项。
+  agentOnly?: true;
   advanced?: { key: AdvancedPermission; op: PermissionOp };
 }
 
@@ -43,6 +44,7 @@ export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
   soul_list: { domain: "soul", op: "read" },
   soul_get: { domain: "soul", op: "read" },
   soul_diff: { domain: "soul", op: "read" },
+  logs_list: { agentOnly: true },
   tasks_list: { domain: "tasks", op: "read" },
   calendar_list_calendars: { domain: "calendar", op: "read" },
   calendar_list_events: { domain: "calendar", op: "read" },
@@ -54,13 +56,11 @@ export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
   machines_get_access: { domain: "machines", op: "read" },
   // reveal/copy 是敏感读，明文在 handler 里先写审计（machines_audit，复用
   // nodes 的 revealSubscriptionUrl / copyNodeRaw，审计失败不放明文）。
-  // 保险库（vault 域）：条目/邮箱/网关的列表与明文读取。list 只回元信息，
+  // 保险库（vault 域）：条目/网关的列表与明文读取。list 只回元信息，
   // get_* 的明文在 handler 里先写 vault_access_log 审计（fail-closed，
   // 复用 vault.ts 的 revealSecret），审计失败不放明文。
   vault_list_entries: { domain: "vault", op: "read" },
   vault_get_entry: { domain: "vault", op: "read" },
-  vault_list_emails: { domain: "vault", op: "read" },
-  vault_get_email: { domain: "vault", op: "read" },
   vault_list_gateways: { domain: "vault", op: "read" },
   vault_get_gateway: { domain: "vault", op: "read" },
   // 外部连接指引查询（纯指引版）：域门只认 vault.read，但放行还要过
@@ -121,9 +121,6 @@ export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
   vault_create_entry: { domain: "vault", op: "write" },
   vault_update_entry: { domain: "vault", op: "write" },
   vault_delete_entry: { domain: "vault", op: "write" },
-  vault_create_email: { domain: "vault", op: "write" },
-  vault_update_email: { domain: "vault", op: "write" },
-  vault_delete_email: { domain: "vault", op: "write" },
   vault_create_gateway: { domain: "vault", op: "write" },
   vault_update_gateway: { domain: "vault", op: "write" },
   vault_delete_gateway: { domain: "vault", op: "write" },
@@ -145,12 +142,22 @@ const ADVANCED_LABEL: Record<AdvancedPermission, string> = {
   agenda_reminders: "读取日程提醒",
 };
 
+const BASIC_READ_DOMAINS = new Set(["mcp", "skills", "api", "memory", "tasks", "calendar", "agenda"]);
+
+function hasToolDomainGrant(name: string, permission: ToolPermission, perms: AgentPermissions, oauth: boolean): boolean {
+  const { domain, op = "read" } = permission;
+  if (!domain) return true;
+  // Registry search is basic data. Full connection config can contain credentials.
+  if (!oauth && op === "read" && BASIC_READ_DOMAINS.has(domain) && name !== "mcp_get") return true;
+  return hasGrant(perms, domain, op);
+}
+
 // tools/list 的可见性：域权限与高级域要求都要过。Soul 归属门与 agents
 // 的自我门依赖参数/身份，不影响可见性（持权就出现，调用时再按目标判断）。
-export function toolVisibleToAgent(name: string, perms: AgentPermissions): boolean {
+export function toolVisibleToAgent(name: string, perms: AgentPermissions, oauth = false): boolean {
   const permission = toolPermissionOf(name);
-  if (!permission) return false;
-  if (permission.domain && !hasGrant(perms, permission.domain, permission.op ?? "read")) return false;
+  if (!permission || (oauth && permission.agentOnly)) return false;
+  if (!hasToolDomainGrant(name, permission, perms, oauth)) return false;
   if (permission.advanced && !hasAdvanced(perms, permission.advanced.key, permission.advanced.op)) return false;
   return true;
 }
@@ -163,10 +170,12 @@ export function toolAccessError(
   agentName: string,
   args: Record<string, unknown>,
   agentId = "",
+  oauth = false,
 ): string | null {
   const permission = toolPermissionOf(name);
   if (!permission) return null;
-  if (permission.domain && !hasGrant(perms, permission.domain, permission.op ?? "read")) {
+  if (oauth && permission.agentOnly) return "该工具仅供 Agent 使用";
+  if (!hasToolDomainGrant(name, permission, perms, oauth)) {
     return "该 Agent 没有 " + permission.domain + " 的" + OP_LABEL[permission.op ?? "read"] + "权限，无法调用这个工具";
   }
   if (permission.advanced && !hasAdvanced(perms, permission.advanced.key, permission.advanced.op)) {

@@ -771,7 +771,7 @@
       switchHtml("ai_read", entry.ai_read !== false, "允许 AI 读取") +
       "<p class=\"field-error\" data-mng-error hidden></p>" +
       "<div class=\"manage-actions\">" +
-      "<button type=\"button\" class=\"danger\" data-confirm-delete data-totp-delete=\"" + esc(entry.id) + "\">删除</button>" +
+      "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-effect=\"面板将无法为此条目生成验证码\" data-totp-delete=\"" + esc(entry.id) + "\">删除</button>" +
       "<button type=\"button\" data-totp-save>保存</button>" +
       "</div>";
     var ctrl = C.openManageDialog({ title: entry.issuer || "验证码", size: "sm", bodyHtml: C.credentialNotice() + body });

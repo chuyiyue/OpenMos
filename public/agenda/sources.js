@@ -32,7 +32,7 @@
     }
     actions +=
       '<button type="button" class="secondary" data-account-toggle="' + C.escapeHtml(account.id) + '">' + (account.enabled ? "暂停" : "启用") + "</button> " +
-      '<button type="button" class="danger" data-account-delete="' + C.escapeHtml(account.id) + '">断开</button>';
+      '<button type="button" class="danger" data-confirm-delete data-delete-name="日程数据源" data-delete-effect="断开后清除该数据源的缓存事项" data-account-delete="' + C.escapeHtml(account.id) + '">断开</button>';
     return C.record({
       icon: "plug",
       title: account.label,
@@ -122,7 +122,7 @@
               ["待办", feed.include_todos ? "包含" : "不含"],
               ["最近拉取", feed.last_used_at ? C.escapeHtml(C.formatMinute(feed.last_used_at) || "未知") : "还没被拉取"],
             ],
-            actions: feed.revoked ? "" : '<button type="button" class="danger" data-feed-revoke="' + C.escapeHtml(feed.id) + '">吊销</button>',
+            actions: feed.revoked ? "" : '<button type="button" class="danger" data-confirm-delete data-delete-name="日历订阅" data-delete-effect="此订阅地址将立即失效" data-feed-revoke="' + C.escapeHtml(feed.id) + '">吊销</button>',
           });
         }).join(""))
       : C.emptyState("还没有只读订阅", "生成后把地址填进手机或电脑的日历订阅");

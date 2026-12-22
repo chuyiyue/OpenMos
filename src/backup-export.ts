@@ -730,22 +730,6 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
     ]);
   }
 
-  const emails = await rows(
-    db,
-    "SELECT id, address, purpose, portal, note, created_at, updated_at FROM emails ORDER BY id ASC",
-  );
-  for (const row of emails) {
-    entity("emails", `vault/emails/${segment(row["id"], "email")}.json`, row, [
-      "id",
-      "address",
-      "purpose",
-      "portal",
-      "note",
-      "created_at",
-      "updated_at",
-    ]);
-  }
-
   const vaultGroups = await rows(db, "SELECT id, name, created_at FROM vault_groups ORDER BY id ASC");
   for (const row of vaultGroups) {
     entity("vault_groups", `vault/groups/${segment(row["id"], "group")}.json`, row, ["id", "name", "created_at"]);

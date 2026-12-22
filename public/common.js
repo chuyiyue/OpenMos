@@ -186,9 +186,7 @@
       var looseBody = loose.length
         ? (options.cardGrid ? cardList : list)(loose.map(options.renderItem).join(""))
         : emptyState(options.emptyTitle || "暂无内容", options.emptyText || "");
-      html += options.bareUngrouped
-        ? looseBody
-        : section(options.ungroupedTitle || "未分组", loose.length ? loose.length + " 个" : "", looseBody);
+      html += looseBody;
     }
     return html;
   }
@@ -346,53 +344,33 @@
   // Pages fill the body, wire their own delegated handlers onto ctrl.dialog
   // (the mcp-skills wireDialog pattern), and use ctrl.confirmSlot as the
   // askConfirm anchor for flows started inside.
-  // ---- Two-step in-place delete confirmation (global) ----
-  // Any [data-confirm-delete] button: the first click only arms it (the
-  // label becomes the confirm text); the second click on the same button
-  // lets the page handler run the delete. Arming resets after a few
-  // seconds, when another button is clicked, or when a new overlay opens.
-  // Disable / revoke actions do not use this; they keep their own flows.
-  var armedDeleteBtn = null;
-  var armedDeleteTimer = null;
-  function disarmDelete() {
-    if (armedDeleteTimer) {
-      clearTimeout(armedDeleteTimer);
-      armedDeleteTimer = null;
-    }
-    if (armedDeleteBtn) {
-      var btn = armedDeleteBtn;
-      armedDeleteBtn = null;
-      btn.classList.remove("is-armed");
-      btn.removeAttribute("data-armed");
-      if (btn.dataset.armLabel !== undefined) {
-        btn.innerHTML = btn.dataset.armLabel;
-        delete btn.dataset.armLabel;
-      }
-    }
-  }
-  document.addEventListener(
-    "click",
-    function (event) {
-      var target = event.target;
-      if (!(target instanceof Element)) return;
-      var btn = target.closest("[data-confirm-delete]");
-      if (btn && btn === armedDeleteBtn) {
-        disarmDelete();
-        return;
-      }
-      if (armedDeleteBtn) disarmDelete();
-      if (!btn) return;
-      event.preventDefault();
-      event.stopPropagation();
-      armedDeleteBtn = btn;
-      btn.dataset.armLabel = btn.innerHTML;
-      btn.textContent = "确认删除";
-      btn.classList.add("is-armed");
-      btn.setAttribute("data-armed", "1");
-      armedDeleteTimer = setTimeout(disarmDelete, 3500);
-    },
-    true,
-  );
+  var confirmedDelete = new WeakSet();
+  var confirmingAction = null;
+  var pendingDeletes = new Map();
+
+  document.addEventListener("click", function (event) {
+    if (!(event.target instanceof Element)) return;
+    var button = event.target.closest("[data-confirm-delete]");
+    if (!button || confirmedDelete.delete(button)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    var container = button.closest("[data-manage], .session-row, .record") || button.closest("dialog");
+    var heading = container && container.querySelector("h1, h2, h3, .manage-title, .record-title");
+    var target = button.getAttribute("data-delete-name") || (heading && heading.textContent.trim());
+    var action = button.textContent.trim() || "删除";
+    askConfirm({
+      title: target ? action + "「" + target + "」" : action,
+      text: button.getAttribute("data-delete-effect") || "此操作无法撤销",
+      confirmLabel: action,
+      danger: true,
+      onConfirm: function () {
+        if (!button.isConnected) return;
+        confirmedDelete.add(button);
+        button.click();
+        confirmedDelete.delete(button);
+      },
+    });
+  }, true);
 
   var currentOverlay = null;
 
@@ -486,7 +464,6 @@
   }
 
   function buildOverlay(options, panel) {
-    disarmDelete();
     if (currentOverlay) currentOverlay.close();
     var dialog = document.createElement("dialog");
     var sizeCls = options.size === "lg" || options.wide ? " size-lg" : options.size === "sm" ? " size-sm" : " size-md";
@@ -711,16 +688,33 @@
       headers["content-type"] = "application/json";
       init.body = JSON.stringify(body);
     }
-    return fetch(url, init).then(function (response) {
-      return response
-        .json()
-        .catch(function () {
-          return {};
-        })
-        .then(function (data) {
-          return { status: response.status, data: data || {} };
-        });
+    if (method === "DELETE" && pendingDeletes.has(url)) {
+      return Promise.resolve({ status: 409, data: { ok: false, error: "操作处理中" } });
+    }
+    var request = fetch(url, init).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (data) {
+        return { status: response.status, data: data || {} };
+      });
     });
+    if (method !== "DELETE") return request;
+    var confirmation = confirmingAction;
+    var tracked = request.then(function (result) {
+      var ok = result.status < 400 && result.data.ok !== false;
+      if (confirmation) confirmation.finish();
+      setTimeout(function () {
+        toast(ok ? "操作完成" : explain(result.data.error, "操作失败"), ok ? "" : "danger");
+      }, 0);
+      return result;
+    }, function () {
+      if (confirmation) confirmation.finish();
+      toast("操作失败，请重试", "danger");
+      return { status: 0, data: { ok: false, error: "网络异常，请重试" } };
+    }).finally(function () {
+      pendingDeletes.delete(url);
+    });
+    if (confirmation) confirmation.request = tracked;
+    pendingDeletes.set(url, tracked);
+    return tracked;
   }
 
   function permTextOf(agent) {
@@ -735,23 +729,24 @@
     return parts.length ? parts.join(" · ") : "无权限";
   }
 
-  function permMatrixHtml(agent) {
+  function permMatrixHtml(agent, forAgent) {
     var perms = normalizePerms(agent ? agent.permissions : null);
-    var rows = PERM_MATRIX.map(function (entry) {
+    var rows = PERM_MATRIX.filter(function (entry) {
+      return !forAgent || entry[0] !== "agenda";
+    }).map(function (entry) {
       var key = entry[0];
       var cell = perms[key];
       return (
         '<div class="perm-mrow">' +
         '<span class="perm-mname">' +
-        escapeHtml(entry[1]) +
+        escapeHtml(forAgent && key === "mcp" ? "MCP 连接配置" : entry[1]) +
         "</span>" +
-        '<label class="perm-check"><input type="checkbox" data-perm-cell="' +
-        key +
-        '" data-perm-op="read"' +
-        (cell.read ? " checked" : "") +
-        ' aria-label="' +
-        escapeHtml(entry[1] + " 读取") +
-        '" /></label>' +
+        (forAgent && ["skills", "api", "memory", "tasks", "calendar"].indexOf(key) !== -1
+          ? "<span></span>"
+          : '<label class="perm-check"><input type="checkbox" data-perm-cell="' +
+            key + '" data-perm-op="read"' + (cell.read ? " checked" : "") +
+            ' aria-label="' + escapeHtml(key === "mcp" && forAgent ? "读取 MCP 连接配置" : entry[1] + " 读取") +
+            '" /></label>') +
         '<label class="perm-check"><input type="checkbox" data-perm-cell="' +
         key +
         '" data-perm-op="write"' +
@@ -783,7 +778,7 @@
         escapeHtml(entry[1]) +
         "</span>" +
         advCell("read") +
-        advCell("write") +
+        (forAgent && (key === "totp" || key === "agenda_reminders") ? "<span></span>" : advCell("write")) +
         "</div>"
       );
     }).join("");
@@ -865,7 +860,7 @@
       (active ? "" : "<p class=\"subtle\">这个 Agent 已停用，启用后可继续调用</p>");
     var permSection = partial
       ? '<p class="subtle" data-perm-pending>权限读取中</p>'
-      : permMatrixHtml(agent);
+      : permMatrixHtml(agent, true);
     return (
       "<p class=\"manage-status\" data-manage-status role=\"status\"></p>" +
       manageInfoHead({
@@ -875,18 +870,13 @@
           "<span class=\"manage-avatar-edit\" aria-hidden=\"true\"><svg class=\"icon\" viewBox=\"0 0 24 24\"><use href=\"/icons.svg#icon-edit\"></use></svg></span>" +
           "</button>",
         title: agent.name,
-        sub: "Agent · " + (partial ? "读取中" : groupName || "未分组"),
+        sub: partial ? "读取中" : groupName || "",
         titleSuffix: "<button type=\"button\" class=\"manage-name-edit\" data-agent-act=\"rename\" title=\"改名\" aria-label=\"改名\"><svg class=\"icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><use href=\"/icons.svg#icon-edit\"></use></svg></button>",
       }) +
       "<div class=\"manage-info-card\"><dl class=\"kv\">" +
       "<div><dt>状态</dt><dd>" +
       statusPill(active ? "enabled" : "disabled") +
       "</dd></div>" +
-      "<div><dt>标识</dt><dd><span class=\"mono copy-text\" tabindex=\"0\" role=\"button\" data-copy=\"" +
-      escapeHtml(agent.id) +
-      "\" title=\"点击复制\">" +
-      escapeHtml(agent.id) +
-      "</span></dd></div>" +
       "<div><dt>接入地址</dt><dd><span class=\"mono copy-text\" tabindex=\"0\" role=\"button\" data-agent-endpoint data-copy=\"" +
       escapeHtml(endpoint) +
       "\" title=\"点击复制\">" +
@@ -931,10 +921,7 @@
   // anchor (flips above when the viewport runs out of room), one row per
   // item, danger rows in red. Closes on outside press, Esc, scroll, or
   // resize; arrow keys move between rows, and focus returns to the anchor
-  // after Esc. An item with armLabel is a two-step action: the first click
-  // arms it in place (label swaps to armLabel, solid danger), a second
-  // click within a few seconds runs onSelect. Calling openMenu again with
-  // the same anchor toggles the menu shut.
+  // after Esc. Calling openMenu again with the same anchor closes it.
   var currentMenu = null;
 
   function apiConnectionRow(row) {
@@ -958,7 +945,6 @@
     if (!currentMenu) return;
     var menu = currentMenu;
     currentMenu = null;
-    if (menu.timer) window.clearTimeout(menu.timer);
     document.removeEventListener("mousedown", menu.onDocDown, true);
     document.removeEventListener("keydown", menu.onKey, true);
     window.removeEventListener("resize", menu.onClose);
@@ -976,14 +962,12 @@
       return null;
     }
     closeMenu();
-    disarmDelete();
     var el = document.createElement("div");
     el.className = "pop-menu";
     el.setAttribute("role", "menu");
     var state = {
       el: el,
       anchor: anchor,
-      timer: null,
       restoreFocus: false,
       onClose: null,
       onDocDown: null,
@@ -997,20 +981,7 @@
       btn.setAttribute("role", "menuitem");
       btn.textContent = item.label || "";
       if (item.disabled) btn.disabled = true;
-      var armed = false;
       btn.addEventListener("click", function () {
-        if (item.armLabel && !armed) {
-          armed = true;
-          var original = btn.textContent;
-          btn.textContent = item.armLabel;
-          btn.classList.add("is-armed");
-          state.timer = window.setTimeout(function () {
-            armed = false;
-            btn.textContent = original;
-            btn.classList.remove("is-armed");
-          }, 3500);
-          return;
-        }
         state.restoreFocus = false;
         closeMenu();
         if (typeof item.onSelect === "function") item.onSelect();
@@ -1091,11 +1062,11 @@
     var promptOpen = false;
 
     function groupNameOf(target) {
-      if (!target || !target.group_id) return "未分组";
+      if (!target || !target.group_id) return "";
       var found = groups.find(function (item) {
         return item.id === target.group_id;
       });
-      return found ? found.name : "未分组";
+      return found ? found.name : "";
     }
 
     var ctrl = (options.panel ? openSidePanel : openManageDialog)({
@@ -1186,31 +1157,22 @@
       }
     }
 
-    function anyPermChecked() {
-      return (
-        PERM_MATRIX.some(function (entry) {
-          var cell = permDesired[entry[0]];
-          return !!(cell && (cell.read || cell.write));
-        }) ||
-        PERM_ADVANCED.some(function (entry) {
-          var cell = permDesired.advanced[entry[0]];
-          return !!(cell && (cell.read || cell.write));
-        })
-      );
+    function visiblePermInputs() {
+      return Array.from(ctrl.bodyEl.querySelectorAll("[data-perm-cell], [data-perm-adv]"));
     }
 
-    function fillPerms() {
+    function anyPermChecked() {
+      return visiblePermInputs().some(function (input) { return input.checked; });
+    }
+
+    function setVisiblePerms(on) {
       if (partial) return;
       interacted = true;
-      var out = {};
-      PERM_MATRIX.forEach(function (entry) {
-        out[entry[0]] = { read: true, write: true };
+      visiblePermInputs().forEach(function (input) {
+        var domain = input.getAttribute("data-perm-cell");
+        var grant = domain ? permDesired[domain] : permDesired.advanced[input.getAttribute("data-perm-adv")];
+        grant[input.getAttribute("data-perm-op")] = on;
       });
-      out.advanced = {};
-      PERM_ADVANCED.forEach(function (entry) {
-        out.advanced[entry[0]] = { read: true, write: true };
-      });
-      permDesired = out;
       syncPermUI();
     }
 
@@ -1230,13 +1192,6 @@
       if (partial || !key || !(key in permDesired.advanced)) return;
       interacted = true;
       permDesired.advanced[key][op] = !!on;
-      syncPermUI();
-    }
-
-    function clearPerms() {
-      if (partial) return;
-      interacted = true;
-      permDesired = emptyPerms();
       syncPermUI();
     }
 
@@ -1622,7 +1577,7 @@
         '<p class="subtle" data-avatar-link-hint>输入 http 或 https 链接，预览加载成功后才能保存</p>' +
         "</div>" +
         '<div class="manage-actions avatar-picker-foot">' +
-        '<button type="button" class="secondary" data-avatar-default>恢复默认</button>' +
+        '<button type="button" class="secondary" data-confirm-delete data-delete-name="自定义头像" data-delete-effect="当前头像将换为默认头像" data-avatar-default>恢复默认</button>' +
         '<span class="avatar-picker-right">' +
         '<button type="button" class="secondary" data-avatar-cancel>取消</button>' +
         '<button type="button" data-avatar-save disabled hidden>保存</button>' +
@@ -1916,11 +1871,12 @@
         pickerBusy = true;
         showAvatarError("");
         var removeUpload = target.has_custom_avatar
-          ? fetch("/api/agents/" + encodeURIComponent(target.id) + "/avatar", {
-              method: "DELETE",
-              headers: { accept: "application/json" },
-            }).then(function (response) {
-              return response.status !== 401;
+          ? api("DELETE", "/api/agents/" + encodeURIComponent(target.id) + "/avatar").then(function (response) {
+              if (response.status === 401) location.assign("/login.html");
+              if (response.status >= 400 || response.status === 0 || response.data.ok === false) {
+                throw new Error("没有恢复成功，请重试");
+              }
+              return true;
             })
           : Promise.resolve(true);
         removeUpload
@@ -2159,8 +2115,7 @@
       var target = event.target;
       if (!(target instanceof Element)) return;
       if (target.closest("[data-perm-clear]")) {
-        if (anyPermChecked()) clearPerms();
-        else fillPerms();
+        setVisiblePerms(!anyPermChecked());
         return;
       }
       if (target.closest("[data-perm-save]")) {
@@ -2496,53 +2451,70 @@
   var closeConfirm = null;
 
   // Inline confirm. Pages must use this instead of window.confirm.
-  function askConfirm(options) {
-    var anchor = options && options.anchor;
-    if (!anchor) return Promise.resolve(false);
+  function askConfirm(options, legacyOptions) {
+    options = legacyOptions || options;
     if (closeConfirm) closeConfirm(false);
     return new Promise(function (resolve) {
-      var panel = document.createElement("div");
-      panel.className = "confirm-panel";
-      panel.setAttribute("role", "group");
-      panel.setAttribute("aria-label", (options && options.title) || "确认");
+      var dialog = document.createElement("dialog");
+      dialog.className = "modal size-sm";
+      var card = document.createElement("div");
+      card.className = "modal-card";
+      var title = document.createElement("h2");
+      title.className = "modal-title";
+      title.textContent = options.title || "确认";
+      dialog.setAttribute("aria-label", title.textContent);
       var text = document.createElement("p");
-      text.textContent = (options && options.text) || "";
+      text.className = "modal-body";
+      text.textContent = options.text || "";
       var actions = document.createElement("div");
-      actions.className = "confirm-actions";
+      actions.className = "modal-actions";
       var cancel = document.createElement("button");
       cancel.type = "button";
       cancel.className = "secondary";
-      cancel.textContent = (options && options.cancelLabel) || "取消";
+      cancel.textContent = options.cancelLabel || "取消";
       var confirm = document.createElement("button");
       confirm.type = "button";
-      confirm.className = options && options.danger ? "danger" : "";
-      confirm.textContent = (options && options.confirmLabel) || "确认";
+      confirm.className = options.danger ? "danger" : "";
+      confirm.textContent = options.confirmLabel || "确认";
       actions.append(cancel, confirm);
-      panel.append(text, actions);
-      anchor.append(panel);
-      var done = false;
+      card.append(title, text, actions);
+      dialog.append(card);
+      document.body.append(dialog);
+
       function finish(value) {
-        if (done) return;
-        done = true;
         if (closeConfirm === finish) closeConfirm = null;
-        document.removeEventListener("keydown", onKey, true);
-        panel.remove();
+        dialog.close();
+        dialog.remove();
         resolve(value);
       }
-      function onKey(event) {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        event.stopPropagation();
-        finish(false);
-      }
+
       closeConfirm = finish;
-      cancel.addEventListener("click", function () {
-        finish(false);
+      cancel.addEventListener("click", function () { finish(false); });
+      dialog.addEventListener("cancel", function (event) {
+        event.preventDefault();
+        if (!confirm.disabled) finish(false);
       });
       confirm.addEventListener("click", function () {
-        finish(true);
+        confirm.disabled = true;
+        cancel.disabled = true;
+        confirm.textContent = "处理中…";
+        var action = { finish: function () { finish(true); }, request: null };
+        confirmingAction = action;
+        try {
+          if (options.onConfirm) {
+            var result = options.onConfirm();
+            if (result && !action.request) action.request = Promise.resolve(result).finally(action.finish);
+          } else {
+            resolve(true);
+          }
+        } finally {
+          queueMicrotask(function () {
+            if (confirmingAction === action) confirmingAction = null;
+            if (!action.request) finish(true);
+          });
+        }
       });
-      document.addEventListener("keydown", onKey, true);
+      dialog.showModal();
       cancel.focus();
     });
   }
@@ -3151,7 +3123,6 @@
     function onKey(event) {
       if (event.key !== "Escape") return;
       if (document.querySelector("dialog[open]")) return;
-      if (pop.querySelector(".confirm-panel")) return;
       close();
     }
     document.addEventListener("pointerdown", onOutside, true);

@@ -149,7 +149,6 @@
           createdAt: row.created_at,
           mailScope: scopeList(row.accounts),
           rateLimit: row.max_rate,
-          passwordHint: str(row.credential),
           grants: held,
           classCells: counted && counted.cells,
           links: allLinks
@@ -359,7 +358,6 @@
       baseUrl: "",
       email: "",
       password: "",
-      passwordHint: "",
       scope: [],
       addresses: null,
       addressesBusy: false,
@@ -413,7 +411,6 @@
     draft.email = row.email;
     draft.createdAt = row.createdAt;
     draft.scope = row.mailScope.slice();
-    draft.passwordHint = row.passwordHint;
     draft.rateLimit = row.rateLimit == null ? "" : String(row.rateLimit);
     draft.enabled = row.enabled;
     draft.version = row.version;
@@ -542,53 +539,33 @@
 
   function formHtml(draft) {
     var editing = !!draft.id;
-    var addressBlock = scopeHtml(draft);
-    return (
-      '<div class="cm-form-grid">' +
-      '<label class="cm-span">' +
-      caption("名称", "", "名称") +
-      '<input data-cm-field="name" value="' +
-      C.escapeHtml(draft.name) +
-      '" maxlength="64" autocomplete="off" placeholder="公司邮局" /></label>' +
-      '<label class="cm-span">' +
-      caption("地址", "填域名就够了，路径由服务端补成 /api", "地址") +
-      '<input data-cm-field="baseUrl" value="' +
-      C.escapeHtml(draft.baseUrl) +
-      '" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="mail.example.com" /></label>' +
-      '<label>' +
-      caption("登录邮箱", "", "登录邮箱") +
-      '<input data-cm-field="email" value="' +
-      C.escapeHtml(draft.email) +
-      '" autocomplete="off" spellcheck="false" placeholder="admin@example.com" /></label>' +
-      '<label>' +
-      caption("密码", editing ? "留空保持原密码" : "保存后不回显", "密码") +
-      '<input type="password" data-cm-password value="" autocomplete="new-password" placeholder="' +
-      C.escapeHtml(editing ? draft.passwordHint || "不修改" : "") +
-      '" /></label>' +
-      '<label>' +
-      caption("限速", "每分钟最多调用次数", "限速") +
-      '<input type="number" min="1" step="1" data-cm-field="rateLimit" value="' +
-      C.escapeHtml(draft.rateLimit) +
-      '" /></label>' +
-      '<div class="cm-switches"><label class="cm-switch-row">' +
-      '<button type="button" class="cm-switch" role="switch" data-cm-switch="enabled" aria-checked="' +
-      (draft.enabled ? "true" : "false") +
-      '"><span class="cm-switch-knob"></span></button>' +
-      caption("启用", "停用后隐藏此连接的工具", "启用") +
-      "</label>" +
-      "</div></div>" +
-      (editing ? '<p class="subtle">创建时间 · ' + C.escapeHtml(draft.createdAt ? C.formatMinute(draft.createdAt) : "无记录") + "</p>" : "") +
-      '<section class="cm-block"><div class="cm-block-head"><h3>' +
-      caption("邮箱范围", "只对勾上的邮箱开放读写", "邮箱范围") +
-      '</h3></div><div data-cm-scope-box>' +
-      addressBlock +
-      "</div></section>" +
-      '<section class="cm-block"><div class="cm-block-head"><h3>' +
-      caption("授权 Agent", "邮件正文跟随只读分类", "授权") +
-      '</h3></div><div data-cm-grant-box>' +
-      grantHtml(draft) +
-      "</div></section>"
-    );
+    function field(label, fieldName, value, attrs) {
+      return '<label class="perm-row cm-setting-row"><span class="perm-meta"><strong>' + label +
+        '</strong></span><input data-cm-field="' + fieldName + '" value="' +
+        C.escapeHtml(value) + '" ' + attrs + ' /></label>';
+    }
+    function section(title, subtitle, body) {
+      return '<section class="cm-block"><header class="cm-block-head"><h3>' + title +
+        '</h3><p class="subtle">' + subtitle + '</p></header>' + body + '</section>';
+    }
+    var credentials = '<div class="perm-row cm-setting-row"><label class="perm-meta" for="cm-password">' +
+      '<strong>密码</strong></label><div class="cm-password-control"><textarea id="cm-password" ' +
+      'rows="1" data-secret-input data-cm-password autocomplete="new-password" placeholder="' +
+      (editing ? '读取中…' : '') + '"></textarea>' +
+      '<button type="button" class="secondary" data-cm-act="copy-password" disabled>复制</button></div></div>';
+    var enabled = '<div class="perm-row cm-setting-row"><span class="perm-meta"><strong>启用</strong></span>' +
+      '<button type="button" class="switch" role="switch" aria-label="启用" data-cm-switch="enabled" aria-checked="' +
+      (draft.enabled ? "true" : "false") + '"><span class="switch-knob"></span></button></div>';
+    var basics = field("名称", "name", draft.name, 'maxlength="80" autocomplete="off"') +
+      field(caption("地址", "填写邮局域名", "地址"), "baseUrl", draft.baseUrl, 'spellcheck="false" placeholder="mail.example.com"') +
+      field("登录邮箱", "email", draft.email, 'type="email" autocomplete="off"') + credentials +
+      field(caption("限速", "每分钟最多调用次数", "限速"), "rateLimit", draft.rateLimit, 'type="number" min="1" max="120"') +
+      enabled;
+    if (editing) basics += '<div class="perm-row cm-setting-row"><span class="perm-meta"><strong>创建时间</strong></span>' +
+      '<span class="subtle">' + C.escapeHtml(draft.createdAt ? C.formatMinute(draft.createdAt) : "无记录") + '</span></div>';
+    return section("连接设置", "登录与调用限制", basics) +
+      section("邮箱范围", "选择 Agent 可访问的邮箱", '<div data-cm-scope-box>' + scopeHtml(draft) + '</div>') +
+      section("授权 Agent", "邮件正文随只读分类授权", '<div data-cm-grant-box>' + grantHtml(draft) + '</div>');
   }
 
   function collect(ctrl, draft) {
@@ -596,7 +573,7 @@
       draft[input.getAttribute("data-cm-field")] = input.value.trim();
     });
     var password = ctrl.form.querySelector("[data-cm-password]");
-    if (password) draft.password = password.value;
+    if (password) draft.password = password.value === draft.loadedPassword ? "" : password.value;
     return draft;
   }
 
@@ -674,6 +651,21 @@
     bodyEl.classList.remove("form-grid");
     bodyEl.classList.add("cm-form");
 
+    var secretInput = ctrl.form.querySelector("[data-cm-password]");
+    var copyPassword = ctrl.form.querySelector("[data-cm-act=copy-password]");
+    secretInput.addEventListener("input", function () { copyPassword.disabled = !secretInput.value; });
+    if (editing) {
+      C.api("POST", PATH + "/connections/" + encodeURIComponent(draft.id) + "/credential").then(function (result) {
+        if (!secretInput.isConnected) return;
+        if (result.data && result.data.ok && !secretInput.value) {
+          draft.loadedPassword = result.data.value;
+          secretInput.value = result.data.value;
+        }
+        secretInput.placeholder = result.data && result.data.ok ? "不修改" : "读取失败，可输入新密码";
+        copyPassword.disabled = !secretInput.value;
+      }).catch(function () { secretInput.placeholder = "读取失败，可输入新密码"; });
+    }
+
     function repaintGrants() {
       var box = bodyEl.querySelector("[data-cm-grant-box]");
       if (box) box.innerHTML = grantHtml(draft);
@@ -729,6 +721,12 @@
       var action = target.closest("[data-cm-act]");
       if (!action) return;
       var kind = action.getAttribute("data-cm-act");
+      if (kind === "copy-password") {
+        navigator.clipboard.writeText(secretInput.value).then(function () {
+          C.toast("已复制");
+        }, function () { C.toast("复制失败", "danger"); });
+        return;
+      }
       if (kind === "fetch-addresses") {
         if (draft.addressesBusy) return;
         draft.addressesBusy = true;

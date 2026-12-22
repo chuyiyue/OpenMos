@@ -1,8 +1,6 @@
 // Panel REST for the vault board. Routes sit behind the admin session gate
 // (the caller in index.ts has already authenticated); mutations additionally
-// pass the cross-site check here, same as memory-http. List responses only
-// ever carry the tail of a secret, or smtp_secret_set / resend_api_key_set for
-// a mailbox credential. Plaintext leaves through POST /api/vault/reveal, which writes
+// pass the cross-site check here, same as memory-http. Plaintext leaves through POST /api/vault/reveal, which writes
 // an access-log row (and, after that gate, a best-effort oplog entry for the
 // system log's vault board). The TOTP tab (阶段 1/3/4) follows the same rules: its
 // list carries public fields only, live codes come from /codes, and revealing
@@ -22,19 +20,15 @@ import { requireAdminUser } from "./session";
 import type { Env, WaitCtx } from "./env";
 import {
   VaultError,
-  createEmail,
   createEntry,
   createGateway,
   createGroup,
-  deleteEmail,
   deleteEntry,
   deleteGateway,
   deleteGroup,
-  emailPublic,
   entryPublic,
   gatewayPublic,
   groupPublic,
-  listEmails,
   listEntries,
   listGateways,
   listGroups,
@@ -42,7 +36,6 @@ import {
   newId,
   updateGroup,
   revealSecret,
-  updateEmail,
   updateEntry,
   updateGateway,
   vaultKey,
@@ -77,9 +70,6 @@ export async function handleVaultRequest(request: Request, env: Env, ctx: WaitCt
     if (path === "/api/vault/gateways") return await gateways(request, env);
     const gatewayOne = /^\/api\/vault\/gateways\/([A-Za-z0-9_-]+)$/.exec(path);
     if (gatewayOne && gatewayOne[1]) return await gatewayOneHandler(request, env, gatewayOne[1]);
-    if (path === "/api/vault/emails") return await emails(request, env);
-    const emailOne = /^\/api\/vault\/emails\/([A-Za-z0-9_-]+)$/.exec(path);
-    if (emailOne && emailOne[1]) return await emailOneHandler(request, env, emailOne[1]);
     if (path === "/api/vault/groups") return await groups(request, env);
     if (path === "/api/vault/groups/reorder") return await groupReorder(request, env);
     const groupOne = /^\/api\/vault\/groups\/([A-Za-z0-9_-]+)$/.exec(path);
@@ -214,61 +204,6 @@ async function gatewayOneHandler(request: Request, env: Env, id: string): Promis
       text: `删除了模型网关「${deleted.name}」`,
     });
     return json({ ok: true, gateway: gatewayPublic(deleted) });
-  }
-  return json({ ok: false, error: "方法不允许" }, 405, { allow: "PATCH, DELETE" });
-}
-
-async function emails(request: Request, env: Env): Promise<Response> {
-  const method = request.method.toUpperCase();
-  if (method === "GET") {
-    return json({ ok: true, emails: (await listEmails(env.DB)).map(emailPublic) });
-  }
-  if (method === "POST") {
-    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
-    if (!parsed.ok) return parsed.response;
-    const body = parsed.value;
-    const created = await createEmail(env.DB, env, body, Date.now());
-    await logOp(env.DB, {
-      actor: await panelActor(request, env),
-      module: "保险库",
-      action: "添加",
-      targetId: created.id,
-      targetName: created.address,
-      text: `添加了发信邮箱「${created.address}」`,
-    });
-    return json({ ok: true, email: emailPublic(created) }, 201);
-  }
-  return json({ ok: false, error: "方法不允许" }, 405, { allow: "GET, POST" });
-}
-
-async function emailOneHandler(request: Request, env: Env, id: string): Promise<Response> {
-  const method = request.method.toUpperCase();
-  if (method === "PATCH" || method === "PUT") {
-    const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
-    if (!parsed.ok) return parsed.response;
-    const body = parsed.value;
-    const updated = await updateEmail(env.DB, env, id, body, Date.now());
-    await logOp(env.DB, {
-      actor: await panelActor(request, env),
-      module: "保险库",
-      action: "修改",
-      targetId: id,
-      targetName: updated.address,
-      text: `修改了发信邮箱「${updated.address}」`,
-    });
-    return json({ ok: true, email: emailPublic(updated) });
-  }
-  if (method === "DELETE") {
-    const deleted = await deleteEmail(env.DB, id);
-    await logOp(env.DB, {
-      actor: await panelActor(request, env),
-      module: "保险库",
-      action: "删除",
-      targetId: id,
-      targetName: deleted.address,
-      text: `删除了发信邮箱「${deleted.address}」`,
-    });
-    return json({ ok: true, email: emailPublic(deleted) });
   }
   return json({ ok: false, error: "方法不允许" }, 405, { allow: "PATCH, DELETE" });
 }

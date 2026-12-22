@@ -102,15 +102,11 @@
       status: active ? "enabled" : "disabled",
       corner: pinCorner(agent),
       facts: [
-        ["标识", "<span class=\"mono\">" + C.escapeHtml(agent.id) + "</span>"],
         ["权限", C.escapeHtml(permText(agent))],
         ["最近调用", C.escapeHtml(seen || "还没有调用")],
         ["调用次数", C.escapeHtml(String(agent.call_count || 0) + " 次")],
       ],
       actions:
-        "<button type=\"button\" class=\"secondary\" data-action=\"copy-token\" data-id=\"" +
-        C.escapeHtml(agent.id) +
-        "\">复制密钥</button>" +
         "<button type=\"button\" class=\"secondary\" data-action=\"agent-perms\" data-id=\"" +
         C.escapeHtml(agent.id) +
         "\">设置权限</button>" +
@@ -303,10 +299,7 @@
       var id = button.getAttribute("data-id") || "";
       if (action === "open-create") openCreate();
       else if (action === "add-group") openAgentGroupManager(button);
-      else if (action === "copy-token") {
-        var agentC = findAgent(id);
-        if (agentC) copyToken(agentC, button);
-      } else if (action === "agent-perms") {
+      else if (action === "agent-perms") {
         if (findAgent(id)) openManage("agent:" + id, "perms");
       } else if (action === "manage-agent") {
         var agentM = findAgent(id);
@@ -583,37 +576,6 @@
     ctrl.showResult("<p>" + C.escapeHtml(note) + "</p>" + C.copyLine(token, "复制密钥"), "我已复制");
   }
 
-  function copyToken(agent, button) {
-    if (state.busy) return;
-    state.busy = true;
-    C.api("POST", "/api/agents/" + encodeURIComponent(agent.id) + "/reveal-token")
-      .then(function (result) {
-        state.busy = false;
-        if (authRedirect(result.status)) return;
-        if (!result.data || result.data.ok !== true || !result.data.token) {
-          state.notice = (result.data && result.data.error) || "没有复制成功，请重试";
-          state.noticeKind = "danger";
-          render();
-          return;
-        }
-        var token = result.data.token;
-        C.copyText(token).then(
-          function () {
-            flashButton(button, "已复制", "复制密钥");
-          },
-          function () {
-            showTokenDialog("密钥", token, "自动复制没有成功，请在这里手动复制");
-          },
-        );
-      })
-      .catch(function () {
-        state.busy = false;
-        state.notice = "网络异常，请重试";
-        state.noticeKind = "danger";
-        render();
-      });
-  }
-
   function rotateToken(agent, button) {
     if (state.busy) return;
     var anchor = button.closest("article") || button;
@@ -638,7 +600,7 @@
           }
           state.notice = "已轮换密钥";
           state.noticeKind = "ok";
-          showTokenDialog("新密钥", result.data.token, "新密钥已经生效，旧密钥立即失效。之后也可以在卡片上点「复制密钥」再复制");
+          showTokenDialog("新密钥", result.data.token, "新密钥已经生效，旧密钥立即失效。也可在 Agent 设置复制接入地址");
           loadAll();
         })
         .catch(function () {

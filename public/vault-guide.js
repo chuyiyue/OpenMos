@@ -145,7 +145,7 @@
     return { status: 405, data: { ok: false, error: "方法不支持" } };
   }
 
-  // 唯一的数据入口：mock 时本地异步模拟，真实时走 fetch，返回形状一致
+  // 唯一的数据入口：mock 时本地异步模拟，真实时走共享 API，返回形状一致
   function brokerApi(method, path, body) {
     if (USE_MOCK) {
       return new Promise(function (resolve) {
@@ -155,18 +155,7 @@
         }, 160);
       });
     }
-    var headers = { accept: "application/json" };
-    var options = { method: method, headers: headers, cache: "no-store" };
-    if (body !== undefined) {
-      headers["content-type"] = "application/json";
-      options.body = JSON.stringify(body);
-    }
-    return fetch(API_BASE + path, options).then(function (response) {
-      return response
-        .json()
-        .catch(function () { return {}; })
-        .then(function (data) { return { status: response.status, data: data || {} }; });
-    });
+    return C.api(method, API_BASE + path, body);
   }
 
   function pickList(result, key) {

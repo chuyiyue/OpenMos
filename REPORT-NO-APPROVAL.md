@@ -41,3 +41,50 @@
 | 桌面暗色 | [列表](shots-no-approval/before-desktop-dark.jpg) · [设置](shots-no-approval/before-desktop-dark-settings.jpg) | [列表](shots-no-approval/after-desktop-dark.jpg) · [设置](shots-no-approval/after-desktop-dark-settings.jpg) |
 | 移动浅色 | [列表](shots-no-approval/before-mobile-light.jpg) · [设置](shots-no-approval/before-mobile-light-settings.jpg) | [列表](shots-no-approval/after-mobile-light.jpg) · [设置](shots-no-approval/after-mobile-light-settings.jpg) |
 | 移动暗色 | [列表](shots-no-approval/before-mobile-dark.jpg) · [设置](shots-no-approval/before-mobile-dark-settings.jpg) | [列表](shots-no-approval/after-mobile-dark.jpg) · [设置](shots-no-approval/after-mobile-dark-settings.jpg) |
+
+## 第二轮偏离清单
+
+| 位置 | 问题 | 改法 |
+| --- | --- | --- |
+| 邮局设置 | 面板行与其他设置页样式不统一 | 复用设置标题、行、输入与保存反馈 |
+| 保险库、云计算资源、连接管理 | 密钥尾号回退及列表凭据 | 设置内显示完整值并可复制，列表去掉凭据字段 |
+| 权限矩阵 | 基础读取重复授权，保留位出现于设置 | 基础读取默认开放，保留敏感与写权限 |
+| 删除入口 | 按钮原位二次确认、浏览器确认，反馈不一致 | 共享正式确认弹窗，处理状态和结果反馈 |
+| 列表与分组 | 默认筐标题、重复信息、内部标识和解释文案 | 按实际页面逐项清理 |
+| 审批与外部连接授权 | 审批残表和旧列 | 按读写盘点迁移，执行审计继续保留 |
+
+需协调员评估的数据或功能口径包括历史审批记录的生产盘点、邮箱数据随功能删除的生产盘点，以及第二阶段模型网关功能改版。
+
+### 任务四、七至九处理结果
+
+- 邮局设置分为连接设置、邮箱范围和授权 Agent。连接沿用设置页的行、开关和保存反馈，邮箱选择勾选靠右，授权保留四分类。密码以密文保存，管理员设置内读取并一键复制，连接列表响应移除了密码打码占位。
+- Agent 卡面移除内部标识和密钥复制入口，接入地址仍在管理面板可复制。保险库条目和模型网关在管理面板读取完整密码或密钥，列表去掉凭据入口和密钥字段。云计算资源移除凭据尾号回退及服务商连接卡内凭据。共享分组列表直接平铺无组条目。
+- 直接 Agent 默认获得任务、日历、Agenda、记忆、技能、MCP 列表与搜索、API 注册条目的基础读取。权限页隐藏相应读开关和未实现的写开关。MCP 完整连接配置可能含凭据，因此继续授权。保险库、2FA、其他 Agent、其他 Soul、机器凭据和写操作继续按原授权校验。Agenda 提醒规则配置仍独立授权，事项读取仍受数据源级限制。Agent 可用 `logs_list` 读取任务、日历、Agenda、记忆、MCP 和 Skills 的操作时间、板块与动作。日志工具略过敏感板块、对象名、操作者与自由文本。
+- Agent 原权限 JSON 无须改写。基础读取在服务端运行时生效，OAuth 应用继续按原范围授权，保存与批量开关只改权限页显示的项目。保留 `external` 域，因为它与逐连接授权共同限制 CloudMail 读写，尤其是 OAuth 应用及其绑定 Agent。直接删除会激活已有未启用的敏感授权。
+- 共享删除确认改为原生模态弹窗。原位二次确认和浏览器确认统一进入该弹窗，危险动作使用危险色。删除期间按钮显示处理中，同一路径阻止重复请求，成功与失败均反馈。任务、日历、Agenda、Agent、MCP 与 Skills、保险库、Soul 和云计算资源复用该流程。
+
+### 迁移与字段核对
+
+| 表 | 核对和处理 |
+| --- | --- |
+| `cloudmail_connections` | `0087` 删除 `approval`。保留 `id, alias, name, base, email, credential_enc, accounts, enabled, max_rate, max_concurrent, version, edit_token, failures, blocked_until, created_at`，分别用于连接标识、访问、限额、并发、安全更新、冷却及显示 |
+| `cloudmail_grants` | 保留 `connection_id, agent_id, operation`，四分类保存时展开到操作授权 |
+| `cloudmail_approvals` | `0087` 整表删除，含 `id, connection_id, agent_id, operation, version, digest, payload_enc, state, reviewed_by, reviewed_at, expires` 及过期索引 |
+| `cloudmail_audit` | `0087` 删除历史关联字段 `approval_id`。保留执行审计行和 `id, connection_id, actor, operation, started, elapsed, state, count, lease_until` |
+| `cloudmail_mail_scope` | 保留 `connection_id, version, email_id, account_id, expires`，用于校验邮件归属及过期清理 |
+| `cloudmail_oauth_links` | 保留 `connection_id, app_id, agent_id`，用于 OAuth 绑定 |
+| `cloudmail_addresses` | `0087` 整表删除，含 `connection_id, account_id, address`。现行设置从上游读取地址候选，实际范围保存在连接记录 |
+| `emails` | `0088` 整表删除，含 `id, address, purpose, portal, note, smtp_host, smtp_port, smtp_security, smtp_user, smtp_secret, created_at, updated_at, type` |
+| `agents`、`oauth_apps`、`vault_access_log` | 保留授权、绑定目标及历史访问审计 |
+
+协调员在部署前需只读盘点生产审批表、已有审批审计关联和保险库邮箱表行数。历史审批详情及审计关联 ID 会随迁移删除，审计行自身的时间、主体、操作与状态保留。Soul 草稿和记忆整理提案涉及数据审核口径，留给协调员裁定。模型网关路由、用量和凭据之外的功能调整留第二阶段。
+
+### 保险库邮箱删除范围
+
+删除保险库邮箱页签、表单、配置与凭据读取前端逻辑，移除 `/api/vault/emails` 集合与条目路由、`/api/vault/reveal` 的 `email` 类型、备份邮箱导出和对应的权限注册。删除五个 MCP 工具 `vault_list_emails`、`vault_get_email`、`vault_create_email`、`vault_update_email`、`vault_delete_email`。保险库条目、模型网关、2FA 及其历史日志继续保留。
+
+### 本地验证
+
+- CloudMail 向量 260 项，0 失败。迁移对五张保留表逐行比较所有保留字段，覆盖连接密文、逐操作授权、OAuth 绑定、范围和审计。另验证列表无明文、设置可取原值、授权写入直接执行及 MCP 邮箱工具消失。
+- 保险库邮箱删除向量 9 项、权限向量 220 项、OAuth 逻辑向量 33 项，均为 0 失败。共运行 20 个向量脚本、备份干跑和 `node scripts/check.mjs`。OAuth 的独立 Wrangler E2E 模式未运行。
+- 截图使用本地模拟数据，文件位于 `shots-no-approval/round2-*`。所有验证均在本地完成。

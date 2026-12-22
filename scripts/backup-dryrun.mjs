@@ -8,8 +8,9 @@
 // 文件清单、manifest 计数与自查结果。任何明文机密、非 enc1: 的机密字段、
 // 解析不了的 JSON 都会让自查失败并以非零码退出。
 
-import { mkdirSync, rmSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 // src 里的相对导入不写扩展名：解析失败时补 .ts / /index.ts 再试一次。
@@ -28,7 +29,7 @@ register("data:text/javascript," + encodeURIComponent(`
 const { buildBackupPackage } = await import("../src/backup-export.ts");
 const { zipStore } = await import("../src/backup-zip.ts");
 
-const OUT = "/tmp/openmos-backup-dryrun";
+const OUT = mkdtempSync(join(tmpdir(), "openmos-backup-dryrun-"));
 const NOW = 1794096000000; // 2026-11-08T00:00:00Z，固定值让输出可复现
 
 const SEALED = "enc1:ZmFrZS1pdi0xMjM0.NGFiY2RlZmdoaWprbG1ub3A"; // 演示用密文
@@ -141,9 +142,6 @@ const fixtures = {
   ],
   gateways: [
     { id: "gw_1", name: "Workers AI 网关", proto: "OpenAI 兼容", base_url: "gateway.ai.cloudflare.com", models: "12 个模型", key_enc: SEALED, tail: "91f2", status: "active", group_id: "vg_1", created_at: 1793000000000, updated_at: 1793000000000 },
-  ],
-  emails: [
-    { id: "em_1", address: "royecc@outlook.com", purpose: "主邮箱", portal: "Outlook", note: "", created_at: 1793000000000, updated_at: 1793000000000 },
   ],
   vault_groups: [{ id: "vg_1", name: "模型", created_at: 1793000000000 }],
   // 验证码条目：只看密文与参数，secret_hash 不在导出白名单里。
@@ -261,8 +259,6 @@ function scanSecrets(value, path, problems) {
 const db = fakeDb(fixtures);
 const pkg = await buildBackupPackage(db, NOW);
 
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
 const problems = [];
 for (const file of pkg.files) {
   const target = join(OUT, file.path);

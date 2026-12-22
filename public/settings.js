@@ -1609,7 +1609,7 @@
       '<label class="button secondary" for="avatar-file">上传头像</label>' +
       '<input id="avatar-file" type="file" accept="image/*" hidden />' +
       (hasCustom
-        ? '<button type="button" class="ghost" data-action="avatar-remove">移除自定义头像</button>'
+        ? '<button type="button" class="ghost" data-confirm-delete data-delete-name="自定义头像" data-delete-effect="移除后会显示默认头像" data-action="avatar-remove">移除自定义头像</button>'
         : "") +
       "</div></div>" +
       '<p class="subtle">上传的图片会裁剪为正方形并缩小到 128×128，自定义头像优先于 GitHub 头像与按名生成的头像显示</p>' +

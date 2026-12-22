@@ -194,7 +194,7 @@
     var id = C.escapeHtml(item.id);
     var btns =
       "<button type=\"button\" class=\"secondary\" data-action=\"task-edit\" data-id=\"" + id + "\">编辑</button>" +
-      "<button type=\"button\" class=\"danger\" data-confirm-delete data-action=\"task-delete\" data-id=\"" + id + "\">删除</button>";
+      "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-effect=\"删除后将从任务列表移除\" data-action=\"task-delete\" data-id=\"" + id + "\">删除</button>";
     return (
       "<dl class=\"kv\">" +
       "<div><dt>状态</dt><dd>" + taskStatusText(item) + "</dd></div>" +
@@ -214,7 +214,7 @@
       btns += "<button type=\"button\" class=\"secondary\" data-action=\"cal-default\" data-id=\"" + id + "\">设为默认</button>";
     if (item.kind === "mirror")
       btns += "<button type=\"button\" class=\"secondary\" data-action=\"cal-refresh\" data-id=\"" + id + "\">立即刷新</button>";
-    btns += "<button type=\"button\" class=\"danger\" data-confirm-delete data-action=\"cal-delete\" data-id=\"" + id + "\">删除日历</button>";
+    btns += "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-effect=\"该日历将从面板移除\" data-action=\"cal-delete\" data-id=\"" + id + "\">删除日历</button>";
     return "<div class=\"manage-actions\">" + btns + "</div>";
   }
 
@@ -259,12 +259,12 @@
         btns +=
           "<button type=\"button\" class=\"secondary\" data-action=\"event-edit-instance\" data-key=\"" + key + "\">编辑这一次</button>" +
           "<button type=\"button\" class=\"secondary\" data-action=\"event-edit-series\" data-key=\"" + key + "\">编辑整个系列</button>" +
-          "<button type=\"button\" class=\"danger\" data-confirm-delete data-action=\"event-delete-instance\" data-key=\"" + key + "\">删除这一次</button>" +
-          "<button type=\"button\" class=\"danger\" data-confirm-delete data-action=\"event-delete-series\" data-key=\"" + key + "\">删除整个系列</button>";
+          "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-effect=\"只删除这一次日程，其他重复日程保留\" data-action=\"event-delete-instance\" data-key=\"" + key + "\">删除这一次</button>" +
+          "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-effect=\"该日程及全部重复实例将被删除\" data-action=\"event-delete-series\" data-key=\"" + key + "\">删除整个系列</button>";
       } else {
         btns +=
           "<button type=\"button\" class=\"secondary\" data-action=\"event-edit\" data-key=\"" + key + "\">编辑</button>" +
-          "<button type=\"button\" class=\"danger\" data-confirm-delete data-action=\"event-delete\" data-key=\"" + key + "\">删除</button>";
+          "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-effect=\"该日程将从日历移除\" data-action=\"event-delete\" data-key=\"" + key + "\">删除</button>";
       }
     }
     return (

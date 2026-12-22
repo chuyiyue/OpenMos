@@ -107,21 +107,21 @@ expect(
   serializePermissions(appGrants),
 );
 // 写工具直接按应用权限可见——没有任何基础权限在上面封顶。
-expectTrue("应用权限: memory_upsert 可见", toolVisibleToAgent("memory_upsert", appGrants));
-expect("应用权限: memory_upsert 调用放行", toolAccessError("memory_upsert", appGrants, "E2E App", {}), null);
-expectTrue("应用权限: memory_search 可见", toolVisibleToAgent("memory_search", appGrants));
-expect("应用权限: 未授权域工具不可见", toolVisibleToAgent("tasks_list", appGrants), false);
-expectTrue("应用权限: 未授权域调用被拒", toolAccessError("tasks_list", appGrants, "E2E App", {}) !== null);
+expectTrue("应用权限: memory_upsert 可见", toolVisibleToAgent("memory_upsert", appGrants, true));
+expect("应用权限: memory_upsert 调用放行", toolAccessError("memory_upsert", appGrants, "E2E App", {}, "", true), null);
+expectTrue("应用权限: memory_search 可见", toolVisibleToAgent("memory_search", appGrants, true));
+expect("应用权限: 未授权域工具不可见", toolVisibleToAgent("tasks_list", appGrants, true), false);
+expectTrue("应用权限: 未授权域调用被拒", toolAccessError("tasks_list", appGrants, "E2E App", {}, "", true) !== null);
 // 高级权限门：vault_2fa_list 只认 操作2FA 读（纯高级域），vault 域不附带。
 const vaultOnly = parsePermissions({ vault: { read: true, write: false } });
-expectTrue("应用权限: 只有 vault 读时取码工具被拒", toolAccessError("vault_2fa_list", vaultOnly, "E2E App", {}) !== null);
+expectTrue("应用权限: 只有 vault 读时取码工具被拒", toolAccessError("vault_2fa_list", vaultOnly, "E2E App", {}, "", true) !== null);
 const totpOnlyApp = parsePermissions({ advanced: { totp: { read: true, write: false } } });
-expect("应用权限: 只有 2FA 读（无 vault 域）时取码放行", toolAccessError("vault_2fa_list", totpOnlyApp, "E2E App", {}), null);
+expect("应用权限: 只有 2FA 读（无 vault 域）时取码放行", toolAccessError("vault_2fa_list", totpOnlyApp, "E2E App", {}, "", true), null);
 const vaultAndTotp = parsePermissions({ vault: { read: true, write: false }, advanced: { totp: { read: true, write: false } } });
-expect("应用权限: vault 读 + 2FA 读时取码放行", toolAccessError("vault_2fa_list", vaultAndTotp, "E2E App", {}), null);
+expect("应用权限: vault 读 + 2FA 读时取码放行", toolAccessError("vault_2fa_list", vaultAndTotp, "E2E App", {}, "", true), null);
 // 垃圾权限 = 全关。
 expect("垃圾输入: 全关", serializePermissions(parsePermissions("{not json")), serializePermissions(denyAllPermissions()));
-expect("垃圾输入: 工具全不可见", toolVisibleToAgent("memory_search", parsePermissions("junk")), false);
+expect("垃圾输入: 工具全不可见", toolVisibleToAgent("memory_search", parsePermissions("junk"), true), false);
 
 if (!process.argv.includes("--e2e")) {
   console.log(`\n${checks} checks, ${failures} failures（纯逻辑；加 --e2e 跑本地全流程）`);

@@ -151,3 +151,11 @@ export async function listOps(
     total,
   };
 }
+
+// Default Agent reads cover activity metadata from the basic data boards.
+export async function listBasicOps(db: D1Database, limit: number) {
+  const result = await db.prepare(`SELECT at, module, action FROM user_ops
+    WHERE module IN ('任务', '日历', '日程与待办', '记忆', 'MCP', 'Skills')
+    ORDER BY at DESC, id DESC LIMIT ?`).bind(limit).all<{ at: number; module: string; action: string }>();
+  return Array.isArray(result) ? result : result.results ?? [];
+}
