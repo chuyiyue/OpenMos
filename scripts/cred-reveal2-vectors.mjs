@@ -18,6 +18,13 @@ import { DatabaseSync } from "node:sqlite";
 register(
   "data:text/javascript," +
     encodeURIComponent(`
+export async function load(url, context, next) {
+  const loaded = await next(url, context);
+  if (typeof loaded.source === "string" || !loaded.source) return loaded;
+  const text = new TextDecoder().decode(loaded.source);
+  if (!/^import type /m.test(text)) return loaded;
+  return { ...loaded, source: text.replace(/^import type [^;]*;$/gm, ""), format: "module-typescript" };
+}
 export async function resolve(specifier, context, next) {
   if (specifier === "cloudflare:sockets") {
     return {

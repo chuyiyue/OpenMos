@@ -14,6 +14,33 @@
   var C = window.HiveCommon;
   var PATH = "/api/cloudmail";
 
+  // 服务端回的是状态码（state），这里翻成用户能读的一句话。出站是直连：
+  // Worker 自己连管理员填的地址，没有中继可配，连不上就是地址或网络的问题。
+  var ERRORS = {
+    invalid_base: "地址要以 https 开头、只允许默认端口、只能有一个 /api 前缀",
+    egress_unavailable: "出站不可用，请联系管理员",
+    network: "连不上这个地址，检查域名和网络",
+    timeout: "这个地址太久没响应",
+    outcome_unknown: "请求超时，上游可能已经执行，先核对再重试",
+    unauthorized: "登录凭据被拒绝，检查登录邮箱和密码",
+    forbidden: "这个账号没有该接口的权限",
+    upstream_rate: "对方限流，稍后再试",
+    upstream_server: "对方服务错误",
+    upstream_http: "对方返回了非预期状态",
+    upstream_business: "对方判定这次操作失败",
+    invalid_size: "请求或响应超出大小上限",
+    credential_unavailable: "凭据密封不可用",
+    unavailable_or_limited: "被限速、并发或冷却拦下，稍后再试",
+    tool_denied: "没有这个操作的授权",
+    mailbox_denied: "这个邮箱不在开放范围内",
+    body_denied: "正文要单独授权",
+    cloudmail_unavailable: "服务端出错，稍后再试",
+  };
+
+  function explain(state, fallback) {
+    return ERRORS[state] || C.explain(state, fallback);
+  }
+
   // 契约的 17 个操作。short 是给用户看的中文短名，分组只影响显示顺序
   var OPS = [
     { key: "identity", route: "my/loginUserInfo", short: "读身份", group: "身份" },
@@ -197,7 +224,7 @@
           return;
         }
         if (result.status >= 400) {
-          state.loadError = C.explain(result.data && result.data.error, "读取 CloudMail 连接失败");
+          state.loadError = explain(result.data && result.data.error, "读取 CloudMail 连接失败");
           return;
         }
         var data = normalize(result.data || {});
@@ -423,7 +450,7 @@
       function (result) {
         delete state.deciding[id];
         if (result.status >= 400) {
-          C.toast(C.explain(result.data && result.data.error, "审批没提交成功"), "danger");
+          C.toast(explain(result.data && result.data.error, "审批没提交成功"), "danger");
           paint();
           return;
         }
@@ -455,7 +482,7 @@
         var ok = result.status < 400 && data.ok !== false;
         state.testing[id] = ok
           ? { ok: true, message: "身份校验通过" + (who ? "：" + who : "") }
-          : { ok: false, message: "身份校验失败：" + C.explain(data.detail || data.error, "服务端拒绝了这次登录") };
+          : { ok: false, message: "身份校验失败：" + explain(data.detail || data.error, "服务端拒绝了这次登录") };
         var row = rowOf(id);
         if (row && ok) {
           row.lastActivityAt = Date.now();
@@ -512,7 +539,7 @@
       function (result) {
         delete state.acting[id];
         if (result.status >= 400) {
-          C.toast(C.explain(result.data && result.data.error, "没能改动启用状态"), "danger");
+          C.toast(explain(result.data && result.data.error, "没能改动启用状态"), "danger");
           paint();
           return;
         }
@@ -544,7 +571,7 @@
       C.api("DELETE", PATH + "/connections/" + encodeURIComponent(id)).then(
         function (result) {
           if (result.status >= 400) {
-            C.toast(C.explain(result.data && result.data.error, "没能删除连接"), "danger");
+            C.toast(explain(result.data && result.data.error, "没能删除连接"), "danger");
             return;
           }
           state.rows = state.rows.filter(function (item) {
@@ -888,7 +915,7 @@
       function (result) {
         ctrl.setBusy(false);
         if (result.status >= 400) {
-          ctrl.setError(C.explain(result.data && result.data.error, "没有保存成功"));
+          ctrl.setError(explain(result.data && result.data.error, "没有保存成功"));
           return;
         }
         ctrl.close();
@@ -997,7 +1024,7 @@
           function (result) {
             draft.addressesBusy = false;
             if (result.status >= 400) {
-              draft.addressesError = C.explain(result.data && result.data.error, "没有拉到地址");
+              draft.addressesError = explain(result.data && result.data.error, "没有拉到地址");
             } else {
               var list = result.data && result.data.data;
               draft.addresses = scopeList(Array.isArray(list) ? list : []);

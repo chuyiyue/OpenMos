@@ -2,7 +2,7 @@ import { revealCredential, sealCredential } from "../agenda/credentials";
 import { hasGrant, parsePermissions, type AgentPermissions } from "../permissions";
 import type { D1Database, Env } from "../env";
 import { asRecord, isOperation, operationNames, operations, validArguments, type Operation } from "./template";
-import { CloudMailError, cloudMailEgress, cloudMailRequest, LEASE_MS, MAX_REQUEST } from "./transport";
+import { CloudMailError, cloudMailRequest, LEASE_MS, MAX_REQUEST } from "./transport";
 
 type Access = { agentId: string; permissions: AgentPermissions; oauth?: true };
 export interface Connection {
@@ -287,22 +287,21 @@ async function execute(env: Env, c: Connection, actor: string, op: Operation, ar
   }
 }
 
-function egress(env: Env): Requester {
-  const fetcher = cloudMailEgress(env);
-  return (base, method, route, args, token) => cloudMailRequest(base, method, route, args, token, fetcher);
-}
-
-export function testCloudMail(env: Env, c: Connection, actor: string, request = egress(env)) {
+// 出站默认直连管理员填写的 base：Worker 直接 fetch，防护走 Agenda 同一条
+// 出站层（src/agenda/http.ts），不再需要额外配置出站中继。
+export function testCloudMail(env: Env, c: Connection, actor: string, request: Requester = cloudMailRequest) {
   return execute(env, c, actor, "identity", {}, null, "", true, request);
 }
 
-export function listCloudMailAddresses(env: Env, c: Connection, actor: string, args: Record<string, unknown>, request = egress(env)) {
+export function listCloudMailAddresses(env: Env, c: Connection, actor: string, args: Record<string, unknown>,
+  request: Requester = cloudMailRequest) {
   const page = { ...args, size: 30 };
   if (!validArguments("list_accounts", page)) throw new CloudMailError("invalid_arguments");
   return execute(env, c, actor, "list_accounts", page, null, "", true, request);
 }
 
-export async function callCloudMail(env: Env, auth: Access, name: string, raw: Record<string, unknown>, request = egress(env)) {
+export async function callCloudMail(env: Env, auth: Access, name: string, raw: Record<string, unknown>,
+  request: Requester = cloudMailRequest) {
   if (!isCloudMailToolName(name)) return null;
   const db = env.DB;
   const actor = auth.oauth ? "oauth:" + auth.agentId : auth.agentId;

@@ -1,12 +1,32 @@
-import { assertSafeHttpsUrl } from "../agenda/http";
+import { agendaFetchSafe, assertSafeHttpsUrl, readBoundedBytes } from "../agenda/http";
+import { AgendaError } from "../agenda/types";
 import { asRecord } from "./template";
 
 export const MAX_REQUEST = 512 * 1024;
+// 响应上限 1 MiB：响应体读取复用 Agenda 的封顶读取（超限立刻中止，不读完）。
 const MAX_RESPONSE = 1024 * 1024;
 export const LEASE_MS = 30_000;
+const TIMEOUT_MS = 6500;
 
 export class CloudMailError extends Error {
-  constructor(readonly state: string, readonly retryAt = 0) { super(state); }
+  readonly state: string;
+  readonly retryAt: number;
+  constructor(state: string, retryAt = 0) {
+    super(state);
+    this.state = state;
+    this.retryAt = retryAt;
+  }
+}
+
+// 429 的等待窗口原样尊重上游（秒数或 HTTP 日期），缺省按 60 秒冷却。
+function retryAtOf(response: Response): number {
+  const raw = response.headers.get("retry-after")?.trim();
+  const now = Date.now();
+  if (!raw) return now + 60_000;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds >= 0) return now + seconds * 1000;
+  const date = Date.parse(raw);
+  return Number.isNaN(date) ? now + 60_000 : date;
 }
 
 export function cloudMailBase(raw: string): string {
@@ -45,12 +65,16 @@ export async function boundedJson(message: Request | Response, maximum: number, 
   }
 }
 
+// 出站：Worker 直接 fetch 管理员填写的 CloudMail base，防护与 Agenda 同一条路
+// （src/agenda/http.ts）——仅 HTTPS、默认端口、无 userinfo、拒绝 IP 字面量 /
+// localhost / 云元数据地址、重定向手动逐跳复检、请求超时。这里只补 CloudMail
+// 自己的两条口径：响应体字节上限与错误分类。
 export async function cloudMailRequest(
   base: string, method: string, route: string, args: Record<string, unknown>, token: string | null,
   fetcher: typeof fetch = fetch,
 ): Promise<unknown> {
   const url = new URL(cloudMailBase(base) + "/" + route);
-  const headers = new Headers({ accept: "application/json" });
+  const headers = new Headers({ accept: "application/json", "accept-encoding": "identity" });
   if (token) headers.set("authorization", token);
   let body: string | undefined;
   if (method === "GET" || method === "DELETE") {
@@ -61,51 +85,38 @@ export async function cloudMailRequest(
     body = JSON.stringify(args);
     if (new TextEncoder().encode(body).length > MAX_REQUEST) throw new CloudMailError("invalid_size");
   }
+  // GET / login 失败可以安全重放；写请求失败时上游可能已经执行，按结果未知处理。
+  const replayable = method === "GET" || route === "login";
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6500);
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await fetcher(url, { method, headers, body, redirect: "manual", signal: controller.signal });
+    const { response } = await agendaFetchSafe(url.toString(), { method, headers, body, signal: controller.signal },
+      { fetchImpl: fetcher, retry: false });
     if (!response.ok) {
-      await response.body?.cancel();
+      await response.body?.cancel().catch(() => undefined);
       if (response.status === 401) throw new CloudMailError("unauthorized");
       if (response.status === 403) throw new CloudMailError("forbidden");
-      if (response.status === 429) {
-        const retry = response.headers.get("retry-after");
-        const now = Date.now();
-        const seconds = Number(retry);
-        const retryAt = retry && Number.isFinite(seconds) && seconds >= 0 ? now + seconds * 1000 : Date.parse(retry ?? "");
-        throw new CloudMailError("upstream_rate", Number.isSafeInteger(retryAt) ? Math.max(now, retryAt) : now + 60_000);
-      }
+      if (response.status === 429) throw new CloudMailError("upstream_rate", retryAtOf(response));
       throw new CloudMailError(response.status >= 500 ? "upstream_server" : "upstream_http");
     }
-    const result = asRecord(await boundedJson(response, MAX_RESPONSE));
+    const result = asRecord(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(
+      await readBoundedBytes(response, MAX_RESPONSE))));
     if (result?.code !== 200 || !Object.hasOwn(result, "data")) throw new CloudMailError("upstream_business");
     return result.data;
   } catch (error) {
-    if (controller.signal.aborted) {
-      throw new CloudMailError(method !== "GET" && route !== "login" ? "outcome_unknown" : "timeout");
-    }
     if (error instanceof CloudMailError) throw error;
+    if (controller.signal.aborted) throw new CloudMailError(replayable ? "timeout" : "outcome_unknown");
     if (error instanceof SyntaxError) throw new CloudMailError("upstream_business");
-    throw new CloudMailError(method !== "GET" && route !== "login" ? "outcome_unknown" : "network");
+    if (error instanceof AgendaError) {
+      if (error.code === "parse") throw new CloudMailError("invalid_size");
+      if (error.code === "rate_limited") throw new CloudMailError("upstream_rate", Date.now() + 60_000);
+      if (error.code === "forbidden") throw new CloudMailError("forbidden");
+      if (error.code === "auth") throw new CloudMailError("unauthorized");
+      if (error.code === "server") throw new CloudMailError("upstream_server");
+    }
+    // 其余（地址被拒、重定向超限、网络错误）按出站失败分类：读可重放，写结果未知。
+    throw new CloudMailError(replayable ? "network" : "outcome_unknown");
   } finally {
     clearTimeout(timer);
   }
-}
-
-// The Worker fetch API cannot pin arbitrary DNS answers to a TLS connection.
-// Use the authenticated egress relay, which resolves and pins the destination.
-export function cloudMailEgress(env: { CLOUDMAIL_EGRESS_URL?: string; CLOUDMAIL_EGRESS_TOKEN?: string }): typeof fetch {
-  return async (input, init) => {
-    const { CLOUDMAIL_EGRESS_URL: relay, CLOUDMAIL_EGRESS_TOKEN: secret } = env;
-    if (!relay || !secret || secret.length < 32) throw new CloudMailError("egress_unavailable");
-    const endpoint = assertSafeHttpsUrl(relay);
-    const headers = new Headers(init?.headers);
-    const jwt = headers.get("authorization");
-    headers.set("authorization", "Bearer " + secret);
-    headers.set("x-cloudmail-destination", String(input));
-    headers.set("x-cloudmail-method", init?.method ?? "GET");
-    if (jwt) headers.set("x-cloudmail-token", jwt);
-    return fetch(endpoint, { ...init, headers, method: "POST", redirect: "error" });
-  };
 }

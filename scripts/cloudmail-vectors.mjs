@@ -1,16 +1,28 @@
 #!/usr/bin/env node
+// CloudMail 验收向量：真实 src 代码 + node:sqlite 内存 D1 + 本地模拟服务端。
+//
+// 出站是直连口径：Worker 自己 fetch 管理员填写的 base，不配任何出站中继变量。
+// 出站防护与 Agenda 同一条路（src/agenda/http.ts 的 agendaFetchSafe /
+// assertSafeHttpsUrl / readBoundedBytes），本脚本逐项核对：
+//   仅 HTTPS、仅默认端口、无 userinfo、拒绝 IP 字面量/localhost/云元数据地址、
+//   重定向手动跟随且逐跳校验、请求超时、响应字节上限、限速与并发、
+//   连续失败冷却、401 只重登一次且只重放读、403/429 立即停、审计脱敏。
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { register } from "node:module";
 import { DatabaseSync } from "node:sqlite";
-import { destination, publicIPv4 } from "./cloudmail-egress.mjs";
 
 register("data:text/javascript," + encodeURIComponent(`
   export async function resolve(specifier, context, next) {
     if (specifier === "cloudflare:sockets") return {
       shortCircuit: true, url: "data:text/javascript,export function connect(){ throw Error('unexpected network') }"
+    };
+    // ssh-probe 用了 node strip 模式不支持的参数属性；本脚本不走 SSH 探活路径。
+    if (specifier.endsWith("ssh-probe") || specifier.endsWith("ssh-probe.ts")) return {
+      shortCircuit: true,
+      url: "data:text/javascript,export class SshProbeError extends Error {} export async function sshProbe(){ throw new Error('ssh probe unavailable in vectors') }",
     };
     try { return await next(specifier, context); } catch (error) {
       if (specifier.startsWith(".") || specifier.startsWith("/")) {
@@ -26,7 +38,7 @@ const { handleMcp } = await import("../src/mcp.ts");
 const { handleCloudMailAdmin } = await import("../src/cloudmail/admin.ts");
 const { callCloudMail, cloudMailTools } = await import("../src/cloudmail/service.ts");
 const { operations } = await import("../src/cloudmail/template.ts");
-const { cloudMailBase } = await import("../src/cloudmail/transport.ts");
+const { cloudMailBase, cloudMailRequest } = await import("../src/cloudmail/transport.ts");
 const { parsePermissions } = await import("../src/permissions.ts");
 
 const sqlite = new DatabaseSync(":memory:");
@@ -71,6 +83,8 @@ let login = 0;
 let failure;
 let hold;
 let entered;
+let oversize;
+let redirect;
 const mock = createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   const route = url.pathname.replace("/tenant/api/", "");
@@ -92,7 +106,7 @@ const mock = createServer(async (req, res) => {
     assert.equal(body.password, PASSWORD);
     result = { token: "fixture.jwt." + ++login };
   } else {
-    assert.equal(req.headers.authorization, "fixture.jwt." + login);
+    if (!failure || failure.route !== route) assert.equal(req.headers.authorization, "fixture.jwt." + login);
     if (route === "my/loginUserInfo") result = { email: "fixture@example.com", token: "fixture.jwt." + login, password: PASSWORD };
     if (route === "account/list") result = [{ accountId: 7, email: "scope@example.com" }, { accountId: 8, email: "outside@example.com" }];
     if (route === "email/list" || route === "allEmail/list") {
@@ -103,22 +117,36 @@ const mock = createServer(async (req, res) => {
     entered();
     await hold;
   }
+  if (oversize && route === "my/loginUserInfo") {
+    const payload = JSON.stringify({ code: 200, message: "ok", data: { email: "x".repeat(2 * 1024 * 1024) } });
+    if (oversize === "declared") res.setHeader("content-length", String(Buffer.byteLength(payload)));
+    res.end(payload);
+    return;
+  }
   res.end(JSON.stringify({ code, message: PASSWORD, data: result }));
 });
 await new Promise((resolve) => mock.listen(0, "127.0.0.1", resolve));
+// 直连：Worker 自己 fetch 管理员填的 base。globalThis.fetch 只在测试里把
+// https://fixture.example.com 落到本地模拟服务端，并记录每一次出站。
 const realFetch = globalThis.fetch;
-globalThis.fetch = (url, init) => {
-  assert.equal(String(url), "https://relay.example.com/");
-  const headers = new Headers(init.headers);
-  const target = new URL(headers.get("x-cloudmail-destination"));
+const outbound = [];
+globalThis.fetch = (input, init = {}) => {
+  const target = new URL(String(input));
+  assert.equal(target.protocol, "https:");
   assert.equal(target.hostname, "fixture.example.com");
-  const token = headers.get("x-cloudmail-token");
-  return realFetch("http://127.0.0.1:" + mock.address().port + target.pathname + target.search,
-    { ...init, redirect: "manual", headers: token ? { authorization: token } : {}, method: headers.get("x-cloudmail-method") });
+  assert.equal(init.redirect, "manual");
+  outbound.push({ target, init });
+  const port = mock.address().port;
+  if (redirect) {
+    const next = redirect;
+    redirect = null;
+    return Promise.resolve(new Response(null, { status: 302, headers: { location: next } }));
+  }
+  return realFetch("http://127.0.0.1:" + port + target.pathname + target.search, init);
 };
 
-const env = { DB, VAULT_KEY: randomBytes(32).toString("base64url"), CLOUDMAIL_EGRESS_URL: "https://relay.example.com/",
-  CLOUDMAIL_EGRESS_TOKEN: "local-only-placeholder-secret-1234567" };
+// 不配任何出站中继变量：直连路径必须能跑。
+const env = { DB, VAULT_KEY: randomBytes(32).toString("base64url") };
 const config = {
   alias: "test", name: "测试连接", email: "fixture@example.com", password: PASSWORD,
   base: "https://fixture.example.com/tenant/api/", enabled: true, approval: false, rate: 120, concurrent: 2,
@@ -237,9 +265,10 @@ try {
   failure = { route: "my/loginUserInfo", http: 403, once: true };
   check("403 立即停止", await call("identity"), "forbidden");
   failure = { route: "my/loginUserInfo", http: 429, after: "120", once: true };
+  const blockedBefore = sqlite.prepare("SELECT blocked_until FROM cloudmail_connections").get().blocked_until;
   check("429 立即停止", await call("identity"), "upstream_rate");
   check("429 退避", await call("identity"), "unavailable_or_limited");
-  check("Retry-After 生效", sqlite.prepare("SELECT blocked_until FROM cloudmail_connections").get().blocked_until > Date.now() + 100_000);
+  check("Retry-After 生效", sqlite.prepare("SELECT blocked_until FROM cloudmail_connections").get().blocked_until > blockedBefore + 100_000);
   sqlite.exec("UPDATE cloudmail_connections SET blocked_until=0, max_concurrent=1");
   let release;
   hold = new Promise((resolve) => { release = resolve; });
@@ -255,8 +284,29 @@ try {
   sqlite.exec("UPDATE cloudmail_connections SET max_rate=120");
   const beforeRedirect = calls.length;
   failure = { route: "my/loginUserInfo", http: 302, once: true };
-  check("重定向不跟随", await call("identity"), "upstream_http");
+  check("重定向不当作成功响应", await call("identity"), "upstream_http");
   check("没有第二跳", calls.length, beforeRedirect + 1);
+  const unblock = () => sqlite.exec("UPDATE cloudmail_connections SET blocked_until=0, failures=0");
+  unblock();
+  const beforeHop = outbound.length;
+  for (const [label, target] of [
+    ["拒绝内网目标", "https://127.0.0.1/tenant/api/my/loginUserInfo"],
+    ["拒绝明文 HTTP", "http://fixture.example.com/tenant/api/my/loginUserInfo"],
+    ["拒绝 userinfo", "https://user:pass@fixture.example.com/tenant/api/my/loginUserInfo"],
+    ["拒绝非默认端口", "https://fixture.example.com:8443/tenant/api/my/loginUserInfo"],
+    ["拒绝云元数据地址", "https://169.254.169.254/tenant/api/my/loginUserInfo"],
+  ]) {
+    unblock();
+    redirect = target;
+    check("重定向逐跳校验" + label, await call("identity"), "network");
+  }
+  // 每一跳都先被校验：被拒的 5 个跳转只产生 5 次出站（首跳），没有一次打到目标。
+  check("被拒的跳转不被请求", outbound.length, beforeHop + 5);
+  unblock();
+  redirect = "https://fixture.example.com/tenant/api/my/loginUserInfo";
+  check("合法的同站重定向被跟随", !!(await call("identity")).data);
+  check("重定向后只多出两次出站（首跳 + 一跳）", outbound.length, beforeHop + 7);
+  unblock();
   failure = { route: "my/loginUserInfo", http: 503 };
   const beforeServer = calls.length;
   for (let i = 0; i < 3; i++) check("上游 503 不重试 " + i, await call("identity"), "upstream_server");
@@ -268,13 +318,52 @@ try {
   failure = null;
   const audit = JSON.stringify(sqlite.prepare("SELECT * FROM cloudmail_audit").all());
   check("审计排除凭据、JWT、正文和收件地址", [PASSWORD, "fixture.jwt", BODY, TO].some((value) => audit.includes(value)), false);
-  for (const invalid of ["http://fixture.example.com", "https://localhost", "https://127.0.0.1", "https://[::1]",
-    "https://metadata.google.internal", "https://api.example.com/?other=1"]) {
-    check("拒绝不安全 URL " + invalid, assert.throws(() => cloudMailBase(invalid)) === undefined);
+  // 直连路径上的出站防护逐项核对（全部复用 src/agenda/http.ts）。
+  for (const invalid of [
+    "http://fixture.example.com/api", "https://fixture.example.com:8443/api",
+    "https://user:pass@fixture.example.com/api", "https://10.0.0.1/api", "https://169.254.169.254/api",
+    "https://127.0.0.1/api", "https://[::1]/api", "https://localhost/api", "https://metadata.google.internal/api",
+    "https://metadata.goog/api", "https://instance-data/api", "https://mail.localhost/api",
+    "https://mail.internal/api", "https://printer.local/api", "https://2130706433/api", "https://0x7f000001/api",
+  ]) {
+    assert.throws(() => cloudMailBase(invalid));
+    check("拒绝不安全地址 " + invalid, true);
   }
-  check("中继拒绝私有、环回、元数据与 IPv6", ["10.0.0.1", "127.0.0.1", "169.254.169.254", "::1"].every((address) => !publicIPv4(address)));
-  assert.throws(() => destination("https://fixture.example.com/api/login", "GET"));
-  check("固定中继方法与路径", destination("https://fixture.example.com/tenant/api/login", "POST").pathname, "/tenant/api/login");
+  sqlite.exec("UPDATE cloudmail_connections SET blocked_until=0, failures=0");
+  const beforeOversize = outbound.length;
+  oversize = true;
+  check("响应体超过上限被拒", await call("identity"), "invalid_size");
+  check("超限读取只出站一次", outbound.length, beforeOversize + 1);
+  sqlite.exec("UPDATE cloudmail_connections SET blocked_until=0, failures=0");
+  const beforeDeclared = outbound.length;
+  oversize = "declared";
+  check("声明的长度超限直接被拒", await call("identity"), "invalid_size");
+  check("声明超限时只出站一次", outbound.length, beforeDeclared + 1);
+  sqlite.exec("UPDATE cloudmail_connections SET blocked_until=0, failures=0");
+  oversize = false;
+  const beforeTimeout = calls.length;
+  // 出站一直不回应：请求超时必须自己收尾（fetch 收到 abort signal 时按超时模拟）。
+  const neverEnding = (_input, init) => new Promise((_resolve, reject) => {
+    init.signal.addEventListener("abort", () => reject(new Error("aborted")));
+  });
+  const timeoutState = async (method, route) => {
+    try {
+      await cloudMailRequest("https://fixture.example.com/tenant/api", method, route, {}, "fixture.jwt.1", neverEnding);
+      return "resolved";
+    } catch (error) {
+      return error.state;
+    }
+  };
+  check("请求超时按可重放读处理", await timeoutState("GET", "my/loginUserInfo"), "timeout");
+  check("写请求超时按结果未知处理", await timeoutState("POST", "email/send"), "outcome_unknown");
+  check("超时没有把事件循环拖死", calls.length, beforeTimeout);
+  sqlite.exec("UPDATE cloudmail_connections SET blocked_until=0, failures=0");
+  // 不配任何出站中继变量也要能跑通一次完整调用（直连口径）。
+  check("未配出站中继仍可直连", !!(await call("identity")).data);
+  check("出站目标是管理员填的 base", outbound.at(-1).target.origin + outbound.at(-1).target.pathname,
+    "https://fixture.example.com/tenant/api/my/loginUserInfo");
+  check("出站只带裸 JWT", outbound.at(-1).init.headers.get("authorization"), "fixture.jwt." + login);
+  check("出站不带中继头", outbound.at(-1).init.headers.get("x-cloudmail-destination"), null);
   const app = { agentId: "app", oauth: true, permissions: parsePermissions(permission) };
   sqlite.exec("INSERT INTO oauth_apps VALUES ('app','Fixture app')");
   check("OAuth 应用默认无连接访问", (await cloudMailTools(DB, app)).length, 0);

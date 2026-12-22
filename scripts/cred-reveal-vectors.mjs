@@ -15,6 +15,8 @@
 // cloudflare:sockets 在 node 里不存在，loader 里给一个会抛错的桩；
 // ssh-probe.ts 用了 node strip 模式不支持的参数属性语法，整模块打桩
 // （本脚本不走 SSH 探活路径，桩函数只会在真被调用时抛错）。
+// typescript 的 `import type` 在 strip 模式下会被原样保留，清理一下解析器
+// 才拿得到 types 里的真实导出（否则运行时缺导出、整条 Wrangler 路径起不来）。
 
 import { register } from "node:module";
 import { readFileSync, readdirSync } from "node:fs";
@@ -23,6 +25,13 @@ import { DatabaseSync } from "node:sqlite";
 register(
   "data:text/javascript," +
     encodeURIComponent(`
+export async function load(url, context, next) {
+  const loaded = await next(url, context);
+  if (typeof loaded.source === "string" || !loaded.source) return loaded;
+  const text = new TextDecoder().decode(loaded.source);
+  if (!/^import type /m.test(text)) return loaded;
+  return { ...loaded, source: text.replace(/^import type [^;]*;$/gm, ""), format: "module-typescript" };
+}
 export async function resolve(specifier, context, next) {
   if (specifier === "cloudflare:sockets") {
     return {

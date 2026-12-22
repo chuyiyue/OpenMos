@@ -9,9 +9,24 @@
 // 解析不了的 JSON 都会让自查失败并以非零码退出。
 
 import { mkdirSync, rmSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { register } from "node:module";
 import { dirname, join } from "node:path";
-import { buildBackupPackage } from "../src/backup-export.ts";
-import { zipStore } from "../src/backup-zip.ts";
+
+// src 里的相对导入不写扩展名：解析失败时补 .ts / /index.ts 再试一次。
+register("data:text/javascript," + encodeURIComponent(`
+  export async function resolve(specifier, context, next) {
+    try { return await next(specifier, context); } catch (error) {
+      if (specifier.startsWith(".") || specifier.startsWith("/")) {
+        for (const suffix of [".ts", "/index.ts"]) {
+          try { return await next(specifier + suffix, context); } catch {}
+        }
+      }
+      throw error;
+    }
+  }`));
+
+const { buildBackupPackage } = await import("../src/backup-export.ts");
+const { zipStore } = await import("../src/backup-zip.ts");
 
 const OUT = "/tmp/openmos-backup-dryrun";
 const NOW = 1794096000000; // 2026-11-08T00:00:00Z，固定值让输出可复现

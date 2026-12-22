@@ -40,6 +40,8 @@ export interface AgendaFetchOptions {
   fetchImpl?: typeof fetch;
   // 管理员可配的可信域白名单（默认 null = 不启用）；重定向每一跳都适用。
   trustedDomains?: string[] | null;
+  // 429 / 5xx / 网络错误的重试（默认开启）。关掉的调用方自己决定重试口径。
+  retry?: boolean;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -139,6 +141,8 @@ export function assertSafeHttpsUrl(raw: string, trusted?: string[] | null): URL 
 // 刷新钩子；403 不重试。attempts 耗尽按错误分类抛 AgendaError。
 export async function agendaFetchRaw(url: URL, init: RequestInit, options: AgendaFetchOptions = {}): Promise<Response> {
   const doFetch = options.fetchImpl ?? fetch;
+  // retry: false 时"重试上限"就是 1：429 / 5xx / 网络错误当场按分类抛出。
+  const maxAttempts = options.retry === false ? 1 : AGENDA_FETCH_MAX_ATTEMPTS;
   let attempt = 0;
   let refreshed = false;
   for (;;) {
@@ -147,14 +151,14 @@ export async function agendaFetchRaw(url: URL, init: RequestInit, options: Agend
     try {
       response = await doFetch(url.toString(), init);
     } catch (error) {
-      if (attempt >= AGENDA_FETCH_MAX_ATTEMPTS) {
+      if (attempt >= maxAttempts) {
         throw new AgendaError(502, "network", "网络错误：" + (error instanceof Error ? error.message : "未知"));
       }
       await sleep(backoffDelay(attempt));
       continue;
     }
     if (response.status === 429) {
-      if (attempt >= AGENDA_FETCH_MAX_ATTEMPTS) {
+      if (attempt >= maxAttempts) {
         throw new AgendaError(429, "rate_limited", "对方限流，已按 Retry-After 重试仍被拒绝");
       }
       await sleep(retryAfterMs(response));
@@ -172,7 +176,7 @@ export async function agendaFetchRaw(url: URL, init: RequestInit, options: Agend
       throw new AgendaError(403, "forbidden", "权限不足");
     }
     if (response.status >= 500) {
-      if (attempt >= AGENDA_FETCH_MAX_ATTEMPTS) {
+      if (attempt >= maxAttempts) {
         throw new AgendaError(502, "server", "对方服务错误：HTTP " + response.status);
       }
       await sleep(backoffDelay(attempt));
@@ -206,15 +210,42 @@ export async function agendaFetchSafe(
   throw new AgendaError(502, "ssrf", "重定向次数超出上限");
 }
 
+// 读取响应体的字节数上限：先看 content-length，再按实际读到的字节封顶，
+// 超限立刻中止读取（不把整个响应读进内存）。
+export async function readBoundedBytes(
+  response: Response,
+  maximum = AGENDA_MAX_RESPONSE_BYTES,
+): Promise<Uint8Array> {
+  const declared = Number(response.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > maximum) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new AgendaError(413, "parse", "订阅内容过大");
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return new Uint8Array(0);
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maximum) throw new AgendaError(413, "parse", "订阅内容过大");
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  const joined = new Uint8Array(bytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return joined;
+}
+
 // 读取响应体并限制大小：先看 content-length，再按实际字节数封顶。
 export async function readBoundedText(response: Response): Promise<string> {
-  const declared = Number(response.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > AGENDA_MAX_RESPONSE_BYTES) {
-    throw new AgendaError(413, "parse", "订阅内容过大");
-  }
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength > AGENDA_MAX_RESPONSE_BYTES) {
-    throw new AgendaError(413, "parse", "订阅内容过大");
-  }
-  return new TextDecoder().decode(buffer);
+  return new TextDecoder().decode(await readBoundedBytes(response));
 }
