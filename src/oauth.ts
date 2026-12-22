@@ -435,6 +435,7 @@ export async function revokeTokenValue(env: Env, input: { token: string; clientI
 
 export interface McpAuth {
   ok: true;
+  oauth?: true;
   agentId: string;
   agentName: string;
   permissions: AgentPermissions;
@@ -464,6 +465,7 @@ export async function resolveOAuthAccessToken(env: Env, token: string, now: numb
 
   return {
     ok: true,
+    oauth: true,
     agentId: app.id,
     agentName: app.name,
     permissions: parsePermissions(app.permissions),

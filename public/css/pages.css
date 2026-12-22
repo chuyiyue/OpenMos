@@ -1068,3 +1068,35 @@ article.mcp-project-card .card-actions {
   font-family: var(--font-serif-title);
   font-weight: 400;
 }
+
+.cloudmail-dot {
+  display: inline-block;
+  inline-size: .5rem;
+  block-size: .5rem;
+  border-radius: 50%;
+  background: var(--text-3);
+  vertical-align: middle;
+}
+
+.cloudmail-dot.is-on { background: var(--success); }
+
+.cloudmail-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, .75rem);
+  min-block-size: 2rem;
+}
+
+.cloudmail-choice input { inline-size: auto; }
+.cloudmail-preview dd { margin-inline-start: 0; overflow-wrap: anywhere; }
+
+.cloudmail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: .75rem;
+  overflow-wrap: anywhere;
+}
+
+.cloudmail-row button { flex-shrink: 0; }

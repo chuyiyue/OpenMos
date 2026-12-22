@@ -1,3 +1,4 @@
+import { cleanCloudMail } from "./cloudmail/service";
 import {
   hashPassword,
   PBKDF2_ITERATIONS,
@@ -209,6 +210,7 @@ export default {
   },
 
   async scheduled(event: ScheduledEvent, env: Env, ctx: WaitCtx): Promise<void> {
+    ctx.waitUntil(cleanCloudMail(env.DB).catch(() => undefined));
     const now = event.scheduledTime || Date.now();
     // The trigger is hourly (wrangler.jsonc), the sweep runs at the interval
     // chosen in 功能设置. Between due runs this handler returns without

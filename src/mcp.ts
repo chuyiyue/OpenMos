@@ -2,6 +2,8 @@
 // bearer. Search and list never return endpoint or config; mcp_get does,
 // and only after the fetch audit row is written.
 
+import { boundedJson, CloudMailError } from "./cloudmail/transport";
+import { callCloudMail, cloudMailTools, isCloudMailToolName } from "./cloudmail/service";
 import { json } from "./http";
 import type { Env, WaitCtx } from "./env";
 import {
@@ -139,7 +141,7 @@ import { getTotpCodeForAgent, listTotpForAgent } from "./vault-totp";
 import { GuideError, listGuideForAgent } from "./vault-guide";
 import { callAgendaMcpTool } from "./agenda/mcp-tools";
 
-const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BODY_BYTES = 544 * 1024;
 
 const TOOLS = [
   {
@@ -1237,7 +1239,7 @@ async function listTools(request: Request, env: Env, id: unknown): Promise<Respo
   const auth = await authenticateMcp(env, token, Date.now());
   if (!auth.ok) return rpcError(id, -32001, auth.error, 401);
   const tools = TOOLS.filter((tool) => toolVisibleToAgent(tool.name, auth.permissions));
-  return rpcResult(id, { tools });
+  return rpcResult(id, { tools: [...tools, ...await cloudMailTools(env.DB, auth)] });
 }
 
 async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, params: unknown): Promise<Response> {
@@ -1251,6 +1253,9 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
   if (typeof name !== "string") return rpcError(id, -32602, "参数不正确");
   const record = args == null ? {} : args;
   if (typeof record !== "object" || Array.isArray(record)) return rpcError(id, -32602, "参数不正确");
+  const dynamic = toolPermissionOf(name) ? null :
+    await callCloudMail(env, auth, name, record as Record<string, unknown>);
+  if (dynamic) return dynamic.error ? toolResult(id, dynamic.error, true) : toolResult(id, dynamic.result);
   const fields = record as { query?: unknown; tag?: unknown; server_id?: unknown; name?: unknown };
   // 每次调用都按 (域, 操作, advanced) 复查，不靠 tools/list 的过滤结果。
   // 被拒也要在调用记录里留痕（沿用 mcp_fetch_audit，不新建表）。
@@ -2419,16 +2424,17 @@ async function readBody(
       return { ok: false, code: -32600, message: "请求格式不正确", status: 400 };
     }
   }
-  let text: string;
   try {
-    text = await request.text();
-  } catch {
-    return { ok: false, code: -32700, message: "解析失败", status: 400 };
-  }
-  if (text.length > MAX_BODY_BYTES) return { ok: false, code: -32600, message: "请求格式不正确", status: 400 };
-  try {
-    return { ok: true, value: JSON.parse(text) as unknown };
-  } catch {
+    let size = 0;
+    const value = await boundedJson(request, MAX_BODY_BYTES, (bytes) => { size = bytes; });
+    const envelope = value as { method?: unknown; params?: { name?: unknown } } | null;
+    if (size > 64 * 1024 && (envelope?.method !== "tools/call" ||
+      typeof envelope.params?.name !== "string" || !isCloudMailToolName(envelope.params.name) || toolPermissionOf(envelope.params.name))) {
+      return { ok: false, code: -32600, message: "请求格式不正确", status: 400 };
+    }
+    return { ok: true, value };
+  } catch (error) {
+    if (error instanceof CloudMailError) return { ok: false, code: -32600, message: "请求格式不正确", status: 400 };
     return { ok: false, code: -32700, message: "解析失败", status: 400 };
   }
 }

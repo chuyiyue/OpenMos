@@ -27,6 +27,7 @@ export const PERMISSION_DOMAINS = [
   "mcp",
   "skills",
   "api",
+  "external",
   "memory",
   "soul",
   "tasks",
@@ -88,7 +89,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function applyLegacyArray(items: unknown[], grants: AgentPermissions): void {
   for (const item of items) {
-    if (typeof item !== "string") continue;
+    if (typeof item !== "string" || item === "external") continue;
     if (item === "registry") {
       for (const domain of LEGACY_REGISTRY_EXPANSION) grants[domain] = { read: true, write: false };
       continue;
@@ -179,7 +180,7 @@ export function hasAdvanced(
 function legacyArrayToFullGrants(items: unknown[]): AgentPermissions {
   const grants = denyAllPermissions();
   for (const item of items) {
-    if (typeof item !== "string") continue;
+    if (typeof item !== "string" || item === "external") continue;
     if (item === "registry") {
       for (const domain of LEGACY_REGISTRY_EXPANSION) grants[domain] = { read: true, write: true };
       continue;

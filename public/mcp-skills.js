@@ -520,6 +520,7 @@
     return (
       '<div class="stack">' +
       groupedHtml("api", state.groups, store.items, apiCard, "点上方「添加 API」登记第一个") +
+      '<div class="stack" data-cloudmail></div>' +
       "</div>"
     );
   }
@@ -535,6 +536,7 @@
     document.querySelectorAll("[data-head-actions]").forEach(function (el) {
       el.hidden = el.getAttribute("data-head-actions") !== name;
     });
+    if (name === "api") window.OpenMosCloudMail();
     history.replaceState(null, "", "#" + name);
   }
 
@@ -615,6 +617,7 @@
       )
     );
     bind();
+    if (activeTab === "api") window.OpenMosCloudMail();
   }
 
   var bound = false;

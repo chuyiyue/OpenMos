@@ -615,6 +615,7 @@
     ["soul", "Soul"],
     ["tasks", "任务"],
     ["calendar", "日历"],
+    ["external", "外部执行", "按连接和操作授权的外部工具"],
     ["agenda", "日程聚合"],
     ["vault", "保险库"],
     ["machines", "云计算资源"],
@@ -662,7 +663,7 @@
           });
         } else if (domain === "soul_write_any") {
           out.advanced.soul_other.write = true;
-        } else if (domain !== "advanced" && out[domain]) {
+        } else if (domain !== "advanced" && domain !== "external" && out[domain]) {
           out[domain].read = true;
         }
       });

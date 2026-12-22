@@ -51,6 +51,8 @@ export interface Env {
   AI_MODEL?: string;
   // Optional. Seals TOTP secrets. Blank stores them with a plain: prefix.
   CONTENT_KEY?: string;
+  CLOUDMAIL_EGRESS_URL?: string;
+  CLOUDMAIL_EGRESS_TOKEN?: string;
   // Optional GitHub OAuth secrets. Missing either one hides every GitHub
   // entry point; the system keeps working with password login only.
   GITHUB_CLIENT_ID?: string;
