@@ -306,6 +306,7 @@
 
   var usageCounts = new Intl.NumberFormat("zh-CN");
   var usageCost = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
+  var USAGE_PERIOD_LABELS = { all: "全部", month: "近 30 天", week: "近 7 天" };
   var usageLabels = {
     totalTokens: "总 Token", totalCost: "估算费用（USD）", activeDays: "活跃天数",
     inputTokens: "输入 Token", outputTokens: "输出 Token", cacheReadTokens: "缓存读取 Token",
@@ -344,13 +345,14 @@
       ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "reasoningTokens"].map(function (field) {
         return vaultFact(usageLabels[field], usageCounts.format(stats.data.stats[field]));
       }).join("") + "</dl>" : C.emptyState("暂时无法获取汇总", "");
+    // 每日用量跟随上面选的汇总周期（服务端按 period 取 daily），标题同口径。
     return '<div class="stack">' + body +
-      usageRows("每日用量 · 近 30 天", usageResult.daily, false) +
-      usageRows("按模型 · 全部", usageResult.models, true) + "</div>";
+      usageRows("每日用量 · " + USAGE_PERIOD_LABELS[usageResult.period || "all"], usageResult.daily, false) +
+      usageRows("按模型 · " + USAGE_PERIOD_LABELS[usageResult.period || "all"], usageResult.models, true) + "</div>";
   }
 
   function usageSection() {
-    var periods = { all: "全部", month: "近 30 天", week: "近 7 天" };
+    var periods = USAGE_PERIOD_LABELS;
     var select = '<label>汇总周期<select data-usage-period' + (usagePending ? ' disabled' : '') + '>' + Object.keys(periods).map(function (period) {
       return '<option value="' + period + '"' + (usagePeriod === period ? " selected" : "") + ">" + periods[period] + "</option>";
     }).join("") + "</select></label>";
@@ -512,35 +514,19 @@
       "<label>状态<select name=\"status\"><option value=\"active\"" + (v.status === "active" ? " selected" : "") +
       ">启用</option><option value=\"paused\"" + (v.status !== "active" ? " selected" : "") + ">暂停</option></select></label>" +
       "<label>分组" + C.groupSelect("group_id", GROUPS || [], v.group_id || "") + "</label>" +
-      (item ? "<div><div>当前密钥</div><div data-gateway-secret role=\"status\">" +
-        (item.has_key ? "正在读取密钥" : "未填写") + "</div></div>" : "") +
       "<label>" + (item ? "替换密钥" : "密钥") +
-      "<input name=\"key\" data-secret-input maxlength=\"200\" placeholder=\"" + (item ? "留空保留当前密钥" : "") + "\" /></label>"
+      "<input name=\"key\" data-secret-input maxlength=\"200\" placeholder=\"" + (item ? "留空保留当前密钥" : "") + "\" /></label>" +
+      // 密钥不再在这个弹窗里展示：完整明文只在设置页的「模型网关密钥」分区，
+      // 这里只负责新建与替换（Roye 2026-12-23 口径）。
+      (item && item.has_key ? '<p class="subtle field-hint">已保存密钥，可在设置页的「模型网关密钥」里查看完整值并复制</p>' : "")
     );
-  }
-
-  async function loadGatewaySecret(ctrl, item) {
-    var field = ctrl.form.querySelector("[data-gateway-secret]");
-    field.textContent = "正在读取密钥";
-    try {
-      var result = await C.api("POST", "/api/vault/reveal", { kind: "gateway", id: item.id });
-      if (!ctrl.dialog.open) return;
-      var value = result.data && result.data.ok && result.data.reveal && result.data.reveal.value;
-      if (typeof value !== "string") throw new Error("读取失败");
-      field.innerHTML = value ? C.copyLine(value, "复制密钥") : "未填写";
-    } catch {
-      if (!ctrl.dialog.open) return;
-      field.innerHTML = '<button type="button" class="secondary">读取失败，重试</button>';
-      field.firstElementChild.addEventListener("click", function () { loadGatewaySecret(ctrl, item); });
-    }
   }
 
   function openGatewayDialog(item) {
     var editing = !!item;
     var ctrl = C.openFormDialog({
       title: editing ? "网关设置" : "添加网关",
-      bodyHtml: (editing ? C.manageInfoHead({ icon: "gateway", title: item.name, sub: "模型网关" }) : "") +
-        (editing && item.has_key ? C.credentialNotice() : "") + gatewayFields(item),
+      bodyHtml: (editing ? C.manageInfoHead({ icon: "gateway", title: item.name, sub: "模型网关" }) : "") + gatewayFields(item),
       actionsLeftHtml: editing ? '<button type="button" class="danger" data-confirm-delete data-delete-effect="保存的凭据会随此记录删除" data-vact="delete" data-kind="gateway" data-id="' +
         C.escapeHtml(item.id) + '">删除</button>' : "",
       submitLabel: editing ? "保存" : "添加",
@@ -567,7 +553,6 @@
       },
     });
     wireManage(ctrl);
-    if (editing && item.has_key) loadGatewaySecret(ctrl, item);
   }
 
   function deleteVaultItem(kind, item) {

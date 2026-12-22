@@ -158,7 +158,6 @@ const misubStored = {
       name: "向量 MiSub",
       base_url: "https://misub.example.test",
       token_enc: tokenEnc,
-      token_tail: MISUB_TOKEN.slice(-4),
       refresh_enabled: false,
       auto_interval_hours: 0,
       last_test_at: 0,

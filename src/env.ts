@@ -49,6 +49,8 @@ export interface Env {
   ADMIN_PASSWORD?: string;
   // Optional Worker var/secret. Blank falls back to the built-in model.
   AI_MODEL?: string;
+  // 模型用量展示的 tokens.ci 账号名。Blank/illegal falls back to chuyiyue.
+  TOKENS_CI_USER?: string;
   // Optional. Seals TOTP secrets. Blank stores them with a plain: prefix.
   CONTENT_KEY?: string;
   // Optional GitHub OAuth secrets. Missing either one hides every GitHub

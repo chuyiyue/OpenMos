@@ -9,7 +9,7 @@
 - **外壳先行。** 每个业务页都有同一套侧栏和顶栏。导航从 `public/registry.js` 读出，由 `public/shell.js` 画进空的 `nav.sidebar-nav`，页面 HTML 不手写导航链接。
 - **类名平移。** 沿用 SMSinBox 的 `.app-layout`、`.sidebar`、`.sidebar-nav`、`.sidebar-devices`、`.sidebar-footer`、`.main`、`.topbar`、`.page`、`.card`、`.panel`、`.callout`、`.empty-state`、`.status-indicator`。侧栏里的 Agent 轨复用 `.device-link`，避免另起一套轨。
 - **主题由 token 驱动。** 共用变量沿用 SMSinBox 的名称与语义，浮层、表单和焦点使用各自的 token。浅色是暖纸，深色是本征灰（Eigengrau，`#16161D` 锚点）蓝紫色相四档阶梯——背景/卡片/浮层/悬浮态各一档，陶土用于品牌标志、主按钮家族和焦点色相。导航选中项使用中性色底与主文字色。侧栏跟随主题，不拼色，没有渐变，没有彩色装饰条。
-- **扁平、可复制。** 关键字段直接铺在卡片上，不用折叠面板藏内容，不用 `alert`、`confirm`、`prompt` 或 `<select>`。按 2026-11-13 已落地的决策，服务商凭据、MiSub 令牌、邮箱密钥、SSH 密码与私钥、保险库条目、模型网关凭据、边缘 API 令牌、备份凭据及 TOTP 弹窗中的凭据，按界面明文展示并可点击复制，或在编辑时通过 reveal 预填明文。机器卡片上的 Worker 令牌仅显示末四位。
+- **扁平、可复制。** 关键字段直接铺在卡片上，不用折叠面板藏内容，不用 `alert`、`confirm`、`prompt` 或 `<select>`。按 2026-11-13 已落地的决策，服务商凭据、MiSub 令牌、邮箱密钥、SSH 密码与私钥、保险库条目、模型网关凭据、边缘 API 令牌、备份凭据及 TOTP 弹窗中的凭据，按界面明文展示并可点击复制，或在编辑时通过 reveal 预填明文。机器卡片上的 Worker 令牌同样全量明文展示并可复制。
 - **空状态与有数据同时在场。** 每页主列表用静态示例画成真实卡片；列表之外另有一块此刻为空的区域，空态文案说明这里以后会出现什么。
 - **整页加载。** 注册表里的 `script` 字段记下该页脚本，供以后做成 SMSinBox 那种壳内换页。这一阶段每个 HTML 自己引入脚本，点击导航是一次完整跳转。
 
@@ -196,24 +196,28 @@
 
 ### 4.8 MCP `/mcp.html`
 
-- filesystem（stdio，12 个工具，在线）、github（http，8，在线）、browser（sse，5，离线）。入口地址直接写在卡片上。
-- 这一页不出现令牌。令牌只在设置里以末四位出现。
+- 注册表卡片（MCP / Skills / API 三个页签），接入地址用 `data-endpoint-copy` 整串展示并可复制。
+- 这一页不出现 Agent 令牌。令牌只在 Agent 管理弹窗的「接入地址」里出现，完整值加一键复制。
 - 「待批准」空态。
 
 ### 4.9 保险库 `/vault.html`
 
-- 三条：模型网关密钥、部署令牌、设备恢复码。
-- 每条只渲染末四位，格式是 `•••• ` 加四个字符，例如 `•••• 91f2`。脚本里只有 `tail` 字段，没有完整密钥。
-- 「末四位」一列带复制按钮，复制的字符串与屏幕上相同。
+- 页签：保险库 / 验证码 / 模型网关。条目与模型网关共用一套分组池。
+- 条目卡片只显示名称；密码在管理弹窗里经 `/api/vault/reveal` 取回后全量明文展示，点击复制，写入访问记录。
+- 模型网关卡片只显示名称、端点、状态；密钥在管理弹窗里全量明文展示并可复制，卡片与列表完全不出现密钥。
+- 模型用量来自 tokens.ci，由 Worker 服务端拉取并缓存后展示。
 - 「回收站」空态。
 
 ### 4.10 设置 `/settings.html`
 
-三块都展开，不用标签页互相遮挡。
+五个分区，左侧锚点导航，右侧全部展开，不用标签页互相遮挡。
 
-- **工作区**：名称、区域、操作者。
-- **MCP 设置**：聚合入口 `https://openmos.example/mcp`（可复制）、访问令牌只显示 `•••• 88c0`、已登记服务列表（与 MCP 页同一组服务，状态用已启用 / 已停用）。
-- **授权设备**：管理员的 Mac（末四位 `3F2A`）、工作室 iPad（末四位 `90C1`）。平台、最近在线、脱敏标识都直接可见。
+- **管理员账号**：用户名、改密码、GitHub 登录绑定、两步验证。
+- **会话管理**：当前会话与历史会话，按最近活动排序。
+- **功能设置**：定时任务频率、侧边栏自动展示上限。
+- **同步与备份**：GitHub / WebDAV 目标，凭据经 reveal 预填明文并可编辑。
+- **系统信息**：版本、数据库、定时任务与记忆向量状态。
+- **模型网关密钥**：管理员登录后，每个网关的完整密钥在这里全量明文展示，一键复制并给出可见反馈；列表与网关卡片不出现密钥。
 - **待批准**空态。
 
 ### 4.11 登录 `/login.html`
@@ -345,17 +349,21 @@ GET /api/health
 | `GET /api/skills` | `skills.js` | `id` `name` `version` `source` `used` `status` |
 | `GET /api/tasks` | `tasks.js` | `id` `title` `from` `to` `status` `updated` |
 | `GET /api/mcp` | `mcp.js` 与设置里的服务列表 | `id` `name` `transport` `tools` `status` `endpoint` |
-| `GET /api/vault` | `vault.js` | `id` `name` `kind` `tail` `updated`。响应里禁止出现完整密钥 |
-| `GET /api/settings` | `settings.js` | `workspace`、`mcp.endpoint`、`mcp.tokenTail`、`devices[]`（`name` `platform` `seen` `tail` `status`） |
+| `GET /api/vault/entries` | `vault.js` | `id` `name` `url` `username` `has_password` `note` `group_id` `updated_at`。响应里禁止出现密码明文 |
+| `GET /api/vault/gateways` | `vault.js` | `id` `name` `base_url` `status` `group_id` `has_key` `updated_at`。响应里禁止出现密钥明文 |
+| `POST /api/vault/reveal` | `vault.js` | `kind`（`entry` / `gateway` / `totp`）+ `id`，返回完整明文；先写 `vault_access_log` 与 oplog 再解密 |
+| `GET /api/vault/gateway-usage` | `vault.js` | `username`、`stats`、`daily`、`models`，来自 tokens.ci 的服务端缓存 |
+| `GET /api/settings` | `settings.js` | `cron_interval_hours`、`sidebar_pin_limit` 等功能设置项 |
 | `POST /api/auth/login` | `login.js` | 见第 11 节。成功 `{ "ok": true }` 并写 Cookie |
 | `POST /api/auth/logout` | `shell.js` | 删除当前会话并清 Cookie |
 | `GET /api/auth/me` | `common.js` | 已登录 `{ "ok": true, "username" }` |
 
-脱敏约定：
+凭据展示约定（2026-12-23 Roye 口径）：
 
-- 前端源码只保存 `tail`（恰好 4 个字符）。`HiveCommon.maskTail` 渲染成 `•••• ` 加这四位。
-- 列表、设置、复制按钮三条路径都走这个函数。复制结果等于屏幕上的脱敏串，不是还原后的密钥。
-- 接口即使将来持有完整值，列表响应也只给 `tail`。详情若必须展示完整值，要单独的显式操作，不能当成列表的默认字段。这一阶段没有这条路径。
+- 凭据本来就是给人复制的：加密存储，解密后全量明文展示，一键复制并给出可见反馈。
+- 任何地方都不再做「末四位」「打码」「`•••• xxxx`」这类半截展示；历史 `tail` / `*_tail` 列已在迁移中删除。
+- 列表与卡片的公开视图只带 `has_password` / `has_key` / `has_api_token` 这类存在位；完整明文只经受审计的 reveal 接口取得，且只在管理员已登录的面板里渲染。
+- 每次 reveal 先写访问记录（写不进就不返回明文），界面在凭据区给一条「明文显示 + 写入访问记录」的一次性提示。
 
 空数组要走已经写好的空态，而不是留一块空白。各页「待接入 / 已释放 / 冲突 / 草稿 / 待审核 / 失败队列 / 待批准 / 回收站」就是这些空态的落点。
 
@@ -363,7 +371,7 @@ GET /api/health
 
 界面语言是简体中文。术语 Agent、Soul、Skills、MCP、API Key、Token 保留英文，不另造译名。
 
-面向界面和 README 里对使用者说的句子：最后一句的最后一个字后面不加句号。前面的句子保留句号。例如保险库导语是「密钥与令牌只显示末四位。完整值不进入页面」。按钮用动词或名词，不加句号，例如「登录」「复制」「复制末四位」。
+面向界面和 README 里对使用者说的句子：最后一句的最后一个字后面不加句号。前面的句子保留句号。例如保险库导语是「条目与网关共用一套分组。密钥在设置面板里全量展示并可复制」。按钮用动词或名词，不加句号，例如「登录」「复制密钥」「保存」。
 
 空态先说现状，再说以后这里会出现什么，不写致歉，也不用感叹号。
 

@@ -1,14 +1,31 @@
+// 模型用量：服务端从 tokens.ci 的公开只读接口拉取，浏览器不直连。
+//
+// tokens.ci 的口径（协调员 2026-12-23 实测）：无 API key，
+// GET /api/v1/users/:user（period=all 默认）、/stats?period=week|month、
+// /daily?period=month、/models。结果缓存 60 秒，限流 60 次/分钟/IP。
+//
+// 出站纪律：单次 4 秒超时、响应上限 256 KB、重定向直接失败、失败不重试
+// （只有缓存过期后的下一次面板请求会再拉一次）。拉不到就给上次数据并标
+// stale，或者给空态；绝不编造数字。
+//
+// 账号名走 Worker 变量 TOKENS_CI_USER 覆盖，缺省 chuyiyue——
+// 与 ADMIN_USERNAME 同一写法，面板之外不需要改动代码。
+
 import { readBoundedBytes } from "./agenda/http";
+import type { Env } from "./env";
 import { json, methodNotAllowed } from "./http";
 
-const USERNAME = "chuyiyue";
-const BASE_URL = `https://tokens.ci/api/v1/users/${USERNAME}`;
+const DEFAULT_USERNAME = "chuyiyue";
+const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const CACHE_MS = 60_000;
 const TIMEOUT_MS = 4_000;
 const MAX_RESPONSE_BYTES = 256 * 1024;
+// 周期只有三种，每种的三个小节各一条缓存；上限防键泄漏时无界增长。
+const CACHE_LIMIT = 24;
 const STAT_FIELDS = ["totalTokens", "totalCost", "inputTokens", "outputTokens",
   "cacheReadTokens", "cacheWriteTokens", "reasoningTokens", "activeDays"] as const;
 
+type Period = "all" | "week" | "month";
 type Section = "stats" | "daily" | "models";
 type Snapshot = {
   updatedAt: string | null;
@@ -60,9 +77,16 @@ async function refresh(url: string, section: Section, entry: CacheEntry): Promis
   try {
     const response = await fetch(url, {
       headers: { accept: "application/json" },
-      redirect: "error",
+      // 不跟随重定向：tokens.ci 的只读接口不该跳走，跳走就当失败，
+      // 免得把跳转页或别处的 JSON 当成用量。workerd 的 "error" 需要
+      // fetch_redirect_error 兼容标志，项目统一用 "manual"。
+      redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error("Usage redirect rejected");
+    }
     if (!response.ok) {
       if (response.status === 404) entry.data = null;
       if (response.status === 429) {
@@ -84,13 +108,17 @@ async function refresh(url: string, section: Section, entry: CacheEntry): Promis
   return { data: entry.data, stale: entry.stale };
 }
 
-async function snapshot(section: Section, period: string): Promise<Result> {
-  const suffix = section === "daily" ? "/daily?period=month"
-    : section === "models" ? "/models"
-    : period === "all" ? "" : `/stats?period=${period}`;
-  const url = BASE_URL + suffix;
+function sectionUrl(base: string, section: Section, period: Period): string {
+  if (section === "daily") return base + "/daily?period=" + period;
+  if (section === "models") return base + "/models";
+  return period === "all" ? base : base + "/stats?period=" + period;
+}
+
+async function snapshot(base: string, section: Section, period: Period): Promise<Result> {
+  const url = sectionUrl(base, section, period);
   let entry = cache.get(url);
   if (!entry) {
+    if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
     entry = { data: null, stale: false, expiresAt: 0 };
     cache.set(url, entry);
   }
@@ -105,16 +133,34 @@ async function snapshot(section: Section, period: string): Promise<Result> {
   }
 }
 
-export async function handleGatewayUsage(request: Request): Promise<Response> {
-  if (request.method !== "GET") return methodNotAllowed("GET");
+// 缓存存在模块作用域里（一次 Worker isolate 一份）。向量要按周期分别验证
+// 首轮、60 秒内复用与「过期后刷新失败」三条路径，需要显式清空与过期；
+// 线上没有调用方。
+export function resetUsageCache(): void {
+  cache.clear();
+}
+
+export function expireUsageCacheForTests(): void {
+  for (const entry of cache.values()) entry.expiresAt = 0;
+}
+
+function usageUsername(env: Env): string {
+  const raw = typeof env.TOKENS_CI_USER === "string" ? env.TOKENS_CI_USER.trim() : "";
+  return raw && USERNAME_PATTERN.test(raw) ? raw : DEFAULT_USERNAME;
+}
+
+export async function handleGatewayUsage(request: Request, env: Env): Promise<Response> {
+  if (request.method.toUpperCase() !== "GET") return methodNotAllowed("GET");
   const period = new URL(request.url).searchParams.get("period") ?? "all";
   if (period !== "week" && period !== "month" && period !== "all") {
     return json({ ok: false, error: "用量周期不正确" }, 400);
   }
+  const username = usageUsername(env);
+  const base = "https://tokens.ci/api/v1/users/" + encodeURIComponent(username);
   const [stats, daily, models] = await Promise.all([
-    snapshot("stats", period),
-    snapshot("daily", "month"),
-    snapshot("models", "all"),
+    snapshot(base, "stats", period),
+    snapshot(base, "daily", period),
+    snapshot(base, "models", period),
   ]);
-  return json({ ok: true, username: USERNAME, stats, daily, models });
+  return json({ ok: true, username, period, stats, daily, models });
 }

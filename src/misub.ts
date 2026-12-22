@@ -1060,6 +1060,7 @@ export async function fetchMisubLists(conn: MisubConnectionHandle): Promise<Misu
     }
   }
   return {
+      config: { base_url: conn.base_url, refresh_enabled: conn.refresh_enabled },
       fetched_at: Date.now(),
       overview: {
         subscriptions: subscriptions.length,

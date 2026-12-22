@@ -165,8 +165,8 @@ function call(path, authed, method) {
 
   // 补上 webdav 目标后能读出密码明文。
   db.raw.prepare(TARGET_SQL).run(
-    "webdav", 1, "", "", "", "", "", "",
-    "https://dav.example.test/", "davuser", wdEnc, WD_PASS.slice(-4), "openmos", 0, 1, "", "", 1, 1,
+    "webdav", 1, "", "", "", "", "",
+    "https://dav.example.test/", "davuser", wdEnc, "openmos", 0, 1, "", "", 1, 1,
   );
   const wd = await call("/api/backup/targets/webdav/reveal", true);
   eq("backup reveal webdav 状态", wd.status, 200);

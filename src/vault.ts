@@ -242,7 +242,6 @@ export function entryPublic(row: VaultEntryRow): Record<string, unknown> {
     has_password: row.password_enc !== "",
     note: row.note,
     group_id: row.group_id ?? null,
-    has_password: row.password_enc !== "",
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

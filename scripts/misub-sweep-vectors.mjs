@@ -93,7 +93,6 @@ function connection(partial) {
     name: partial.name || partial.id,
     base_url: partial.base_url,
     token_enc: tokenEnc,
-    token_tail: "1234",
     refresh_enabled: false,
     last_test_at: 0,
     last_test_ok: true,

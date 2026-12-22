@@ -985,7 +985,7 @@ const TOOLS = [
   },
   {
     name: "vault_get_gateway",
-    description: "按 gateway_id 或 name 读取一个模型网关的端点与公开字段",
+    description: "按 gateway_id 或 name 取一个模型网关并回密钥明文。放行前先写一条访问记录（审计失败就不返回明文），与面板「查看」同一条路径。只在当前任务确实需要调用该网关时调用，不要把密钥写入记忆、日志或文件",
     inputSchema: {
       type: "object",
       properties: {
@@ -2130,7 +2130,8 @@ async function callVaultTool(
       const given = (argString(args, "gateway_id") ?? "") || (argString(args, "name") ?? "");
       return toolResult(id, given.trim() ? "网关不存在" : "请提供 gateway_id 或 name", true);
     }
-    return toolResult(id, { gateway: gatewayPublic(row) });
+    const revealed = await revealSecret(env.DB, env, { kind: "gateway", id: row.id }, now, { panel: agentName, agent: agentName });
+    return toolResult(id, { gateway: { ...gatewayPublic(row), key: revealed.value } });
   }
 
   if (name === "vault_create_entry") {

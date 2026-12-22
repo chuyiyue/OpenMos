@@ -97,10 +97,6 @@ async function sealOAuthToken(env: Env, token: string): Promise<string | null> {
   return sealString(key, token);
 }
 
-function tailOf(token: string): string {
-  return token.length > 4 ? "…" + token.slice(-4) : "…";
-}
-
 // ---- 审计 -----------------------------------------------------------------
 
 export interface OAuthAuditEntry {
@@ -358,7 +354,7 @@ export async function exchangeAuthorizationCode(
     clientId: input.clientId,
     appId: app.id,
     appName: app.name,
-    detail: "access " + tailOf(grant.accessToken),
+    detail: "access token 已签发",
   });
   return grant;
 }
@@ -405,7 +401,7 @@ export async function rotateRefreshToken(
     clientId: input.clientId,
     appId: app.id,
     appName: app.name,
-    detail: "access " + tailOf(grant.accessToken),
+    detail: "access token 已签发",
   });
   return grant;
 }
@@ -427,7 +423,7 @@ export async function revokeTokenValue(env: Env, input: { token: string; clientI
     clientId: app.client_id,
     appId: app.id,
     appName: app.name,
-    detail: row.kind + " " + tailOf(input.token),
+    detail: row.kind + " token 已撤销",
   });
 }
 

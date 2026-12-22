@@ -71,6 +71,12 @@
       github: { loading: false, loaded: false },
       webdav: { loading: false, loaded: false },
     },
+    // 模型网关密钥：列表 + 每个网关 reveal 回来的明文。明文只在管理员已
+    // 登录的这条设置分区里存在，页签列表与卡片都不带。
+    gateways: null,
+    gatewaysPending: true,
+    gatewaysError: "",
+    gatewayKeys: {},
     busy: false,
     focus: "",
     focusSelect: false,
@@ -593,6 +599,101 @@
     if (state.systemError) return "读取失败";
     if (!state.system) return "读取中…";
     return render(state.system);
+  }
+
+  // 模型网关密钥：Roye 2026-12-23 口径——密钥就是给人复制的，这里全量明文
+  // 展示 + 一键复制。只有管理员已登录的设置分区能看到，网关页签的列表与
+  // 卡片只带名称、端点、状态。取明文走 /api/vault/reveal，每次先写访问记录。
+  function gatewayKeyValue(gateway) {
+    if (!gateway.has_key) return '<p class="subtle">未填写密钥</p>';
+    var entry = state.gatewayKeys[gateway.id];
+    if (!entry) {
+      ensureGatewayKey(gateway.id);
+      return '<p class="subtle" data-gateway-key-status="' + C.escapeHtml(gateway.id) + '">正在读取密钥…</p>';
+    }
+    if (entry.status === "loading") {
+      return '<p class="subtle" data-gateway-key-status="' + C.escapeHtml(gateway.id) + '">正在读取密钥…</p>';
+    }
+    if (entry.status === "error") {
+      return '<div class="row-actions"><p class="field-error">读取失败</p>' +
+        '<button type="button" class="secondary" data-gateway-key-retry="' + C.escapeHtml(gateway.id) + '">重试</button></div>';
+    }
+    if (!entry.value) return '<p class="subtle">未填写密钥</p>';
+    return C.copyLine(entry.value, "复制密钥");
+  }
+
+  function gatewayPanel() {
+    if (state.gatewaysPending) return '<p class="subtle">正在加载模型网关…</p>';
+    if (state.gatewaysError) {
+      return '<div class="row-actions"><p class="field-error">' + C.escapeHtml(state.gatewaysError) + "</p>" +
+        '<button type="button" class="secondary" data-gateway-key-reload>重新加载</button></div>';
+    }
+    if (!state.gateways || !state.gateways.length) {
+      return C.emptyState("还没有网关", "在保险库的模型网关页签里添加网关后，密钥会出现在这里");
+    }
+    return (
+      C.credentialNotice() +
+      '<div class="stack">' +
+      state.gateways.map(function (gateway) {
+        var facts = [
+          ["端点", gateway.base_url ? C.escapeHtml(gateway.base_url) : "未填写"],
+          ["状态", gateway.status === "active" ? "启用" : "暂停"],
+          ["密钥", gatewayKeyValue(gateway)],
+        ];
+        return C.record({
+          id: "gateway-key-" + gateway.id,
+          icon: "gateway",
+          title: gateway.name,
+          status: gateway.status,
+          facts: facts,
+        });
+      }).join("") +
+      "</div>"
+    );
+  }
+
+  function paintGatewayPanel() {
+    var section = document.getElementById("gateway-panel");
+    if (!section) return;
+    var slot = section.querySelector(".settings-section-content");
+    if (slot) slot.innerHTML = gatewayPanel();
+  }
+
+  function ensureGatewayKey(id) {
+    var entry = state.gatewayKeys[id];
+    if (entry && (entry.status === "loading" || entry.status === "ok")) return;
+    state.gatewayKeys[id] = { status: "loading", value: "" };
+    C.api("POST", "/api/vault/reveal", { kind: "gateway", id: id }).then(function (result) {
+      if (loggedOut(result)) return;
+      var value = result.data && result.data.ok && result.data.reveal ? result.data.reveal.value : null;
+      state.gatewayKeys[id] = typeof value === "string"
+        ? { status: "ok", value: value }
+        : { status: "error", value: "" };
+      paintGatewayPanel();
+    }).catch(function () {
+      state.gatewayKeys[id] = { status: "error", value: "" };
+      paintGatewayPanel();
+    });
+  }
+
+  function loadGateways() {
+    C.api("GET", "/api/vault/gateways").then(function (result) {
+      if (loggedOut(result)) return;
+      state.gatewaysPending = false;
+      if (result.data && result.data.ok && Array.isArray(result.data.gateways)) {
+        state.gateways = result.data.gateways;
+        state.gatewaysError = "";
+      } else {
+        state.gateways = null;
+        state.gatewaysError = (result.data && result.data.error) || "暂时无法读取模型网关";
+      }
+      render();
+    }).catch(function () {
+      state.gatewaysPending = false;
+      state.gateways = null;
+      state.gatewaysError = "暂时无法读取模型网关";
+      render();
+    });
   }
 
   function systemPanel() {
@@ -1418,7 +1519,7 @@
     });
     var keepAnchor = anchor &&
       Math.abs(anchor.getBoundingClientRect().top - parseFloat(getComputedStyle(anchor).scrollMarginTop)) <= 1;
-    [accountPanel, sessionsPanel, featuresPanel, backupPanel, systemPanel].forEach(function (renderPanel, index) {
+    [accountPanel, sessionsPanel, featuresPanel, backupPanel, gatewayPanel, systemPanel].forEach(function (renderPanel, index) {
       settingsSections[index].querySelector(".settings-section-content").innerHTML = renderPanel();
     });
     if (keepAnchor) anchor.scrollIntoView();
@@ -1502,6 +1603,20 @@
     var target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest(".confirm-panel") || target.closest("[data-copy]")) return;
+    var keyRetry = target.closest("[data-gateway-key-retry]");
+    if (keyRetry) {
+      delete state.gatewayKeys[keyRetry.getAttribute("data-gateway-key-retry")];
+      ensureGatewayKey(keyRetry.getAttribute("data-gateway-key-retry"));
+      paintGatewayPanel();
+      return;
+    }
+    if (target.closest("[data-gateway-key-reload]")) {
+      state.gatewaysPending = true;
+      state.gatewayKeys = {};
+      paintGatewayPanel();
+      loadGateways();
+      return;
+    }
     var control = target.closest("[data-action]");
     if (!control || state.busy) return;
     var action = control.getAttribute("data-action");
@@ -2231,12 +2346,16 @@
     state.sessionsPending = true;
     state.featuresPending = true;
     state.backupPending = true;
+    state.gatewaysPending = true;
+    state.gatewaysError = "";
+    state.gatewayKeys = {};
     render();
     loadSystem();
     loadAccount(token);
     loadSessions(token);
     loadFeatures(token);
     loadBackup(token);
+    loadGateways();
   }
 
   // 手动保存的同类设置：离开页面前提醒还没提交的改动
