@@ -78,7 +78,7 @@ export function isOperation(value: string): value is Operation {
 // 管理员勾的是分类，服务端展开成逐操作授权后照旧存储和校验。
 // root = 该分类要不要管理员角色；body = 正文（full=1）跟随这个分类。
 export const permissionClasses = {
-  read_account: { root: false, body: false,
+  read_account: { root: false, body: true,
     operations: ["identity", "list_accounts", "list_email"] },
   read_admin_mail: { root: true, body: true,
     operations: ["list_all_email"] },

@@ -5,7 +5,7 @@ import { toolPermissionOf } from "../tool-permissions";
 import { panelActor } from "../oplog";
 import { cleanCloudMail, listCloudMailAddresses, rows, testCloudMail, type Connection } from "./service";
 import {
-  asRecord, bodyGrantNames, isPermissionClass, operationNames, operations, permissionClassLabels,
+  asRecord, bodyGrantNames, bodyGrantOf, isPermissionClass, operationNames, operations, permissionClassLabels,
   permissionClassNames, permissionClasses, classOfOperation,
 } from "./template";
 import { cloudMailBase, CloudMailError } from "./transport";
@@ -23,8 +23,10 @@ const ALIAS = /^[a-z][a-z0-9-]{0,23}$/;
 function expandGrant(operation: string): string[] {
   if (isPermissionClass(operation)) {
     const keys = permissionClasses[operation].operations as readonly string[];
-    // 正文跟随只读类：这一类带正文就把它自己那条 :full 一起授权
-    return [...keys, ...(permissionClasses[operation].body ? [keys[0] + ":full"] : [])];
+    // 正文跟随只读类：这一类带正文就把类里的正文操作（list_email / list_all_email）
+    // 各自那条 :full 一起授权，不能按 keys[0] 取——那会拼出 identity:full 这种不存在的授权。
+    if (!permissionClasses[operation].body) return [...keys];
+    return [...keys, ...keys.filter((key) => bodyGrantOf[key]).map((key) => bodyGrantOf[key])];
   }
   if (!/:full$/.test(operation)) return [operation];
   // 单独一条正文授权照旧保留：执行层认 list_email:full / list_all_email:full，

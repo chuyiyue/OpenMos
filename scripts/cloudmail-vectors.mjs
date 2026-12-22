@@ -262,7 +262,9 @@ try {
   const byClass = await admin("POST", "", { ...config, alias: undefined, name: "分类授权",
     grants: [{ agent: "agent", operation: "read_account" }] });
   check("按分类保存成功", byClass.ok);
-  check("只读类展开成三个操作", opsOf(byClass.id), ["identity", "list_accounts", "list_email"]);
+  check("只读类展开成三个操作并带上正文授权", opsOf(byClass.id),
+    ["identity", "list_accounts", "list_email", "list_email:full"]);
+  check("只读类不会拼出不存在的 identity:full", opsOf(byClass.id).includes("identity:full"), false);
   // 删掉其它连接的授权，只留这一条，工具名就只来自它
   const readOnlyTools = (await (async () => {
     sqlite.prepare("DELETE FROM cloudmail_grants WHERE connection_id<>?").run(byClass.id);
@@ -289,7 +291,8 @@ try {
   const readClassSaved = await admin("POST", "", { ...config, alias: undefined, name: "新整类",
     base: "https://fixture.example.com/api", grants: [{ agent: "agent", operation: "read_account" }] });
   check("旧整类与按分类保存的授权等价", [legacyOps, opsOf(readClassSaved.id)],
-    [["identity", "list_accounts", "list_email", "list_email:full"], ["identity", "list_accounts", "list_email"]]);
+    [["identity", "list_accounts", "list_email", "list_email:full"],
+      ["identity", "list_accounts", "list_email", "list_email:full"]]);
   await admin("DELETE", "/connections/" + legacySame.id);
   await admin("DELETE", "/connections/" + readClassSaved.id);
   check("旧整类里单独的正文授权保存后不丢",
@@ -317,6 +320,24 @@ try {
   sqlite.prepare("INSERT INTO cloudmail_grants VALUES (?,?,?)").run(byClass.id, "agent", "list_email:full");
   check("补回正文授权后能读正文", (await rpc("tools/call", { name: byClassAlias + "_list_email", arguments: { accountId: 7, full: 1 } }))
     .result.structuredContent.data.list.length, 1);
+  // 界面保存 -> 落库 -> 读正文，一条链路断言：面板勾的是分类名（public/mcp-skills-cloudmail.js
+  // 的 classGrants 只提交 { agent, operation: 分类名 }，不发正文行），正文只能由「只读账号
+  // 邮箱」这一类的展开带出来。这里按面板的真实提交体走一遍，不手工补 :full。
+  const fromPanel = await admin("POST", "", { ...config, alias: undefined, name: "界面勾只读",
+    grants: [{ agent: "agent", operation: "read_account" }] });
+  check("界面只提交分类名也能保存", fromPanel.ok);
+  check("界面勾只读账号邮箱后正文授权落库", opsOf(fromPanel.id), ["identity", "list_accounts", "list_email", "list_email:full"]);
+  // 只留这一条连接的授权：工具名与执行层答复都只反映面板勾的这一类
+  sqlite.prepare("DELETE FROM cloudmail_grants WHERE connection_id<>?").run(fromPanel.id);
+  const panelAlias = sqlite.prepare("SELECT alias FROM cloudmail_connections WHERE id=?").get(fromPanel.id).alias;
+  const panelBody = await rpc("tools/call", { name: panelAlias + "_list_email", arguments: { accountId: 7, full: 1 } });
+  check("界面勾完 full=1 真的返回正文", panelBody.result.structuredContent.data.list[0].text, BODY);
+  const panelPlain = await rpc("tools/call", { name: panelAlias + "_list_email", arguments: { accountId: 7 } });
+  check("同一连接 full=0 只给摘要", JSON.stringify(panelPlain.result.structuredContent).includes(BODY), false);
+  // 分类只对提交它的 Agent 生效：另一个 Agent 不进这一格，也就没有工具
+  const panelView = (await admin()).grantsByClass.find((item) => item.connection_id === fromPanel.id).cells;
+  check("分类授权只落给提交的 Agent", [panelView.agent.read_account, Object.keys(panelView)], [true, ["agent"]]);
+  await admin("DELETE", "/connections/" + fromPanel.id);
   await admin("DELETE", "/connections/" + byClass.id);
   await admin("DELETE", "/connections/" + adminMailId);
   await admin("DELETE", "/connections/" + editUserId);
@@ -350,7 +371,16 @@ try {
       { agent: "agent", operation: "list_accounts" }],
     version: sqlite.prepare("SELECT version FROM cloudmail_connections WHERE id=?").get(legacyPlain.id).version,
   });
-  check("补齐三类操作后整类勾上", fullRead.ok && (await admin()).grantsByClass
+  // 补齐三条操作、但没补正文授权：只读类要连正文一起齐才算整类勾上，
+  // 所以这里仍是未勾——不把「没正文」画成「有正文」。
+  check("补齐三条操作但缺正文，仍不算整类勾上", fullRead.ok && (await admin()).grantsByClass
+    .find((item) => item.connection_id === legacyPlain.id).cells.agent.read_account, false);
+  const fullBody = await admin("PUT", "/connections/" + legacyPlain.id, {
+    ...config, alias: undefined, name: "旧逐操作无正文", password: "",
+    grants: ["identity", "list_accounts", "list_email", "list_email:full"].map((operation) => ({ agent: "agent", operation })),
+    version: sqlite.prepare("SELECT version FROM cloudmail_connections WHERE id=?").get(legacyPlain.id).version,
+  });
+  check("补齐正文授权后整类勾上", fullBody.ok && (await admin()).grantsByClass
     .find((item) => item.connection_id === legacyPlain.id).cells.agent.read_account, true);
   // ---- 迁移：旧库的地址与授权迁移后不丢、不扩 ----
   const legacyDb = new DatabaseSync(":memory:");
