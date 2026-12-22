@@ -917,7 +917,7 @@ const TOOLS = [
   },
   {
     name: "vault_list_entries",
-    description: "列出保险库的账号密码条目（名称、网址、账号、密码末四位、备注、分组），不含密码明文",
+    description: "列出保险库的账号密码条目（名称、网址、账号、有无密码、备注、分组），不含密码明文",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -934,7 +934,7 @@ const TOOLS = [
   },
   {
     name: "vault_create_entry",
-    description: "新建一条保险库账号密码条目，字段与校验与面板新建一致（密码密封保存，只回末四位）",
+    description: "新建一条保险库账号密码条目，字段与校验与面板新建一致（密码密封保存，只回公开字段）",
     inputSchema: {
       type: "object",
       properties: {
@@ -980,12 +980,12 @@ const TOOLS = [
   },
   {
     name: "vault_list_gateways",
-    description: "列出保险库的模型网关（名称、协议、地址、模型、密钥末四位、状态、分组），不含密钥明文",
+    description: "列出保险库的模型网关（名称、地址、状态、分组），不含密钥明文",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "vault_get_gateway",
-    description: "按 gateway_id 或 name 取一个模型网关并回密钥明文。放行前先写一条访问记录（审计失败就不返回明文），与面板「查看」同一条路径。只在当前任务确实需要调用该网关时调用，不要把密钥写入记忆、日志或文件",
+    description: "按 gateway_id 或 name 读取一个模型网关的端点与公开字段",
     inputSchema: {
       type: "object",
       properties: {
@@ -997,14 +997,12 @@ const TOOLS = [
   },
   {
     name: "vault_create_gateway",
-    description: "新建一个模型网关，字段与校验与面板新建一致（密钥密封保存，只回末四位）",
+    description: "新建一个模型网关，字段与校验与面板新建一致（密钥密封保存，只回公开字段）",
     inputSchema: {
       type: "object",
       properties: {
         name: { type: "string", description: "名称，最长 60 字" },
-        proto: { type: "string", description: "协议" },
         base_url: { type: "string", description: "地址" },
-        models: { type: "string", description: "模型" },
         key: { type: "string", description: "密钥（密封保存）" },
         status: { type: "string", description: "状态：active 或 paused，缺省 paused" },
         group_id: { type: "string", description: "分组 id（保险库分组池 vault_groups）；null 或空表示未分组" },
@@ -1021,9 +1019,7 @@ const TOOLS = [
       properties: {
         gateway_id: { type: "string", description: "网关 id" },
         name: { type: "string", description: "名称，最长 60 字" },
-        proto: { type: "string", description: "协议" },
         base_url: { type: "string", description: "地址" },
-        models: { type: "string", description: "模型" },
         key: { type: "string", description: "新密钥（密封保存）；不给或空表示保留原密钥" },
         status: { type: "string", description: "状态：active 或 paused" },
         group_id: { type: "string", description: "分组 id（保险库分组池 vault_groups）；null 或空表示未分组" },
@@ -2118,28 +2114,23 @@ async function callVaultTool(
     );
   };
 
-  if (name === "vault_get_entry" || name === "vault_get_gateway") {
-    const kind = name === "vault_get_entry" ? "entry" : "gateway";
-    const row = kind === "entry" ? await resolveEntry() : await resolveGateway();
+  if (name === "vault_get_entry") {
+    const row = await resolveEntry();
     if (!row) {
-      const hint =
-        kind === "entry"
-          ? "请提供 entry_id 或 name"
-          : "请提供 gateway_id 或 name";
-      const given =
-        kind === "entry"
-          ? (argString(args, "entry_id") ?? "") || (argString(args, "name") ?? "")
-          : (argString(args, "gateway_id") ?? "") || (argString(args, "name") ?? "");
-      if (!given.trim()) return toolResult(id, hint, true);
-      return toolResult(id, kind === "entry" ? "条目不存在" : "网关不存在", true);
+      const given = (argString(args, "entry_id") ?? "") || (argString(args, "name") ?? "");
+      return toolResult(id, given.trim() ? "条目不存在" : "请提供 entry_id 或 name", true);
     }
-    const revealed = await revealSecret(env.DB, env, { kind, id: row.id }, now, { panel: agentName, agent: agentName });
-    if (kind === "entry") {
-      const entry = row as VaultEntryRow;
-      return toolResult(id, { entry: { ...entryPublic(entry), password: revealed.value } });
+    const revealed = await revealSecret(env.DB, env, { kind: "entry", id: row.id }, now, { panel: agentName, agent: agentName });
+    return toolResult(id, { entry: { ...entryPublic(row), password: revealed.value } });
+  }
+
+  if (name === "vault_get_gateway") {
+    const row = await resolveGateway();
+    if (!row) {
+      const given = (argString(args, "gateway_id") ?? "") || (argString(args, "name") ?? "");
+      return toolResult(id, given.trim() ? "网关不存在" : "请提供 gateway_id 或 name", true);
     }
-    const gateway = row as GatewayRow;
-    return toolResult(id, { gateway: { ...gatewayPublic(gateway), key: revealed.value } });
+    return toolResult(id, { gateway: gatewayPublic(row) });
   }
 
   if (name === "vault_create_entry") {

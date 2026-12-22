@@ -126,7 +126,7 @@
         (item.platform === "vercel"
           ? row("Team ID", C.escapeHtml(item.team_id || "个人账号"))
           : row("Cloudflare 账号", C.escapeHtml(item.cf_account_id || "未填写"))) +
-        row("API 令牌", item.api_token_tail ? workerTokenHtml(item, true) : "未填写") +
+        row("API 令牌", item.has_api_token ? workerTokenHtml(item, true) : "未填写") +
         row("版本", C.escapeHtml(item.version || "未记录")) +
         row("更新时间", C.escapeHtml(C.formatMinute(item.updated_at) || "—"));
     } else if (item.connection_id) {
@@ -731,8 +731,8 @@
     var workerTokenOriginal = null;
     var dlg = C.openFormDialog({
       title: (editing ? "编辑" : "添加") + TITLE_FOR[kind],
-      bodyHtml: (editing && ((kind === "server" && item.ssh_tail) ||
-        (kind === "worker" && item.api_token_tail)) ? C.credentialNotice() : "") + itemFields(kind, item),
+      bodyHtml: (editing && ((kind === "server" && item.has_ssh_secret) ||
+        (kind === "worker" && item.has_api_token)) ? C.credentialNotice() : "") + itemFields(kind, item),
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
         var name = C.val(ctrl, "name");
@@ -801,7 +801,7 @@
           });
       },
     });
-    if (editing && kind === "server" && item.ssh_tail) {
+    if (editing && kind === "server" && item.has_ssh_secret) {
       C.api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
         .then(function (res) {
           var value = res.data && res.data.ok && res.data.reveal ? res.data.reveal.secret : null;
@@ -812,7 +812,7 @@
         })
         .catch(function () {});
     }
-    if (editing && kind === "worker" && item.api_token_tail) {
+    if (editing && kind === "worker" && item.has_api_token) {
       C.api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
         .then(function (res) {
           var value = res.data && res.data.ok && res.data.reveal ? res.data.reveal.secret : null;
@@ -862,7 +862,7 @@
     if (probeRefreshTimer) return;
     var now = Date.now();
     var stale = state.items.some(function (item) {
-      return item.kind === "server" && item.ssh_tail && (item.probe_at == null || now - item.probe_at > 10 * 60 * 1000);
+      return item.kind === "server" && item.has_ssh_secret && (item.probe_at == null || now - item.probe_at > 10 * 60 * 1000);
     });
     if (!stale) return;
     probeRefreshTimer = setTimeout(function () {
@@ -942,7 +942,7 @@
     var serverSecretOriginal = null;
     var ctrl = C.openFormDialog({
       title: (editing ? "编辑" : "添加") + "服务器",
-      bodyHtml: (editing && item.ssh_tail ? C.credentialNotice() : "") + serverFields(item),
+      bodyHtml: (editing && item.has_ssh_secret ? C.credentialNotice() : "") + serverFields(item),
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (c) {
         var ip = C.val(c, "ip");
@@ -992,7 +992,7 @@
       var field = ctrl.form.querySelector('[name="ssh_secret"]');
       if (field && !field.value) field.value = serverSecretOriginal;
     }
-    if (editing && item.ssh_tail) {
+    if (editing && item.has_ssh_secret) {
       C.api("POST", "/api/machines/" + encodeURIComponent(item.id) + "/reveal")
         .then(function (res) {
           var value = res.data && res.data.ok && res.data.reveal ? res.data.reveal.secret : null;
@@ -1669,11 +1669,11 @@
       ensureWorkerToken(item.id);
       return "读取中";
     }
-    return item.api_token_tail ? "读取中" : "未填写";
+    return item.has_api_token ? "读取中" : "未填写";
   }
 
   function workerTokenHtml(item, kick) {
-    if (!item.api_token_tail && !(workerTokens[item.id] && workerTokens[item.id].status === "ok" && workerTokens[item.id].value)) {
+    if (!item.has_api_token && !(workerTokens[item.id] && workerTokens[item.id].status === "ok" && workerTokens[item.id].value)) {
       return "未填写";
     }
     if (!kick && !workerTokens[item.id]) return "读取中";
@@ -2548,7 +2548,7 @@
         (isVercel
           ? "<div><dt>Team ID</dt><dd>" + C.escapeHtml(item.team_id || "个人账号") + "</dd></div>"
           : "<div><dt>Cloudflare 账号</dt><dd>" + C.escapeHtml(item.cf_account_id || "未填写") + "</dd></div>") +
-        "<div><dt>API 令牌</dt><dd>" + (item.api_token_tail ? workerTokenHtml(item, true) : "未填写") + "</dd></div>" +
+        "<div><dt>API 令牌</dt><dd>" + (item.has_api_token ? workerTokenHtml(item, true) : "未填写") + "</dd></div>" +
         "<div><dt>更新时间</dt><dd>" + C.escapeHtml(C.formatMinute(item.updated_at) || "—") + "</dd></div>";
       var statRows = isVercel
         ? "<div><dt>项目总量</dt><dd>" + workerStatSpan(item, "projects") + "</dd></div>" +
@@ -2567,7 +2567,7 @@
           "<div><dt>域名数量</dt><dd>" + workerStatSpan(item, "zones") + "</dd></div>";
       var stats = "<div class=\"manage-info-card\"><dl class=\"kv\">" + statRows + "</dl></div>";
       pane.innerHTML =
-        (item.api_token_tail ? C.credentialNotice() : "") +
+        (item.has_api_token ? C.credentialNotice() : "") +
         "<div class=\"manage-info-card\"><dl class=\"kv\">" + facts + "</dl></div>" + stats +
         "<div class=\"manage-actions\">" +
         "<button type=\"button\" class=\"secondary\" data-mact=\"group\" data-kind=\"worker\" data-id=\"" + id + "\">设置分组</button>" +
@@ -2604,7 +2604,7 @@
   }
 
   function mountWorkersList(container, item) {
-    if (!item.api_token_tail) {
+    if (!item.has_api_token) {
       container.innerHTML = C.emptyState("还没有保存 API 令牌", item.platform === "vercel" ? "先在编辑里补上 API 令牌，再来查看名下项目" : "先在编辑里补上 Cloudflare 账号 ID 与 API 令牌，再来查看名下 Workers");
       return;
     }

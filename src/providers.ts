@@ -51,7 +51,6 @@ interface ConnectionRow {
   provider: string;
   name: string;
   config_enc: string;
-  config_tail: string;
   last_test_at: number | null;
   last_test_ok: number;
   last_error: string;
@@ -64,7 +63,6 @@ export interface PublicConnection {
   provider: string;
   provider_label: string;
   name: string;
-  config_tail: string;
   device_count: number;
   last_test_at: number | null;
   last_test_ok: boolean;
@@ -73,7 +71,7 @@ export interface PublicConnection {
   updated_at: number;
 }
 
-const CONN_COLUMNS = "id, provider, name, config_enc, config_tail, last_test_at, last_test_ok, last_error, created_at, updated_at";
+const CONN_COLUMNS = "id, provider, name, config_enc, last_test_at, last_test_ok, last_error, created_at, updated_at";
 
 async function getConnection(db: D1Database, id: string): Promise<ConnectionRow | null> {
   const rows = rowsOf<ConnectionRow>(await prepare(db, "SELECT " + CONN_COLUMNS + " FROM provider_connections WHERE id = ?", [id]).all<ConnectionRow>());
@@ -91,7 +89,6 @@ export async function listConnections(db: D1Database): Promise<PublicConnection[
     provider: row.provider,
     provider_label: PROVIDER_LABELS[row.provider] ?? row.provider,
     name: row.name,
-    config_tail: row.config_tail,
     device_count: byId.get(row.id) ?? 0,
     last_test_at: row.last_test_at,
     last_test_ok: row.last_test_ok === 1,
@@ -695,7 +692,7 @@ export async function testStoredConnection(db: D1Database, key: ContentKey, id: 
 }
 
 const MACHINE_INSERT =
-  "INSERT INTO machines (id, kind, name, region, spec, description, version, status, binding, last_heartbeat_at, note, hostname, os, ip, ssh_host, ssh_port, ssh_user, auth_type, ssh_secret_enc, ssh_tail, vendor, access_note, cf_account_id, api_token_enc, api_token_tail, connection_id, remote_id, remote_name, remote_state, last_sync_at, group_id, created_at, updated_at) VALUES (?, 'cloud', ?, ?, ?, '', '', ?, '未绑定', NULL, '', '', ?, ?, '', 22, '', 'password', '', '', ?, '', '', '', '', ?, ?, ?, ?, ?, ?, ?, ?)";
+  "INSERT INTO machines (id, kind, name, region, spec, description, version, status, binding, last_heartbeat_at, note, hostname, os, ip, ssh_host, ssh_port, ssh_user, auth_type, ssh_secret_enc, vendor, access_note, cf_account_id, api_token_enc, connection_id, remote_id, remote_name, remote_state, last_sync_at, group_id, created_at, updated_at) VALUES (?, 'cloud', ?, ?, ?, '', '', ?, '未绑定', NULL, '', '', ?, ?, '', 22, '', 'password', '', ?, '', '', '', ?, ?, ?, ?, ?, ?, ?, ?)";
 
 // Shared by the create-connection wizard and by importing into a connection
 // that already exists. Local name starts as the remote name.
@@ -784,11 +781,10 @@ export async function createConnectionWithDevices(
   const name = (input.name ?? "").trim() || defaultConnectionName(provider, config);
   const connectionId = newId("cn_");
   const configEnc = await sealMachineSecret(key, JSON.stringify(config));
-  const tail = mainSecretOf(provider, config).slice(-4);
   await prepare(
     db,
-    "INSERT INTO provider_connections (id, provider, name, config_enc, config_tail, last_test_at, last_test_ok, last_error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, '', ?, ?)",
-    [connectionId, provider, name, configEnc, tail, now, now, now],
+    "INSERT INTO provider_connections (id, provider, name, config_enc, last_test_at, last_test_ok, last_error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, '', ?, ?)",
+    [connectionId, provider, name, configEnc, now, now, now],
   ).run();
   const created: PublicMachine[] = [];
   for (const device of selected) {
@@ -810,7 +806,7 @@ export async function renameConnection(db: D1Database, id: string, nameInput: un
 }
 
 // Replaces the sealed config only after a live device list succeeds.
-// A provider error throws and leaves config_enc / config_tail untouched.
+// A provider error throws and leaves config_enc untouched.
 export async function replaceConnectionCredentials(
   db: D1Database,
   key: ContentKey,
@@ -823,20 +819,19 @@ export async function replaceConnectionCredentials(
   const config = readProviderConfig(row.provider, configInput);
   await fetchProviderDevices(row.provider, config);
   const configEnc = await sealMachineSecret(key, JSON.stringify(config));
-  const tail = mainSecretOf(row.provider, config).slice(-4);
   await prepare(
     db,
-    "UPDATE provider_connections SET config_enc = ?, config_tail = ?, last_test_at = ?, last_test_ok = ?, last_error = ?, updated_at = ? WHERE id = ?",
-    [configEnc, tail, now, 1, "", now, id],
+    "UPDATE provider_connections SET config_enc = ?, last_test_at = ?, last_test_ok = ?, last_error = ?, updated_at = ? WHERE id = ?",
+    [configEnc, now, 1, "", now, id],
   ).run();
   return publicConnectionById(db, id);
 }
 
 // Panel read of the stored credential config: the main secret (the value
-// config_tail is taken from) plus the full decrypted config, so the panel
+// provider uses for authentication) plus the full decrypted config, so the panel
 // can show the credential in plaintext and prefill the edit form.
 // The audit row is written before the sealed config is opened. List
-// responses stay tail-only and never include this plaintext.
+// responses contain public metadata only.
 export async function revealConnectionCredential(
   db: D1Database,
   key: ContentKey,

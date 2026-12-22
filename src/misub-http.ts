@@ -327,15 +327,12 @@ async function configRoute(request: Request, env: Env): Promise<Response> {
     if (!body.ok) return body.response;
     return wrap(async () => {
       const before = await readMisubConfig(env.DB).catch(() => null);
-      const saved = await saveMisubConfig(env, {
+      const { config: saved, changedConnectionId } = await saveMisubConfig(env, {
         base_url: body.value["base_url"],
         token: body.value["token"],
         refresh_enabled: body.value["refresh_enabled"],
       });
-      if (before && (before.base_url !== saved.base_url || saved.token_tail !== before.token_tail)) {
-        const { active_id } = await listMisubConnections(env.DB);
-        if (active_id) await deleteMisubStore(env.DB, active_id);
-      }
+      if (changedConnectionId) await deleteMisubStore(env.DB, changedConnectionId);
       await logOp(env.DB, {
         actor: await panelActor(request, env),
         module: "网络节点",
@@ -344,7 +341,6 @@ async function configRoute(request: Request, env: Env): Promise<Response> {
         targetName: "MiSub",
         text: before ? `更新了 MiSub 连接（${saved.base_url}）` : `保存了 MiSub 连接（${saved.base_url}）`,
       });
-      // 响应里只有末 4 位，完整令牌绝不出现。
       return json({ ok: true, config: saved });
     });
   }

@@ -42,10 +42,6 @@
   }
 
   // Visible form is four bullets, a space, and the last four characters.
-  function maskTail(tail) {
-    return "•••• " + String(tail ?? "").slice(-4);
-  }
-
   function statusMeta(status) {
     return STATUS[status] || ["idle", String(status || "")];
   }
@@ -3252,7 +3248,6 @@
     api: api,
     escapeHtml: escapeHtml,
     val: val,
-    maskTail: maskTail,
     statusMeta: statusMeta,
     statusPill: statusPill,
     emptyState: emptyState,

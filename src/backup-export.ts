@@ -597,7 +597,7 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
   // ---- 云计算资源（服务器 / 连接 / Workers 元数据） -----------------------
   const machines = await rows(
     db,
-    "SELECT id, kind, name, region, spec, description, version, status, binding, last_heartbeat_at, ai_summary, ai_tags, note, hostname, os, ip, ssh_host, ssh_port, ssh_user, auth_type, ssh_secret_enc, ssh_tail, vendor, access_note, cf_account_id, api_token_enc, api_token_tail, connection_id, remote_id, remote_name, remote_state, last_sync_at, probe_status, probe_at, probe_error, kernel, arch, host_fingerprint, platform, team_id, icon, icon_manual, group_id, created_at, updated_at FROM machines ORDER BY id ASC",
+    "SELECT id, kind, name, region, spec, description, version, status, binding, last_heartbeat_at, ai_summary, ai_tags, note, hostname, os, ip, ssh_host, ssh_port, ssh_user, auth_type, ssh_secret_enc, vendor, access_note, cf_account_id, api_token_enc, connection_id, remote_id, remote_name, remote_state, last_sync_at, probe_status, probe_at, probe_error, kernel, arch, host_fingerprint, platform, team_id, icon, icon_manual, group_id, created_at, updated_at FROM machines ORDER BY id ASC",
   );
   for (const row of machines) {
     entity("machines", `machines/${segment(row["id"], "machine")}.json`, row, [
@@ -622,12 +622,10 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
       "ssh_user",
       "auth_type",
       "ssh_secret_enc",
-      "ssh_tail",
       "vendor",
       "access_note",
       "cf_account_id",
       "api_token_enc",
-      "api_token_tail",
       "connection_id",
       "remote_id",
       "remote_name",
@@ -651,7 +649,7 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
 
   const connections = await rows(
     db,
-    "SELECT id, provider, name, config_enc, config_tail, last_test_at, last_test_ok, last_error, created_at, updated_at FROM provider_connections ORDER BY id ASC",
+    "SELECT id, provider, name, config_enc, last_test_at, last_test_ok, last_error, created_at, updated_at FROM provider_connections ORDER BY id ASC",
   );
   for (const row of connections) {
     entity("connections", `machines/connections/${segment(row["id"], "connection")}.json`, row, [
@@ -659,7 +657,6 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
       "provider",
       "name",
       "config_enc",
-      "config_tail",
       "last_test_at",
       "last_test_ok",
       "last_error",
@@ -693,7 +690,7 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
   // ---- 保险库（条目 / 网关 / 邮箱 / 保险库分组；机密只导 sealed 密文） -----
   const entries = await rows(
     db,
-    "SELECT id, name, url, username, password_enc, tail, note, group_id, created_at, updated_at FROM vault_entries ORDER BY id ASC",
+    "SELECT id, name, url, username, password_enc, note, group_id, created_at, updated_at FROM vault_entries ORDER BY id ASC",
   );
   for (const row of entries) {
     entity("vault_entries", `vault/entries/${segment(row["id"], "entry")}.json`, row, [
@@ -702,7 +699,6 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
       "url",
       "username",
       "password_enc",
-      "tail",
       "note",
       "group_id",
       "created_at",
@@ -712,17 +708,14 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
 
   const gateways = await rows(
     db,
-    "SELECT id, name, proto, base_url, models, key_enc, tail, status, group_id, created_at, updated_at FROM gateways ORDER BY id ASC",
+    "SELECT id, name, base_url, key_enc, status, group_id, created_at, updated_at FROM gateways ORDER BY id ASC",
   );
   for (const row of gateways) {
     entity("vault_gateways", `vault/gateways/${segment(row["id"], "gateway")}.json`, row, [
       "id",
       "name",
-      "proto",
       "base_url",
-      "models",
       "key_enc",
-      "tail",
       "status",
       "group_id",
       "created_at",
@@ -773,7 +766,7 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
 
   const targets = await rows(
     db,
-    "SELECT id, enabled, owner, repo, branch, path_prefix, token_enc, token_tail, base_url, username, password_enc, password_tail, remote_dir, last_test_at, last_test_ok, last_test_detail, last_error, created_at, updated_at FROM backup_targets ORDER BY id ASC",
+    "SELECT id, enabled, owner, repo, branch, path_prefix, token_enc, base_url, username, password_enc, remote_dir, last_test_at, last_test_ok, last_test_detail, last_error, created_at, updated_at FROM backup_targets ORDER BY id ASC",
   );
   for (const row of targets) {
     entity("backup_targets", `settings/backup-targets/${segment(row["id"], "target")}.json`, row, [
@@ -784,11 +777,9 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
       "branch",
       "path_prefix",
       "token_enc",
-      "token_tail",
       "base_url",
       "username",
       "password_enc",
-      "password_tail",
       "remote_dir",
       "last_test_at",
       "last_test_ok",

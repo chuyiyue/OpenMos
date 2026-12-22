@@ -1,5 +1,4 @@
-// 备份目标共用的网络小工具：带超时的 fetch、错误类型、base64 编码与
-// 末四位摘要。GitHub 与 WebDAV 两个模块都从这里取，避免各自复制一份。
+// 备份目标共用的网络小工具：带超时的 fetch、错误类型、base64 编码。
 
 export class BackupError extends Error {
   status: number;
@@ -50,10 +49,6 @@ export function base64Utf8(text: string): string {
 
 export function basicAuth(username: string, password: string): string {
   return "Basic " + base64Utf8(`${username}:${password}`);
-}
-
-export function tailOf(secret: string): string {
-  return Array.from(secret).slice(-4).join("");
 }
 
 export function formatBytes(bytes: number): string {

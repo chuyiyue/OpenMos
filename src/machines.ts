@@ -50,14 +50,12 @@ export interface MachineRow {
   ssh_user: string;
   auth_type: string;
   ssh_secret_enc: string;
-  ssh_tail: string;
   vendor: string;
   access_note: string;
   cf_account_id: string;
   platform: string;
   team_id: string;
   api_token_enc: string;
-  api_token_tail: string;
   kernel: string;
   arch: string;
   probe_status: string;
@@ -96,7 +94,7 @@ export interface PublicMachine {
   ssh_host: string;
   ssh_port: number;
   auth_type: string;
-  ssh_tail: string;
+  has_ssh_secret: boolean;
   kernel: string;
   arch: string;
   probe_status: string;
@@ -108,7 +106,7 @@ export interface PublicMachine {
   cf_account_id: string;
   platform: string;
   team_id: string;
-  api_token_tail: string;
+  has_api_token: boolean;
   connection_id: string;
   remote_id: string;
   remote_name: string;
@@ -122,7 +120,7 @@ export interface PublicMachine {
 }
 
 const COLUMNS =
-  "id, kind, name, region, spec, description, version, status, binding, last_heartbeat_at, note, hostname, os, ip, ssh_host, ssh_port, ssh_user, auth_type, ssh_secret_enc, ssh_tail, kernel, arch, probe_status, probe_at, probe_error, host_fingerprint, vendor, access_note, cf_account_id, platform, team_id, api_token_enc, api_token_tail, connection_id, remote_id, remote_name, last_sync_at, ai_summary, ai_tags, created_at, updated_at, group_id, remote_state, icon, icon_manual";
+  "id, kind, name, region, spec, description, version, status, binding, last_heartbeat_at, note, hostname, os, ip, ssh_host, ssh_port, ssh_user, auth_type, ssh_secret_enc, kernel, arch, probe_status, probe_at, probe_error, host_fingerprint, vendor, access_note, cf_account_id, platform, team_id, api_token_enc, connection_id, remote_id, remote_name, last_sync_at, ai_summary, ai_tags, created_at, updated_at, group_id, remote_state, icon, icon_manual";
 
 const ID_PREFIX: Record<string, string> = { server: "sv_", cloud: "pc_", worker: "wk_" };
 
@@ -145,7 +143,7 @@ export function machinePublic(row: MachineRow): PublicMachine {
     ssh_host: row.ssh_host,
     ssh_port: row.ssh_port,
     auth_type: row.auth_type,
-    ssh_tail: row.ssh_tail,
+    has_ssh_secret: Boolean(row.ssh_secret_enc),
     kernel: row.kernel,
     arch: row.arch,
     probe_status: row.probe_status,
@@ -157,7 +155,7 @@ export function machinePublic(row: MachineRow): PublicMachine {
     cf_account_id: row.cf_account_id,
     platform: row.platform || "cloudflare",
     team_id: row.team_id,
-    api_token_tail: row.api_token_tail,
+    has_api_token: Boolean(row.api_token_enc),
     connection_id: row.connection_id,
     remote_id: row.remote_id,
     remote_name: row.remote_name,
@@ -245,10 +243,6 @@ export async function openMachineSecret(key: ContentKey, stored: string): Promis
   const plain = await decryptString(key.raw, stored);
   if (plain === null) throw new MachineError(500, "解密失败，保险库密钥可能不正确");
   return plain;
-}
-
-function tailOf(secret: string): string {
-  return secret.slice(-4);
 }
 
 // ---------------------------------------------------------------------------
@@ -355,7 +349,6 @@ export async function createMachine(
   let sshPort = 22;
   let sshUser = "";
   let sshSecretEnc = "";
-  let sshTail = "";
   let authType = "password";
   let vendor = "";
   let accessNote = "";
@@ -363,7 +356,6 @@ export async function createMachine(
   let platform = "cloudflare";
   let teamId = "";
   let apiTokenEnc = "";
-  let apiTokenTail = "";
   if (kind === "server") {
     hostname = readOptionalText(input, "hostname", 60, "主机名") ?? "";
     os = readOptionalText(input, "os", 60, "系统") ?? "";
@@ -377,7 +369,6 @@ export async function createMachine(
     const secret = readSecretInput(input, "ssh_secret", "SSH 密码或私钥");
     if (secret) {
       sshSecretEnc = await sealMachineSecret(key, secret);
-      sshTail = tailOf(secret);
     }
   } else if (kind === "cloud") {
     vendor = readOptionalText(input, "vendor", 60, "厂商") ?? "";
@@ -392,7 +383,6 @@ export async function createMachine(
     const token = readSecretInput(input, "api_token", "API 令牌");
     if (token) {
       apiTokenEnc = await sealMachineSecret(key, token);
-      apiTokenTail = tailOf(token);
     }
   }
   const groupId = await readGroupId(db, input["group_id"]);
@@ -400,8 +390,8 @@ export async function createMachine(
   const status = kind === "worker" ? "active" : "running";
   await prepare(
     db,
-    "INSERT INTO machines (id, kind, name, region, spec, description, version, status, binding, last_heartbeat_at, note, hostname, os, ip, ssh_host, ssh_port, ssh_user, auth_type, ssh_secret_enc, ssh_tail, vendor, access_note, cf_account_id, platform, team_id, api_token_enc, api_token_tail, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [id, kind, name, region, spec, description, status, binding, note, hostname, os, ip, sshHost, sshPort, sshUser, authType, sshSecretEnc, sshTail, vendor, accessNote, cfAccountId, platform, teamId, apiTokenEnc, apiTokenTail, groupId, now, now],
+    "INSERT INTO machines (id, kind, name, region, spec, description, version, status, binding, last_heartbeat_at, note, hostname, os, ip, ssh_host, ssh_port, ssh_user, auth_type, ssh_secret_enc, vendor, access_note, cf_account_id, platform, team_id, api_token_enc, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [id, kind, name, region, spec, description, status, binding, note, hostname, os, ip, sshHost, sshPort, sshUser, authType, sshSecretEnc, vendor, accessNote, cfAccountId, platform, teamId, apiTokenEnc, groupId, now, now],
   ).run();
   await writeAudit(db, { machineId: id, actor, source, action: "create", detail: { kind, name } }, now);
   const row = await getMachine(db, id);
@@ -499,7 +489,6 @@ export async function updateMachine(
     const secret = readSecretInput(input, "ssh_secret", "SSH 密码或私钥");
     if (secret) {
       next.ssh_secret_enc = await sealMachineSecret(key, secret);
-      next.ssh_tail = tailOf(secret);
       changed.push("ssh_secret");
     }
   } else if (row.kind === "cloud") {
@@ -527,7 +516,6 @@ export async function updateMachine(
     const token = readSecretInput(input, "api_token", "API 令牌");
     if (token) {
       next.api_token_enc = await sealMachineSecret(key, token);
-      next.api_token_tail = tailOf(token);
       changed.push("api_token");
     }
   }
@@ -550,7 +538,7 @@ export async function updateMachine(
   // are runtime fields owned by machines_report.
   await prepare(
     db,
-    "UPDATE machines SET name = ?, region = ?, spec = ?, description = ?, binding = ?, note = ?, hostname = ?, os = ?, ip = ?, ssh_host = ?, ssh_port = ?, ssh_user = ?, auth_type = ?, ssh_secret_enc = ?, ssh_tail = ?, vendor = ?, access_note = ?, cf_account_id = ?, team_id = ?, api_token_enc = ?, api_token_tail = ?, group_id = ?, icon = ?, icon_manual = ?, updated_at = ? WHERE id = ?",
+    "UPDATE machines SET name = ?, region = ?, spec = ?, description = ?, binding = ?, note = ?, hostname = ?, os = ?, ip = ?, ssh_host = ?, ssh_port = ?, ssh_user = ?, auth_type = ?, ssh_secret_enc = ?, vendor = ?, access_note = ?, cf_account_id = ?, team_id = ?, api_token_enc = ?, group_id = ?, icon = ?, icon_manual = ?, updated_at = ? WHERE id = ?",
     [
       next.name,
       next.region,
@@ -566,13 +554,13 @@ export async function updateMachine(
       next.ssh_user,
       next.auth_type,
       next.ssh_secret_enc,
-      next.ssh_tail,
+
       next.vendor,
       next.access_note,
       next.cf_account_id,
       next.team_id,
       next.api_token_enc,
-      next.api_token_tail,
+
       next.group_id,
       next.icon,
       next.icon_manual,

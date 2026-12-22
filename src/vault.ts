@@ -33,7 +33,6 @@ export interface VaultEntryRow {
   url: string;
   username: string;
   password_enc: string;
-  tail: string;
   note: string;
   group_id: string | null;
   created_at: number;
@@ -43,11 +42,8 @@ export interface VaultEntryRow {
 export interface GatewayRow {
   id: string;
   name: string;
-  proto: string;
   base_url: string;
-  models: string;
   key_enc: string;
-  tail: string;
   status: string;
   group_id: string | null;
   created_at: number;
@@ -67,8 +63,6 @@ const URL_MAX = 300;
 const USERNAME_MAX = 120;
 const NOTE_MAX = 300;
 const SECRET_MAX = 2000;
-const PROTO_MAX = 128;
-const MODELS_MAX = 60;
 export function optText(body: Record<string, unknown>, key: string, max: number, label: string): string | undefined {
   const value = body[key];
   if (value === undefined || value === null) return undefined;
@@ -107,10 +101,6 @@ export async function openSecret(env: Env, stored: string): Promise<string> {
   const plain = await decryptString(key.raw, stored);
   if (plain === null) throw new VaultError("解密失败，保险库密钥可能不正确", 500);
   return plain;
-}
-
-function tailOf(secret: string): string {
-  return secret.slice(-4);
 }
 
 // ---- groups (one pool shared by entries, gateways and TOTP entries) --------
@@ -249,7 +239,7 @@ export function entryPublic(row: VaultEntryRow): Record<string, unknown> {
     name: row.name,
     url: row.url,
     username: row.username,
-    tail: row.tail,
+    has_password: row.password_enc !== "",
     note: row.note,
     group_id: row.group_id ?? null,
     has_password: row.password_enc !== "",
@@ -281,7 +271,6 @@ export async function createEntry(db: D1Database, env: Env, body: Record<string,
     url,
     username,
     password_enc: await sealSecret(env, password),
-    tail: tailOf(password),
     note,
     group_id: groupId,
     created_at: now,
@@ -289,8 +278,8 @@ export async function createEntry(db: D1Database, env: Env, body: Record<string,
   };
   await prepare(
     db,
-    "INSERT INTO vault_entries (id, name, url, username, password_enc, tail, note, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [row.id, row.name, row.url, row.username, row.password_enc, row.tail, row.note, row.group_id, row.created_at, row.updated_at],
+    "INSERT INTO vault_entries (id, name, url, username, password_enc, note, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [row.id, row.name, row.url, row.username, row.password_enc, row.note, row.group_id, row.created_at, row.updated_at],
   ).run();
   return row;
 }
@@ -315,13 +304,12 @@ export async function updateEntry(db: D1Database, env: Env, id: string, body: Re
   if (typeof password === "string" && password !== "") {
     if (password.length > SECRET_MAX) throw new VaultError("密码太长了");
     row.password_enc = await sealSecret(env, password);
-    row.tail = tailOf(password);
   }
   row.updated_at = now;
   await prepare(
     db,
-    "UPDATE vault_entries SET name = ?, url = ?, username = ?, password_enc = ?, tail = ?, note = ?, group_id = ?, updated_at = ? WHERE id = ?",
-    [row.name, row.url, row.username, row.password_enc, row.tail, row.note, row.group_id, row.updated_at, row.id],
+    "UPDATE vault_entries SET name = ?, url = ?, username = ?, password_enc = ?, note = ?, group_id = ?, updated_at = ? WHERE id = ?",
+    [row.name, row.url, row.username, row.password_enc, row.note, row.group_id, row.updated_at, row.id],
   ).run();
   return row;
 }
@@ -339,10 +327,7 @@ export function gatewayPublic(row: GatewayRow): Record<string, unknown> {
   return {
     id: row.id,
     name: row.name,
-    proto: row.proto,
     base_url: row.base_url,
-    models: row.models,
-    tail: row.tail,
     status: row.status,
     group_id: row.group_id ?? null,
     has_key: row.key_enc !== "",
@@ -365,9 +350,7 @@ function cleanStatus(value: unknown, fallback: string): string {
 
 export async function createGateway(db: D1Database, env: Env, body: Record<string, unknown>, now: number): Promise<GatewayRow> {
   const name = reqText(body, "name", NAME_MAX, "名称");
-  const proto = optText(body, "proto", PROTO_MAX, "协议") ?? "";
   const baseUrl = optText(body, "base_url", URL_MAX, "地址") ?? "";
-  const models = optText(body, "models", MODELS_MAX, "模型") ?? "";
   const groupId = (await optGroupId(db, body)) ?? null;
   const key = body["key"];
   if (typeof key !== "string" || !key) throw new VaultError("请填写密钥");
@@ -375,11 +358,8 @@ export async function createGateway(db: D1Database, env: Env, body: Record<strin
   const row: GatewayRow = {
     id: newId("gw"),
     name,
-    proto,
     base_url: baseUrl,
-    models,
     key_enc: await sealSecret(env, key),
-    tail: tailOf(key),
     status: cleanStatus(body["status"], "paused"),
     group_id: groupId,
     created_at: now,
@@ -387,8 +367,8 @@ export async function createGateway(db: D1Database, env: Env, body: Record<strin
   };
   await prepare(
     db,
-    "INSERT INTO gateways (id, name, proto, base_url, models, key_enc, tail, status, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [row.id, row.name, row.proto, row.base_url, row.models, row.key_enc, row.tail, row.status, row.group_id, row.created_at, row.updated_at],
+    "INSERT INTO gateways (id, name, base_url, key_enc, status, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    [row.id, row.name, row.base_url, row.key_enc, row.status, row.group_id, row.created_at, row.updated_at],
   ).run();
   return row;
 }
@@ -401,12 +381,8 @@ export async function updateGateway(db: D1Database, env: Env, id: string, body: 
     if (!name) throw new VaultError("请填写名称");
     row.name = name;
   }
-  const proto = optText(body, "proto", PROTO_MAX, "协议");
-  if (proto !== undefined) row.proto = proto;
   const baseUrl = optText(body, "base_url", URL_MAX, "地址");
   if (baseUrl !== undefined) row.base_url = baseUrl;
-  const models = optText(body, "models", MODELS_MAX, "模型");
-  if (models !== undefined) row.models = models;
   if (body["status"] !== undefined) row.status = cleanStatus(body["status"], row.status);
   const groupId = await optGroupId(db, body);
   if (groupId !== undefined) row.group_id = groupId;
@@ -414,13 +390,12 @@ export async function updateGateway(db: D1Database, env: Env, id: string, body: 
   if (typeof key === "string" && key !== "") {
     if (key.length > SECRET_MAX) throw new VaultError("密钥太长了");
     row.key_enc = await sealSecret(env, key);
-    row.tail = tailOf(key);
   }
   row.updated_at = now;
   await prepare(
     db,
-    "UPDATE gateways SET name = ?, proto = ?, base_url = ?, models = ?, key_enc = ?, tail = ?, status = ?, group_id = ?, updated_at = ? WHERE id = ?",
-    [row.name, row.proto, row.base_url, row.models, row.key_enc, row.tail, row.status, row.group_id, row.updated_at, row.id],
+    "UPDATE gateways SET name = ?, base_url = ?, key_enc = ?, status = ?, group_id = ?, updated_at = ? WHERE id = ?",
+    [row.name, row.base_url, row.key_enc, row.status, row.group_id, row.updated_at, row.id],
   ).run();
   return row;
 }

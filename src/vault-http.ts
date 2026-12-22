@@ -6,6 +6,7 @@
 // list carries public fields only, live codes come from /codes, and revealing
 // a secret goes through reveal (kind=totp) with the same audit row.
 
+import { handleGatewayUsage } from "./gateway-usage";
 import { isCrossSite, json, passwordCheckResponse, readJsonBody, readJsonLimited, rejectsSensitiveWrite } from "./http";
 import { verifyPassword } from "./auth";
 import {
@@ -67,6 +68,7 @@ export async function handleVaultRequest(request: Request, env: Env, ctx: WaitCt
     if (path === "/api/vault/entries") return await entries(request, env);
     const entryOne = /^\/api\/vault\/entries\/([A-Za-z0-9_-]+)$/.exec(path);
     if (entryOne && entryOne[1]) return await entryOneHandler(request, env, entryOne[1]);
+    if (path === "/api/vault/gateway-usage") return await handleGatewayUsage(request);
     if (path === "/api/vault/gateways") return await gateways(request, env);
     const gatewayOne = /^\/api\/vault\/gateways\/([A-Za-z0-9_-]+)$/.exec(path);
     if (gatewayOne && gatewayOne[1]) return await gatewayOneHandler(request, env, gatewayOne[1]);

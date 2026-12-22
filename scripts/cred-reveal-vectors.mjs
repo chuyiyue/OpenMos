@@ -10,7 +10,7 @@
 //   · MiSub 令牌 GET /api/misub/connections/:id/token
 //       未登录 401 / 登录后回明文令牌 / 篡改 id 404
 //   · 列表仍脱敏：GET /api/machines/providers 与 GET /api/misub/connections
-//     的公开视图只带 tail，不带明文。
+//     的公开视图不带凭据末尾或明文。
 //
 // cloudflare:sockets 在 node 里不存在，loader 里给一个会抛错的桩；
 // ssh-probe.ts 用了 node strip 模式不支持的参数属性语法，整模块打桩
@@ -144,9 +144,9 @@ const connConfig = { apiKey: API_KEY, endpoint: "https://api.example.test" };
 const configEnc = await sealMachineSecret(contentKey, JSON.stringify(connConfig));
 db.raw
   .prepare(
-    "INSERT INTO provider_connections (id, provider, name, config_enc, config_tail, last_test_at, last_test_ok, last_error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO provider_connections (id, provider, name, config_enc, last_test_at, last_test_ok, last_error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
   )
-  .run("pc_cred1", "instabox", "向量连接", configEnc, API_KEY.slice(-4), 0, 1, "", 1, 1);
+  .run("pc_cred1", "instabox", "向量连接", configEnc, 0, 1, "", 1, 1);
 
 // MiSub 连接：schema_meta 里密封 token_enc。
 const MISUB_TOKEN = "misub-token-cred-5678";
@@ -206,7 +206,7 @@ function call(path, authed) {
   const list = await call("/api/machines/providers", true);
   const listBody = await list.json();
   const row = (listBody.connections || []).find((entry) => entry.id === "pc_cred1");
-  eq("providers 列表只带 tail", row && row.config_tail, API_KEY.slice(-4));
+  eq("providers 列表无凭据末尾", row ? "config_tail" in row : "row-missing", false);
   eq("providers 列表不带明文", row ? JSON.stringify(row).includes(API_KEY) : "row-missing", false);
 }
 
@@ -226,7 +226,7 @@ function call(path, authed) {
   const list = await call("/api/misub/connections", true);
   const listBody = await list.json();
   const row = (listBody.connections || []).find((entry) => entry.id === "msub_cred1");
-  eq("misub 列表只带 tail", row && row.token_tail, MISUB_TOKEN.slice(-4));
+  eq("misub 列表无令牌末尾", row ? "token_tail" in row : "row-missing", false);
   eq("misub 列表不带明文", row ? JSON.stringify(row).includes(MISUB_TOKEN) : "row-missing", false);
 }
 

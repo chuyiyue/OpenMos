@@ -33,7 +33,6 @@ export interface MisubConnection {
   provider: "misub";
   name: string;
   base_url: string;
-  token_tail: string;
   refresh_enabled: boolean;
   auto_interval_hours: number; // 0 = 不自动同步
   active: boolean;
@@ -49,7 +48,6 @@ interface StoredConnection {
   name: string;
   base_url: string;
   token_enc: string;
-  token_tail: string;
   refresh_enabled: boolean;
   auto_interval_hours: number;
   last_test_at: number;
@@ -70,7 +68,6 @@ function projectConnection(c: StoredConnection, active: boolean): MisubConnectio
     provider: "misub",
     name: c.name,
     base_url: c.base_url,
-    token_tail: c.token_tail,
     refresh_enabled: c.refresh_enabled,
     auto_interval_hours: c.auto_interval_hours,
     active,
@@ -116,7 +113,6 @@ export function validateIntervalHours(value: unknown, label: string): number {
 interface LegacyStoredConfig {
   base_url: string;
   token_enc: string;
-  token_tail: string;
   refresh_enabled: boolean;
 }
 
@@ -164,7 +160,6 @@ async function readStoredConnections(db: D1Database): Promise<StoredConnections 
           name: c.name,
           base_url: c.base_url,
           token_enc: c.token_enc,
-          token_tail: typeof c.token_tail === "string" ? c.token_tail : "",
           refresh_enabled: c.refresh_enabled,
           auto_interval_hours: normalizeStoredInterval(c.auto_interval_hours),
           last_test_at: typeof c.last_test_at === "number" ? c.last_test_at : 0,
@@ -206,7 +201,6 @@ async function readLegacyConfig(db: D1Database): Promise<LegacyStoredConfig | nu
     return {
       base_url: parsed.base_url,
       token_enc: parsed.token_enc,
-      token_tail: typeof parsed.token_tail === "string" ? parsed.token_tail : "",
       refresh_enabled: parsed.refresh_enabled === true,
     };
   } catch {
@@ -235,15 +229,12 @@ async function migrateLegacyIfNeeded(db: D1Database): Promise<void> {
   }
   if (!name) name = "MiSub";
 
-  // legacy 的 token_tail 若长度 < 4 视为短令牌，对外一律按空串
-  const tokenTail = legacy.token_tail && legacy.token_tail.length >= 4 ? legacy.token_tail : "";
 
   const conn: StoredConnection = {
     id: newId(ID_PREFIX),
     name,
     base_url: legacy.base_url,
     token_enc: legacy.token_enc,
-    token_tail: tokenTail,
     refresh_enabled: legacy.refresh_enabled,
     auto_interval_hours: DEFAULT_AUTO_INTERVAL_HOURS,
     last_test_at: 0,
@@ -261,7 +252,6 @@ async function migrateLegacyIfNeeded(db: D1Database): Promise<void> {
 
 export interface MisubConfig {
   base_url: string;
-  token_tail: string;
   refresh_enabled: boolean;
 }
 
@@ -272,7 +262,6 @@ export async function readMisubConfig(db: D1Database): Promise<MisubConfig | nul
   const active = stored.connections.find((c) => c.id === stored.active_id) ?? stored.connections[0];
   return {
     base_url: active.base_url,
-    token_tail: active.token_tail,
     refresh_enabled: active.refresh_enabled,
   };
 }
@@ -281,7 +270,7 @@ export async function readMisubConfig(db: D1Database): Promise<MisubConfig | nul
 export async function saveMisubConfig(
   env: Env,
   input: { base_url: unknown; token?: unknown; refresh_enabled?: unknown },
-): Promise<MisubConfig> {
+): Promise<{ config: MisubConfig; changedConnectionId: string | null }> {
   await migrateLegacyIfNeeded(env.DB);
   const baseUrl = normalizeMisubBaseUrl(input.base_url);
   if (input.refresh_enabled !== undefined && typeof input.refresh_enabled !== "boolean") {
@@ -296,19 +285,16 @@ export async function saveMisubConfig(
   const stored = await readStoredConnections(env.DB);
   let tokenEnc: string;
   let tokenPlain: string;
-  let tokenTail: string;
 
   if (submittedToken) {
     const sealed = await sealString(key, submittedToken);
     if (sealed === null) throw new MisubError(503, VAULT_OFF_SAVE_MESSAGE);
     tokenEnc = sealed;
     tokenPlain = submittedToken;
-    tokenTail = submittedToken.length > 4 ? submittedToken.slice(-4) : "";
   } else if (stored && stored.connections.length > 0) {
     const active = stored.connections.find((c) => c.id === stored.active_id) ?? stored.connections[0];
     tokenEnc = active.token_enc;
     tokenPlain = await openToken(env, { ...active, token_enc: active.token_enc } as StoredConnection);
-    tokenTail = active.token_tail || (tokenPlain.length > 4 ? tokenPlain.slice(-4) : "");
   } else {
     throw new MisubError(400, "请填写 MiSub 令牌");
   }
@@ -321,11 +307,13 @@ export async function saveMisubConfig(
     // 更新当前连接
     const activeIndex = stored.connections.findIndex((c) => c.id === stored.active_id);
     const targetIndex = activeIndex >= 0 ? activeIndex : 0;
+    const previous = stored.connections[targetIndex];
+    const changed = previous.base_url !== baseUrl || (submittedToken !== "" &&
+      await openToken(env, previous).catch(() => null) !== submittedToken);
     stored.connections[targetIndex] = {
-      ...stored.connections[targetIndex],
+      ...previous,
       base_url: baseUrl,
       token_enc: tokenEnc,
-      token_tail: tokenTail,
       refresh_enabled: input.refresh_enabled !== undefined ? input.refresh_enabled : stored.connections[targetIndex].refresh_enabled,
       last_test_at: now,
       last_test_ok: true,
@@ -334,7 +322,10 @@ export async function saveMisubConfig(
     };
     await writeStoredConnections(env.DB, stored);
     const updated = stored.connections[targetIndex];
-    return { base_url: updated.base_url, token_tail: updated.token_tail, refresh_enabled: updated.refresh_enabled };
+    return {
+      config: { base_url: updated.base_url, refresh_enabled: updated.refresh_enabled },
+      changedConnectionId: changed ? updated.id : null,
+    };
   } else {
     // 新建并设为当前
     const conn: StoredConnection = {
@@ -342,7 +333,6 @@ export async function saveMisubConfig(
       name: defaultNameFromBaseUrl(baseUrl),
       base_url: baseUrl,
       token_enc: tokenEnc,
-      token_tail: tokenTail,
       refresh_enabled: input.refresh_enabled === true,
       auto_interval_hours: DEFAULT_AUTO_INTERVAL_HOURS,
       last_test_at: now,
@@ -352,7 +342,7 @@ export async function saveMisubConfig(
       updated_at: now,
     };
     await writeStoredConnections(env.DB, { connections: [conn], active_id: conn.id });
-    return { base_url: conn.base_url, token_tail: conn.token_tail, refresh_enabled: conn.refresh_enabled };
+    return { config: { base_url: conn.base_url, refresh_enabled: conn.refresh_enabled }, changedConnectionId: null };
   }
 }
 
@@ -372,7 +362,6 @@ export async function setMisubRefreshEnabled(env: Env, enabled: boolean): Promis
   await writeStoredConnections(env.DB, stored);
   return {
     base_url: stored.connections[targetIndex].base_url,
-    token_tail: stored.connections[targetIndex].token_tail,
     refresh_enabled: enabled,
   };
 }
@@ -524,7 +513,6 @@ export async function addMisubConnection(
   const sealed = await sealString(key, submittedToken);
   if (sealed === null) throw new MisubError(503, VAULT_OFF_SAVE_MESSAGE);
   const tokenPlain = submittedToken;
-  const tokenTail = tokenPlain.length > 4 ? tokenPlain.slice(-4) : "";
 
   // 先测连接
   await testMisubConnection(baseUrl, tokenPlain);
@@ -540,7 +528,6 @@ export async function addMisubConnection(
     name,
     base_url: baseUrl,
     token_enc: sealed,
-    token_tail: tokenTail,
     refresh_enabled: input.refresh_enabled === true,
     auto_interval_hours: autoInterval,
     last_test_at: now,
@@ -598,7 +585,6 @@ export async function updateMisubConnection(
 
   // 验证 token
   let newTokenEnc = current.token_enc;
-  let newTokenTail = current.token_tail;
   let tokenChanged = false;
   let tokenPlain: string | null = null;
   if (input.token !== undefined) {
@@ -611,7 +597,6 @@ export async function updateMisubConnection(
       const sealed = await sealString(key, submitted);
       if (sealed === null) throw new MisubError(503, VAULT_OFF_SAVE_MESSAGE);
       newTokenEnc = sealed;
-      newTokenTail = submitted.length > 4 ? submitted.slice(-4) : "";
       tokenPlain = submitted;
       tokenChanged = true;
     }
@@ -630,7 +615,6 @@ export async function updateMisubConnection(
     name: newName,
     base_url: newBaseUrl,
     token_enc: newTokenEnc,
-    token_tail: newTokenTail,
     refresh_enabled: newRefreshEnabled,
     auto_interval_hours: newAutoInterval,
     last_test_at: needTest ? now : current.last_test_at,
@@ -1076,7 +1060,6 @@ export async function fetchMisubLists(conn: MisubConnectionHandle): Promise<Misu
     }
   }
   return {
-      config: { base_url: conn.base_url, token_tail: "", refresh_enabled: conn.refresh_enabled },
       fetched_at: Date.now(),
       overview: {
         subscriptions: subscriptions.length,

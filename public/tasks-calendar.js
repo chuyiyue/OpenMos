@@ -420,7 +420,7 @@
       ["时区", C.escapeHtml(item.timezone || "")],
     ];
     if (item.kind === "mirror") {
-      facts.push(["来源", C.escapeHtml((item.source_host || "") + "…" + (item.source_tail || ""))]);
+      facts.push(["来源", C.escapeHtml(item.source_host || "—")]);
       var syncNote = "";
       if (item.sync_status === "error") {
         syncNote = item.sync_paused

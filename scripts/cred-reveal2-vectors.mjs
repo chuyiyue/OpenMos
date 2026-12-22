@@ -7,7 +7,7 @@
 //   · POST /api/backup/targets/:kind/reveal
 //       未登录 401 / 登录后回 GitHub 令牌明文 / 目标不存在回空串 /
 //       WebDAV 密码明文 / kind 非法 404
-//   · GET /api/backup 的公开视图仍只带 tail，不带明文。
+//   · GET /api/backup 的公开视图不带凭据末尾或明文。
 //
 // loader 桩与 cred-reveal-vectors.mjs 相同（cloudflare:sockets、ssh-probe）。
 
@@ -136,10 +136,10 @@ const ghEnc = await sealString(contentKey, GH_TOKEN);
 const wdEnc = await sealString(contentKey, WD_PASS);
 
 const TARGET_SQL =
-  "INSERT INTO backup_targets (id, enabled, owner, repo, branch, path_prefix, token_enc, token_tail, base_url, username, password_enc, password_tail, remote_dir, last_test_at, last_test_ok, last_test_detail, last_error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+  "INSERT INTO backup_targets (id, enabled, owner, repo, branch, path_prefix, token_enc, base_url, username, password_enc, remote_dir, last_test_at, last_test_ok, last_test_detail, last_error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 db.raw.prepare(TARGET_SQL).run(
-  "github", 1, "octo", "backup-repo", "main", "", ghEnc, GH_TOKEN.slice(-4),
-  "", "", "", "", "", 0, 1, "", "", 1, 1,
+  "github", 1, "octo", "backup-repo", "main", "", ghEnc,
+  "", "", "", "", 0, 1, "", "", 1, 1,
 );
 
 function call(path, authed, method) {
@@ -176,7 +176,7 @@ function call(path, authed, method) {
   const bad = await call("/api/backup/targets/ftp/reveal", true);
   eq("backup reveal kind 非法状态", bad.status, 404);
 
-  // 公开视图仍脱敏：只带 tail，不带明文。
+  // 公开视图仅含状态和元数据。
   const state = await worker.fetch(
     new Request("https://panel.test/api/backup", { headers: { cookie: COOKIE } }),
     env,
@@ -184,7 +184,7 @@ function call(path, authed, method) {
   );
   const stateBody = await state.json();
   const gh = stateBody.backup && stateBody.backup.targets && stateBody.backup.targets.github;
-  eq("backup 公开视图只带 tail", gh && gh.token_tail, GH_TOKEN.slice(-4));
+  eq("backup 公开视图无凭据末尾", gh ? "token_tail" in gh : "row-missing", false);
   eq("backup 公开视图不带明文", gh ? JSON.stringify(gh).includes(GH_TOKEN) : "row-missing", false);
 }
 

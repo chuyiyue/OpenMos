@@ -11,7 +11,7 @@ import { decryptString, resolveContentKey, sealString } from "./crypto";
 import type { ContentKey } from "./crypto";
 import type { D1Database, Env } from "./env";
 import { buildBackupPackage, backupSummary, BACKUP_FORMAT_VERSION } from "./backup-export";
-import { BackupError, formatBytes, tailOf } from "./backup-net";
+import { BackupError, formatBytes } from "./backup-net";
 import { ghProbe, ghProbeDetail, ghUpload } from "./backup-github";
 import {
   backupFileName,
@@ -47,11 +47,9 @@ export interface TargetRow {
   branch: string;
   path_prefix: string;
   token_enc: string;
-  token_tail: string;
   base_url: string;
   username: string;
   password_enc: string;
-  password_tail: string;
   remote_dir: string;
   last_test_at: number | null;
   last_test_ok: number;
@@ -62,7 +60,7 @@ export interface TargetRow {
 }
 
 const TARGET_COLUMNS =
-  "id, enabled, owner, repo, branch, path_prefix, token_enc, token_tail, base_url, username, password_enc, password_tail, remote_dir, last_test_at, last_test_ok, last_test_detail, last_error, created_at, updated_at";
+  "id, enabled, owner, repo, branch, path_prefix, token_enc, base_url, username, password_enc, remote_dir, last_test_at, last_test_ok, last_test_detail, last_error, created_at, updated_at";
 
 export async function getTargetRow(db: D1Database, id: TargetId): Promise<TargetRow | null> {
   const result = await db.prepare(`SELECT ${TARGET_COLUMNS} FROM backup_targets WHERE id = ?`).bind(id).first<TargetRow>();
@@ -74,7 +72,7 @@ export async function listTargetRows(db: D1Database): Promise<TargetRow[]> {
   return Array.isArray(result) ? result : result.results ?? [];
 }
 
-// 面板可见的目标状态：不含任何 secret，只留末四位与测试结论。
+// 面板可见的目标状态：只含配置状态和测试结论。
 export interface PublicTarget {
   id: TargetId;
   label: string;
@@ -84,11 +82,9 @@ export interface PublicTarget {
   repo: string;
   branch: string;
   path_prefix: string;
-  token_tail: string;
   has_token: boolean;
   base_url: string;
   username: string;
-  password_tail: string;
   has_password: boolean;
   remote_dir: string;
   last_test_at: number | null;
@@ -123,11 +119,9 @@ export function publicTarget(row: TargetRow | null, id: TargetId): PublicTarget 
     repo: row.repo,
     branch: row.branch,
     path_prefix: row.path_prefix,
-    token_tail: row.token_tail,
     has_token: row.token_enc !== "",
     base_url: row.base_url,
     username: row.username,
-    password_tail: row.password_tail,
     has_password: row.password_enc !== "",
     remote_dir: row.remote_dir,
     last_test_at: row.last_test_at,
@@ -373,11 +367,11 @@ async function recordTest(
 async function upsertTarget(db: D1Database, row: TargetRow): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO backup_targets (${TARGET_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
+      `INSERT INTO backup_targets (${TARGET_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
         `ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, owner = excluded.owner, repo = excluded.repo, ` +
         `branch = excluded.branch, path_prefix = excluded.path_prefix, token_enc = excluded.token_enc, ` +
-        `token_tail = excluded.token_tail, base_url = excluded.base_url, username = excluded.username, ` +
-        `password_enc = excluded.password_enc, password_tail = excluded.password_tail, remote_dir = excluded.remote_dir, ` +
+        `base_url = excluded.base_url, username = excluded.username, ` +
+        `password_enc = excluded.password_enc, remote_dir = excluded.remote_dir, ` +
         `last_test_at = excluded.last_test_at, last_test_ok = excluded.last_test_ok, ` +
         `last_test_detail = excluded.last_test_detail, last_error = excluded.last_error, updated_at = excluded.updated_at`,
     )
@@ -389,11 +383,9 @@ async function upsertTarget(db: D1Database, row: TargetRow): Promise<void> {
       row.branch,
       row.path_prefix,
       row.token_enc,
-      row.token_tail,
       row.base_url,
       row.username,
       row.password_enc,
-      row.password_tail,
       row.remote_dir,
       row.last_test_at,
       row.last_test_ok,
@@ -414,11 +406,9 @@ function blankTarget(id: TargetId, now: number): TargetRow {
     branch: "",
     path_prefix: "",
     token_enc: "",
-    token_tail: "",
     base_url: "",
     username: "",
     password_enc: "",
-    password_tail: "",
     remote_dir: "",
     last_test_at: null,
     last_test_ok: 0,
@@ -443,7 +433,6 @@ export async function saveWebdavTarget(env: Env, body: Record<string, unknown>, 
   row.remote_dir = config.remoteDir;
   if (sealed) {
     row.password_enc = sealed;
-    row.password_tail = tailOf(config.password);
   }
   row.last_test_at = now;
   row.last_test_ok = 1;
@@ -469,7 +458,6 @@ export async function saveGithubTarget(env: Env, body: Record<string, unknown>, 
   row.branch = config.branch;
   row.path_prefix = config.pathPrefix;
   row.token_enc = sealed;
-  row.token_tail = tailOf(config.token);
   row.last_test_at = now;
   row.last_test_ok = 1;
   row.last_test_detail = detailOf(probe.visibility, probe.default_branch, probe.branch);

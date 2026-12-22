@@ -498,14 +498,12 @@ export function expandMaster(ev: EventRow, fromMs: number, toMs: number, excepti
 
 export function calendarPublic(row: CalendarRow): Record<string, unknown> {
   let sourceHost: string | null = null;
-  let sourceTail: string | null = null;
   if (row.source_url) {
     try {
       sourceHost = new URL(row.source_url).host;
     } catch {
       sourceHost = null;
     }
-    sourceTail = row.source_url.length > 6 ? row.source_url.slice(-6) : row.source_url;
   }
   return {
     id: row.id,
@@ -522,7 +520,6 @@ export function calendarPublic(row: CalendarRow): Record<string, unknown> {
     sync_fail_count: row.sync_fail_count ?? 0,
     sync_paused: row.kind === "mirror" && (row.sync_fail_count ?? 0) >= MIRROR_SYNC_FAIL_LIMIT,
     source_host: sourceHost,
-    source_tail: sourceTail,
     created_by: row.created_by,
     created_at: row.created_at,
     updated_at: row.updated_at,

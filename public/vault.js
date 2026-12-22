@@ -10,7 +10,9 @@
   var GATEWAYS = null;
   var loadErrors = {};
   // 网关密钥明文缓存：ok 后不再重复 reveal，避免每次重绘都多写一条访问记录。
-  var gatewayKeys = {};
+  var usagePeriod = "all";
+  var usageResult;
+  var usagePending = false;
 
 
 
@@ -63,104 +65,15 @@
     return "<div><dt>" + C.escapeHtml(label) + "</dt><dd>" + C.escapeHtml(value) + "</dd></div>";
   }
 
-  function vaultFactHtml(label, valueHtml) {
-    return "<div><dt>" + C.escapeHtml(label) + "</dt><dd>" + valueHtml + "</dd></div>";
-  }
-
   // 与服务器卡片 IP 相同：data-copy / data-label 都是完整值，视觉省略由 .copy-text 负责。
   function copyValueHtml(value) {
     var shown = C.escapeHtml(value);
     return "<span class=\"copy-text\" tabindex=\"0\" role=\"button\" data-copy=\"" + shown + "\" data-label=\"" + shown + "\" title=\"点击复制\">" + shown + "</span>";
   }
 
-  function findGateway(id) {
-    var found = null;
-    (GATEWAYS || []).forEach(function (entry) { if (entry.id === id) found = entry; });
-    return found;
-  }
-
-  function gatewayKeyInner(item) {
-    var entry = gatewayKeys[item.id];
-    if (entry && entry.status === "ok") return entry.value ? copyValueHtml(entry.value) : "已保存";
-    if (entry && entry.status === "error") {
-      return "<span class=\"copy-text\" data-gateway-key-retry=\"" + C.escapeHtml(item.id) + "\" title=\"读取失败，点击重试\">" + "读取失败，重试" + "</span>";
-    }
-    if (entry && entry.status === "loading") return "读取中";
-    return "读取中";
-  }
-
-  // kick: "once" 只在还没拉过时拉；"force" 在失败后再拉一次（打开管理弹窗）。
-  // 已成功或正在拉取时不重复请求。
-  function ensureGatewayKey(id, force) {
-    var entry = gatewayKeys[id];
-    if (entry && (entry.status === "loading" || entry.status === "ok")) return;
-    if (entry && entry.status === "error" && !force) return;
-    var ticket = {};
-    gatewayKeys[id] = { status: "loading", value: "", ticket: ticket };
-    C.api("POST", "/api/vault/reveal", { kind: "gateway", id: id }).then(function (result) {
-      if (!gatewayKeys[id] || gatewayKeys[id].ticket !== ticket) return;
-      var value = result.data && result.data.ok && result.data.reveal ? result.data.reveal.value : null;
-      if (typeof value === "string") {
-        gatewayKeys[id] = { status: "ok", value: value };
-        paintGatewayKey(id);
-      } else {
-        gatewayKeys[id] = { status: "error", value: "" };
-        paintGatewayKey(id);
-      }
-      flushGatewayKeyWaiters(id);
-    }).catch(function () {
-      if (!gatewayKeys[id] || gatewayKeys[id].ticket !== ticket) return;
-      gatewayKeys[id] = { status: "error", value: "" };
-      paintGatewayKey(id);
-      flushGatewayKeyWaiters(id);
-    });
-  }
-
-  // 编辑弹窗预填用：密钥就绪（缓存命中或拉取完成）后回调一次，失败给 null。
-  var gatewayKeyWaiters = {};
-  function flushGatewayKeyWaiters(id) {
-    var list = gatewayKeyWaiters[id];
-    if (!list) return;
-    delete gatewayKeyWaiters[id];
-    var entry = gatewayKeys[id];
-    var value = entry && entry.status === "ok" ? entry.value : null;
-    list.forEach(function (fn) { fn(value); });
-  }
-  function whenGatewayKey(id, fn) {
-    var entry = gatewayKeys[id];
-    if (entry && entry.status === "ok") { fn(entry.value); return; }
-    (gatewayKeyWaiters[id] = gatewayKeyWaiters[id] || []).push(fn);
-    ensureGatewayKey(id, true);
-  }
-
-  function gatewayKeyHtml(item, kick) {
-    var cached = gatewayKeys[item.id];
-    if (!item.tail && !(cached && cached.status === "ok" && cached.value)) return "已保存";
-    if (kick === "force") ensureGatewayKey(item.id, true);
-    else if (kick === "once") ensureGatewayKey(item.id, false);
-    return "<span data-gateway-key=\"" + C.escapeHtml(item.id) + "\">" + gatewayKeyInner(item) + "</span>";
-  }
-
-  function paintGatewayKey(id) {
-    var item = findGateway(id);
-    if (!item) return;
-    var html = gatewayKeyInner(item);
-    document.querySelectorAll("[data-gateway-key]").forEach(function (node) {
-      if (node.getAttribute("data-gateway-key") === id) node.innerHTML = html;
-    });
-  }
-
-  function retryGatewayKey(id) {
-    if (!id) return;
-    delete gatewayKeys[id];
-    ensureGatewayKey(id, true);
-    paintGatewayKey(id);
-  }
-
-  // 密码不预取。点「显示」才 reveal，成功后换成 copy-text；失败只提示，对话框其余部分不动。
   function entryPasswordFact(item) {
     var id = C.escapeHtml(item.id);
-    var tail = item.tail ? "已保存" : "未填写";
+    var tail = item.has_password ? "已保存" : "未填写";
     return "<div><dt>密码</dt><dd data-entry-secret=\"" + id + "\">" + tail +
       " <button type=\"button\" class=\"ghost\" data-entry-show=\"" + id + "\">显示</button></dd></div>";
   }
@@ -234,7 +147,7 @@
     });
     if (!found) return;
     if (kind === "entry") openEntryManage(found);
-    else if (kind === "gateway") openGatewayManage(found);
+    else if (kind === "gateway") openGatewayDialog(found);
   }
 
   function wireManage(ctrl) {
@@ -248,32 +161,7 @@
       bodyHtml: C.manageInfoHead({ icon: "lock", title: item.name, sub: "保险库" }) + entryManageBody(item),
     });
     wireManage(ctrl);
-    if (item.tail) showEntrySecret(item.id);
-  }
-
-  function openGatewayManage(item) {
-    var id = C.escapeHtml(item.id);
-    wireManage(
-      C.openManageDialog({
-        size: "sm",
-        title: item.name,
-        bodyHtml:
-          (item.tail ? C.credentialNotice() : "") +
-          C.manageInfoHead({ icon: "gateway", title: item.name, sub: "模型网关" }) +
-          "<div class=\"manage-info-card\"><dl class=\"kv\">" +
-          vaultFact("协议", item.proto || "未填写") +
-          vaultFact("地址", item.base_url || "未填写") +
-          vaultFact("模型", item.models || "0 个模型") +
-          vaultFactHtml("密钥", gatewayKeyHtml(item, "force")) +
-          vaultFact("分组", groupName(item.group_id)) +
-          "</dl></div>" +
-          "<div class=\"manage-actions\">" +
-          "<button type=\"button\" class=\"secondary\" data-vact=\"edit\" data-kind=\"gateway\" data-id=\"" + id + "\">编辑</button>" +
-          "<button type=\"button\" class=\"secondary\" data-vact=\"group\" data-kind=\"gateway\" data-id=\"" + id + "\">设置分组</button>" +
-          "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-effect=\"保存的凭据会随此记录删除\" data-vact=\"delete\" data-kind=\"gateway\" data-id=\"" + id + "\">删除</button>" +
-          "</div>",
-      })
-    );
+    if (item.has_password) showEntrySecret(item.id);
   }
 
   function groupName(gid) {
@@ -346,9 +234,7 @@
       title: item.name,
       status: item.status,
       facts: [
-        ["协议", C.escapeHtml(item.proto || "未填写")],
-        ["地址", C.escapeHtml(item.base_url || "未填写")],
-        ["模型", C.escapeHtml(item.models || "0 个模型")],
+        ["端点", C.escapeHtml(item.base_url || "未填写")],
       ],
       manage: "gateway:" + item.id,
     });
@@ -418,6 +304,84 @@
     });
   }
 
+  var usageCounts = new Intl.NumberFormat("zh-CN");
+  var usageCost = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
+  var usageLabels = {
+    totalTokens: "总 Token", totalCost: "估算费用（USD）", activeDays: "活跃天数",
+    inputTokens: "输入 Token", outputTokens: "输出 Token", cacheReadTokens: "缓存读取 Token",
+    cacheWriteTokens: "缓存写入 Token", reasoningTokens: "推理 Token",
+  };
+
+  function usageMeta(snapshot) {
+    var data = snapshot.data;
+    var parts = [];
+    if (data.dateRange) parts.push(data.dateRange.start + " 至 " + data.dateRange.end);
+    if (data.updatedAt) parts.push("数据更新 " + C.formatMinute(Date.parse(data.updatedAt)));
+    if (snapshot.stale) parts.push("当前无法获取，显示上次数据");
+    return parts.length ? '<p class="subtle">' + C.escapeHtml(parts.join(" · ")) + "</p>" : "";
+  }
+
+  function usageRows(title, snapshot, sortByTokens) {
+    var box = "<details><summary>" + C.escapeHtml(title) + "</summary>";
+    if (!snapshot.data) return box + '<p class="subtle">暂时无法获取数据</p></details>';
+    var rows = snapshot.data.rows.slice().sort(function (a, b) {
+      return sortByTokens ? b.tokens - a.tokens : b.label.localeCompare(a.label);
+    });
+    return box + usageMeta(snapshot) + (rows.length ? '<dl class="kv">' + rows.map(function (row) {
+      return vaultFact(row.label, usageCounts.format(row.tokens) + " Token · " + usageCost.format(row.cost));
+    }).join("") + "</dl>" : '<p class="subtle">该范围内暂无记录</p>') + "</details>";
+  }
+
+  function usageBody() {
+    if (usagePending || usageResult === undefined) return '<p class="subtle">正在加载用量</p>';
+    if (!usageResult) return C.emptyState("暂时无法获取用量", "重新打开页面后可再试");
+    var stats = usageResult.stats;
+    var body = stats.data ? usageMeta(stats) + '<div class="stat-grid">' +
+      ["totalTokens", "totalCost", "activeDays"].map(function (field) {
+        var value = stats.data.stats[field];
+        return C.stat(usageLabels[field], field === "totalCost" ? usageCost.format(value) : usageCounts.format(value));
+      }).join("") + '</div><dl class="kv">' +
+      ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "reasoningTokens"].map(function (field) {
+        return vaultFact(usageLabels[field], usageCounts.format(stats.data.stats[field]));
+      }).join("") + "</dl>" : C.emptyState("暂时无法获取汇总", "");
+    return '<div class="stack">' + body +
+      usageRows("每日用量 · 近 30 天", usageResult.daily, false) +
+      usageRows("按模型 · 全部", usageResult.models, true) + "</div>";
+  }
+
+  function usageSection() {
+    var periods = { all: "全部", month: "近 30 天", week: "近 7 天" };
+    var select = '<label>汇总周期<select data-usage-period' + (usagePending ? ' disabled' : '') + '>' + Object.keys(periods).map(function (period) {
+      return '<option value="' + period + '"' + (usagePeriod === period ? " selected" : "") + ">" + periods[period] + "</option>";
+    }).join("") + "</select></label>";
+    var source = "来源 tokens.ci" + (usageResult ? " · @" + usageResult.username : "");
+    return C.section("模型用量", source, '<div class="stack">' + select +
+      '<div data-usage-body aria-live="polite">' + usageBody() + "</div></div>");
+  }
+
+  async function loadUsage() {
+    var period = usagePeriod;
+    if (usagePending) return;
+    usagePending = true;
+    function paint() {
+      var node = document.querySelector("[data-usage-body]");
+      if (node) node.innerHTML = usageBody();
+      var select = document.querySelector("[data-usage-period]");
+      if (select) select.disabled = usagePending;
+    }
+    paint();
+    try {
+      var result = await C.api("GET", "/api/vault/gateway-usage?period=" + period);
+      var data = result.data;
+      usageResult = data && data.ok ? data : null;
+    } catch {
+      usageResult = null;
+    } finally {
+      usagePending = false;
+      paint();
+    }
+  }
+
   function render() {
     var entriesBody = entriesGroupedBody();
     var vaultHtml =
@@ -429,8 +393,7 @@
     var gatewayHtml =
       "<div class=\"stack\">" +
       gatewayBody +
-      C.section("模型路由", "", C.emptyState("还没有路由规则", "")) +
-      C.section("用量", "", C.emptyState("还没有用量数据", "")) +
+      usageSection() +
       "</div>";
     var head =
       '<div class="page-head"><div class="page-tabs" role="tablist">' +
@@ -514,7 +477,7 @@
     var revealedPassword = null;
     var ctrl = C.openFormDialog({
       title: editing ? "编辑条目" : "添加条目",
-      bodyHtml: (editing && item.tail ? C.credentialNotice() : "") + secretFields(item),
+      bodyHtml: (editing && item.has_password ? C.credentialNotice() : "") + secretFields(item),
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
         var name = C.val(ctrl, "name");
@@ -530,7 +493,7 @@
         );
       },
     });
-    if (editing && item.tail) {
+    if (editing && item.has_password) {
       C.api("POST", "/api/vault/reveal", { kind: "entry", id: item.id }).then(function (result) {
         var value = result.data && result.data.ok && result.data.reveal ? result.data.reveal.value : null;
         if (typeof value !== "string" || !value) return;
@@ -541,98 +504,70 @@
     }
   }
 
-  var PROTO_OPTIONS = ["OpenAI 兼容", "Anthropic", "Gemini", "Azure OpenAI", "Ollama"];
-
-  // 协议标签云多选：预置选项 + 存量自定义值（历史自由文本）追加为额外 chip；
-  // 隐藏的 proto 输入与所有选中 chip 同步（", " 连接），提交逻辑仍按 name 取值。
-  function protoField(proto) {
-    var selected = String(proto || "")
-      .split(/\s*[,、]\s*/)
-      .filter(function (part) { return !!part; });
-    var options = PROTO_OPTIONS.slice();
-    selected.forEach(function (part) {
-      if (options.indexOf(part) === -1) options.push(part);
-    });
-    return (
-      "<div class=\"tag-field\" data-proto-field>" +
-      "<span>协议</span>" +
-      "<div class=\"choice-row\" role=\"group\" aria-label=\"协议\">" +
-      options.map(function (option) {
-        return (
-          "<button type=\"button\" class=\"perm-item\" data-proto-option=\"" + C.escapeHtml(option) + "\" aria-pressed=\"" +
-          (selected.indexOf(option) !== -1 ? "true" : "false") + "\">" + C.escapeHtml(option) + "</button>"
-        );
-      }).join("") +
-      "</div>" +
-      "<input type=\"hidden\" name=\"proto\" value=\"" + C.escapeHtml(selected.join(", ")) + "\" />" +
-      "</div>"
-    );
-  }
-  function wireProtoField(form) {
-    var field = form.querySelector("[data-proto-field]");
-    if (!field) return;
-    var hidden = field.querySelector("input[name=\"proto\"]");
-    field.addEventListener("click", function (event) {
-      var target = event.target;
-      if (!(target instanceof Element)) return;
-      var chip = target.closest("[data-proto-option]");
-      if (!chip) return;
-      var wasOn = chip.getAttribute("aria-pressed") === "true";
-      chip.setAttribute("aria-pressed", wasOn ? "false" : "true");
-      var values = [];
-      Array.prototype.forEach.call(field.querySelectorAll("[data-proto-option]"), function (peer) {
-        if (peer.getAttribute("aria-pressed") === "true") values.push(peer.getAttribute("data-proto-option"));
-      });
-      hidden.value = values.join(", ");
-    });
-  }
-
   function gatewayFields(item) {
-    var v = item || { name: "", proto: "", base_url: "" };
+    var v = item || { name: "", base_url: "", status: "paused" };
     return (
-      "<label>名称<input name=\"name\" maxlength=\"60\" autocomplete=\"off\" value=\"" + C.escapeHtml(v.name) + "\" /></label>" +
-      protoField(v.proto) +
-      "<label>地址<input name=\"base\" maxlength=\"120\" autocomplete=\"off\" value=\"" + C.escapeHtml(v.base_url) + "\" /></label>" +
-      "<label>密钥<input name=\"key\" data-secret-input maxlength=\"200\" autocomplete=\"off\" />" + (item ? "<p class=\"subtle field-hint\">已预填现值，清空表示不修改</p>" : "") + "</label>" +
-      "<label>分组" + C.groupSelect("group_id", GROUPS || [], v.group_id || "") + "</label>"
+      "<label>名称<input name=\"name\" maxlength=\"60\" value=\"" + C.escapeHtml(v.name) + "\" /></label>" +
+      "<label>端点<input name=\"base\" maxlength=\"300\" value=\"" + C.escapeHtml(v.base_url) + "\" /></label>" +
+      "<label>状态<select name=\"status\"><option value=\"active\"" + (v.status === "active" ? " selected" : "") +
+      ">启用</option><option value=\"paused\"" + (v.status !== "active" ? " selected" : "") + ">暂停</option></select></label>" +
+      "<label>分组" + C.groupSelect("group_id", GROUPS || [], v.group_id || "") + "</label>" +
+      (item ? "<div><div>当前密钥</div><div data-gateway-secret role=\"status\">" +
+        (item.has_key ? "正在读取密钥" : "未填写") + "</div></div>" : "") +
+      "<label>" + (item ? "替换密钥" : "密钥") +
+      "<input name=\"key\" data-secret-input maxlength=\"200\" placeholder=\"" + (item ? "留空保留当前密钥" : "") + "\" /></label>"
     );
   }
+
+  async function loadGatewaySecret(ctrl, item) {
+    var field = ctrl.form.querySelector("[data-gateway-secret]");
+    field.textContent = "正在读取密钥";
+    try {
+      var result = await C.api("POST", "/api/vault/reveal", { kind: "gateway", id: item.id });
+      if (!ctrl.dialog.open) return;
+      var value = result.data && result.data.ok && result.data.reveal && result.data.reveal.value;
+      if (typeof value !== "string") throw new Error("读取失败");
+      field.innerHTML = value ? C.copyLine(value, "复制密钥") : "未填写";
+    } catch {
+      if (!ctrl.dialog.open) return;
+      field.innerHTML = '<button type="button" class="secondary">读取失败，重试</button>';
+      field.firstElementChild.addEventListener("click", function () { loadGatewaySecret(ctrl, item); });
+    }
+  }
+
   function openGatewayDialog(item) {
     var editing = !!item;
-    // 编辑时 reveal 回的当前密钥原文：预填展示用，也用来判断提交时
-    // 密钥字段有没有真改动（与原值相同就不提交，保持不修改语义）。
-    var revealedKey = null;
     var ctrl = C.openFormDialog({
-      title: editing ? "编辑网关" : "添加网关",
-      bodyHtml: (editing && item.tail ? C.credentialNotice() : "") + gatewayFields(item),
+      title: editing ? "网关设置" : "添加网关",
+      bodyHtml: (editing ? C.manageInfoHead({ icon: "gateway", title: item.name, sub: "模型网关" }) : "") +
+        (editing && item.has_key ? C.credentialNotice() : "") + gatewayFields(item),
+      actionsLeftHtml: editing ? '<button type="button" class="danger" data-confirm-delete data-delete-effect="保存的凭据会随此记录删除" data-vact="delete" data-kind="gateway" data-id="' +
+        C.escapeHtml(item.id) + '">删除</button>' : "",
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
         var name = C.val(ctrl, "name");
-        var key = C.val(ctrl, "key");
+        var key = ctrl.form.elements.key.value;
         if (!name) { ctrl.setError("请填写名称"); return; }
-        if (!editing && !key) { ctrl.setError("请填写密钥"); return; }
-        var payload = { name: name, proto: C.val(ctrl, "proto"), base_url: C.val(ctrl, "base"), group_id: C.val(ctrl, "group_id") || null };
-        var keyChanged = !!(key && key !== revealedKey && key !== (revealedKey || "").trim());
-        if (keyChanged) payload.key = key;
+        if (!editing && !key.trim()) { ctrl.setError("请填写密钥"); return; }
+        var payload = {
+          name: name,
+          base_url: C.val(ctrl, "base"),
+          status: C.val(ctrl, "status"),
+          group_id: C.val(ctrl, "group_id") || null,
+        };
+        if (key.trim()) payload.key = key;
         submitForm(
           ctrl,
           editing ? C.api("PATCH", "/api/vault/gateways/" + encodeURIComponent(item.id), payload) : C.api("POST", "/api/vault/gateways", payload),
           function () {
-            if (editing && keyChanged) delete gatewayKeys[item.id];
+            C.toast(editing ? "网关设置已保存" : "网关已添加");
             loadGateways();
           }
         );
       },
     });
-    wireProtoField(ctrl.form);
-    if (editing && item.tail) {
-      whenGatewayKey(item.id, function (value) {
-        if (typeof value !== "string" || !value) return;
-        revealedKey = value;
-        var input = ctrl.form.querySelector('[name="key"]');
-        if (input && !input.value) input.value = value;
-      });
-    }
+    wireManage(ctrl);
+    if (editing && item.has_key) loadGatewaySecret(ctrl, item);
   }
 
   function deleteVaultItem(kind, item) {
@@ -648,16 +583,17 @@
 
   var page = document.getElementById("page");
   page.addEventListener("click", handleClick);
+  page.addEventListener("change", function (event) {
+    var select = event.target;
+    if (!select.matches("[data-usage-period]")) return;
+    usagePeriod = select.value;
+    loadUsage();
+  });
 
   function handleClick(event) {
     var target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest("[data-copy]")) return;
-    var keyRetry = target.closest("[data-gateway-key-retry]");
-    if (keyRetry) {
-      retryGatewayKey(keyRetry.getAttribute("data-gateway-key-retry"));
-      return;
-    }
     var showSecret = target.closest("[data-entry-show]");
     if (showSecret) {
       showEntrySecret(showSecret.getAttribute("data-entry-show"));
@@ -675,6 +611,7 @@
       activeTab = tab.getAttribute("data-tab");
       history.replaceState(null, "", "#" + (activeTab === "vault" && vaultSub === "guide" ? "guide" : activeTab));
       render();
+      if (activeTab === "gateway" && usageResult === undefined) loadUsage();
       return;
     }
     var act2 = target.closest("[data-action]");
@@ -713,4 +650,5 @@
   loadGroups();
   loadEntries();
   loadGateways();
+  if (activeTab === "gateway") loadUsage();
 })();

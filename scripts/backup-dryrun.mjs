@@ -124,10 +124,10 @@ const fixtures = {
     { id: "ev_2", calendar_id: "cal_default", uid: "uid-2", title: "已删除", description: "", location: "", starts_at: 1794300000000, ends_at: 1794303600000, tzid: "Asia/Shanghai", all_day: 0, rrule: null, exdates: null, rdates: null, recurrence_of: null, recurrence_id: null, status: "cancelled", etag: 1, source: "panel", created_by: "roye", external_id: null, content_hash: null, tags_json: null, ai_status: null, related_json: null, created_at: 1794000000000, updated_at: 1794000000000, deleted_at: 1794050000000 },
   ],
   machines: [
-    { id: "sv_sh", kind: "server", name: "上海-01", region: "华东", spec: "8 核 / 16 GB", description: "", version: "", status: "running", binding: "编排、值守", last_heartbeat_at: 1794090000000, ai_summary: null, ai_tags: null, note: "", hostname: "sh-01", os: "Debian 12", ip: "10.0.0.2", ssh_host: "10.0.0.2", ssh_port: 22, ssh_user: "root", auth_type: "password", ssh_secret_enc: SEALED, ssh_tail: "pass", vendor: "", access_note: "", cf_account_id: "", api_token_enc: "", api_token_tail: "", connection_id: "", remote_id: "", remote_name: "", remote_state: null, last_sync_at: null, probe_status: "ok", probe_at: 1794090000000, probe_error: "", kernel: "6.1", arch: "x86_64", host_fingerprint: "SHA256:abc", platform: "cloudflare", team_id: "", icon: null, icon_manual: 0, group_id: "grp_machines", created_at: 1793000000000, updated_at: 1794090000000 },
+    { id: "sv_sh", kind: "server", name: "上海-01", region: "华东", spec: "8 核 / 16 GB", description: "", version: "", status: "running", binding: "编排、值守", last_heartbeat_at: 1794090000000, ai_summary: null, ai_tags: null, note: "", hostname: "sh-01", os: "Debian 12", ip: "10.0.0.2", ssh_host: "10.0.0.2", ssh_port: 22, ssh_user: "root", auth_type: "password", ssh_secret_enc: SEALED, vendor: "", access_note: "", cf_account_id: "", api_token_enc: "", connection_id: "", remote_id: "", remote_name: "", remote_state: null, last_sync_at: null, probe_status: "ok", probe_at: 1794090000000, probe_error: "", kernel: "6.1", arch: "x86_64", host_fingerprint: "SHA256:abc", platform: "cloudflare", team_id: "", icon: null, icon_manual: 0, group_id: "grp_machines", created_at: 1793000000000, updated_at: 1794090000000 },
   ],
   provider_connections: [
-    { id: "cn_1", provider: "huawei", name: "华为云", config_enc: SEALED, config_tail: "fake", last_test_at: 1794090000000, last_test_ok: 1, last_error: "", created_at: 1793000000000, updated_at: 1794090000000 },
+    { id: "cn_1", provider: "huawei", name: "华为云", config_enc: SEALED, last_test_at: 1794090000000, last_test_ok: 1, last_error: "", created_at: 1793000000000, updated_at: 1794090000000 },
   ],
   machine_keepalive: [
     { machine_id: "sv_sh", mode: "always", timezone: "Asia/Shanghai", windows_json: "[]", last_checked_at: 1794090000000, last_result: "ok", updated_at: 1794090000000 },
@@ -138,10 +138,10 @@ const fixtures = {
     { id: "grp_machines", scope: "machines", name: "生产", created_at: 1793000000000 },
   ],
   vault_entries: [
-    { id: "sec_1", name: "模型网关密钥", url: "", username: "", password_enc: SEALED, tail: "91f2", note: "API Key", group_id: "vg_1", created_at: 1793000000000, updated_at: 1793000000000 },
+    { id: "sec_1", name: "模型网关密钥", url: "", username: "", password_enc: SEALED, note: "API Key", group_id: "vg_1", created_at: 1793000000000, updated_at: 1793000000000 },
   ],
   gateways: [
-    { id: "gw_1", name: "Workers AI 网关", proto: "OpenAI 兼容", base_url: "gateway.ai.cloudflare.com", models: "12 个模型", key_enc: SEALED, tail: "91f2", status: "active", group_id: "vg_1", created_at: 1793000000000, updated_at: 1793000000000 },
+    { id: "gw_1", name: "Workers AI 网关", base_url: "gateway.ai.cloudflare.com", key_enc: SEALED, status: "active", group_id: "vg_1", created_at: 1793000000000, updated_at: 1793000000000 },
   ],
   vault_groups: [{ id: "vg_1", name: "模型", created_at: 1793000000000 }],
   // 验证码条目：只看密文与参数，secret_hash 不在导出白名单里。
@@ -164,11 +164,9 @@ const fixtures = {
       branch: "main",
       path_prefix: "backups/openmos",
       token_enc: SEALED,
-      token_tail: "ghp1",
       base_url: "",
       username: "",
       password_enc: "",
-      password_tail: "",
       remote_dir: "",
       last_test_at: 1794090000000,
       last_test_ok: 1,
