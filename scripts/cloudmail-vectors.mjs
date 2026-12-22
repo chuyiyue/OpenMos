@@ -193,7 +193,36 @@ try {
   };
   check("凭据为 enc1 密文", sqlite.prepare("SELECT credential_enc FROM cloudmail_connections").get().credential_enc.startsWith("enc1:"));
   check("管理 API 不回显秘密", JSON.stringify(await admin()).includes(PASSWORD), false);
-  check("别名冲突拒绝", (await admin("POST", "", config)).ok, false);
+  // 面板只给一个名称字段；别名由服务端从名称派生，重名自动加后缀而不是报错。
+  const aliasOf = (connectionId) => sqlite.prepare("SELECT alias FROM cloudmail_connections WHERE id=?").get(connectionId)?.alias;
+  check("新建沿用显式别名", aliasOf(id), "test");
+  const derived = await admin("POST", "", { ...config, alias: undefined, name: "Edge Mail" });
+  check("只给名称即可新建", derived.ok);
+  check("从英文名称派生别名", aliasOf(derived.id), "edge-mail");
+  const cjk = await admin("POST", "", { ...config, alias: undefined, name: "公司邮局" });
+  check("中文名称也能新建", cjk.ok);
+  check("中文名称派生稳定标识", /^mail-[a-z0-9]{4}$/.test(aliasOf(cjk.id) || ""), true);
+  const dup = await admin("POST", "", { ...config, alias: undefined, name: "Edge Mail" });
+  check("重名不报错", dup.ok);
+  check("重名自动加数字后缀", aliasOf(dup.id), "edge-mail-2");
+  const dup2 = await admin("POST", "", { ...config, alias: undefined, name: "Edge Mail" });
+  check("重名后缀递增", aliasOf(dup2.id), "edge-mail-3");
+  // 旧客户端：继续显式传 alias 仍然可用，冲突时才让路加后缀
+  const explicitClash = await admin("POST", "", config);
+  check("显式别名冲突自动后缀", explicitClash.ok && aliasOf(explicitClash.id), "test-2");
+  const legacyAlias = await admin("POST", "", { ...config, alias: "legacy" });
+  check("显式别名照旧可用", aliasOf(legacyAlias.id), "legacy");
+  check("非法显式别名仍拒绝", (await admin("POST", "", { ...config, alias: "Bad Alias" })).ok, false);
+  const before = aliasOf(id);
+  const renamed = await update({ name: "改过的名字" });
+  check("编辑保存成功", renamed.ok);
+  check("编辑改名不动别名", aliasOf(id), before);
+  check("编辑改名换显示名", sqlite.prepare("SELECT name FROM cloudmail_connections WHERE id=?").get(id).name, "改过的名字");
+  check("编辑改别名被拒", (await update({ alias: "other" })).ok, false);
+  check("已授权工具名没有漂移", (await rpc("tools/list", {})).result.tools.some((x) => x.name === "test_identity"));
+  for (const extra of [derived.id, dup.id, dup2.id, cjk.id, explicitClash.id, legacyAlias.id]) {
+    await admin("DELETE", "/connections/" + extra);
+  }
   check("无 Bearer 不泄露动态工具", (await rpc("tools/list", {}, null)).result.tools.some((x) => x.name.startsWith("test_") || x.name === "cloudmail_approval_status"), false);
   check("逐操作授权发现", (await rpc("tools/list", {})).result.tools.filter((x) => x.name.startsWith("test_") || x.name === "cloudmail_approval_status").length, 18);
   check("未授权发现", (await rpc("tools/list", {}, "other")).result.tools.some((x) => x.name.startsWith("test_") || x.name === "cloudmail_approval_status"), false);

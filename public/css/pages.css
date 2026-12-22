@@ -1180,14 +1180,16 @@ article.mcp-project-card .card-actions {
   vertical-align: 1px;
 }
 .cm-i:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* 气泡向下、向右开：向上弹会盖住弹窗标题，向左弹会顶出卡片被裁掉。
+   z-index 压过弹窗内容的同级元素，气泡不会藏在标题或输入框下面。 */
 .cm-i::after {
   content: attr(data-cm-hint);
   position: absolute;
-  left: 50%;
-  bottom: calc(100% + 8px);
-  transform: translateX(-50%);
+  left: calc(100% + 6px);
+  top: -4px;
   width: max-content;
-  max-width: 240px;
+  min-width: 120px;
+  max-width: min(240px, 46vw);
   padding: 6px 10px;
   border-radius: var(--r-sm);
   background: var(--text);
@@ -1199,15 +1201,33 @@ article.mcp-project-card .card-actions {
   white-space: normal;
   opacity: 0;
   pointer-events: none;
-  z-index: 30;
+  z-index: 90;
 }
 .cm-i:hover::after, .cm-i:focus::after { opacity: 1; }
 
-/* 连接表单：两列窄字段，长字段整行 */
+/* 手机上卡片更窄：气泡宽度留出两侧内边距，右缘贴齐所在行，
+   既不出卡片也不向上压标题 */
+@media (max-width: 639px) {
+  /* 开关行的 ⓘ 不再自己定位：气泡改挂到整行上，从行首向下展开 */
+  .cm-switch-row { position: relative; }
+  .cm-switch-row .cm-i { position: static; }
+  .cm-i::after {
+    max-width: min(200px, calc(100vw - 96px));
+  }
+  .cm-switch-row .cm-i::after {
+    left: 0;
+    top: calc(100% + 6px);
+  }
+}
+
+/* 连接表单：两列窄字段，长字段整行；整块之间 12px 节奏 */
 .cm-form .modal-body.cm-form, .cm-form .cm-form-grid { display: grid; gap: 12px; }
 .cm-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cm-form-grid .cm-span { grid-column: 1 / -1; }
 .cm-form-grid label { display: grid; gap: 6px; font-size: var(--fs-sm); color: var(--text-2); }
+/* 标签文字与它的 ⓘ 同一行；ⓘ 紧跟文字，不浮到输入框上方 */
+.cm-caption { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.cm-caption .cm-i { margin-left: 0; }
 .cm-switches { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 20px; }
 .cm-switch-row { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-base); color: var(--text); cursor: pointer; }
 .cm-switch {
@@ -1236,8 +1256,8 @@ article.mcp-project-card .card-actions {
 .cm-switch[aria-checked="true"] { background: var(--text); border-color: transparent; }
 .cm-switch[aria-checked="true"] .cm-switch-knob { left: 21px; background: var(--bg); }
 .cm-block { display: grid; gap: 12px; margin-top: 20px; min-width: 0; }
-.cm-block-head { display: flex; align-items: baseline; gap: 2px; }
-.cm-block-head h3 { margin: 0; font-family: var(--font-serif-title); font-size: var(--fs-md); font-weight: 400; }
+.cm-block-head { display: flex; align-items: center; gap: 6px; }
+.cm-block-head h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-family: var(--font-serif-title); font-size: var(--fs-md); font-weight: 400; }
 .cm-scope-empty { display: grid; gap: 10px; justify-items: start; }
 .cm-scope-empty p { margin: 0; }
 .cm-scope-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
@@ -1296,8 +1316,8 @@ article.mcp-project-card .card-actions {
 .cm-ogroup { background: var(--bg-sunken); }
 .cm-ogroup .cm-oname { font-size: var(--fs-sm); color: var(--text-2); }
 .cm-orow.is-on .cm-oname { font-weight: 600; }
-/* 授权组里的 i 不需要气泡：风险用行内「管理员」标签说明，静态可见 */
-.cm-ogroup .cm-i::after { display: none; }
+/* 授权组名里的 i 用短提示说明整组风险，和各行「管理员」标签互补 */
+.cm-ogroup .cm-i { flex: none; margin-left: 2px; }
 .cm-obody .cm-oname { color: var(--text-2); font-size: var(--fs-sm); }
 .cm-risk {
   margin-left: 6px;

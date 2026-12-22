@@ -12,11 +12,36 @@ type Config = Record<string, unknown>;
 const inRange = (value: unknown, min: number, max: number): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
 const grantNames = new Set<string>([...operationNames, "list_email:full", "list_all_email:full"]);
+const ALIAS = /^[a-z][a-z0-9-]{0,23}$/;
+
+// 连接别名是工具名 cloudmail_<alias>_<operation> 的区分段，管理员不再填它：
+// 新建时从名称派生，编辑时沿用旧值。派生规则只求稳定可读，不求可逆。
+function deriveAlias(name: string): string {
+  const ascii = name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-");
+  let base = ascii.replace(/^-+|-+$/g, "").slice(0, 24).replace(/-+$/, "");
+  if (!/^[a-z]/.test(base)) base = base ? "mail-" + base : "";
+  // 中文名等派生不出可用 ASCII 时给一个稳定标识：mail-xxxx
+  if (!base) base = "mail-" + Math.random().toString(36).slice(2, 6);
+  return base.slice(0, 24).replace(/-+$/, "");
+}
+
+// 重名不打扰管理员：冲突就加 -2、-3…，仍然只在 24 位以内。
+async function uniqueAlias(db: Env["DB"], wanted: string): Promise<string> {
+  const taken = new Set((await rows<{ alias: string }>(db, "SELECT alias FROM cloudmail_connections"))
+    .map((row) => row.alias));
+  let candidate = wanted;
+  for (let index = 2; taken.has(candidate) || operationNames.some((op) => toolPermissionOf(candidate + "_" + op)); index++) {
+    const suffix = "-" + index;
+    candidate = wanted.slice(0, 24 - suffix.length).replace(/-+$/, "") + suffix;
+    if (index > 999) candidate = "mail-" + Math.random().toString(36).slice(2, 6);
+  }
+  return ALIAS.test(candidate) ? candidate : "mail-" + Math.random().toString(36).slice(2, 6);
+}
 
 async function save(env: Env, body: Config, current?: Connection) {
-  const { alias, name, base, email, password, accounts, enabled, approval, rate, concurrent, grants, links, version } = body;
-  if (typeof alias !== "string" || !/^[a-z][a-z0-9]{0,23}$/.test(alias) ||
-    typeof name !== "string" || !name.trim() || name.length > 80 ||
+  const { name, base, email, password, accounts, enabled, approval, rate, concurrent, grants, links, version } = body;
+  if (typeof name !== "string" || !name.trim() || name.length > 80 ||
     typeof base !== "string" || base.length > 1000 ||
     typeof email !== "string" || email.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) ||
     typeof password !== "string" || password.length > 1024 ||
@@ -24,8 +49,13 @@ async function save(env: Env, body: Config, current?: Connection) {
     typeof enabled !== "boolean" || typeof approval !== "boolean" ||
     !inRange(rate, 1, 120) || !inRange(concurrent, 1, 8) ||
     !Array.isArray(grants) || grants.length > 200 || !Array.isArray(links) || links.length > 50 ||
-    (current && (version !== current.version || alias !== current.alias))) return invalid();
-  if (operationNames.some((op) => toolPermissionOf(alias + "_" + op))) return invalid();
+    (current && version !== current.version)) return invalid();
+  // 编辑沿用旧别名：已经授权出去的 cloudmail_<alias>_<operation> 不能随改名漂移。
+  // 新建时调用方显式传了 alias 就用它（旧客户端兼容），否则从名称派生、重名自动加后缀。
+  const explicit = typeof body.alias === "string" && body.alias !== "" ? body.alias : undefined;
+  if (current && explicit !== undefined && explicit !== current.alias) return invalid();
+  if (explicit !== undefined && !ALIAS.test(explicit)) return invalid();
+  const alias = current ? current.alias : await uniqueAlias(env.DB, explicit ?? deriveAlias(name));
   let normalized: string;
   try { normalized = cloudMailBase(base); } catch { return invalid(); }
   if (!password && (!current || normalized !== current.base || email !== current.email)) return invalid();

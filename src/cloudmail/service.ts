@@ -22,7 +22,7 @@ export interface Connection {
 type Grant = Connection & { operation: string; principal: string; base_permissions: string };
 const TTL = 5 * 60_000;
 const APPROVAL_STATUS = "cloudmail_approval_status";
-const dynamicNames = new RegExp("^[a-z][a-z0-9]{0,23}_(?:" + operationNames.join("|") + ")$");
+const dynamicNames = new RegExp("^[a-z][a-z0-9-]{0,23}_(?:" + operationNames.join("|") + ")$");
 export function isCloudMailToolName(name: string) {
   return name === APPROVAL_STATUS || dynamicNames.test(name);
 }

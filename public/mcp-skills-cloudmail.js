@@ -117,6 +117,12 @@
     );
   }
 
+  // 标签文字与它的 ⓘ 包在同一个 span 里：label 是 grid，裸文本节点会被
+  // 挤成独占一行，气泡也就跟着悬在输入框上方。
+  function caption(text, message, label) {
+    return '<span class="cm-caption">' + text + (message ? hint(message, label) : "") + "</span>";
+  }
+
   // ---- 读取 ----
 
   function isEnabled(row) {
@@ -316,9 +322,6 @@
       '<h3 class="record-name">' +
       C.escapeHtml(row.name || row.alias) +
       "</h3>" +
-      '<span class="badge mono">' +
-      C.escapeHtml(row.alias) +
-      "</span>" +
       '<span class="cm-corner">' +
       '<time class="cm-ago" title="最后活动：' +
       C.escapeHtml(fullTime(row.lastActivityAt)) +
@@ -382,7 +385,7 @@
   function rowsHtml() {
     if (state.loading) return C.emptyState("正在读取连接", "");
     if (state.loadError) return '<p class="callout danger" role="alert">' + C.escapeHtml(state.loadError) + "</p>";
-    if (!state.rows.length) return C.emptyState("还没有连接", "点「添加连接」接入第一个 CloudMail 服务端");
+    if (!state.rows.length) return C.emptyState("还没有连接", "点「添加」接入第一个 CloudMail 服务端");
     return '<div class="cm-rows">' + state.rows.map(rowCard).join("") + "</div>";
   }
 
@@ -511,7 +514,6 @@
 
   function savePayload(row, patch) {
     var payload = {
-      alias: row.alias,
       name: row.name,
       base: row.baseUrl,
       email: row.email,
@@ -564,7 +566,7 @@
       anchor: card || anchor.closest(".panel") || document.getElementById("page"),
       title: "删除连接",
       text: "删除后 Agent 立刻失去这个连接的全部工具",
-      confirmLabel: "删除连接",
+      confirmLabel: "删除",
       danger: true,
     }).then(function (yes) {
       if (!yes) return;
@@ -592,7 +594,6 @@
   function blankDraft() {
     return {
       id: "",
-      alias: "",
       name: "",
       baseUrl: "",
       email: "",
@@ -612,7 +613,6 @@
   function draftOf(row) {
     var draft = blankDraft();
     draft.id = row.id;
-    draft.alias = row.alias === "未命名" ? "" : row.alias;
     draft.name = row.name;
     draft.baseUrl = row.baseUrl;
     draft.email = row.email;
@@ -818,53 +818,50 @@
     var addressBlock = scopeHtml(draft);
     return (
       '<div class="cm-form-grid">' +
-      "<label>别名" +
-      hint("小写字母、数字、连字符；工具名里用它区分连接", "别名") +
-      '<input data-cm-field="alias" value="' +
-      C.escapeHtml(draft.alias) +
-      '" maxlength="32" autocomplete="off" spellcheck="false" placeholder="work" /></label>' +
-      "<label>名称" +
-      hint("给自己看的名字", "名称") +
+      '<label class="cm-span">' +
+      caption("名称", "给这个连接起的名字，工具名与授权都跟着它走", "名称") +
       '<input data-cm-field="name" value="' +
       C.escapeHtml(draft.name) +
       '" maxlength="64" autocomplete="off" placeholder="公司邮局" /></label>' +
-      '<label class="cm-span">地址' +
-      hint("只允许 HTTPS，只有一个 /api 前缀", "地址") +
+      '<label class="cm-span">' +
+      caption("地址", "只允许 HTTPS，只有一个 /api 前缀", "地址") +
       '<input data-cm-field="baseUrl" value="' +
       C.escapeHtml(draft.baseUrl) +
       '" spellcheck="false" autocomplete="off" placeholder="https://mail.example.com/api" /></label>' +
-      "<label>登录邮箱" +
-      hint("CloudMail 管理员登录用的邮箱", "登录邮箱") +
+      '<label>' +
+      caption("登录邮箱", "CloudMail 管理员登录用的邮箱", "登录邮箱") +
       '<input data-cm-field="email" value="' +
       C.escapeHtml(draft.email) +
       '" autocomplete="off" spellcheck="false" placeholder="admin@example.com" /></label>' +
-      "<label>密码" +
-      hint(editing ? "留空保持原密码" : "只用于换登录凭据，保存后不回显", "密码") +
+      '<label>' +
+      caption("密码", editing ? "留空保持原密码" : "保存后不回显", "密码") +
       '<input type="password" data-cm-password value="" autocomplete="new-password" placeholder="' +
       C.escapeHtml(editing ? draft.passwordHint || "不修改" : "") +
       '" /></label>' +
-      "<label>限速" +
-      hint("每分钟最多次数，留空用服务端默认", "限速") +
+      '<label>' +
+      caption("限速", "每分钟最多调用次数", "限速") +
       '<input type="number" min="1" step="1" data-cm-field="rateLimit" value="' +
       C.escapeHtml(draft.rateLimit) +
       '" /></label>' +
       '<div class="cm-switches"><label class="cm-switch-row">' +
       '<button type="button" class="cm-switch" role="switch" data-cm-switch="enabled" aria-checked="' +
       (draft.enabled ? "true" : "false") +
-      '"><span class="cm-switch-knob"></span></button><span>启用</span></label>' +
+      '"><span class="cm-switch-knob"></span></button>' +
+      caption("启用", "关掉后 Agent 立刻看不到这个连接的工具", "启用") +
+      "</label>" +
       '<label class="cm-switch-row"><button type="button" class="cm-switch" role="switch" data-cm-switch="approval" aria-checked="' +
       (draft.approval ? "true" : "false") +
-      '"><span class="cm-switch-knob"></span></button><span>写操作需审批</span>' +
-      hint("关掉后 Agent 的写操作直接执行，不进队列", "审批") +
-      "</label></div></div>" +
-      '<section class="cm-block"><div class="cm-block-head"><h3>邮箱范围</h3>' +
-      hint("只对勾上的邮箱开放读写", "邮箱范围") +
-      '</div><div data-cm-scope-box>' +
+      '"><span class="cm-switch-knob"></span></button>' +
+      caption("写操作需审批", "关掉后 Agent 的写操作直接执行，不进队列", "审批") +
+      "</div></div>" +
+      '<section class="cm-block"><div class="cm-block-head"><h3>' +
+      caption("邮箱范围", "只对勾上的邮箱开放读写", "邮箱范围") +
+      '</h3></div><div data-cm-scope-box>' +
       addressBlock +
       "</div></section>" +
-      '<section class="cm-block"><div class="cm-block-head"><h3>授权 Agent</h3>' +
-      hint("先勾操作，再勾允许的 Agent", "授权") +
-      '</div><div data-cm-grant-box>' +
+      '<section class="cm-block"><div class="cm-block-head"><h3>' +
+      caption("授权 Agent", "先勾操作，再勾允许的 Agent", "授权") +
+      '</h3></div><div data-cm-grant-box>' +
       grantHtml(draft) +
       "</div></section>"
     );
@@ -882,10 +879,6 @@
   function save(ctrl, draft, editing) {
     collect(ctrl, draft);
     if (!draft.name) return ctrl.setError("请填写名称");
-    if (!draft.alias) return ctrl.setError("请填写别名");
-    if (!/^[a-z][a-z0-9]{0,23}$/.test(draft.alias)) {
-      return ctrl.setError("别名以小写字母开头，只用小写字母和数字，最长 24 位");
-    }
     if (!/^https:\/\/[^\s]+$/i.test(draft.baseUrl)) return ctrl.setError("地址要以 https:// 开头");
     if (!draft.email) return ctrl.setError("请填写登录邮箱");
     if (!editing && !draft.password) return ctrl.setError("请填写密码");
@@ -894,8 +887,8 @@
       return { agentId: parts[0], operation: parts[1], body: !!draft.grants[key].body };
     });
     var rate = Number(draft.rateLimit);
+    // 不提交 alias：新建时服务端从名称派生，编辑时沿用旧值，工具名不会漂移
     var payload = {
-      alias: draft.alias,
       name: draft.name,
       base: draft.baseUrl,
       email: draft.email,
@@ -935,7 +928,7 @@
     var ctrl = C.openFormDialog({
       title: editing ? "编辑连接" : "添加连接",
       bodyHtml: formHtml(draft),
-      submitLabel: editing ? "保存" : "添加连接",
+      submitLabel: editing ? "保存" : "添加",
       size: "lg",
       actionsLeftHtml: editing
         ? '<button type="button" class="secondary" data-cm-act="test-now" data-cm-id="' +
@@ -1082,7 +1075,7 @@
         "CloudMail",
         state.rows.length && !state.loading ? state.rows.length + " 个连接" : "",
         rowsHtml(),
-        '<button type="button" class="add-button" data-cm-act="add">添加连接</button>',
+        '<button type="button" class="add-button" data-cm-act="add">添加</button>',
       ) +
       C.section("待审批", state.approvals.length ? state.approvals.length + " 条" : "", approvalsHtml())
     );
