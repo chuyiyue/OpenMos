@@ -37,7 +37,7 @@ register("data:text/javascript," + encodeURIComponent(`
 const { handleMcp } = await import("../src/mcp.ts");
 const { handleCloudMailAdmin } = await import("../src/cloudmail/admin.ts");
 const { callCloudMail, cloudMailTools } = await import("../src/cloudmail/service.ts");
-const { operations } = await import("../src/cloudmail/template.ts");
+const { operations, permissionClasses, permissionClassLabels, permissionClassNames } = await import("../src/cloudmail/template.ts");
 const { cloudMailBase, cloudMailRequest } = await import("../src/cloudmail/transport.ts");
 const { parsePermissions } = await import("../src/permissions.ts");
 
@@ -47,6 +47,7 @@ sqlite.exec(`
   CREATE TABLE oauth_apps(id TEXT PRIMARY KEY, name TEXT);
 `);
 sqlite.exec(readFileSync(new URL("../migrations/0084_cloudmail.sql", import.meta.url), "utf8"));
+const migration85 = readFileSync(new URL("../migrations/0085_cloudmail_permission_classes.sql", import.meta.url), "utf8");
 
 class Statement {
   constructor(sql, args = []) { this.sql = sql; this.args = args; }
@@ -202,6 +203,196 @@ try {
   const cjk = await admin("POST", "", { ...config, alias: undefined, name: "公司邮局" });
   check("中文名称也能新建", cjk.ok);
   check("中文名称派生稳定标识", /^mail-[a-z0-9]{4}$/.test(aliasOf(cjk.id) || ""), true);
+  // 地址只填主域名：裸域名、http/https、尾斜杠、带不带 /api 都收，一律落成 https://域名/api
+  const baseOf = (connectionId) => sqlite.prepare("SELECT base FROM cloudmail_connections WHERE id=?").get(connectionId)?.base;
+  for (const [label, input, expected] of [
+    ["裸域名", "mail.outtw.com", "https://mail.outtw.com/api"],
+    ["带 https", "https://mail.outtw.com", "https://mail.outtw.com/api"],
+    ["带 http", "http://mail.outtw.com", "https://mail.outtw.com/api"],
+    ["带尾斜杠", "mail.outtw.com/", "https://mail.outtw.com/api"],
+    ["带 /api", "mail.outtw.com/api", "https://mail.outtw.com/api"],
+    ["带 /api/", "https://mail.outtw.com/api/", "https://mail.outtw.com/api"],
+    ["大写域名", "HTTPS://Mail.Outtw.com/API/", "https://mail.outtw.com/api"],
+    ["首尾空格", "  https://mail.outtw.com/  ", "https://mail.outtw.com/api"],
+    ["反代子路径", "https://panel.example.com/cloudmail", "https://panel.example.com/cloudmail/api"],
+    ["子路径带 api", "panel.example.com/cloudmail/api/", "https://panel.example.com/cloudmail/api"],
+    ["默认端口", "https://mail.outtw.com:443", "https://mail.outtw.com/api"],
+  ]) {
+    const made = await admin("POST", "", { ...config, alias: undefined, name: "地址形态 " + label, base: input });
+    check("地址形态可保存：" + label, made.ok);
+    check("地址规范化：" + label, baseOf(made.id), expected);
+    await admin("DELETE", "/connections/" + made.id);
+  }
+  check("地址规范化幂等", cloudMailBase(cloudMailBase("mail.outtw.com")), "https://mail.outtw.com/api");
+  for (const bad of ["", "   ", "mail.outtw.com/../admin", "mail.outtw.com?a=1", "mail.outtw.com#x",
+    "not-a-domain", "ftp://mail.outtw.com", "http://127.0.0.1", "https://10.0.0.1"]) {
+    assert.throws(() => cloudMailBase(bad), undefined, bad);
+    check("拒绝非法地址 " + (bad || "空"), true);
+  }
+  check("非法地址保存被拒", (await admin("POST", "", { ...config, alias: undefined, name: "坏地址", base: "mail.outtw.com/../x" })).ok, false);
+  // 编辑地址只改写法不改域名时不需要重填密码
+  const editBaseId = (await admin("POST", "", { ...config, alias: undefined, name: "编辑地址", base: "mail.editz.example.com/api" })).id;
+  const editVersion = () => sqlite.prepare("SELECT version FROM cloudmail_connections WHERE id=?").get(editBaseId).version;
+  check("编辑地址换写法保存成功", (await admin("PUT", "/connections/" + editBaseId,
+    { ...config, alias: undefined, name: "编辑地址", base: "https://mail.editz.example.com/", password: "", version: editVersion() })).ok);
+  check("编辑地址落成规范值", baseOf(editBaseId), "https://mail.editz.example.com/api");
+  check("编辑改域名要重填密码", (await admin("PUT", "/connections/" + editBaseId,
+    { ...config, alias: undefined, name: "编辑地址", base: "other.editz.example.com", password: "", version: editVersion() })).ok, false);
+  await admin("DELETE", "/connections/" + editBaseId);
+  // ---- 四分类授权（追加二）：17 个操作恰好各归一类，服务端展开成逐操作授权 ----
+  const allOps = Object.keys(operations);
+  const classified = permissionClassNames.flatMap((name) => permissionClasses[name].operations);
+  check("四分类恰好覆盖 17 个操作", [classified.length, new Set(classified).size, allOps.length], [17, 17, 17]);
+  check("四分类不丢不重", allOps.slice().sort(), classified.slice().sort());
+  check("分类顺序与契约一致", permissionClassNames, ["read_account", "read_admin_mail", "edit_user", "edit_admin"]);
+  check("只读账号邮箱三个操作", permissionClasses.read_account.operations, ["identity", "list_accounts", "list_email"]);
+  check("只读管理员全部邮件是正文类", [permissionClasses.read_admin_mail.operations, permissionClasses.read_admin_mail.body], [["list_all_email"], true]);
+  check("编辑普通用户四个操作", permissionClasses.edit_user.operations, ["send_email", "delete_email", "add_account", "delete_account"]);
+  check("编辑-管理员权限九个操作", permissionClasses.edit_admin.operations.length, 9);
+  // 分类名与说明由服务端下发，面板不再各写一份
+  check("每个分类都有面板文案", permissionClassNames.every((name) => permissionClassLabels[name].name && permissionClassLabels[name].hint.length > 8));
+  check("分类名按简报口径", permissionClassNames.map((name) => permissionClassLabels[name].name),
+    ["只读账号邮箱", "只读管理员全部邮件", "编辑普通用户", "编辑-管理员权限"]);
+  // 直接用 DatabaseSync 取：本脚本的 DB 适配层把 all() 包成了 {results}，
+  // 断言里的位置参数也省掉了绑定这一层
+  const opsOf = (connectionId, agent = "agent") => sqlite.prepare(
+    "SELECT operation FROM cloudmail_grants WHERE connection_id=? AND agent_id=? ORDER BY operation").all(connectionId, agent)
+    .map((row) => row.operation);
+  // 按分类授权：只提交分类名，落库时展开成逐操作（正文跟随只读类）
+  const byClass = await admin("POST", "", { ...config, alias: undefined, name: "分类授权",
+    grants: [{ agent: "agent", operation: "read_account" }] });
+  check("按分类保存成功", byClass.ok);
+  check("只读类展开成三个操作", opsOf(byClass.id), ["identity", "list_accounts", "list_email"]);
+  // 删掉其它连接的授权，只留这一条，工具名就只来自它
+  const readOnlyTools = (await (async () => {
+    sqlite.prepare("DELETE FROM cloudmail_grants WHERE connection_id<>?").run(byClass.id);
+    return rpc("tools/list", {});
+  })()).result.tools.map((tool) => tool.name).filter((name) => name.endsWith("_identity") ||
+    name.endsWith("_list_accounts") || name.endsWith("_list_email"));
+  const byClassAlias = sqlite.prepare("SELECT alias FROM cloudmail_connections WHERE id=?").get(byClass.id).alias;
+  check("只读类只给三个工具", readOnlyTools,
+    ["_identity", "_list_accounts", "_list_email"].map((suffix) => byClassAlias + suffix));
+  const saveClass = async (name, operation) => {
+    const saved = await admin("POST", "", { ...config, alias: undefined, name,
+      base: "https://fixture.example.com/api", grants: [{ agent: "agent", operation }] });
+    check("按分类保存：" + name, saved.ok);
+    return saved.id;
+  };
+  // 迁移口径：旧的整类逐操作授权，经面板按分类再保存一次，落到同样的操作集（不多不少），
+  // 正文也还在——「按分类保存」与「旧数据原样」两条路最终授权等价。
+  const legacySame = await admin("POST", "", { ...config, alias: undefined, name: "旧整类",
+    base: "https://fixture.example.com/api",
+    grants: ["identity", "list_accounts", "list_email", "list_email:full"]
+      .map((operation) => ({ agent: "agent", operation })) });
+  check("旧整类逐操作授权保存成功", legacySame.ok);
+  const legacyOps = opsOf(legacySame.id);
+  const readClassSaved = await admin("POST", "", { ...config, alias: undefined, name: "新整类",
+    base: "https://fixture.example.com/api", grants: [{ agent: "agent", operation: "read_account" }] });
+  check("旧整类与按分类保存的授权等价", [legacyOps, opsOf(readClassSaved.id)],
+    [["identity", "list_accounts", "list_email", "list_email:full"], ["identity", "list_accounts", "list_email"]]);
+  await admin("DELETE", "/connections/" + legacySame.id);
+  await admin("DELETE", "/connections/" + readClassSaved.id);
+  check("旧整类里单独的正文授权保存后不丢",
+    opsOf((await admin("POST", "", { ...config, alias: undefined, name: "旧正文",
+      base: "https://fixture.example.com/api",
+      grants: [{ agent: "agent", operation: "list_email:full" }] })).id), ["list_email:full"]);
+  const adminMailId = await saveClass("全站只读", "read_admin_mail");
+  check("管理员全站只读含正文", opsOf(adminMailId), ["list_all_email", "list_all_email:full"]);
+  const editUserId = await saveClass("普通用户编辑", "edit_user");
+  check("编辑普通用户类展开成四个操作", opsOf(editUserId), ["add_account", "delete_account", "delete_email", "send_email"]);
+  const editAdminId = await saveClass("管理员编辑", "edit_admin");
+  check("管理员编辑类展开成九个操作", opsOf(editAdminId).length, 9);
+  check("管理员编辑类不含正文", opsOf(editAdminId).includes("list_all_email:full"), false);
+  // 正文跟随只读类：执行层仍然按 list_email:full 判，面板不再单独摆这一行。
+  // 工具名按「别名_操作」解析，先只留这一条连接上对应的授权，再去掉正文那条看反应。
+  sqlite.prepare("DELETE FROM cloudmail_grants WHERE NOT (connection_id=? AND (operation='identity' OR operation='list_accounts' OR operation='list_email'))")
+    .run(byClass.id);
+  check("只读类三个工具都在", (await rpc("tools/list", {})).result.tools
+    .filter((tool) => tool.name.startsWith(byClassAlias + "_")).map((tool) => tool.name),
+    ["_identity", "_list_accounts", "_list_email"].map((suffix) => byClassAlias + suffix));
+  sqlite.prepare("DELETE FROM cloudmail_grants WHERE connection_id=? AND operation='list_email:full'").run(byClass.id);
+  // 直接用别名发一次，看执行层对这条工具的实际答复（call() 走的是固定前缀的旧别名）
+  check("去掉正文授权后读正文被拒", (await rpc("tools/call", { name: byClassAlias + "_list_email", arguments: { accountId: 7, full: 1 } }))
+    .result.content?.[0]?.text, "body_denied");
+  sqlite.prepare("INSERT INTO cloudmail_grants VALUES (?,?,?)").run(byClass.id, "agent", "list_email:full");
+  check("补回正文授权后能读正文", (await rpc("tools/call", { name: byClassAlias + "_list_email", arguments: { accountId: 7, full: 1 } }))
+    .result.structuredContent.data.list.length, 1);
+  await admin("DELETE", "/connections/" + byClass.id);
+  await admin("DELETE", "/connections/" + adminMailId);
+  await admin("DELETE", "/connections/" + editUserId);
+  await admin("DELETE", "/connections/" + editAdminId);
+  check("未知分类被拒", (await admin("POST", "", { ...config, alias: undefined, name: "坏分类",
+    grants: [{ agent: "agent", operation: "read_everything" }] })).ok, false);
+  check("分类名不能混进正文后缀", (await admin("POST", "", { ...config, alias: undefined, name: "坏后缀",
+    grants: [{ agent: "agent", operation: "read_account:full" }] })).ok, false);
+  // 旧逐操作授权照旧收：正文那条只要在正文授权表里就原样留着，不丢也不扩
+  const legacyGrant = await admin("POST", "", { ...config, alias: undefined, name: "旧逐操作",
+    grants: [{ agent: "agent", operation: "list_email" }, { agent: "agent", operation: "list_email:full" }] });
+  check("旧逐操作原样保留，不多加别的操作", opsOf(legacyGrant.id), ["list_email", "list_email:full"]);
+  const legacyBody = await admin("POST", "", { ...config, alias: undefined, name: "旧全站正文",
+    grants: [{ agent: "agent", operation: "list_all_email:full" }] });
+  check("旧全站正文授权原样保留", opsOf(legacyBody.id), ["list_all_email:full"]);
+  await admin("DELETE", "/connections/" + legacyBody.id);
+  await admin("DELETE", "/connections/" + legacyGrant.id);
+  const legacyPlain = await admin("POST", "", { ...config, alias: undefined, name: "旧逐操作无正文",
+    grants: [{ agent: "agent", operation: "list_email" }] });
+  check("旧逐操作不会顺带扩出正文", opsOf(legacyPlain.id), ["list_email"]);
+  const panel = await admin();
+  check("面板拿到四个分类", panel.permissionClasses.map((item) => item.key), permissionClassNames);
+  check("面板分类带展开结果", panel.permissionClasses[1].expanded, ["list_all_email", "list_all_email:full"]);
+  check("面板分类带名称与说明", panel.permissionClasses.map((item) => [item.name, typeof item.hint, item.hint.length > 8]),
+    permissionClassNames.map((name) => [permissionClassLabels[name].name, "string", true]));
+  check("面板分类带管理员标记", panel.permissionClasses.map((item) => item.admin), [false, true, false, true]);
+  check("部分授权不算整类勾上", panel.grantsByClass.find((item) => item.connection_id === legacyPlain.id).cells.agent.read_account, false);
+  const fullRead = await admin("PUT", "/connections/" + legacyPlain.id, {
+    ...config, alias: undefined, name: "旧逐操作无正文", password: "",
+    grants: [{ agent: "agent", operation: "list_email" }, { agent: "agent", operation: "identity" },
+      { agent: "agent", operation: "list_accounts" }],
+    version: sqlite.prepare("SELECT version FROM cloudmail_connections WHERE id=?").get(legacyPlain.id).version,
+  });
+  check("补齐三类操作后整类勾上", fullRead.ok && (await admin()).grantsByClass
+    .find((item) => item.connection_id === legacyPlain.id).cells.agent.read_account, true);
+  // ---- 迁移：旧库的地址与授权迁移后不丢、不扩 ----
+  const legacyDb = new DatabaseSync(":memory:");
+  legacyDb.exec("CREATE TABLE agents(id TEXT PRIMARY KEY, name TEXT);");
+  legacyDb.prepare("INSERT INTO agents VALUES (?,?)").run("agent", "agent");
+  legacyDb.exec(readFileSync(new URL("../migrations/0084_cloudmail.sql", import.meta.url), "utf8"));
+  const legacyInsert = legacyDb.prepare(`INSERT INTO cloudmail_connections
+    (id,alias,name,base,email,credential_enc,accounts,edit_token) VALUES (?,?,?,?,'old@example.com','enc1:x','[7]','t')`);
+  for (const [id, base] of [
+    ["old-api", "https://mail.old.example.com/api"],
+    ["old-http", "http://mail.old.example.com"],
+    ["old-slash", "https://mail.old.example.com/api/"],
+    ["old-path", "https://panel.old.example.com/cloudmail/api"],
+  ]) legacyInsert.run(id, id, id, base);
+  const grantInsert = legacyDb.prepare("INSERT INTO cloudmail_grants VALUES (?,?,?)");
+  for (const operation of ["identity", "list_accounts", "list_email"]) grantInsert.run("old-api", "agent", operation);
+  grantInsert.run("old-http", "agent", "list_email");
+  grantInsert.run("old-slash", "agent", "list_email:full");
+  grantInsert.run("old-path", "agent", "send_email");
+  const beforeGrants = legacyDb.prepare("SELECT * FROM cloudmail_grants ORDER BY connection_id, operation").all();
+  legacyDb.exec(migration85);
+  const afterGrants = legacyDb.prepare("SELECT * FROM cloudmail_grants ORDER BY connection_id, operation").all();
+  check("迁移不动任何授权", JSON.parse(JSON.stringify(afterGrants)), JSON.parse(JSON.stringify(beforeGrants)));
+  check("迁移后授权条数不变", afterGrants.length, beforeGrants.length);
+  check("迁移补成规范地址", Object.fromEntries(legacyDb.prepare("SELECT id, base FROM cloudmail_connections").all()
+    .map((row) => [row.id, row.base])), {
+    "old-api": "https://mail.old.example.com/api",
+    "old-http": "https://mail.old.example.com/api",
+    "old-slash": "https://mail.old.example.com/api",
+    "old-path": "https://panel.old.example.com/cloudmail/api",
+  });
+  const migrated = legacyDb.prepare("SELECT base FROM cloudmail_connections").all().map((row) => row.base);
+  check("迁移后地址已规范（再规范化不变）", migrated.map((base) => cloudMailBase(base)), migrated);
+  // 迁移后按分类归并：整类齐的显示勾上，只有一条的不勾上（不扩权）
+  const legacyClasses = (id) => permissionClassNames.map((name) => [name, permissionClasses[name].operations
+    .every((operation) => afterGrants.some((row) => row.connection_id === id && row.operation === operation))]);
+  check("迁移后整类授权仍整类勾上", legacyClasses("old-api"), [["read_account", true],
+    ["read_admin_mail", false], ["edit_user", false], ["edit_admin", false]]);
+  check("迁移后部分授权不扩成整类", legacyClasses("old-http"), [["read_account", false],
+    ["read_admin_mail", false], ["edit_user", false], ["edit_admin", false]]);
+  check("迁移后单独正文授权保留但不算整类", legacyClasses("old-slash")[1], ["read_admin_mail", false]);
+  legacyDb.close();
   const dup = await admin("POST", "", { ...config, alias: undefined, name: "Edge Mail" });
   check("重名不报错", dup.ok);
   check("重名自动加数字后缀", aliasOf(dup.id), "edge-mail-2");
@@ -348,8 +539,10 @@ try {
   const audit = JSON.stringify(sqlite.prepare("SELECT * FROM cloudmail_audit").all());
   check("审计排除凭据、JWT、正文和收件地址", [PASSWORD, "fixture.jwt", BODY, TO].some((value) => audit.includes(value)), false);
   // 直连路径上的出站防护逐项核对（全部复用 src/agenda/http.ts）。
+  // http:// 不再算不安全：它只是写法，规范化成 https 后照样过同一套主机校验。
+  check("http 前缀规范化成 https", cloudMailBase("http://fixture.example.com/api"), "https://fixture.example.com/api");
   for (const invalid of [
-    "http://fixture.example.com/api", "https://fixture.example.com:8443/api",
+    "https://fixture.example.com:8443/api",
     "https://user:pass@fixture.example.com/api", "https://10.0.0.1/api", "https://169.254.169.254/api",
     "https://127.0.0.1/api", "https://[::1]/api", "https://localhost/api", "https://metadata.google.internal/api",
     "https://metadata.goog/api", "https://instance-data/api", "https://mail.localhost/api",

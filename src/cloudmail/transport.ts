@@ -29,14 +29,35 @@ function retryAtOf(response: Response): number {
   return Number.isNaN(date) ? now + 60_000 : date;
 }
 
+// 管理员只需要填主地址。可接受的写法：mail.example.com、http://mail.example.com、
+// https://mail.example.com/、.../api、.../api/，统一成 https://mail.example.com/api
+// 存储和使用。子路径（反代挂在 /cloudmail 之类）保留，路径末段是 api 就不再追加。
+// 填了别的路径也照常规范化，只是多一个 api 段；非法写法（带查询串、片段、返回上一级）
+// 直接拒绝，不静默拼出一个错地址。
 export function cloudMailBase(raw: string): string {
-  const url = assertSafeHttpsUrl(raw);
-  if (!url.hostname.includes(".") || /[?#]/.test(raw) || !/^\/(?:[A-Za-z0-9_-]+\/?)*$/.test(url.pathname)) {
+  let input = raw.trim();
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(input)) input = "https://" + input;
+  if (/[?#]/.test(input)) throw new CloudMailError("invalid_base");
+  // http:// 与裸域名一样只是写法：先换成 https 再交出站层做内网/元数据判定
+  input = input.replace(/^http:\/\//i, "https://");
+  let url: URL;
+  try {
+    url = assertSafeHttpsUrl(input);
+  } catch {
     throw new CloudMailError("invalid_base");
   }
+  if (!url.hostname.includes(".")) throw new CloudMailError("invalid_base");
+  // 先看原文再看解析后的路径：URL 解析会把 /../ 折叠掉，只看解析结果就会静默
+  // 拼出一个用户没填的地址。
+  const rawPath = input.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "").split(/[?#]/)[0];
+  if (rawPath.split("/").some((part) => part === "." || part === "..")) throw new CloudMailError("invalid_base");
+  // 路径段按原大小写保留（反代可能大小写敏感），末段的 api 判定不分大小写
   const parts = url.pathname.split("/").filter(Boolean);
-  if (parts.slice(0, -1).includes("api")) throw new CloudMailError("invalid_base");
-  if (parts.at(-1) !== "api") parts.push("api");
+  if (parts.includes(".") || parts.includes("..") || !parts.every((part) => /^[A-Za-z0-9_-]+$/.test(part))) {
+    throw new CloudMailError("invalid_base");
+  }
+  if (parts.length && parts.at(-1)!.toLowerCase() === "api") parts[parts.length - 1] = "api";
+  else parts.push("api");
   return url.origin + "/" + parts.join("/");
 }
 

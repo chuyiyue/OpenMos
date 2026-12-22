@@ -41,27 +41,50 @@
     return ERRORS[state] || C.explain(state, fallback);
   }
 
-  // 契约的 17 个操作。short 是给用户看的中文短名，分组只影响显示顺序
+  // 契约的 17 个操作。short 是给用户看的中文短名，只在待审批里出现；
+  // 授权矩阵不逐操作摆，只摆下面四个权限分类。
   var OPS = [
-    { key: "identity", route: "my/loginUserInfo", short: "读身份", group: "身份" },
-    { key: "list_email", route: "email/list", short: "读邮件", group: "邮件", body: true },
-    { key: "send_email", route: "email/send", short: "发邮件", group: "邮件", write: true },
-    { key: "delete_email", route: "email/delete", short: "删邮件", group: "邮件", write: true },
-    { key: "list_accounts", route: "account/list", short: "读邮箱", group: "邮箱" },
-    { key: "add_account", route: "account/add", short: "加邮箱", group: "邮箱", write: true },
-    { key: "delete_account", route: "account/delete", short: "删邮箱", group: "邮箱", write: true },
-    { key: "list_users", route: "user/list", short: "读用户", group: "用户", admin: true },
-    { key: "add_user", route: "user/add", short: "加用户", group: "用户", write: true, admin: true },
-    { key: "set_user_status", route: "user/setStatus", short: "改用户状态", group: "用户", write: true, admin: true },
-    { key: "delete_users", route: "user/delete", short: "删用户", group: "用户", write: true, admin: true },
-    { key: "list_all_email", route: "allEmail/list", short: "读全站邮件", group: "全站邮件", admin: true },
-    { key: "delete_all_email", route: "allEmail/delete", short: "删全站邮件", group: "全站邮件", write: true, admin: true },
-    { key: "list_reg_keys", route: "regKey/list", short: "读注册码", group: "注册码", admin: true },
-    { key: "add_reg_key", route: "regKey/add", short: "加注册码", group: "注册码", write: true, admin: true },
-    { key: "reg_key_history", route: "regKey/history", short: "读注册码历史", group: "注册码", admin: true },
-    { key: "delete_reg_keys", route: "regKey/delete", short: "删注册码", group: "注册码", write: true, admin: true },
+    { key: "identity", route: "my/loginUserInfo", short: "读身份" },
+    { key: "list_email", route: "email/list", short: "读邮件" },
+    { key: "send_email", route: "email/send", short: "发邮件", write: true },
+    { key: "delete_email", route: "email/delete", short: "删邮件", write: true },
+    { key: "list_accounts", route: "account/list", short: "读邮箱" },
+    { key: "add_account", route: "account/add", short: "加邮箱", write: true },
+    { key: "delete_account", route: "account/delete", short: "删邮箱", write: true },
+    { key: "list_users", route: "user/list", short: "读用户", admin: true },
+    { key: "add_user", route: "user/add", short: "加用户", write: true, admin: true },
+    { key: "set_user_status", route: "user/setStatus", short: "改用户状态", write: true, admin: true },
+    { key: "delete_users", route: "user/delete", short: "删用户", write: true, admin: true },
+    { key: "list_all_email", route: "allEmail/list", short: "读全站邮件", admin: true },
+    { key: "delete_all_email", route: "allEmail/delete", short: "删全站邮件", write: true, admin: true },
+    { key: "list_reg_keys", route: "regKey/list", short: "读注册码", admin: true },
+    { key: "add_reg_key", route: "regKey/add", short: "加注册码", write: true, admin: true },
+    { key: "reg_key_history", route: "regKey/history", short: "读注册码历史", admin: true },
+    { key: "delete_reg_keys", route: "regKey/delete", short: "删注册码", write: true, admin: true },
   ];
-  var GROUPS = ["身份", "邮件", "邮箱", "用户", "全站邮件", "注册码"];
+
+  // 四个权限分类，17 个操作每个恰好归一类（服务端 template.ts 是同一张表）。
+  // 正文跟着它自己那类走：勾了分类就有正文，不再单独一行。
+  // 四个分类只在服务端定义一次，面板跟 GET /api/cloudmail 的 permissionClasses 走，
+  // 免得两边各写一份、众数对不上。拿到之前按空表渲染（矩阵先不出现）。
+  var CLASSES = [];
+  function setClasses(list) {
+    CLASSES = (Array.isArray(list) ? list : [])
+      .map(function (item) {
+        return {
+          key: str(item.key),
+          name: str(item.name) || str(item.key),
+          note: str(item.note) || str(item.hint),
+          operations: Array.isArray(item.operations) ? item.operations.map(str) : [],
+          body: !!item.body,
+          admin: !!item.admin,
+          write: !!item.admin,
+        };
+      })
+      .filter(function (item) { return item.key && item.operations.length; });
+  }
+
+  var BODY_SUFFIX = ":full";
 
   var state = {
     loading: true,
@@ -149,8 +172,9 @@
   }
 
   // 核心线管理员 API 字段：连接 {base,accounts,approval,max_rate,max_concurrent,
-  // credential,version,enabled 0/1}，授权与 OAuth 绑定在顶层 grants/links，
-  // 正文授权是 operation=list_email:full，审批摘要在 details。
+  // credential,version,enabled 0/1}，授权与 OAuth 绑定在顶层 grants/links。
+  // 授权在存储里仍是逐操作（正文是 list_email:full / list_all_email:full），
+  // 这里按四个权限分类归并显示；审批摘要在 details。
   function approvalSummary(item) {
     var d = item.details && typeof item.details === "object" ? item.details : null;
     if (!d) return str(item.summary);
@@ -170,22 +194,67 @@
   function normalize(payload) {
     var connections = Array.isArray(payload.connections) ? payload.connections : [];
     var approvals = Array.isArray(payload.approvals) ? payload.approvals : [];
-    var allGrants = Array.isArray(payload.grants) ? payload.grants : [];
     var allLinks = Array.isArray(payload.links) ? payload.links : [];
     if (Array.isArray(payload.agents) && payload.agents.length) state.agents = payload.agents;
     return {
       rows: connections.map(function (row) {
-        var grants = [];
-        allGrants.forEach(function (grant) {
-          if (!grant || grant.connection_id !== row.id || !grant.agent || !grant.operation) return;
-          var full = /:full$/.test(grant.operation);
-          var operation = full ? grant.operation.slice(0, -5) : grant.operation;
-          var hit = null;
-          grants.forEach(function (g) {
-            if (g.agentId === grant.agent && g.operation === operation) hit = g;
+        // 授权按分类归并：服务端随连接下发 grantsByClass（按 Agent × 分类算好），
+        // 没给的时候再按逐操作授权自己推一遍（只认整类齐）。
+        var counted = (Array.isArray(payload.grantsByClass) ? payload.grantsByClass : [])
+          .filter(function (cell) { return cell && cell.connection_id === row.id; })[0];
+        if (counted && counted.cells) {
+          var given = {};
+          var values = {};
+          Object.keys(counted.cells).forEach(function (agentId) {
+            given[agentId] = {};
+            values[agentId] = {};
+            CLASSES.forEach(function (item) {
+              given[agentId][item.key] = !!counted.cells[agentId][item.key];
+              values[agentId][item.key] = given[agentId][item.key];
+            });
           });
-          if (hit) hit.body = hit.body || full;
-          else grants.push({ agentId: str(grant.agent), agentName: "", operation: operation, body: full });
+          return {
+            id: str(row.id),
+            alias: str(row.alias) || "未命名",
+            name: str(row.name),
+            baseUrl: str(row.base),
+            email: str(row.email),
+            status: row.enabled ? "ok" : "idle",
+            enabled: !!row.enabled,
+            version: row.version,
+            concurrent: row.max_concurrent,
+            lastActivityAt: null,
+            mailScope: scopeList(row.accounts),
+            requireApproval: !!row.approval,
+            rateLimit: row.max_rate,
+            passwordHint: str(row.credential),
+            grants: given,
+            classValues: values,
+            classCells: counted.cells,
+            links: allLinks
+              .filter(function (link) { return link && link.connection_id === row.id; })
+              .map(function (link) { return { app: str(link.app), agent: str(link.agent) }; }),
+          };
+        }
+        var held = {};
+        var classValues = {};
+        (Array.isArray(payload.grants) ? payload.grants : []).forEach(function (grant) {
+          if (!grant || grant.connection_id !== row.id || !grant.agent || !grant.operation) return;
+          held[grant.agent] = held[grant.agent] || {};
+          held[grant.agent][grant.operation] = true;
+        });
+        var classes = {};
+        Object.keys(held).forEach(function (agent) {
+          classes[agent] = {};
+          classValues[agent] = {};
+          CLASSES.forEach(function (item) {
+            var keys = classKeys(item);
+            classes[agent][item.key] = keys.every(function (key) {
+              return held[agent][key];
+            });
+            // 关掉一个开关再打开这类开关时，原样把整类提交回去
+            classValues[agent][item.key] = classes[agent][item.key];
+          });
         });
         return {
           id: str(row.id),
@@ -202,7 +271,9 @@
           requireApproval: !!row.approval,
           rateLimit: row.max_rate,
           passwordHint: str(row.credential),
-          grants: grants,
+          grants: classes,
+          classValues: classValues,
+          classCells: null,
           links: allLinks
             .filter(function (link) { return link && link.connection_id === row.id; })
             .map(function (link) { return { app: str(link.app), agent: str(link.agent) }; }),
@@ -233,6 +304,7 @@
           state.loadError = explain(result.data && result.data.error, "读取 CloudMail 连接失败");
           return;
         }
+        setClasses(result.data && result.data.permissionClasses);
         var data = normalize(result.data || {});
         state.rows = data.rows;
         state.approvals = data.approvals;
@@ -305,11 +377,8 @@
     var menuOpen = state.menuOpenId === row.id;
     var test = state.testing[row.id];
     var busy = test === "busy";
-    var names = [];
-    row.grants.forEach(function (grant) {
-      var name = grant.agentName || agentName(grant.agentId);
-      if (names.indexOf(name) === -1) names.push(name);
-    });
+    // 列表只说「几个 Agent 有权限」，不摆分类细节也不露代码标识
+    var names = Object.keys(row.grants).map(agentName);
     return (
       '<article class="record cm-row" data-cm-id="' +
       C.escapeHtml(row.id) +
@@ -369,7 +438,7 @@
       C.escapeHtml(row.mailScope.length ? row.mailScope.length + " 个地址" : "全部地址") +
       "</dd></div>" +
       '<div><dt>授权</dt><dd>' +
-      (row.grants.length ? C.escapeHtml(row.grants.length + " 项 · " + names.join("、")) : "未授权") +
+      (names.length ? C.escapeHtml(names.join("、")) : "未授权") +
       "</dd></div></dl></div>" +
       (test && !busy
         ? '<p class="cm-test ' +
@@ -502,12 +571,17 @@
     );
   }
 
-  // 核心线保存是全量替换：每次下发完整连接、全部授权与 OAuth 绑定，带 version 防并发覆盖
-  function expandGrants(grants) {
+  // 核心线保存是全量替换：每次下发完整连接、全部授权与 OAuth 绑定，带 version 防并发覆盖。
+  // 提交的是四个分类，服务端展开成逐操作授权。draft 里每个 Agent 的分类是
+  // 勾上的数组（blankDraft 写的是 {}，draftOf 写的是 []），两种都认。
+  function classGrants(draftClasses) {
     var out = [];
-    grants.forEach(function (grant) {
-      out.push({ agent: grant.agentId, operation: grant.operation });
-      if (grant.body) out.push({ agent: grant.agentId, operation: grant.operation + ":full" });
+    Object.keys(draftClasses || {}).forEach(function (agentId) {
+      var held = draftClasses[agentId] || [];
+      CLASSES.forEach(function (item) {
+        if (held.indexOf(item.key) === -1) return;
+        out.push({ agent: agentId, operation: item.key });
+      });
     });
     return out;
   }
@@ -523,7 +597,7 @@
       approval: row.requireApproval,
       rate: row.rateLimit || 30,
       concurrent: row.concurrent || 2,
-      grants: expandGrants(row.grants),
+      grants: classGrants(row.grants),
       links: row.links || [],
       version: row.version,
     };
@@ -603,11 +677,46 @@
       addresses: null,
       addressesBusy: false,
       addressesError: "",
-      grants: {},
+      // 分类 -> 展开后的操作（含正文），只用来判断「以前勾过的授权不能丢」
+      classes: {},
+      // 旧数据里勾了操作、没勾正文：这类只补操作，不顺带把正文送出去
+      keep: {},
       approval: true,
       rateLimit: "",
       enabled: true,
     };
+  }
+
+  // 一类在存储里对应哪些操作：正文跟着只读类走，所以这里把 :full 也算进去
+  function classKeys(item) {
+    return item.operations.concat(item.body ? [item.operations[0] + BODY_SUFFIX] : []);
+  }
+
+  function classOfOperation(operation) {
+    var key = operation.replace(/:full$/, "");
+    var body = /:full$/.test(operation);
+    for (var i = 0; i < CLASSES.length; i++) {
+      if (CLASSES[i].operations.indexOf(key) === -1) continue;
+      if (body && !CLASSES[i].body) return null;
+      return CLASSES[i].key;
+    }
+    return null;
+  }
+
+  // 服务端没下发 grantsByClass 时的退路：按逐操作授权推每个分类是否整类齐。
+  function classCellsFrom(grants) {
+    var cells = {};
+    Object.keys(grants || {}).forEach(function (agentId) {
+      cells[agentId] = {};
+      CLASSES.forEach(function (item) {
+        cells[agentId][item.key] = classKeys(item).every(function (key) { return grants[agentId][key]; });
+      });
+    });
+    return cells;
+  }
+
+  function classHas(draft, agentId, item) {
+    return !!(draft.classes[agentId] && draft.classes[agentId].indexOf(item.key) !== -1);
   }
 
   function draftOf(row) {
@@ -624,20 +733,25 @@
     draft.version = row.version;
     draft.concurrent = row.concurrent;
     draft.links = row.links || [];
-    draft.rowGrants = row.grants;
-    row.grants.forEach(function (grant) {
-      var key = grant.agentId + "|" + grant.operation;
-      draft.grants[key] = { body: draft.grants[key] ? draft.grants[key].body || grant.body : grant.body };
+    // 已有授权按分类展开：服务端随连接给了 grantsByClass 就用它，没给再按逐操作推。
+    // 整类齐才勾上；只勾了部分操作的不扩权，那几条走 keep，保存时原样带回去（不丢）。
+    var cells = row.classCells || classCellsFrom(row.grants);
+    Object.keys(cells).forEach(function (agentId) {
+      var classes = [];
+      var keep = [];
+      CLASSES.forEach(function (item) {
+        if (cells[agentId][item.key]) {
+          classes.push(item.key);
+          return;
+        }
+        classKeys(item).forEach(function (key) {
+          if (row.grants && row.grants[agentId] && row.grants[agentId][key]) keep.push(agentId + "|" + key);
+        });
+      });
+      draft.classes[agentId] = classes;
+      draft.keep[agentId] = keep;
     });
     return draft;
-  }
-
-  function agentCount(draft, keys) {
-    return (state.agents || []).filter(function (agent) {
-      return keys.every(function (key) {
-        return draft.grants[agent.id + "|" + key];
-      });
-    }).length;
   }
 
   function scopeHtml(draft) {
@@ -692,124 +806,57 @@
     );
   }
 
+  // 授权矩阵只摆四个分类，每类一行、按 Agent 勾选。说明紧贴分类名后的 ⓘ，
+  // 不给代码标识；正文跟着只读类，不再单独一行。
   function grantHtml(draft) {
     if (!state.agents) return C.emptyState("正在读取 Agent", "");
     if (state.agentsError) return '<p class="callout danger" role="alert">' + C.escapeHtml(state.agentsError) + "</p>";
     if (!state.agents.length) return C.emptyState("还没有 Agent", "先在 Agents 页建设备，再回来选授权对象");
     var head =
-      '<div class="cm-orow cm-ohead"><span class="cm-oname">操作</span>' +
+      '<div class="cm-orow cm-ohead"><span class="cm-oname">权限</span>' +
       state.agents
         .map(function (agent) {
           return '<span class="cm-oagent" title="' + C.escapeHtml(agent.name) + '">' + C.escapeHtml(agent.name) + "</span>";
         })
         .join("") +
       "</div>";
-    var rows = GROUPS.map(function (group) {
-      var keys = OPS.filter(function (op) {
-        return op.group === group;
-      }).map(function (op) {
-        return op.key;
-      });
-      var risky = keys.some(function (key) {
-        var op = opOf(key);
-        return op.admin || op.write;
-      });
-      var enabled = agentCount(draft, keys);
-      var groupRow =
-        '<div class="cm-orow cm-ogroup"><span class="cm-oname">' +
-        C.escapeHtml(group) +
-        (risky ? hint("含写操作或管理员级操作，可能改动别人的邮箱和账号", "风险") : "") +
+    var rows = CLASSES.map(function (item) {
+      var on = state.agents.filter(function (agent) {
+        return classHas(draft, agent.id, item);
+      }).length;
+      return (
+        '<div class="cm-orow cm-oclass' +
+        (on ? " is-on" : "") +
+        '"><span class="cm-oname">' +
+        C.escapeHtml(item.name) +
+        hint(item.note, item.name) +
         "</span>" +
         state.agents
           .map(function (agent) {
-            var on = keys.every(function (key) {
-              return draft.grants[agent.id + "|" + key];
-            });
             return (
-              '<label class="cm-oagent"><input type="checkbox" data-cm-group="' +
-              C.escapeHtml(keys.join(",")) +
+              '<label class="cm-oagent"><input type="checkbox" data-cm-class="' +
+              C.escapeHtml(item.key) +
               '" data-cm-agent="' +
               C.escapeHtml(agent.id) +
               '" aria-label="' +
-              C.escapeHtml(group + "整组给 " + agent.name) +
+              C.escapeHtml(item.name + "给 " + agent.name) +
               '"' +
-              (on ? " checked" : "") +
+              (classHas(draft, agent.id, item) ? " checked" : "") +
               " /></label>"
             );
           })
           .join("") +
-        "</div>";
-      var opRows = keys
-        .map(function (key) {
-          var op = opOf(key);
-          var count = 0;
-          state.agents.forEach(function (agent) {
-            if (draft.grants[agent.id + "|" + key]) count += 1;
-          });
-          return (
-            '<div class="cm-orow' +
-            (count ? " is-on" : "") +
-            '"><span class="cm-oname">' +
-            C.escapeHtml(op.short) +
-            (op.admin ? '<span class="cm-risk">管理员</span>' : "") +
-            "</span>" +
-            state.agents
-              .map(function (agent) {
-                var cell = draft.grants[agent.id + "|" + key];
-                return (
-                  '<label class="cm-oagent"><input type="checkbox" data-cm-op="' +
-                  C.escapeHtml(key) +
-                  '" data-cm-agent="' +
-                  C.escapeHtml(agent.id) +
-                  '" aria-label="' +
-                  C.escapeHtml(op.short + "给 " + agent.name) +
-                  '"' +
-                  (cell ? " checked" : "") +
-                  " /></label>"
-                );
-              })
-              .join("") +
-            "</div>"
-          );
-        })
-        .join("");
-      void enabled;
-      return groupRow + opRows;
+        "</div>"
+      );
     }).join("");
-    var bodyKeys = Object.keys(draft.grants).filter(function (key) {
-      return draft.grants[key] && draft.grants[key].body;
-    });
-    var bodyRow =
-      '<div class="cm-orow cm-obody' +
-      (bodyKeys.length ? " is-on" : "") +
-      '"><span class="cm-oname">读邮件正文' +
-      hint("list_email 的 full=1，会把整封正文交给 Agent", "正文授权") +
-      "</span>" +
-      state.agents
-        .map(function (agent) {
-          var key = agent.id + "|list_email";
-          var cell = draft.grants[key];
-          return (
-            '<label class="cm-oagent"><input type="checkbox" data-cm-body="' +
-            C.escapeHtml(agent.id) +
-            '" aria-label="' +
-            C.escapeHtml("读邮件正文给 " + agent.name) +
-            '"' +
-            (cell && cell.body ? " checked" : "") +
-            " /></label>"
-          );
-        })
-        .join("") +
-      "</div>";
     return (
-      '<div class="cm-ogrid" role="group" aria-label="逐操作授权" style="--cm-agents:' +
+      '<div class="cm-ogrid" role="group" aria-label="按权限分类授权" style="--cm-agents:' +
       state.agents.length +
       '">' +
       head +
       rows +
-      bodyRow +
       "</div>" +
-      '<p class="subtle cm-note">默认全部关闭，勾上的操作才有对应工具</p>'
+      '<p class="subtle cm-note">默认全部关闭，勾上的分类才给对应工具；邮件正文跟随只读分类</p>'
     );
   }
 
@@ -824,10 +871,10 @@
       C.escapeHtml(draft.name) +
       '" maxlength="64" autocomplete="off" placeholder="公司邮局" /></label>' +
       '<label class="cm-span">' +
-      caption("地址", "只允许 HTTPS，只有一个 /api 前缀", "地址") +
+      caption("地址", "填域名就够了，路径由服务端补成 /api", "地址") +
       '<input data-cm-field="baseUrl" value="' +
       C.escapeHtml(draft.baseUrl) +
-      '" spellcheck="false" autocomplete="off" placeholder="https://mail.example.com/api" /></label>' +
+      '" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="mail.example.com" /></label>' +
       '<label>' +
       caption("登录邮箱", "CloudMail 管理员登录用的邮箱", "登录邮箱") +
       '<input data-cm-field="email" value="' +
@@ -860,7 +907,7 @@
       addressBlock +
       "</div></section>" +
       '<section class="cm-block"><div class="cm-block-head"><h3>' +
-      caption("授权 Agent", "先勾操作，再勾允许的 Agent", "授权") +
+      caption("授权 Agent", "按权限分类给 Agent 勾选，写操作照旧走审批", "授权") +
       '</h3></div><div data-cm-grant-box>' +
       grantHtml(draft) +
       "</div></section>"
@@ -876,16 +923,24 @@
     return draft;
   }
 
+  // 地址只填主域名：这里只把明显的写法问题挡在提交前，权威规范化在服务端
+  function addressProblem(value) {
+    if (!value) return "请填写地址";
+    if (/[\s?#]/.test(value)) return "地址里不要带空格、问号或井号";
+    var host = value.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").split("/")[0];
+    if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host) || host.indexOf(".") === -1) return "地址要写成域名，例如 mail.example.com";
+    if (/:\d+$/.test(host) && host.slice(host.lastIndexOf(":") + 1) !== "443") return "只支持默认端口";
+    if (/^http:\/\//i.test(value)) return "只用 https，服务端会自己补上";
+    return "";
+  }
+
   function save(ctrl, draft, editing) {
     collect(ctrl, draft);
     if (!draft.name) return ctrl.setError("请填写名称");
-    if (!/^https:\/\/[^\s]+$/i.test(draft.baseUrl)) return ctrl.setError("地址要以 https:// 开头");
+    var addressError = addressProblem(draft.baseUrl);
+    if (addressError) return ctrl.setError(addressError);
     if (!draft.email) return ctrl.setError("请填写登录邮箱");
     if (!editing && !draft.password) return ctrl.setError("请填写密码");
-    var grants = Object.keys(draft.grants).map(function (key) {
-      var parts = key.split("|");
-      return { agentId: parts[0], operation: parts[1], body: !!draft.grants[key].body };
-    });
     var rate = Number(draft.rateLimit);
     // 不提交 alias：新建时服务端从名称派生，编辑时沿用旧值，工具名不会漂移
     var payload = {
@@ -898,7 +953,14 @@
       approval: draft.approval,
       rate: Number.isFinite(rate) && rate > 0 ? Math.min(120, Math.round(rate)) : 30,
       concurrent: draft.concurrent || 2,
-      grants: expandGrants(grants),
+      grants: classGrants(draft.classes).concat(
+        // 以前只勾了部分操作的老数据：原样带回去，不因为在界面上看不到就丢掉
+        Object.keys(draft.keep || {}).flatMap(function (agentId) {
+          return (draft.keep[agentId] || []).map(function (key) {
+            return { agent: agentId, operation: key.slice(agentId.length + 1) };
+          });
+        }),
+      ),
       links: draft.links || [],
     };
     if (editing) payload.version = draft.version;
@@ -965,34 +1027,24 @@
         if (target.checked) draft.scope.push({ accountId: accountId, email: email });
         return;
       }
-      if (target.hasAttribute("data-cm-op")) {
-        var key = target.getAttribute("data-cm-agent") + "|" + target.getAttribute("data-cm-op");
-        if (target.checked) draft.grants[key] = draft.grants[key] || { body: false };
-        else delete draft.grants[key];
-        return;
-      }
-      if (target.hasAttribute("data-cm-group")) {
-        var ops = (target.getAttribute("data-cm-group") || "").split(",");
-        var agentId = target.getAttribute("data-cm-agent");
-        ops.forEach(function (op) {
-          var grantKey = agentId + "|" + op;
-          if (target.checked) draft.grants[grantKey] = draft.grants[grantKey] || { body: false };
-          else delete draft.grants[grantKey];
-        });
-        repaintGrants();
-        return;
-      }
-      if (target.hasAttribute("data-cm-body")) {
-        var bodyKey = target.getAttribute("data-cm-body") + "|list_email";
-        if (target.checked) draft.grants[bodyKey] = draft.grants[bodyKey] || { body: true };
-        else if (draft.grants[bodyKey]) draft.grants[bodyKey].body = false;
-        repaintGrants();
-      }
     });
 
     ctrl.form.addEventListener("change", function (event) {
       var target = event.target;
-      if (target instanceof HTMLElement && target.hasAttribute("data-cm-op")) repaintGrants();
+      if (!(target instanceof HTMLElement) || !target.hasAttribute("data-cm-class")) return;
+      var agentId = target.getAttribute("data-cm-agent") || "";
+      var key = target.getAttribute("data-cm-class") || "";
+      var list = draft.classes[agentId] || [];
+      draft.classes[agentId] = target.checked
+        ? list.indexOf(key) === -1 ? list.concat([key]) : list
+        : list.filter(function (item) { return item !== key; });
+      // 勾上整类就顺带把老数据里残着的那几条操作收进这一类，否则保存后它们会重复带上
+      if (target.checked) {
+        draft.keep[agentId] = (draft.keep[agentId] || []).filter(function (entry) {
+          return classOfOperation(entry.slice(agentId.length + 1)) !== key;
+        });
+      }
+      repaintGrants();
     });
 
     ctrl.form.addEventListener("click", function (event) {
@@ -1135,6 +1187,8 @@
 
   window.CloudMailSection = {
     render: render,
+    // 分类表由服务端下发：测试与调试用它核对面板渲染的是不是同一份口径。
+    classes: function () { return CLASSES.map(function (item) { return item.key; }); },
     load: function () {
       return Promise.all([load(), loadAgents()]);
     },

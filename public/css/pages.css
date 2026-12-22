@@ -1282,11 +1282,14 @@ article.mcp-project-card .card-actions {
 .cm-ogrid {
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
   --cm-agents: 1;
 }
 .cm-orow {
   display: grid;
+  /* 手机上分类名放不下时整行横向滚动，不把列挤成 0 宽 */
+  min-width: calc(180px + var(--cm-agents, 1) * 52px);
   /* 列宽固定：一列名（弹性）+ 每个 Agent 一列 64px，行等高 */
   grid-template-columns: minmax(0, 1fr) repeat(var(--cm-agents, 1), 64px);
   align-items: center;
@@ -1313,21 +1316,11 @@ article.mcp-project-card .card-actions {
 }
 .cm-ohead .cm-oagent { color: var(--text-3); }
 .cm-oagent input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--text); cursor: pointer; }
-.cm-ogroup { background: var(--bg-sunken); }
-.cm-ogroup .cm-oname { font-size: var(--fs-sm); color: var(--text-2); }
+/* 四个权限分类：每类一行，说明走行内 i 的短提示，不给代码标识 */
+.cm-oclass .cm-oname { font-weight: 500; }
 .cm-orow.is-on .cm-oname { font-weight: 600; }
-/* 授权组名里的 i 用短提示说明整组风险，和各行「管理员」标签互补 */
-.cm-ogroup .cm-i { flex: none; margin-left: 2px; }
-.cm-obody .cm-oname { color: var(--text-2); font-size: var(--fs-sm); }
-.cm-risk {
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: var(--r-sm);
-  background: var(--warning-soft);
-  color: var(--warning-text);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-}
+.cm-oclass .cm-i { flex: none; }
+.cm-oclass .cm-i::after { width: 200px; white-space: normal; }
 .cm-note { margin: 8px 0 0; }
 @media (max-width: 639px) {
   .cm-form-grid { grid-template-columns: minmax(0, 1fr); }

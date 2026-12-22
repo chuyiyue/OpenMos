@@ -4,15 +4,33 @@ import { json, methodNotAllowed, mutationGate, readJsonBody } from "../http";
 import { toolPermissionOf } from "../tool-permissions";
 import { panelActor } from "../oplog";
 import { cleanCloudMail, listCloudMailAddresses, rows, testCloudMail, type Connection } from "./service";
-import { asRecord, operationNames, operations } from "./template";
+import {
+  asRecord, bodyGrantNames, isPermissionClass, operationNames, operations, permissionClassLabels,
+  permissionClassNames, permissionClasses, classOfOperation,
+} from "./template";
 import { cloudMailBase, CloudMailError } from "./transport";
 
 const invalid = () => json({ ok: false, error: "配置无效或已更新" }, 400);
 type Config = Record<string, unknown>;
 const inRange = (value: unknown, min: number, max: number): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
-const grantNames = new Set<string>([...operationNames, "list_email:full", "list_all_email:full"]);
+const grantNames = new Set<string>([...operationNames, ...bodyGrantNames, ...permissionClassNames]);
 const ALIAS = /^[a-z][a-z0-9-]{0,23}$/;
+
+// 面板提交的是四个分类（或旧的逐操作名，两边都收）。每个操作恰好归一类：
+// 展开成逐操作授权后，cloudmail_grants 里存的仍是实现这一权限所需的最小操作集。
+// 旧数据里只勾了操作、没勾正文的，不会因为分类被勾满而顺带拿到正文。
+function expandGrant(operation: string): string[] {
+  if (isPermissionClass(operation)) {
+    const keys = permissionClasses[operation].operations as readonly string[];
+    // 正文跟随只读类：这一类带正文就把它自己那条 :full 一起授权
+    return [...keys, ...(permissionClasses[operation].body ? [keys[0] + ":full"] : [])];
+  }
+  if (!/:full$/.test(operation)) return [operation];
+  // 单独一条正文授权照旧保留：执行层认 list_email:full / list_all_email:full，
+  // 老数据里的正文不能因为改成分类口径就丢掉。
+  return bodyGrantNames.includes(operation) ? [operation] : [];
+}
 
 // 连接别名是工具名 cloudmail_<alias>_<operation> 的区分段，管理员不再填它：
 // 新建时从名称派生，编辑时沿用旧值。派生规则只求稳定可读，不求可逆。
@@ -72,6 +90,20 @@ async function save(env: Env, body: Config, current?: Connection) {
       selected.push({ agent: row.agent, operation: row.operation });
     }
   }
+  // 分类展开成逐操作授权：写坏一条，整个保存按无效处理，不做「尽量保存」。
+  const expanded: { agent: string; operation: string }[] = [];
+  for (const grant of selected) {
+    for (const operation of expandGrant(grant.operation)) {
+      if (!expanded.some((item) => item.agent === grant.agent && item.operation === operation)) {
+        expanded.push({ agent: grant.agent, operation });
+      }
+    }
+  }
+  // 展开结果必须落在契约的操作表里；正文那两条（list_email:full 等）由分类自己决定
+  const knownGrants = new Set<string>([...operationNames, ...bodyGrantNames]);
+  if (!expanded.every(({ operation }) => knownGrants.has(operation))) {
+    return invalid();
+  }
   const appIds = new Set((await rows<{ id: string }>(env.DB, "SELECT id FROM oauth_apps")).map((app) => app.id));
   const bindings = new Map<string, string>();
   for (const value of links) {
@@ -94,21 +126,29 @@ async function save(env: Env, body: Config, current?: Connection) {
     : db.prepare(`INSERT INTO cloudmail_connections
       (name,base,email,credential_enc,accounts,enabled,approval,max_rate,max_concurrent,edit_token,id,alias)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(...values, edit, id, alias);
+  // 编辑令牌用来判断「连接本身确实改到了」：更新后版本号与令牌是这一批的定值，
+  // 没改到（版本冲突）则批里其余语句都被 EXISTS 挡住、空转，不会静默换掉授权。
+  const committed = "version=? AND edit_token=?";
+  const proof = [nextVersion, edit];
   await db.batch([
     update,
     db.prepare(`DELETE FROM cloudmail_grants WHERE connection_id=? AND EXISTS(
-      SELECT 1 FROM cloudmail_connections WHERE id=? AND edit_token=?)`).bind(id, id, edit),
-    db.prepare(`UPDATE cloudmail_approvals SET state='revoked', payload_enc=NULL WHERE connection_id=?
-      AND state IN ('pending','approved') AND EXISTS(SELECT 1 FROM cloudmail_connections WHERE id=? AND edit_token=?)`).bind(id, id, edit),
+      SELECT 1 FROM cloudmail_connections WHERE id=? AND ${committed})`).bind(id, id, ...proof),
+    // 审批里没提交的载荷本来就要清掉；提交过的只留状态，绑定的是操作和摘要，不指向授权行
+    db.prepare(`UPDATE cloudmail_approvals SET payload_enc=NULL WHERE connection_id=? AND payload_enc IS NOT NULL
+      AND EXISTS(SELECT 1 FROM cloudmail_connections WHERE id=? AND ${committed})`).bind(id, id, ...proof),
+    db.prepare(`UPDATE cloudmail_approvals SET state='revoked' WHERE connection_id=?
+      AND state IN ('pending','approved') AND EXISTS(
+        SELECT 1 FROM cloudmail_connections WHERE id=? AND ${committed})`).bind(id, id, ...proof),
     db.prepare(`DELETE FROM cloudmail_oauth_links WHERE connection_id=? AND EXISTS(
-      SELECT 1 FROM cloudmail_connections WHERE id=? AND edit_token=?)`).bind(id, id, edit),
+      SELECT 1 FROM cloudmail_connections WHERE id=? AND ${committed})`).bind(id, id, ...proof),
     ...(current && (normalized !== current.base || email !== current.email || password)
       ? [db.prepare(`DELETE FROM cloudmail_addresses WHERE connection_id=? AND EXISTS(
-          SELECT 1 FROM cloudmail_connections WHERE id=? AND edit_token=?)`).bind(id, id, edit)] : []),
+          SELECT 1 FROM cloudmail_connections WHERE id=? AND ${committed})`).bind(id, id, ...proof)] : []),
     ...[...bindings].map(([app, agent]) => db.prepare(`INSERT INTO cloudmail_oauth_links
-      SELECT id, ?, ? FROM cloudmail_connections WHERE id=? AND edit_token=?`).bind(app, agent, id, edit)),
-    ...selected.map(({ agent, operation }) => db.prepare(`INSERT INTO cloudmail_grants
-      SELECT id, ?, ? FROM cloudmail_connections WHERE id=? AND edit_token=?`).bind(agent, operation, id, edit)),
+      SELECT id, ?, ? FROM cloudmail_connections WHERE id=? AND ${committed}`).bind(app, agent, id, ...proof)),
+    ...expanded.map(({ agent, operation }) => db.prepare(`INSERT INTO cloudmail_grants
+      SELECT id, ?, ? FROM cloudmail_connections WHERE id=? AND ${committed}`).bind(agent, operation, id, ...proof)),
   ]);
   const saved = await db.prepare("SELECT version FROM cloudmail_connections WHERE id=? AND edit_token=?").bind(id, edit).first();
   return saved ? json({ ok: true, id, version: nextVersion }) : invalid();
@@ -154,7 +194,32 @@ export async function handleCloudMailAdmin(request: Request, env: Env, path: str
       }));
       return json({ ok: true, connections: connections.map((row) => ({ ...row, credential: "••••••••", accounts: JSON.parse(row.accounts) })),
         grants, agents, apps, links, approvals, operations: operationNames.map((key) => ({ key, route: operations[key].route,
-          write: operations[key].method !== "GET", admin: /^(allEmail|user|regKey)\//.test(operations[key].route) })) });
+          write: operations[key].method !== "GET", admin: /^(allEmail|user|regKey)\//.test(operations[key].route) })),
+        // 授权矩阵的四个分类、各自的展开结果，以及「按 Agent 归并后每个分类是否全勾」——
+        // 面板不自己重算分类，免得前后端口径漂移。
+        permissionClasses: permissionClassNames.map((key) => ({
+          key,
+          name: permissionClassLabels[key].name,
+          hint: permissionClassLabels[key].hint,
+          operations: permissionClasses[key].operations,
+          body: permissionClasses[key].body,
+          admin: permissionClasses[key].root,
+          expanded: expandGrant(key),
+        })),
+        grantsByClass: connections.map((row) => {
+          const own = grants.filter((grant) => grant.connection_id === row.id);
+          const held: Record<string, Record<string, boolean>> = {};
+          for (const grant of own) {
+            const owner = classOfOperation(grant.operation as string);
+            if (!owner) continue;
+            held[grant.agent as string] ??= {};
+            held[grant.agent as string][grant.operation as string] = true;
+          }
+          const cells = Object.fromEntries(Object.entries(held).map(([agent, operations]) => [agent,
+            Object.fromEntries(permissionClassNames.map((name) => [name,
+              expandGrant(name).every((operation) => operations[operation])]))]));
+          return { connection_id: row.id, cells };
+        }) });
     }
     if (!resource && method === "POST") {
       const body = await readJsonBody(request, 64 * 1024);

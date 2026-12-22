@@ -74,6 +74,48 @@ export function isOperation(value: string): value is Operation {
   return Object.hasOwn(operations, value);
 }
 
+// 授权矩阵只摆四个分类，每个操作恰好归一类、只归一类。分类是面板口径：
+// 管理员勾的是分类，服务端展开成逐操作授权后照旧存储和校验。
+// root = 该分类要不要管理员角色；body = 正文（full=1）跟随这个分类。
+export const permissionClasses = {
+  read_account: { root: false, body: false,
+    operations: ["identity", "list_accounts", "list_email"] },
+  read_admin_mail: { root: true, body: true,
+    operations: ["list_all_email"] },
+  edit_user: { root: false, body: false,
+    operations: ["send_email", "delete_email", "add_account", "delete_account"] },
+  edit_admin: { root: true, body: false,
+    operations: ["list_users", "add_user", "set_user_status", "delete_users", "delete_all_email",
+      "list_reg_keys", "add_reg_key", "reg_key_history", "delete_reg_keys"] },
+} as const;
+export type PermissionClass = keyof typeof permissionClasses;
+// 面板文案也放在服务端：分类名与一句说明由 GET /api/cloudmail 下发给面板，
+// 前端不再抄一份，免得两边改一边忘另一边。
+export const permissionClassLabels: Record<PermissionClass, { name: string; hint: string }> = {
+  read_account: { name: "只读账号邮箱", hint: "账号范围内只读：读身份、读邮箱列表、读邮件含正文" },
+  read_admin_mail: { name: "只读管理员全部邮件", hint: "管理员全站只读：全部邮件查询，含正文" },
+  edit_user: { name: "编辑普通用户", hint: "普通用户级写操作：发邮件、删邮件、增删邮箱地址" },
+  edit_admin: { name: "编辑-管理员权限", hint: "管理员级操作：用户增删启停、注册码增删查、全部邮件删除" },
+};
+
+export const permissionClassNames = Object.keys(permissionClasses) as PermissionClass[];
+export function isPermissionClass(value: string): value is PermissionClass {
+  return Object.hasOwn(permissionClasses, value);
+}
+// 正文授权按存储口径保留 list_email:full / list_all_email:full 两条：分类决定
+// 哪条跟随，展开后仍然是逐操作授权。
+export const bodyGrantOf: Record<string, string> = {
+  list_email: "list_email:full",
+  list_all_email: "list_all_email:full",
+};
+// 本文件同时被不带类型检查的脚本引入（scripts/cloudmail-vectors.mjs），
+// 那里只有显式的字段声明是安全的，取值不要靠函数的隐式返回。
+export const bodyGrantNames: string[] = Object.keys(bodyGrantOf).map((operation) => operation + ":full");
+export function classOfOperation(operation: string): PermissionClass | null {
+  const key = operation.replace(/:full$/, "");
+  return permissionClassNames.find((name) => (permissionClasses[name].operations as readonly string[]).includes(key)) ?? null;
+}
+
 export function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
