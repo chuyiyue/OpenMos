@@ -108,3 +108,16 @@ Agent 管理弹窗原先先渲染并允许复制通用 `域名/mcp`，获取令�
 | Agent 高级页旧令牌只存摘要 | [改前](shots-no-approval/task10-before-desktop-legacy.jpg) · [改后](shots-no-approval/task10-after-desktop-legacy.jpg) | [改前](shots-no-approval/task10-before-mobile-legacy.jpg) · [改后](shots-no-approval/task10-after-mobile-legacy.jpg) |
 | Agent 高级页轮换令牌后 | [改前](shots-no-approval/task10-before-desktop-rotation.jpg) · [改后](shots-no-approval/task10-after-desktop-rotation.jpg) | [改前](shots-no-approval/task10-before-mobile-rotation.jpg) · [改后](shots-no-approval/task10-after-mobile-rotation.jpg) |
 | MCP 注册表端点 | [改前](shots-no-approval/task10-before-desktop-registry.jpg) · [改后](shots-no-approval/task10-after-desktop-registry.jpg) | [改前](shots-no-approval/task10-before-mobile-registry.jpg) · [改后](shots-no-approval/task10-after-mobile-registry.jpg) |
+
+## 任务十一 · 图片链接预览布局
+
+Agent 头像选择器与管理员账号设置共用了 `.avatar-preview`。账号设置的 56px 容器限制了弹窗预览的布局高度，96px 高的图溢出并遮住状态文字。给选择器的图片链接和上传页签使用独立样式，图片固定为 96 × 96px，预览容器随内容占位。
+
+- 扫查了 Agent 列表与全站侧栏的头像入口、链接与上传预览、图标库、管理员自定义与 GitHub 头像，以及列表和侧栏的头像展示。两处 Agent 入口共用选择器。重叠出现在链接状态和上传按钮处。管理员预览使用自己的 56px 容器，提示及错误在后续行。图标库和头像展示各有独立布局。
+- 用 Chromium 和本地模拟 API、宽幅测试图验证桌面 1280px 与移动端 390px。两种宽度下，图片与成功状态由重叠 54px 变为间隔 6px，与上传按钮由重叠 40px 变为间隔 20px。弹窗无横向溢出。验证了链接成功与上传选图后可保存，以及加载失败、协议无效和清空链接时隐藏预览并禁用保存。
+- 全量 20 套向量通过，CloudMail 260 项、0 失败。`node scripts/check.mjs` 和 `git diff --check` 通过。
+
+| 场景 | 桌面 | 390px 移动端 |
+| --- | --- | --- |
+| 图片链接加载成功 | [改前](shots-no-approval/task11-before-desktop-link.png) · [改后](shots-no-approval/task11-after-desktop-link.png) | [改前](shots-no-approval/task11-before-mobile-link.png) · [改后](shots-no-approval/task11-after-mobile-link.png) |
+| 上传页签当前头像 | [改前](shots-no-approval/task11-before-desktop-upload.png) · [改后](shots-no-approval/task11-after-desktop-upload.png) | [改前](shots-no-approval/task11-before-mobile-upload.png) · [改后](shots-no-approval/task11-after-mobile-upload.png) |

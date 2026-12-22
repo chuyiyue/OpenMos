@@ -261,8 +261,8 @@
       ".avatar-cell:hover{border-color:var(--border-strong);color:var(--text)}",
       ".avatar-cell.is-current{border-color:var(--text);box-shadow:0 0 0 1px var(--text);color:var(--text)}",
       ".avatar-cell .icon{width:28px;height:28px}",
-      ".avatar-preview{display:grid;place-items:center;padding:14px 0 6px}",
-      ".avatar-preview img{width:96px;height:96px;border-radius:var(--r-lg);object-fit:cover;border:1px solid var(--border)}",
+      ".avatar-picker-preview{display:grid;place-items:center;padding:14px 0 6px}",
+      ".avatar-picker-preview img{display:block;width:96px;height:96px;border-radius:var(--r-lg);object-fit:cover;border:1px solid var(--border)}",
       ".avatar-picker-foot{margin-top:18px;justify-content:space-between}",
     ].join("\n");
     document.head.append(style);
@@ -1568,7 +1568,7 @@
         "<div data-avatar-results></div>" +
         "</div>" +
         '<div data-avatar-pane="upload" hidden>' +
-        '<div class="avatar-preview" data-avatar-upload-preview></div>' +
+        '<div class="avatar-picker-preview" data-avatar-upload-preview></div>' +
         '<input type="file" accept="image/*" data-avatar-file hidden />' +
         '<div class="manage-actions">' +
         '<button type="button" class="secondary" data-avatar-choose>选择图片</button>' +
@@ -1577,7 +1577,7 @@
         "</div>" +
         '<div data-avatar-pane="link" hidden>' +
         '<label>图片链接<input data-avatar-url type="url" inputmode="url" placeholder="https://example.com/avatar.png" autocomplete="off" /></label>' +
-        '<div class="avatar-preview" data-avatar-link-preview hidden><img alt="头像预览" /></div>' +
+        '<div class="avatar-picker-preview" data-avatar-link-preview hidden><img alt="头像预览" /></div>' +
         '<p class="subtle" data-avatar-link-hint>输入 http 或 https 链接，预览加载成功后才能保存</p>' +
         "</div>" +
         '<div class="manage-actions avatar-picker-foot">' +
