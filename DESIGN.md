@@ -47,11 +47,11 @@
 | --- | --- | --- | --- |
 | `/` `index.html` | `index.js` | 总览 / 调用记录 / 系统日志 | 统计卡（`.card.stat`）、最近动态（`.feed`）、告警（`.alert-row`）、日志面板（`createLogPanel`，分页 `.pager`） |
 | `/agents.html` | `agents.js` | Agents / 应用 | 分组分区 + `article.record.agent-card`，管理弹窗、权限矩阵（`.perm-*`） |
-| `/machines.html` | `machines.js`（3836 行，最大） | 服务器 / 云主机 / 边缘计算 / 代理 | 服务商连接向导（`.wiz-*`、`.conn-*`）、SSH 凭据、MiSub 同步（`.misub-*`） |
+| `/machines.html` | `machines.js`（3836 行，最大） | 服务器 / 云主机 / 边缘计算 | 服务商连接向导（`.wiz-*`、`.conn-*`）、SSH 凭据、MiSub 同步（`.misub-*`） |
 | `/memory-soul.html` | `memory-soul.js` | 记忆 / Soul | 记忆卡 `.record.mem-card`（一句话摘要 `.mem-one-line`）、待确认提案、Soul 卡 `.soul-card`、版本历史 `.soul-version`；管理弹窗里“内容”段是 `<h3 class="manage-subhead">内容</h3><p>…</p>`（`memory-soul.js` 约 149–150 行） |
 | `/mcp-skills.html` | `mcp-skills.js` | MCP / Skills / API | 注册表卡片、管理弹窗内页签 `.manage-tabs`（概览/快照/设置） |
-| `/tasks-calendar.html` | `tasks-calendar.js` | 任务 / 日历 | 日历是**月视图网格**（`.cal-grid/.cal-cell/.cal-event`）+ 当日列表（`C.record`）+ 订阅链接；没有周/日视图 |
-| `/vault.html` | `vault.js`、`vault-totp.js`、`vault-guide.js` | 保险库 / 邮箱 / 验证码 / 模型网关（保险库页内另有子层：条目、外部指引 `.guide-*` 等） | 凭据 reveal + 点击复制（`.copy-text`、`data-secret-input`、`.secret-field/.secret-eye`）；TOTP 卡 `.totp-*` |
+| `/agenda.html` | `agenda.js` | 概览 / 日历 / 待办 / 数据源 / 历史数据 | 日历是**月视图网格**（`.cal-grid/.cal-cell/.cal-event`）+ 当日列表（`C.record`）+ 订阅链接；没有周/日视图 |
+| `/vault.html` | `vault.js`、`vault-totp.js`、`vault-guide.js` | 保险库 / 验证码 / 模型网关（保险库页内另有子层：条目、外部指引 `.guide-*` 等） | 凭据 reveal + 点击复制（`.copy-text`、`data-secret-input`、`.secret-field/.secret-eye`）；TOTP 卡 `.totp-*` |
 | `/settings.html` | `settings.js` | 无页签；页内锚点导航 `.settings-nav` + `.settings-section.panel` | 管理员账号、会话管理、功能设置、同步与备份、系统信息 |
 | `/login`（`login.html`） | `login.js` | — | `body.auth-body` > `main.auth-card`；账号密码 + 可选 GitHub 登录 `.auth-github` + TOTP 步骤 `#totp-form` |
 | `/404.html` | — | — | `auth-body/auth-card` 复用 |
@@ -71,7 +71,7 @@
 | `css/pages.css` | 1023 行 | `.stat-grid/.stat-value`、`.record/.kv`、`.feed`、`.copy-line/.copy-btn`、`.cal-*`、`.page-tabs/.page-tab`、`.settings*`、`.totp-*`、`.secret-field`、`.misub-*`、`.guide-*`、`.conn-*`、`.wiz-*`、`.toasts/.toast` 的**第二份定义** |
 
 要点：
-- **颜色已基本 token 化**：`components.css/shell.css/pages.css` 里只有 5 行 CSS + 2 处 JS 含硬编码颜色：`components.css:536`（`.card-actions > button.accent` 的 `#fff`）、`:744`（弹出菜单阴影 `rgb(0 0 0 / .16)`）、`:809`（吐司 `#292524/#fafaf9` 及阴影）、`:811`（`.toast.is-danger` 的 `#fff`）、`:1033`（强弹窗遮罩 `rgba(0,0,0,.55)`）；JS：`common.js:249`（头像编辑遮罩 `rgba(28,25,23,.38)`）、`settings.js:1713`（画布白底，导出用，保留）。另有 `tasks-calendar.js` 4 处 + `src/calendar.ts:688` 的日历默认色 `#D97757`。
+- **颜色已基本 token 化**：`components.css/shell.css/pages.css` 里只有 5 行 CSS + 2 处 JS 含硬编码颜色：`components.css:536`（`.card-actions > button.accent` 的 `#fff`）、`:744`（弹出菜单阴影 `rgb(0 0 0 / .16)`）、`:809`（吐司 `#292524/#fafaf9` 及阴影）、`:811`（`.toast.is-danger` 的 `#fff`）、`:1033`（强弹窗遮罩 `rgba(0,0,0,.55)`）；JS：`common.js:249`（头像编辑遮罩 `rgba(28,25,23,.38)`）、`settings.js:1713`（画布白底，导出用，保留）。另有 `src/calendar.ts:688` 的日历默认色 `#D97757`。
 - **有重复定义**：`.toasts/.toast`（`components.css:808–811` 与 `pages.css:638–655`；后者靠后加载，所以背景/圆角/阴影走 token，前者的硬编码 `#292524` 被盖掉。但 `components.css:809` 还独有 `display:flex; align-items:center; cursor:pointer; animation: toast-in`，**不能整条删，要合并成一条**）、`.segmented/.segment`（`components.css:54` 与 `:379`）、`.feature-cols`（`pages.css:296` 与 `:557`）。**改的时候改“最后生效”的那条，并顺手删掉死的那份**。
 - 硬编码字号：约 16 处 `font-size: NNpx`（`.manage-info-name 20px`、`.totp-code 24px` 等），其余走 `--fs-*`。
 - `pages.css:770/777/789` 三处写死了 `ui-monospace, "SF Mono", Menlo…`，没走 `--font-mono`。
@@ -121,7 +121,7 @@
 4. **OAuth 授权页是服务端内联样式**（`src/oauth-http.ts:197-215`）：`rgba(128,128,128,.35)` 边框、`border-radius:12/8/10px` 写死、`.oauth-head img{border-radius:10px}`，不吃 token 的圆角体系；且该页是 Worker 内联 HTML，改样式要改 TS 字符串。
 5. **重复 CSS 规则**（§2.3）会让“改了没生效”：`.toast` 的 `#292524` 死码、`.segmented` 两份、`.feature-cols` 两份。
 6. **暗色变量重复了两份**（`[data-theme="dark"]` 与 `@media (prefers-color-scheme: dark)` 里的 system/未设置分支，各 ~60 行完全相同）。改暗色值要两处同步，否则“跟随系统”和“手动暗色”会不一样。
-7. **日历默认色 `#D97757`** 写在 `src/calendar.ts:688`（`readColor` 默认值）和 `tasks-calendar.js` 456/491/575/618/657；用户自选颜色是自由 hex，已存数据不要迁移。
+7. **日历默认色 `#D97757`** 写在 `src/calendar.ts:688`（`readColor` 默认值）；用户自选颜色是自由 hex，已存数据不要迁移。
 9. 状态映射 `common.js:4-30` 的 `STATUS` 把状态映射成 `ok/warn/idle/danger`，CSS 同时认 `danger` 与 `bad`（`components.css:155-158`），保持兼容，不要改 JS 的 data 值。
 10. 吐司 `.toasts { pointer-events: none }`（`pages.css:645`）使 `.toast` 的“点击关闭”监听（`common.js` 约 120 行）无法触发，属于既有小缺陷，合并吐司规则时顺手修（§8.8）。
 11. 图标线宽 `1.5`、尺寸 18px（`base.css:.icon`）与新风格协调，不用改。
@@ -481,7 +481,7 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 
 ### 8.1 品牌标志（`.brand` `.mark` `.brand-name`）
 
-- 现状：`<span class="mark"><img src="/logo.png" alt=""></span>`（10 个页面 HTML 都有：`404 agents index login machines mcp-skills memory-soul settings tasks-calendar vault`，`src/oauth-http.ts` 授权页头部也有），`logo.png` 是黑底白点阵 512×512。
+- 现状：`<span class="mark"><img src="/logo.png" alt=""></span>`（10 个页面 HTML 都有：`404 agenda agents index login machines mcp-skills memory-soul settings vault`，`src/oauth-http.ts` 授权页头部也有），`logo.png` 是黑底白点阵 512×512。
 - 目标：标志用陶土色点阵、透明底。已生成参考文件：`/workspace/hivemos-design/assets/logo-mark.png`（512×512，53,988 B）和 `logo-mark-128.png`（128×128，18,707 B）——就是把现有 `logo.png` 的亮度当 alpha、颜色填 `#CC785C`，**图形没动，只改色**。agent 复制 128 版到 `public/logo-mark.png`，把各页 `.mark img` 的 `src` 换成 `/logo-mark.png`（`sed` 一遍），并把 `/logo-mark.png` 加进 `src/index.ts` 的 `PUBLIC_ASSETS`（登录页要用）。
 - 重新生成的命令（Pillow）：`Image.open('public/logo.png').convert('L')` 作 alpha，新建 `(0xCC,0x78,0x5C)` 的 RGBA 图 `putalpha(L)`，缩到 128 保存。
 - favicon（`<link rel="icon" href="/logo.png">`）可以先不动。
@@ -634,12 +634,12 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 - Agent 管理弹窗各页签共用「接入地址」行。取到令牌后显示完整的 `域名/mcp?token=<完整令牌>`，读取中与读取失败显示状态。旧令牌仅存摘要时，轮换即可在当前弹窗显示新地址。
 - Agent 接入地址与 MCP 注册表管理面板的端点使用 `.copy-text[data-endpoint-copy]` 换行显示。HTTP(S) 地址可见文本省略协议头，点击或键盘激活复制完整原始地址，并显示结果提示。
 
-### 8.14 日历（月视图，`.cal-*`，`tasks-calendar.js:473-498`）
+### 8.14 日历（月视图，`.cal-*`，`agenda/calendar.js`）
 
 - 现有只有月视图网格 + 当日列表 + 订阅链接；不要凭空加周/日视图。
 - `.cal-grid` 7 列 gap 6px；`.cal-dow` 12px `--text-3`；`.cal-cell` 底 `--surface`（羊皮纸）、1px `--border`、`--r-sm`；`.cal-pad` 透明；`.cal-today`：边框 `--text` 1px + 日期数字 600（**不再用陶土边**）；`.cal-selected`：`inset 0 0 0 1px var(--text)`；`.cal-day` `--text-2`。
-- `.cal-event`：`--r-xs`，左侧 3px 日历色条 + 日历色 18% 透明底（`tasks-calendar.js:~492` 内联 `style="background:#color2e;border-left:3px solid #color"`，保持），字墨色 12px。日历色是**用户自选 hex**，设计不限制。
-- 日历默认色 `#D97757` → `#CC785C`（`src/calendar.ts:688` 的 `readColor`；`tasks-calendar.js:456/491/575/618/657` 的回退值与输入框默认值）。**只改默认值，不迁移已存数据。** 建议在颜色输入旁提供一排暖色色板（`#CC785C` 陶土、`#5E7F3B` 苔绿、`#A8731B` 赭黄、`#4F6D8A` 尘蓝、`#7A5C8A` 暗紫、`#625E53` 灰褐）做快捷选择——**可选，新增 UI**。
+- `.cal-event`：`--r-xs`，左侧 3px 日历色条 + 日历色 18% 透明底（`agenda/calendar.js` 内联 `style="background:#color2e;border-left:3px solid #color"`，保持），字墨色 12px。日历色是**用户自选 hex**，设计不限制。
+- 日历默认色 `#D97757` → `#CC785C`（`src/calendar.ts:688` 的 `readColor`）。**只改默认值，不迁移已存数据。** 建议在颜色输入旁提供一排暖色色板（`#CC785C` 陶土、`#5E7F3B` 苔绿、`#A8731B` 赭黄、`#4F6D8A` 尘蓝、`#7A5C8A` 暗紫、`#625E53` 灰褐）做快捷选择——**可选，新增 UI**。
 
 ### 8.15 Memory / Soul：编辑与阅读
 
@@ -660,7 +660,7 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 
 - **Agent 卡** `article.record.agent-card`：头部 `.record-head`（机器人图标 + 名称 sans 600 + `.status-indicator`），右上 `.pin-btn`；元信息 `.card-meta` 两列（标识 `agt_…` 等宽 + 复制、权限摘要、最近调用、创建时间）；操作行 `.card-actions`（`.record.agent-card .card-actions > button { flex: 0 1 auto }` 现状）：“复制密钥”“管理 Agent”为 `.secondary`，**该卡不放主按钮**（主按钮在页头“添加设备”）。分组容器 `.panel`（纸）里放 Agent 卡（羊皮纸），分组头 `.section-head`（h2 衬线 24px + 数量 `.subtle` + `.section-actions` 改名/删除）。
 - **权限矩阵** `.perm-mgrid/.perm-mrow`：容器 1px `--border`、`--r-md`；表头行 `--bg-sunken`；复选框 `accent-color: var(--text)`；`perm-check` 命中区 40×40 保持。
-- **任务列表**（`tasks-calendar.js`，任务经 `C.record` 呈现，状态用 `queued/active/done` 等 → `.status-indicator`）：叶子卡片；状态靠“点 + 中文文字”；完成项标题不加删除线（保持可读），只把状态点换 `--success`。
+- **任务列表**（`agenda/todos.js`，任务经 `C.record` 呈现，状态用 `queued/active/done` 等 → `.status-indicator`）：叶子卡片；状态靠“点 + 中文文字”；完成项标题不加删除线（保持可读），只把状态点换 `--success`。
 - **日志 / 动态** `.feed`（`<ol class="feed"><li><time/><span><span class="tag">模块</span> 文本</span></li></ol>`，`index.js:~232-241`）：`time` 13px `--text-3` tabular-nums；`.tag` 模块标签用 `--bg-sunken` 胶囊；条目间 1px `--border` 分隔线（现状是纯间距，可选加线）；右下 `.pager`。日志面板用 `C.section()` 的容器，筛选芯片 `.segmented` 小号。
 - **告警** `.alert-row`（`tone-danger/tone-warn`）：底 `--danger-soft/--warning-soft`，图标块 28px 方块 `--r-sm`。
 
@@ -676,11 +676,11 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 | **404**（`404.html`） | 同登录卡；`h1.auth-title` “找不到这个页面”；`a.button` 回到总览是唯一主按钮 |
 | **总览 `/`**（`index.js`） | 页签：总览 / 调用记录 / 系统日志。总览：统计卡 `.stat-grid > .card.stat`（羊皮纸，数字 sans 500 36px）；“最近动态” `.feed`；“告警” `.alert-list`（空态用 `.empty-state`）。调用记录/系统日志：`createLogPanel`——筛选芯片、`.feed` 行（`time` + 模块 `.tag` + 文本）、`.pager`。**页面没有主按钮**，不要硬造一个 |
 | **Agents `/agents.html`**（`agents.js`） | 页签 Agents / 应用；页头右侧 `.add-bar`：“添加设备”（主，陶土）+“添加分组”（`.secondary`）。分组 `.panel`（纸）内放 `article.record.agent-card`（羊皮纸）；卡片见 §8.16。管理弹窗（`dialog.modal`，含权限选择/矩阵与危险区 `.manage-danger-zone`）、权限矩阵 §8.16 |
-| **云计算资源 `/machines.html`**（`machines.js`） | 页签 服务器 / 云主机 / 边缘计算 / 代理。服务器卡：IP 用 `.copy-text`；SSH 密码/私钥经 reveal（§8.12）。云主机：服务商连接向导（弹窗，`.page-tabs.auth-tabs` 选服务商、`.wiz-device` 设备勾选行，勾选态用墨边而非陶土边）、`.conn-*` 详情。代理页签：MiSub 列表 `.misub-*`：`.misub-meter-fill`（`pages.css:904`）改 `--text`，节点行 `.misub-node-row` 等宽字，旗帜 `.misub-flag` |
+| **云计算资源 `/machines.html`**（`machines.js`） | 页签 服务器 / 云主机 / 边缘计算。服务器卡：IP 用 `.copy-text`；SSH 密码/私钥经 reveal（§8.12）。云主机：服务商连接向导（弹窗，`.page-tabs.auth-tabs` 选服务商、`.wiz-device` 设备勾选行，勾选态用墨边而非陶土边）、`.conn-*` 详情。MiSub 订阅列表 `.misub-*`：`.misub-meter-fill`（`pages.css:904`）改 `--text`，节点行 `.misub-node-row` 等宽字，旗帜 `.misub-flag` |
 | **记忆与 Soul `/memory-soul.html`**（`memory-soul.js`） | 页签 记忆 / Soul。**最该“像书页”的页面**：记忆卡摘要衬线 17px（§8.15）；管理弹窗“内容”段 `.prose`；待确认提案卡 `.prop-card`（批准/拒绝现为两个 `.secondary`，保持）；Soul 卡为叶子卡 + 版本历史。编辑框保持 sans |
 | **MCP 与 Skills `/mcp-skills.html`**（`mcp-skills.js`） | 页签 MCP / Skills / API。注册表卡；MCP 管理弹窗 `.manage-tabs`（概览 / 快照 / 设置）；接入地址 `.copy-text` 等宽 |
-| **任务与日历 `/tasks-calendar.html`**（`tasks-calendar.js`） | 页签 任务 / 日历。任务：叶子卡 + `.status-indicator`（`queued/active/done`）。日历：月视图 §8.14、当日列表、订阅链接 `.copy-line`（令牌类链接含明文，按 §8.12） |
-| **保险库 `/vault.html`**（`vault.js`、`vault-totp.js`、`vault-guide.js`） | 页签 保险库 / 邮箱 / 验证码 / 模型网关。条目 `.entry-row .session-row`（羊皮纸行，整行可点开管理弹窗，`row-chev` 箭头保持）；明文凭据按 §8.12；“外部指引”子层（`.guide-subtabs`、`.guide-line`、`.guide-full`）按阅读正文衬线；验证码页签 `.totp-*`（§8.12）；模型网关页签展示完整密钥（`copy-text` 单行省略）。顶部可放一条一次性 `.callout.info` 说明“明文显示 + 访问记录” |
+| **日程与待办 `/agenda.html`**（`agenda.js`） | 页签 概览 / 日历 / 待办 / 数据源 / 历史数据。任务：叶子卡 + `.status-indicator`（`queued/active/done`）。日历：月视图 §8.14、当日列表、订阅链接 `.copy-line`（令牌类链接含明文，按 §8.12） |
+| **保险库 `/vault.html`**（`vault.js`、`vault-totp.js`、`vault-guide.js`） | 页签 保险库 / 验证码 / 模型网关。条目 `.entry-row .session-row`（羊皮纸行，整行可点开管理弹窗，`row-chev` 箭头保持）；明文凭据按 §8.12；“外部指引”子层（`.guide-subtabs`、`.guide-line`、`.guide-full`）按阅读正文衬线；验证码页签 `.totp-*`（§8.12）；模型网关页签展示完整密钥（`copy-text` 单行省略）。顶部可放一条一次性 `.callout.info` 说明“明文显示 + 访问记录” |
 | **设置 `/settings.html`**（`settings.js`） | 无页签；`.settings`（`.settings-nav` 左侧锚点 + `.settings-body` 右侧分区）。分区 `.settings-section.panel`：管理员账号 / 会话管理 / 功能设置 / 同步与备份 / 系统信息；`.settings-nav a.is-active` 用凹槽底 + 墨字 600，`:target` 高亮用 `--border-strong` 边，不再陶土。会话 `.session-row.is-current`（`pages.css:630`，现为陶土边 + `--accent-soft`）→ `--bg-sunken` 底 + `--text` 1px 边 + 文字“当前会话”徽标。备份凭据（reveal+预填）按 §8.12。表单两列 `.feature-cols/.account-cols` 保持 |
 | **OAuth 授权页**（`src/oauth-http.ts` `pageShell()` + `public/oauth-authorize.js`） | 服务端内联样式；改法见 §13 阶段 5：把内联 `<style>` 里的硬编码边框/圆角换成 token（`border:1px solid var(--border); border-radius:var(--r-lg); background:var(--surface)`，输入框 `var(--field-bg)` + `var(--field-border)`，`.oauth-foot button` 沿用全局按钮：**“允许”主按钮，“拒绝”`.secondary`**），标题 `h1` 用全局衬线。权限矩阵 `.oauth-matrix` 对齐 `.perm-mgrid` 的视觉 |
 | 跳转桩（`memory.html` 等 7 个） | 不改 |
@@ -775,7 +775,7 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 
 ### 阶段 5 · 页面内容与 JS 小改动
 - `memory-soul.js`：记忆管理弹窗“内容”段加 `class="prose"`；记忆卡摘要样式；
-- `tasks-calendar.js` / `src/calendar.ts`：日历默认色 `#D97757` → `#CC785C`（5 处 + 1 处）；
+- `src/calendar.ts`：日历默认色 `#D97757` → `#CC785C`；
 - `vault.js`/`machines.js`/`settings.js`：凭据字段按 §8.12（复制反馈、风险提示、`.copy-text` 悬停/聚焦样式；只加样式和提示，**不动 reveal 流程**）；
 - `src/oauth-http.ts`：授权页内联样式换 token（§9）；
 - `vault-totp.js:31` `AVATAR_PAIRS` 可保留；`pages.css` 的 `.totp-card.is-danger`/`.totp-ring-arc` 改危险色。
@@ -848,7 +848,6 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 | `public/shell.js` | 6（核对） | `THEME_CYCLE` 保持；确认缺省行为与文案 |
 | `public/common.js` | 4、5 | 约 236–260 行注入的头像样式里的陶土色与 `rgba`；`.copy-text` 渲染处（可选加键盘属性） |
 | `public/memory-soul.js` | 5 | 记忆管理弹窗“内容”段加 `.prose`；摘要样式 |
-| `public/tasks-calendar.js` | 5 | 日历默认色 5 处（456/491/575/618/657 行） |
 | `public/vault.js`、`vault-totp.js`、`machines.js`、`settings.js` | 5 | 凭据区的复制反馈/风险提示（只加不改流程）；`AVATAR_PAIRS` 核对 |
 | `public/*.html`（10 个含 `.mark img` 的页面） | 3 | `/logo.png` → `/logo-mark.png`（favicon 先不动）；可选 preload 字体 |
 | `public/fonts/` | 1 | 新增 3 个 woff2 + 许可证 |

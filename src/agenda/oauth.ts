@@ -714,13 +714,3 @@ export async function saveOAuthApp(
     [provider, clientId, secretRef, extraJson, now, now],
   ).run();
 }
-
-// 供测试与面板诊断：未使用的 state 数量（不暴露任何 state 明文）。
-export async function countPendingOAuthStates(db: D1Database, now: number): Promise<number> {
-  const row = await prepare(
-    db,
-    "SELECT COUNT(*) AS n FROM agenda_oauth_states WHERE used_at IS NULL AND expires_at >= ?",
-    [now],
-  ).first<{ n: number }>();
-  return row?.n ?? 0;
-}

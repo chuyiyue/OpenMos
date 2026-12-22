@@ -599,21 +599,6 @@
     ["totp", "操作2FA"],
     ["agenda_reminders", "读取日程提醒"],
   ];
-  // Legacy triple list ([key, label, hint]) kept for the permDomains export.
-  var PERM_DOMAINS = [
-    ["mcp", "MCP", "MCP 注册表的搜索、列表与取配置"],
-    ["skills", "Skills", "Skills 的列表与取用"],
-    ["api", "API", "API 条目的列表与取用"],
-    ["memory", "记忆", "记忆的读写与同步"],
-    ["soul", "Soul", "Soul 的读写与同步"],
-    ["soul_write_any", "代写他人 Soul", "写入其他 Agent 的 Soul，默认不给任何 Agent"],
-    ["tasks", "任务", "任务的查看与处理"],
-    ["calendar", "日历", "日程的查看与编辑"],
-    ["agenda", "日程聚合", "聚合日程与待办的只读查询（agenda_* 工具）"],
-    ["vault", "保险库", "保险库条目的取用"],
-    ["machines", "云计算资源", "服务器、云主机与 Workers 的状态与操作"],
-  ];
-
   function emptyPerms() {
     var out = {};
     PERM_MATRIX.forEach(function (entry) {
@@ -628,20 +613,6 @@
 
   function normalizePerms(input) {
     var out = emptyPerms();
-    if (Array.isArray(input)) {
-      input.forEach(function (domain) {
-        if (domain === "registry") {
-          ["mcp", "skills", "api"].forEach(function (key) {
-            out[key].read = true;
-          });
-        } else if (domain === "soul_write_any") {
-          out.advanced.soul_other.write = true;
-        } else if (domain !== "advanced" && domain !== "external" && out[domain]) {
-          out[domain].read = true;
-        }
-      });
-      return out;
-    }
     if (input && typeof input === "object") {
       PERM_MATRIX.forEach(function (entry) {
         var cell = input[entry[0]];
@@ -2635,81 +2606,6 @@
   }
 
 
-  var currentActionMenu = null;
-
-  // Centered floating action menu for per-item management actions. One
-  // shared implementation for every page: a modal dialog centered on
-  // screen (phones included, never an edge drawer); backdrop click and Esc
-  // close it. Selecting an item closes the menu first, then runs the
-  // onSelect of the item; items that need a form open openFormDialog from
-  // there. options: { title, items: [{ label, hint, danger, onSelect }],
-  // cancelLabel }
-  function openActionMenu(options) {
-    options = options || {};
-    if (currentActionMenu) currentActionMenu.close();
-    var dialog = document.createElement("dialog");
-    dialog.className = "action-menu";
-    dialog.setAttribute("aria-label", options.title || "操作菜单");
-    var card = document.createElement("div");
-    card.className = "action-menu-card";
-    if (options.title) {
-      var heading = document.createElement("h2");
-      heading.className = "action-menu-title";
-      heading.textContent = options.title;
-      card.append(heading);
-    }
-    var listBox = document.createElement("div");
-    listBox.className = "action-menu-list";
-    (options.items || []).forEach(function (item) {
-      var button = document.createElement("button");
-      button.type = "button";
-      button.className = "action-menu-item" + (item.danger ? " danger" : "");
-      var label = document.createElement("span");
-      label.textContent = item.label || "";
-      button.append(label);
-      if (item.hint) {
-        var hint = document.createElement("span");
-        hint.className = "action-menu-hint";
-        hint.textContent = item.hint;
-        button.append(hint);
-      }
-      button.addEventListener("click", function () {
-        ctrl.close();
-        if (typeof item.onSelect === "function") item.onSelect();
-      });
-      listBox.append(button);
-    });
-    var cancel = document.createElement("button");
-    cancel.type = "button";
-    cancel.className = "action-menu-item cancel";
-    cancel.textContent = options.cancelLabel || "取消";
-    cancel.addEventListener("click", function () {
-      ctrl.close();
-    });
-    listBox.append(cancel);
-    card.append(listBox);
-    dialog.append(card);
-    document.body.append(dialog);
-    var ctrl = {
-      dialog: dialog,
-      close: function () {
-        if (dialog.open) dialog.close();
-      },
-    };
-    currentActionMenu = ctrl;
-    dialog.addEventListener("click", function (event) {
-      if (event.target === dialog) ctrl.close();
-    });
-    dialog.addEventListener("close", function () {
-      document.body.classList.remove("modal-open");
-      if (currentActionMenu === ctrl) currentActionMenu = null;
-      dialog.remove();
-    });
-    dialog.showModal();
-    document.body.classList.add("modal-open");
-    return ctrl;
-  }
-
   // Route keyboard activation of focusable record and copy targets through click.
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -3272,7 +3168,6 @@
     askConfirm: askConfirm,
     openFormDialog: openFormDialog,
     hardenInputs: hardenInputs,
-    openActionMenu: openActionMenu,
     openGroupManager: openGroupManager,
     openMenu: openMenu,
     apiConnectionRow: apiConnectionRow,
@@ -3286,7 +3181,6 @@
     endpointDisplayText: endpointDisplayText,
     wireManageTabs: wireManageTabs,
     mcpEndpoint: mcpEndpoint,
-    permDomains: PERM_DOMAINS,
     permSummaryOf: permTextOf,
     normalizePerms: normalizePerms,
     permMatrixHtml: permMatrixHtml,

@@ -20,8 +20,3 @@ export async function revealCredential(env: unknown, stored: string | null): Pro
   if (key.state !== "on") return null;
   return decryptString(key.raw, stored);
 }
-
-// credential_ref 是否是加密信封（排除未来 OAuth 模块的安全引用形态）。
-export function isSealedCredential(stored: string | null): boolean {
-  return stored != null && stored.startsWith(ENCRYPTED_PREFIX);
-}

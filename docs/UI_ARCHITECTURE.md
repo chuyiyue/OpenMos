@@ -2,14 +2,14 @@
 
 控制面跑在 Cloudflare Workers 上，没有构建步骤，也没有 npm 依赖。页面外壳与 SMSinBox 对齐：`public/` 下每个模块是一个 HTML 加一个同名脚本。视觉只改配色和标题字体，布局、组件和交互保持 SMSinBox 的外壳。
 
-业务名单、状态和密钥尾号仍是写死的占位，对应脚本顶部用 `mock` 注释标出。管理员登录和会话已经接入，口径见第 11 节。
+各页数据来自 Worker 接口，管理员登录和会话口径见第 11 节。
 
 ## 1. 设计原则
 
 - **外壳先行。** 每个业务页都有同一套侧栏和顶栏。导航从 `public/registry.js` 读出，由 `public/shell.js` 画进空的 `nav.sidebar-nav`，页面 HTML 不手写导航链接。
 - **类名平移。** 沿用 SMSinBox 的 `.app-layout`、`.sidebar`、`.sidebar-nav`、`.sidebar-devices`、`.sidebar-footer`、`.main`、`.topbar`、`.page`、`.card`、`.panel`、`.callout`、`.empty-state`、`.status-indicator`。侧栏里的 Agent 轨复用 `.device-link`，避免另起一套轨。
 - **主题由 token 驱动。** 共用变量沿用 SMSinBox 的名称与语义，浮层、表单和焦点使用各自的 token。浅色是暖纸，深色是本征灰（Eigengrau，`#16161D` 锚点）蓝紫色相四档阶梯——背景/卡片/浮层/悬浮态各一档，陶土用于品牌标志、主按钮家族和焦点色相。导航选中项使用中性色底与主文字色。侧栏跟随主题，不拼色，没有渐变，没有彩色装饰条。
-- **扁平、可复制。** 关键字段直接铺在卡片上，不用折叠面板藏内容，不用 `alert`、`confirm`、`prompt` 或 `<select>`。按 2026-11-13 已落地的决策，服务商凭据、MiSub 令牌、邮箱密钥、SSH 密码与私钥、保险库条目、模型网关凭据、边缘 API 令牌、备份凭据及 TOTP 弹窗中的凭据，按界面明文展示并可点击复制，或在编辑时通过 reveal 预填明文。机器卡片上的 Worker 令牌同样全量明文展示并可复制。
+- **扁平、可复制。** 关键字段直接铺在卡片上，不用折叠面板藏内容，不用 `alert`、`confirm`、`prompt` 或 `<select>`。按 2026-11-13 已落地的决策，服务商凭据、MiSub 令牌、SSH 密码与私钥、保险库条目、模型网关凭据、边缘 API 令牌、备份凭据及 TOTP 弹窗中的凭据，按界面明文展示并可点击复制，或在编辑时通过 reveal 预填明文。机器卡片上的 Worker 令牌同样全量明文展示并可复制。
 - **空状态与有数据同时在场。** 每页主列表用静态示例画成真实卡片；列表之外另有一块此刻为空的区域，空态文案说明这里以后会出现什么。
 - **整页加载。** 注册表里的 `script` 字段记下该页脚本，供以后做成 SMSinBox 那种壳内换页。这一阶段每个 HTML 自己引入脚本，点击导航是一次完整跳转。
 
@@ -145,7 +145,7 @@
 | machines | 云主机 | `/machines.html` | `/machines.js` | `icon-monitor` |
 | memory-soul | 记忆与 Soul | `/memory-soul.html` | `/memory-soul.js` | `icon-memory` |
 | mcp-skills | MCP 与 Skills | `/mcp-skills.html` | `/mcp-skills.js` | `icon-plug` |
-| tasks-calendar | 任务与日历 | `/tasks-calendar.html` | `/tasks-calendar.js` | `icon-tasks` |
+| agenda | 日程与待办 | `/agenda.html` | `/agenda.js` | `icon-tasks` |
 | vault | 保险库 | `/vault.html` | `/vault.js` | `icon-lock` |
 | settings | 设置 | `/settings.html` | `/settings.js` | `icon-settings` |
 | login | 登录 | `/login.html` | `/login.js` | `icon-log-in` |
@@ -157,7 +157,7 @@
 ### 4.1 总览 `/`
 
 - 导语：工作区此刻的规模。
-- 六张统计卡：Agent、云主机、任务、记忆、Soul、保险库。数字来自各页 mock 的计数。
+- 六张统计卡：Agent、云主机、任务、记忆、Soul、保险库。数字来自接口统计。
 - 「最近动态」：三条带时刻的文本。
 - 「告警」空态：还没有告警。
 
@@ -189,7 +189,7 @@
 - `web-search`、`wrangler-deploy` 已启用，`vault-read` 已停用。字段是版本、来源、引用它的 Agent。
 - 「待审核」空态。
 
-### 4.7 任务与日历 `/tasks-calendar.html`（任务 / 日历 页签）
+### 4.7 任务与日历 `/agenda.html`（概览 / 日历 / 待办 / 数据源 / 历史数据 页签）
 
 - 三条传递：进行中、排队、已完成。字段是从哪个 Agent、到哪个 Agent、更新时间。
 - 「失败队列」空态。
@@ -198,7 +198,6 @@
 
 - 注册表卡片（MCP / Skills / API 三个页签），接入地址用 `data-endpoint-copy` 整串展示并可复制。
 - 这一页不出现 Agent 令牌。令牌只在 Agent 管理弹窗的「接入地址」里出现，完整值加一键复制。
-- 「待批准」空态。
 
 ### 4.9 保险库 `/vault.html`
 
@@ -218,7 +217,6 @@
 - **同步与备份**：GitHub / WebDAV 目标，凭据经 reveal 预填明文并可编辑。
 - **系统信息**：版本、数据库、定时任务与记忆向量状态。
 - **模型网关密钥**：管理员登录后，每个网关的完整密钥在这里全量明文展示，一键复制并给出可见反馈；列表与网关卡片不出现密钥。
-- **待批准**空态。
 
 ### 4.11 登录 `/login.html`
 
@@ -302,7 +300,7 @@ public/
   machines.html + machines.js
   memory-soul.html + memory-soul.js
   mcp-skills.html + mcp-skills.js
-  tasks-calendar.html + tasks-calendar.js
+  agenda.html + agenda.js
   vault.html + vault.js
   settings.html + settings.js
   login.html + login.js
@@ -321,7 +319,7 @@ npx wrangler dev
 
 ## 7. 占位数据与后续 API
 
-业务页脚本仍不请求名单接口。登录页和侧栏会请求 `/api/auth/*`。每个业务文件顶部的 `mock` 注释写了打算接的路径。接入时用同一批字段替换数组，保留 `HiveCommon` 的渲染，这样卡片结构不用重画。
+业务页脚本请求各自域的 `/api/*` 接口，列表渲染统一走 `HiveCommon`。
 
 已实现的健康检查：
 
@@ -365,7 +363,7 @@ GET /api/health
 - 列表与卡片的公开视图只带 `has_password` / `has_key` / `has_api_token` 这类存在位；完整明文只经受审计的 reveal 接口取得，且只在管理员已登录的面板里渲染。
 - 每次 reveal 先写访问记录（写不进就不返回明文），界面在凭据区给一条「明文显示 + 写入访问记录」的一次性提示。
 
-空数组要走已经写好的空态，而不是留一块空白。各页「待接入 / 已释放 / 冲突 / 草稿 / 待审核 / 失败队列 / 待批准 / 回收站」就是这些空态的落点。
+空数组要走已经写好的空态，而不是留一块空白。各页「待接入 / 已释放 / 冲突 / 草稿 / 待审核 / 失败队列 / 回收站」就是这些空态的落点。
 
 ## 8. 文案规范
 
@@ -388,14 +386,12 @@ GET /api/health
 - AI 不可用或失败时功能照常运行：只记处理状态，绝不阻塞任何增删改查
 - 已留位的功能：MCP 条目自动打标与一句话简介（注册表已按此实现）、记忆条目提取与整理提案、Skills 自动分类与查重、任务派单建议与交接摘要、日历导入去重与事件打标
 
-## 10. 日历板块设计预留（占位，未实现）
+## 10. 日历与日程聚合
 
-- 定位：日历聚合中枢。agent 可经面板 MCP 增删改查日程，用户可用手机与电脑同步。本节只是设计预留，功能本体不在本期实现；/calendar.html 是静态占位页（月视图示意 + 空状态 + 开发中说明，数据均为 mock）
-- 数据模型按 iCalendar 语义设计：calendars 与 events 两张表。events 关键字段：UID、起止时间（UTC 存储并保留原时区）、RRULE 重复规则、all_day、source（来源：manual、mcp、ics_import、ics_feed、caldav、google、outlook）、created_by（用户或哪个 agent）、etag 与同步令牌、软删除墓碑（deleted_at 不真删），另设操作审计表 calendar_audit
-- 接口分期：
-  - 一期：面板 MCP 工具 calendar_*（list_calendars、list_events、create_event、update_event、delete_event、search_events）；ICS 订阅源输出（带可撤销令牌的签名 URL，每台设备一条，可在设置里吊销）；ICS 文件导入；外部 ICS 链接拉取聚合（Cron 定时刷新、只读镜像）
-  - 二期：CalDAV 双向同步；iPhone 原生日历可直接订阅 ICS，或走 CalDAV 接入
-  - 三期：Google 与 Outlook 的 OAuth 同步
+- 定位：日程与待办聚合中枢。页面是 `/agenda.html`（概览 / 日历 / 待办 / 数据源 / 历史数据五个页签），MCP 侧是 `agenda_*` 只读工具；`/tasks-calendar.html` 与 `/calendar.html` 是跳转桩，保留旧书签可达
+- 数据模型：聚合读模型的表为 `agenda_*`（账户、集合、镜像条目、订阅源、提醒规则、通知渠道、倒数日）；旧本地 `tasks` / `events` / `calendars` 表保留为只读「历史数据」并支持导出
+- 写入口径：新建/修改一律回到原服务（Google Calendar/Tasks、Outlook、TickTick、CalDAV、ICS 等），聚合后只读展示，不在面板内改写外部数据
+- 提醒：通知渠道 + 提醒规则，由每小时定时任务扫描投递，投递记录在 `agenda_notifications`
 - AI 预留：导入去重、事件自动打标、冲突提示、每日简报摘要，产出均为提案、人工确认后生效
 
 ## 11. 管理员系统

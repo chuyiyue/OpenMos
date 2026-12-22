@@ -76,11 +76,6 @@ export async function deleteChannel(db: D1Database, id: string): Promise<boolean
   return true;
 }
 
-export async function channelExists(db: D1Database, id: string): Promise<boolean> {
-  const row = await prepare(db, "SELECT id FROM agenda_notify_channels WHERE id = ?", [id]).first<{ id: string }>();
-  return row != null;
-}
-
 // 幂等判重只认「已成功」的投递：失败/跳过的记录不挡重试（重试后覆盖为
 // 最新一次结果，attempt 与 job.attempts 一起构成完整轨迹）。
 async function alreadyDelivered(db: D1Database, idempotencyKey: string): Promise<boolean> {

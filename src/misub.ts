@@ -16,7 +16,6 @@ import { vaultKeyOf } from "./crypto";
 
 export class MisubError extends StatusError {}
 
-const LEGACY_CONFIG_KEY = "misub_config";
 const CONNECTIONS_KEY = "misub_connections";
 const FETCH_TIMEOUT_MS = 8000;
 const PAGE_SIZE = 200;
@@ -110,12 +109,6 @@ export function validateIntervalHours(value: unknown, label: string): number {
   return n;
 }
 
-interface LegacyStoredConfig {
-  base_url: string;
-  token_enc: string;
-  refresh_enabled: boolean;
-}
-
 // ---------------------------------------------------------------------------
 // VAULT_KEY 信封
 // 与保险库页的判定同口径：on 表示可用，off 表示未配置，invalid 表示密钥
@@ -188,211 +181,11 @@ async function writeStoredConnections(db: D1Database, data: StoredConnections): 
     .run();
 }
 
-async function readLegacyConfig(db: D1Database): Promise<LegacyStoredConfig | null> {
-  try {
-    const row = await db
-      .prepare("SELECT value FROM schema_meta WHERE key = ?")
-      .bind(LEGACY_CONFIG_KEY)
-      .first<{ value: string }>();
-    if (!row?.value) return null;
-    const parsed = JSON.parse(row.value) as Partial<LegacyStoredConfig>;
-    if (typeof parsed.base_url !== "string" || !parsed.base_url) return null;
-    if (typeof parsed.token_enc !== "string" || !parsed.token_enc) return null;
-    return {
-      base_url: parsed.base_url,
-      token_enc: parsed.token_enc,
-      refresh_enabled: parsed.refresh_enabled === true,
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function deleteLegacyConfig(db: D1Database): Promise<void> {
-  await db.prepare("DELETE FROM schema_meta WHERE key = ?").bind(LEGACY_CONFIG_KEY).run();
-}
-
-// 将 legacy 配置迁移为单连接结构
-async function migrateLegacyIfNeeded(db: D1Database): Promise<void> {
-  const existing = await readStoredConnections(db);
-  if (existing) return; // 已有新结构，无需迁移
-  const legacy = await readLegacyConfig(db);
-  if (!legacy) return; // 也没有 legacy，全新安装
-
-  const now = Date.now();
-  let name = "";
-  try {
-    const u = new URL(legacy.base_url);
-    name = u.hostname || "";
-  } catch {
-    name = "";
-  }
-  if (!name) name = "MiSub";
-
-
-  const conn: StoredConnection = {
-    id: newId(ID_PREFIX),
-    name,
-    base_url: legacy.base_url,
-    token_enc: legacy.token_enc,
-    refresh_enabled: legacy.refresh_enabled,
-    auto_interval_hours: DEFAULT_AUTO_INTERVAL_HOURS,
-    last_test_at: 0,
-    last_test_ok: false,
-    last_error: "",
-    created_at: now,
-    updated_at: now,
-  };
-  await writeStoredConnections(db, { connections: [conn], active_id: conn.id });
-  await deleteLegacyConfig(db);
-}
-
-// ---------------------------------------------------------------------------
-// 配置读写（旧兼容 API）
-
-export interface MisubConfig {
-  base_url: string;
-  refresh_enabled: boolean;
-}
-
-export async function readMisubConfig(db: D1Database): Promise<MisubConfig | null> {
-  await migrateLegacyIfNeeded(db);
-  const stored = await readStoredConnections(db);
-  if (!stored || stored.connections.length === 0) return null;
-  const active = stored.connections.find((c) => c.id === stored.active_id) ?? stored.connections[0];
-  return {
-    base_url: active.base_url,
-    refresh_enabled: active.refresh_enabled,
-  };
-}
-
-// 旧 saveMisubConfig：有当前连接时更新当前连接、无连接时新建并设为当前
-export async function saveMisubConfig(
-  env: Env,
-  input: { base_url: unknown; token?: unknown; refresh_enabled?: unknown },
-): Promise<{ config: MisubConfig; changedConnectionId: string | null }> {
-  await migrateLegacyIfNeeded(env.DB);
-  const baseUrl = normalizeMisubBaseUrl(input.base_url);
-  if (input.refresh_enabled !== undefined && typeof input.refresh_enabled !== "boolean") {
-    throw new MisubError(400, "刷新开关格式不正确");
-  }
-  const key = vaultKeyOf(env);
-  if (key.state === "invalid") throw new MisubError(503, VAULT_INVALID_SAVE_MESSAGE);
-  if (key.state !== "on") throw new MisubError(503, VAULT_OFF_SAVE_MESSAGE);
-  const submittedToken = typeof input.token === "string" ? input.token.trim() : "";
-  if (submittedToken.length > TOKEN_MAX) throw new MisubError(400, "MiSub 令牌过长");
-
-  const stored = await readStoredConnections(env.DB);
-  let tokenEnc: string;
-  let tokenPlain: string;
-
-  if (submittedToken) {
-    const sealed = await sealString(key, submittedToken);
-    if (sealed === null) throw new MisubError(503, VAULT_OFF_SAVE_MESSAGE);
-    tokenEnc = sealed;
-    tokenPlain = submittedToken;
-  } else if (stored && stored.connections.length > 0) {
-    const active = stored.connections.find((c) => c.id === stored.active_id) ?? stored.connections[0];
-    tokenEnc = active.token_enc;
-    tokenPlain = await openToken(env, { ...active, token_enc: active.token_enc } as StoredConnection);
-  } else {
-    throw new MisubError(400, "请填写 MiSub 令牌");
-  }
-
-  // 先测一次再落库
-  await testMisubConnection(baseUrl, tokenPlain);
-
-  const now = Date.now();
-  if (stored && stored.connections.length > 0) {
-    // 更新当前连接
-    const activeIndex = stored.connections.findIndex((c) => c.id === stored.active_id);
-    const targetIndex = activeIndex >= 0 ? activeIndex : 0;
-    const previous = stored.connections[targetIndex];
-    const changed = previous.base_url !== baseUrl || (submittedToken !== "" &&
-      await openToken(env, previous).catch(() => null) !== submittedToken);
-    stored.connections[targetIndex] = {
-      ...previous,
-      base_url: baseUrl,
-      token_enc: tokenEnc,
-      refresh_enabled: input.refresh_enabled !== undefined ? input.refresh_enabled : stored.connections[targetIndex].refresh_enabled,
-      last_test_at: now,
-      last_test_ok: true,
-      last_error: "",
-      updated_at: now,
-    };
-    await writeStoredConnections(env.DB, stored);
-    const updated = stored.connections[targetIndex];
-    return {
-      config: { base_url: updated.base_url, refresh_enabled: updated.refresh_enabled },
-      changedConnectionId: changed ? updated.id : null,
-    };
-  } else {
-    // 新建并设为当前
-    const conn: StoredConnection = {
-      id: newId(ID_PREFIX),
-      name: defaultNameFromBaseUrl(baseUrl),
-      base_url: baseUrl,
-      token_enc: tokenEnc,
-      refresh_enabled: input.refresh_enabled === true,
-      auto_interval_hours: DEFAULT_AUTO_INTERVAL_HOURS,
-      last_test_at: now,
-      last_test_ok: true,
-      last_error: "",
-      created_at: now,
-      updated_at: now,
-    };
-    await writeStoredConnections(env.DB, { connections: [conn], active_id: conn.id });
-    return { config: { base_url: conn.base_url, refresh_enabled: conn.refresh_enabled }, changedConnectionId: null };
-  }
-}
-
-// 已配置后只改刷新开关：不重测连接、不碰令牌。
-export async function setMisubRefreshEnabled(env: Env, enabled: boolean): Promise<MisubConfig> {
-  await migrateLegacyIfNeeded(env.DB);
-  const stored = await readStoredConnections(env.DB);
-  if (!stored || stored.connections.length === 0) throw new MisubError(400, "尚未连接 MiSub");
-  const activeIndex = stored.connections.findIndex((c) => c.id === stored.active_id);
-  const targetIndex = activeIndex >= 0 ? activeIndex : 0;
-  const now = Date.now();
-  stored.connections[targetIndex] = {
-    ...stored.connections[targetIndex],
-    refresh_enabled: enabled,
-    updated_at: now,
-  };
-  await writeStoredConnections(env.DB, stored);
-  return {
-    base_url: stored.connections[targetIndex].base_url,
-    refresh_enabled: enabled,
-  };
-}
-
-// 旧 clearMisubConfig：只删当前连接（旧「断开」语义）
-export async function clearMisubConfig(db: D1Database): Promise<void> {
-  await migrateLegacyIfNeeded(db);
-  const stored = await readStoredConnections(db);
-  if (!stored || stored.connections.length === 0) return;
-  const activeIndex = stored.connections.findIndex((c) => c.id === stored.active_id);
-  const targetIndex = activeIndex >= 0 ? activeIndex : 0;
-  stored.connections.splice(targetIndex, 1);
-  if (stored.connections.length > 0) {
-    // 选 updated_at 最新的作为当前
-    let latest = stored.connections[0];
-    for (const c of stored.connections) {
-      if (c.updated_at > latest.updated_at) latest = c;
-    }
-    stored.active_id = latest.id;
-  } else {
-    stored.active_id = "";
-  }
-  await writeStoredConnections(db, stored);
-}
-
 // ---------------------------------------------------------------------------
 // 连接管理业务函数
 
 // 列出所有连接（不含 token_enc）
 export async function listMisubConnections(db: D1Database): Promise<{ connections: MisubConnection[]; active_id: string }> {
-  await migrateLegacyIfNeeded(db);
   const stored = await readStoredConnections(db);
   if (!stored) return { connections: [], active_id: "" };
   const connections: MisubConnection[] = stored.connections.map((c) => (projectConnection(c, c.id === stored.active_id)));
@@ -435,13 +228,11 @@ export async function revealMisubToken(env: Env, id: string): Promise<string> {
 }
 
 export async function listMisubConnectionIds(db: D1Database): Promise<{ ids: string[]; active_id: string }> {
-  await migrateLegacyIfNeeded(db);
   const stored = await readStoredConnections(db);
   return { ids: (stored?.connections ?? []).map((c) => c.id), active_id: stored?.active_id ?? "" };
 }
 
 async function requireConnection(env: Env): Promise<{ connection: StoredConnection; token: string }> {
-  await migrateLegacyIfNeeded(env.DB);
   const stored = await readStoredConnections(env.DB);
   if (!stored || stored.connections.length === 0) throw new MisubError(400, "尚未连接 MiSub");
   const active = stored.connections.find((c) => c.id === stored.active_id) ?? stored.connections[0];
@@ -450,7 +241,6 @@ async function requireConnection(env: Env): Promise<{ connection: StoredConnecti
 
 // 按 id 读连接（含 token_enc，供内部用）
 async function getConnectionById(env: Env, id: string): Promise<StoredConnection | null> {
-  await migrateLegacyIfNeeded(env.DB);
   const stored = await readStoredConnections(env.DB);
   if (!stored) return null;
   return stored.connections.find((c) => c.id === id) ?? null;
@@ -458,7 +248,6 @@ async function getConnectionById(env: Env, id: string): Promise<StoredConnection
 
 // 按 id 读连接（公开投影，不含 token_enc）
 export async function getMisubConnection(db: D1Database, id: string): Promise<MisubConnection | null> {
-  await migrateLegacyIfNeeded(db);
   const stored = await readStoredConnections(db);
   if (!stored) return null;
   const c = stored.connections.find((c) => c.id === id);
@@ -493,7 +282,6 @@ export async function addMisubConnection(
   env: Env,
   input: { name: unknown; base_url: unknown; token: unknown; refresh_enabled?: unknown; active?: unknown; auto_interval_hours?: unknown },
 ): Promise<{ connection: MisubConnection; connections: MisubConnection[]; active_id: string }> {
-  await migrateLegacyIfNeeded(env.DB);
   const baseUrl = normalizeMisubBaseUrl(input.base_url);
   const nameInput = typeof input.name === "string" ? input.name.trim() : "";
   const name = nameInput || defaultNameFromBaseUrl(baseUrl);
@@ -550,7 +338,6 @@ export async function updateMisubConnection(
   id: string,
   input: { name?: unknown; base_url?: unknown; token?: unknown; refresh_enabled?: unknown; auto_interval_hours?: unknown },
 ): Promise<{ connection: MisubConnection; connections: MisubConnection[]; active_id: string }> {
-  await migrateLegacyIfNeeded(env.DB);
   const stored = await readStoredConnections(env.DB);
   if (!stored) throw new MisubError(404, "MiSub 连接不存在");
   const index = stored.connections.findIndex((c) => c.id === id);
@@ -630,7 +417,6 @@ export async function updateMisubConnection(
 
 // 测试连接（支持已存连接或临时参数）
 export async function testMisubConnectionById(env: Env, id: string): Promise<MisubConnection> {
-  await migrateLegacyIfNeeded(env.DB);
   const stored = await readStoredConnections(env.DB);
   if (!stored) throw new MisubError(404, "MiSub 连接不存在");
   const index = stored.connections.findIndex((c) => c.id === id);
@@ -676,7 +462,6 @@ export async function activateMisubConnection(
   env: Env,
   id: string,
 ): Promise<{ connections: MisubConnection[]; active_id: string }> {
-  await migrateLegacyIfNeeded(env.DB);
   const stored = await readStoredConnections(env.DB);
   if (!stored) throw new MisubError(404, "MiSub 连接不存在");
   if (!stored.connections.some((c) => c.id === id)) throw new MisubError(404, "MiSub 连接不存在");
@@ -692,7 +477,6 @@ export async function deleteMisubConnection(
   env: Env,
   id: string,
 ): Promise<{ connections: MisubConnection[]; active_id: string }> {
-  await migrateLegacyIfNeeded(env.DB);
   const stored = await readStoredConnections(env.DB);
   if (!stored) throw new MisubError(404, "MiSub 连接不存在");
   const index = stored.connections.findIndex((c) => c.id === id);
@@ -984,7 +768,6 @@ export interface MisubOverview {
 }
 
 export interface MisubSnapshot {
-  config: MisubConfig;
   fetched_at: number;
   overview: MisubOverview;
   subscriptions: MisubSubscription[];
@@ -1060,7 +843,6 @@ export async function fetchMisubLists(conn: MisubConnectionHandle): Promise<Misu
     }
   }
   return {
-      config: { base_url: conn.base_url, refresh_enabled: conn.refresh_enabled },
       fetched_at: Date.now(),
       overview: {
         subscriptions: subscriptions.length,

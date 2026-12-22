@@ -13,7 +13,6 @@ import { rowsOf } from "./util";
 import { bytesToHex } from "./util";
 
 export const VECTOR_MODEL = "@cf/baai/bge-m3";
-export const VECTOR_DIMENSIONS = 1024;
 export const VECTOR_TOP_K = 30;
 export const RRF_K = 60;
 export const VECTOR_BACKFILL_BATCH = 50;

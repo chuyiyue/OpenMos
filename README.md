@@ -22,7 +22,7 @@ OpenMos 是为多个 AI Agent 准备的「中枢」：每个 Agent 的身份、�
 
 - Agent 注册表：创建、启停、置顶、头像，标识为 `agt_` + 12 位十六进制
 - 令牌可经面板审计后取回明文（保险库同级加密密封保存，不做只显示一次）
-- 权限是按功能域划分的读写矩阵：每个域（MCP、Skills、API、记忆、Soul、任务、日历、保险库、云计算资源、代理）分别勾选读与写，再加三个独立的高级权限——查看机器凭据、代写他人 Soul、读取保险库验证码
+- 权限是按功能域划分的读写矩阵：每个域（MCP、Skills、API、记忆、Soul、任务、日历、日程与待办、保险库、云计算资源、外部连接）分别勾选读与写，再加三个独立的高级权限——查看机器凭据、代写他人 Soul、读取保险库验证码
 - 每次 MCP 调用都有记录，被拒绝的调用同样留痕
 
 ### MCP 注册表、Skills 与 API
@@ -45,11 +45,11 @@ OpenMos 是为多个 AI Agent 准备的「中枢」：每个 Agent 的身份、�
 - 服务器：SSH 直连探测（主机名、系统、规格、在线状态），凭据加密保存，经审计取用
 - 云主机：服务商接入（首个支持 InstaBox）——填 API 配置、测试、勾选设备导入；同步时主动探测运行中机器的系统版本与出口所在地；设备卡片带电源、端口转发、保活与快照
 - 边缘计算：Cloudflare / Vercel 账号的项目、域名、部署与用量总览
-- 代理：接入 MiSub（服务商设置面板里增删改、先测后存，地址与令牌明文显示、点文字复制）；页面分全部节点（MiSub 手工节点）、机场订阅、订阅组三个视图，只展示 MiSub API 返回的数据，Worker 不拉机场订阅。快照密封存 D1（`0078_misub_store.sql`），每小时定时任务按连接的同步间隔（默认 6 小时，0 关闭）同步，手动同步有 5 分钟冷却，失败保留上一次成功的数据
+- 订阅管理：接入 MiSub（服务商设置面板里增删改、先测后存，地址与令牌明文显示、点文字复制）；页面分全部节点（MiSub 手工节点）、机场订阅、订阅组三个视图，只展示 MiSub API 返回的数据，Worker 不拉机场订阅。快照密封存 D1（`0078_misub_store.sql`），每小时定时任务按连接的同步间隔（默认 6 小时，0 关闭）同步，手动同步有 5 分钟冷却，失败保留上一次成功的数据
 
 ### 保险库
 
-- 账号密码条目、模型网关（多协议密钥）
+- 账号密码条目、模型网关（端点与密钥，可一键复制）
 - 验证码（TOTP）：扫码、手动或从 Aegis / 2FAS / Google Authenticator 迁移导入，当前码与下一个码同屏显示，支持加密导出
 - 所有明文查看都先写访问记录再放行；保险库条目与网关可经 MCP 读写（vault 域），明文同样先审计后放行；验证码走独立的高级域（操作2FA），与保险库域互不附带，且每条可单独开关是否允许 AI 读取
 
@@ -85,8 +85,8 @@ Authorization: Bearer <agent-token>
 | 其他 Agent（高级域 操作其他 Agent） | `agents_list`、`agents_get`、`agents_rotate_token`、`agents_set_enabled` |
 | 任务 | `tasks_list`、`tasks_get`、`tasks_create`、`tasks_update`、`tasks_complete` |
 | 日历 | `calendar_list_calendars`、`calendar_list_events`、`calendar_get_event`、`calendar_search`、`calendar_create_event`、`calendar_update_event`、`calendar_delete_event` |
+| 日程与待办 | `agenda_list`、`agenda_today`、`agenda_upcoming`、`agenda_search`、`agenda_get_item`、`agenda_list_todos`、`agenda_list_countdowns`、`agenda_list_sources`、`agenda_list_reminders` |
 | 云计算资源 | `machines_list`、`machines_get`、`machines_report`、`machines_get_access`、`machines_create`、`machines_update`、`machines_delete` |
-| 代理 | `proxy_list`、`proxy_reveal_subscription`、`proxy_copy_node`、`proxy_create_subscription`、`proxy_update_subscription`、`proxy_delete_subscription`、`proxy_import_nodes`、`proxy_update_node_note`、`proxy_delete_node` |
 
 注册表的设计说明见 [docs/MCP_REGISTRY.md](docs/MCP_REGISTRY.md)，界面架构见 [docs/UI_ARCHITECTURE.md](docs/UI_ARCHITECTURE.md)。
 
@@ -110,7 +110,7 @@ scripts/  部署入口 deploy.sh、部署前检查 check.mjs、管理员同步 s
 ```
 
 - 运行时：Cloudflare Workers + D1 + Workers AI（绑定名 `DB`、`AI`）
-- 定时任务：Worker 每小时触发，实际执行频率由面板的功能设置控制（默认 6 小时），执行日历镜像同步、服务商连接同步、保活扫描与定时备份
+- 定时任务：Worker 每小时触发，实际执行频率由面板的功能设置控制（默认 6 小时），执行日程与待办同步及提醒、服务商连接同步、保活扫描与定时备份
 - 页面带部署版本握手：新版本上线后，已打开的面板会自动刷新一次，不会停留在旧资源上
 
 ## 部署

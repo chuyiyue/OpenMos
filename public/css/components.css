@@ -286,69 +286,6 @@ dialog.modal::backdrop { background: var(--overlay); }
 .section-actions { display: flex; gap: 8px; margin-left: auto; }
 .section-actions button { min-height: 32px; padding: 4px 10px; font-size: var(--fs-sm); }
 
-/* Centered floating action menu (openActionMenu). Deliberately not a
-   drawer: it stays centered with margins on phones too. */
-dialog.action-menu {
-  position: fixed;
-  inset: 0;
-  margin: auto;
-  width: min(360px, calc(100% - 48px));
-  height: fit-content;
-  max-height: min(80dvh, 560px);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-}
-
-dialog.action-menu::backdrop { background: var(--overlay); }
-
-.action-menu-card {
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-2);
-  padding: 10px;
-  max-height: min(80dvh, 560px);
-  overflow-y: auto;
-}
-
-.action-menu-title { margin: 6px 10px 10px; font-size: var(--fs-md); }
-
-.action-menu-list { display: grid; gap: 2px; }
-
-.action-menu-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  min-height: 44px;
-  padding: 10px;
-  background: transparent;
-  border: 0;
-  border-radius: var(--r-md);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.action-menu-item:hover { background: var(--surface-hover); }
-
-.action-menu-item.danger { border: 0; color: var(--danger-text); }
-.action-menu-item.danger:hover { background: var(--surface-hover); }
-
-.action-menu-item.cancel {
-  justify-content: center;
-  color: var(--text-2);
-  margin-top: 6px;
-  border-top: 1px solid var(--border);
-  border-radius: 0 0 var(--r-md) var(--r-md);
-}
-
-.action-menu-hint { color: var(--text-3); font-size: var(--fs-sm); }
-
 /* Permission rows with project switches (agent advanced settings). */
 .perm-list { display: grid; }
 .perm-row {
@@ -870,15 +807,15 @@ dialog.side-panel[open] { animation: side-panel-in 0.22s ease; }
 
 /* 圆角防滚动条破坏：带圆角的滚动容器（弹窗卡片、菜单、权限云等）统一用
    细滚动条 + 内嵌拇指 + 透明轨道，原生方形滚动条不再盖住右上角 */
-.modal-card, .action-menu-card, .perm-menu, .cs-list {
+.modal-card, .perm-menu, .cs-list {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
-.modal-card::-webkit-scrollbar, .action-menu-card::-webkit-scrollbar, .perm-menu::-webkit-scrollbar, .cs-list::-webkit-scrollbar { width: 10px; height: 10px; }
-.modal-card::-webkit-scrollbar-track, .action-menu-card::-webkit-scrollbar-track, .perm-menu::-webkit-scrollbar-track, .cs-list::-webkit-scrollbar-track { background: transparent; }
-.modal-card::-webkit-scrollbar-thumb, .action-menu-card::-webkit-scrollbar-thumb, .perm-menu::-webkit-scrollbar-thumb, .cs-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 8px; border: 3px solid transparent; background-clip: padding-box; }
-.modal-card::-webkit-scrollbar-thumb:hover, .action-menu-card::-webkit-scrollbar-thumb:hover, .perm-menu::-webkit-scrollbar-thumb:hover, .cs-list::-webkit-scrollbar-thumb:hover { background: var(--text-3); border: 3px solid transparent; background-clip: padding-box; }
-.modal-card::-webkit-scrollbar-corner, .action-menu-card::-webkit-scrollbar-corner, .perm-menu::-webkit-scrollbar-corner, .cs-list::-webkit-scrollbar-corner { background: transparent; }
+.modal-card::-webkit-scrollbar, .modal-card::-webkit-scrollbar, .perm-menu::-webkit-scrollbar, .cs-list::-webkit-scrollbar { width: 10px; height: 10px; }
+.modal-card::-webkit-scrollbar-track, .modal-card::-webkit-scrollbar-track, .perm-menu::-webkit-scrollbar-track, .cs-list::-webkit-scrollbar-track { background: transparent; }
+.modal-card::-webkit-scrollbar-thumb, .modal-card::-webkit-scrollbar-thumb, .perm-menu::-webkit-scrollbar-thumb, .cs-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 8px; border: 3px solid transparent; background-clip: padding-box; }
+.modal-card::-webkit-scrollbar-thumb:hover, .modal-card::-webkit-scrollbar-thumb:hover, .perm-menu::-webkit-scrollbar-thumb:hover, .cs-list::-webkit-scrollbar-thumb:hover { background: var(--text-3); border: 3px solid transparent; background-clip: padding-box; }
+.modal-card::-webkit-scrollbar-corner, .modal-card::-webkit-scrollbar-corner, .perm-menu::-webkit-scrollbar-corner, .cs-list::-webkit-scrollbar-corner { background: transparent; }
 
 .alert-list { display: grid; gap: 8px; }
 .alert-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-md); background: var(--bg-sunken); color: var(--text); text-decoration: none; }

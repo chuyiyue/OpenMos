@@ -10,7 +10,6 @@
 //   POST   /api/misub/connections/:id/activate 设为当前
 //   POST   /api/misub/connections/:id/test     测已存连接
 //   GET    /api/misub/connections/:id/token    令牌明文（记操作日志）
-//   PUT|PATCH|DELETE /api/misub/config         旧接口兼容
 //   POST   /api/misub/profiles/:id/refresh     让 MiSub 刷新订阅组
 //   POST   /api/misub/subscriptions/:id/refresh 让 MiSub 刷新订阅源
 
@@ -21,17 +20,13 @@ import {
   MisubError,
   activateMisubConnection,
   addMisubConnection,
-  clearMisubConfig,
   deleteMisubConnection,
   getMisubConnection,
   listMisubConnections,
   misubVaultKeyState,
   normalizeMisubBaseUrl,
-  readMisubConfig,
   refreshMisubProfile,
   resolveMisubTestToken,
-  saveMisubConfig,
-  setMisubRefreshEnabled,
   testMisubConnection,
   testMisubConnectionById,
   testMisubConnectionTemp,
@@ -48,7 +43,6 @@ export async function handleMisubRequest(request: Request, env: Env, path: strin
   if (path === "/api/misub") return snapshot(request, env);
   if (path === "/api/misub/sync") return syncAll(request, env);
   if (path === "/api/misub/test") return testConnection(request, env);
-  if (path === "/api/misub/config") return configRoute(request, env);
   if (path === "/api/misub/connections") return connectionsRoute(request, env);
   if (path === "/api/misub/connections/") return connectionsRoute(request, env);
 
@@ -100,20 +94,19 @@ async function snapshot(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const metaOnly = url.searchParams.get("meta") === "1";
 
-  const config = await readMisubConfig(env.DB).catch(() => null);
+  const listed = await listMisubConnections(env.DB).catch(() => ({ connections: [], active_id: "" }));
   const vaultState = misubVaultKeyState(env);
 
-  if (!config) {
+  if (listed.connections.length === 0) {
     if (metaOnly) {
-      const { connections, active_id } = await listMisubConnections(env.DB).catch(() => ({ connections: [], active_id: "" }));
-      return json({ ok: true, configured: false, config: null, connections, active_id, vault_key_state: vaultState });
+      return json({ ok: true, configured: false, config: null, connections: listed.connections, active_id: listed.active_id, vault_key_state: vaultState });
     }
     return json({ ok: true, configured: false, vault_key_state: vaultState });
   }
 
   return wrap(async () => {
     const view = await readMisubView(env);
-    const { connections, active_id } = await listMisubConnections(env.DB);
+    const { connections, active_id } = listed;
     const cfg = { base_url: view.connection.base_url, refresh_enabled: view.connection.refresh_enabled };
     if (metaOnly) {
       return json({ ok: true, configured: true, config: cfg, connections, active_id, vault_key_state: vaultState, sync: view.sync });
@@ -313,77 +306,6 @@ async function testConnectionById(request: Request, env: Env, id: string): Promi
     const connection = await testMisubConnectionById(env, id);
     return json({ ok: true, connection });
   });
-}
-
-// 兼容旧 API：PUT /api/misub/config  保存配置
-//                  PATCH /api/misub/config  只改刷新开关
-//                  DELETE /api/misub/config  清空配置
-async function configRoute(request: Request, env: Env): Promise<Response> {
-  const method = request.method.toUpperCase();
-  if (method === "PUT") {
-    const gate = await mutationGate(request);
-    if (gate) return gate;
-    const body = await readJsonBody(request, MAX_BODY_BYTES);
-    if (!body.ok) return body.response;
-    return wrap(async () => {
-      const before = await readMisubConfig(env.DB).catch(() => null);
-      const { config: saved, changedConnectionId } = await saveMisubConfig(env, {
-        base_url: body.value["base_url"],
-        token: body.value["token"],
-        refresh_enabled: body.value["refresh_enabled"],
-      });
-      if (changedConnectionId) await deleteMisubStore(env.DB, changedConnectionId);
-      await logOp(env.DB, {
-        actor: await panelActor(request, env),
-        module: "网络节点",
-        action: before ? "修改" : "保存",
-        targetId: "misub",
-        targetName: "MiSub",
-        text: before ? `更新了 MiSub 连接（${saved.base_url}）` : `保存了 MiSub 连接（${saved.base_url}）`,
-      });
-      return json({ ok: true, config: saved });
-    });
-  }
-  if (method === "PATCH") {
-    const gate = await mutationGate(request);
-    if (gate) return gate;
-    const body = await readJsonBody(request, MAX_BODY_BYTES);
-    if (!body.ok) return body.response;
-    if (typeof body.value["refresh_enabled"] !== "boolean") {
-      return json({ ok: false, error: "刷新开关格式不正确" }, 400);
-    }
-    return wrap(async () => {
-      const saved = await setMisubRefreshEnabled(env, body.value["refresh_enabled"] as boolean);
-      await logOp(env.DB, {
-        actor: await panelActor(request, env),
-        module: "网络节点",
-        action: "修改",
-        targetId: "misub",
-        targetName: "MiSub",
-        text: saved.refresh_enabled ? "打开了 MiSub 订阅组触发刷新" : "关闭了 MiSub 订阅组触发刷新",
-      });
-      return json({ ok: true, config: saved });
-    });
-  }
-  if (method === "DELETE") {
-    const gate = await mutationGate(request);
-    if (gate) return gate;
-    return wrap(async () => {
-      const { active_id } = await listMisubConnections(env.DB);
-      await clearMisubConfig(env.DB);
-      if (active_id) await deleteMisubStore(env.DB, active_id);
-      await logOp(env.DB, {
-        actor: await panelActor(request, env),
-        module: "网络节点",
-        action: "清空",
-        targetId: "misub",
-        targetName: "MiSub",
-        text: "清空了 MiSub 连接配置",
-      });
-      return json({ ok: true });
-    });
-  }
-  return methodNotAllowed("PUT, PATCH, DELETE");
 }
 
 async function refreshProfile(request: Request, env: Env, id: string): Promise<Response> {

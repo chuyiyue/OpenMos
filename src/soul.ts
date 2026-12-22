@@ -421,7 +421,7 @@ export interface SoulWriteOptions {
 
 // Shared by the panel PATCH and the MCP soul_update tool. Renaming alone
 // does not bump the version; a content change always does. With pending set
-// the new row waits for approval and souls.content/version stay untouched.
+// the new row lands as a pending draft and souls.content/version stay untouched.
 export async function updateSoul(
   db: D1Database,
   id: string,
@@ -496,8 +496,8 @@ export async function updateSoul(
 }
 
 // A soul created by an agent is born empty (version 0, no active version):
-// its first draft waits for approval like any other MCP write, so unreviewed
-// content never reaches souls.content before a human says yes.
+// its first draft is a pending draft like any other MCP write, so unreviewed
+// content never reaches souls.content before an admin approves it in the panel.
 async function createPendingSoul(
   db: D1Database,
   agentName: string,

@@ -29,8 +29,6 @@ import { vaultKeyOf } from "./crypto";
 export type TargetId = "github" | "webdav";
 export type BackupTrigger = "manual" | "scheduled";
 
-export const TARGET_IDS: TargetId[] = ["github", "webdav"];
-
 export function targetLabel(id: TargetId): string {
   return id === "github" ? "GitHub 仓库" : "WebDAV 网盘";
 }

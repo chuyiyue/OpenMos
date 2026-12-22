@@ -9,7 +9,6 @@ import { rowsOf } from "../util";
 import {
   expandMaster,
   utcToLocalParts,
-  localToUtc,
   type EventRow,
   type Instance,
 } from "../calendar";
@@ -620,10 +619,4 @@ export async function listSourceViews(db: D1Database, now: number): Promise<Sour
       auth_status: collection.auth_status,
     };
   });
-}
-
-// 下一批即将到期的事务（概览「今日与近期安排」用同一查询层）。
-export function localDayStart(ms: number, tzid: string): number {
-  const p = utcToLocalParts(ms, tzid);
-  return localToUtc(p.y, p.mo, p.d, 0, 0, 0, tzid);
 }

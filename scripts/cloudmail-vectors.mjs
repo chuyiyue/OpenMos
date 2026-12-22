@@ -75,7 +75,7 @@ const DB = {
 
 const permission = JSON.stringify({ external: { read: true, write: true } });
 const hash = (s) => createHash("sha256").update(s).digest("hex");
-for (const [agent, perms] of [["agent", permission], ["other", permission], ["old", '["api","external"]']]) {
+for (const [agent, perms] of [["agent", permission], ["other", permission], ["noexternal", JSON.stringify({ vault: { read: true } })]]) {
   sqlite.prepare("INSERT INTO agents VALUES(?,?,?,'active',?,NULL,0)").run(agent, agent, hash(agent), perms);
 }
 const PASSWORD = "fixture-cloudmail-password";
@@ -457,7 +457,7 @@ try {
   check("逐操作授权发现", (await rpc("tools/list", {})).result.tools.filter((x) => x.name.startsWith("test_")).length, 17);
   check("未授权发现", (await rpc("tools/list", {}, "other")).result.tools.some((x) => x.name.startsWith("test_")), false);
   check("未授权直调", await call("identity", {}, "other"), "tool_denied");
-  check("旧授权不扩权", await call("identity", {}, "old"), "tool_denied");
+  check("无 external 授权不扩权", await call("identity", {}, "noexternal"), "tool_denied");
   check("越权邮箱拒绝", await call("list_email", { accountId: 8 }), "mailbox_denied");
   check("不能伪造删除归属", await call("delete_email", { accountId: 7, emailIds: [99] }), "mailbox_denied");
   check("未知字段拒绝", await call("identity", { Authorization: "foo" }), "invalid_arguments");
