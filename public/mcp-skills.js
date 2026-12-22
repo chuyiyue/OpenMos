@@ -425,14 +425,14 @@
 
   function groupedHtml(scope, groups, items, renderItem, emptyText) {
     return C.groupedSections({
-      cardGrid: true,
+      cardGrid: scope !== "api",
       groups: groups,
       items: items,
       groupOf: function (item) {
         return item.group_id || null;
       },
       renderItem: renderItem,
-      ungroupedTitle: "未分组",
+      bareUngrouped: true,
       emptyGroupText: "添加时选择这个分组即可归入",
       emptyTitle: "暂无内容",
       emptyText: emptyText,
@@ -499,19 +499,13 @@
   }
 
   function apiCard(item) {
-    return C.record({
-      id: item.id,
-      icon: "gateway",
-      title: item.name,
-      status: item.status,
-      lede: item.note,
-      facts: [
-        ["端点", C.escapeHtml(item.base)],
-        ["鉴权", C.escapeHtml(item.auth)],
-      ],
-      actions:
-        "<button type=\"button\" class=\"secondary\" data-copy=\"" + C.escapeHtml(item.base || "") + "\" data-label=\"复制地址\">复制地址</button>",
-      manage: "api:" + item.id,
+    var channel = "—";
+    try { channel = new URL(item.base).hostname || channel; } catch (error) {}
+    var enabled = item.status === "active";
+    return C.apiConnectionRow({
+      id: item.id, name: item.name, platform: "API", channel: channel,
+      tone: enabled ? "ok" : "idle", status: enabled ? "已启用" : "未启用",
+      menuAttr: "data-api-more",
     });
   }
 
@@ -535,7 +529,7 @@
     var store = state.local.api;
     return (
       '<div class="stack">' +
-      groupedHtml("api", state.groups, store.items, apiCard, "点上方「添加 API」登记第一个") +
+      groupedHtml("api", state.groups, store.items, apiCard, "") +
       cloudmailHost() +
       "</div>"
     );
@@ -615,7 +609,7 @@
       '<div class="page-head-actions" data-head-actions="api"' +
       (activeTab === "api" ? "" : " hidden") +
       ">" +
-      C.addBar({ addLabel: "添加 API", addAction: "local-add", groupAction: "add-group" }) +
+      C.addBar({ addLabel: "添加", addAction: "local-add", groupAction: "add-group" }) +
       "</div></div>";
     C.mount(
       C.layout(
@@ -677,6 +671,16 @@
     var tab = target.closest(".page-tab[data-tab]");
     if (tab) {
       activateTab(tab.getAttribute("data-tab"));
+      return;
+    }
+    var more = target.closest("[data-api-more]");
+    if (more) {
+      var item = findLocalItem("api", more.getAttribute("data-api-more"));
+      C.openMenu(more, [
+        { label: "设置", onSelect: function () { openLocalDialog("api", item); } },
+        { label: "复制", onSelect: function () { C.copyText(item.base).then(function () { C.toast("已复制"); }, function () { C.toast("复制失败", "danger"); }); } },
+        { label: "删除", danger: true, onSelect: function () { deleteLocalItem("api", item); } },
+      ], { down: true });
       return;
     }
     var choice = target.closest("[data-choice]");
@@ -1189,6 +1193,7 @@
       name: row.name,
       base: row.base_url || "",
       auth: row.auth_note || "",
+      createdAt: row.created_at,
       note: row.note || "",
       status: row.status || "active",
       group_id: row.group_id || null,
@@ -1214,12 +1219,13 @@
         field("端点", input("base", editing ? item.base : "", 'spellcheck="false" autocomplete="off" placeholder="https://"')) +
         field("鉴权方式", '<select data-field="auth" name="auth">' + authOptions(editing ? item.auth : "Bearer <redacted> Key") + "</select>") +
         field("说明", area("note", editing ? item.note || "" : "", 2)) +
-        field("分组", C.groupSelect("group_id", state.groups, editing ? item.group_id || "" : ""));
+        field("分组", C.groupSelect("group_id", state.groups, editing ? item.group_id || "" : "")) +
+        (editing ? '<p class="subtle">创建时间 · ' + C.escapeHtml(item.createdAt ? C.formatMinute(item.createdAt) : "无记录") + "</p>" : "");
     }
     C.openFormDialog({
       title: (editing ? "编辑" : "添加") + (scope === "skills" ? "技能" : " API"),
       bodyHtml: bodyHtml,
-      submitLabel: editing ? "保存" : scope === "skills" ? "添加技能" : "添加 API",
+      submitLabel: editing ? "保存" : scope === "skills" ? "添加技能" : "添加",
       size: scope === "skills" ? "md" : "sm",
       onSubmit: function (ctrl) {
         var read = function (name) {

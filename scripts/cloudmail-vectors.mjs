@@ -47,6 +47,7 @@ sqlite.exec(`
   CREATE TABLE oauth_apps(id TEXT PRIMARY KEY, name TEXT);
 `);
 sqlite.exec(readFileSync(new URL("../migrations/0084_cloudmail.sql", import.meta.url), "utf8"));
+sqlite.exec(readFileSync(new URL("../migrations/0086_cloudmail_created_at.sql", import.meta.url), "utf8"));
 const migration85 = readFileSync(new URL("../migrations/0085_cloudmail_permission_classes.sql", import.meta.url), "utf8");
 
 class Statement {
@@ -150,7 +151,7 @@ globalThis.fetch = (input, init = {}) => {
 const env = { DB, VAULT_KEY: randomBytes(32).toString("base64url") };
 const config = {
   alias: "test", name: "测试连接", email: "fixture@example.com", password: PASSWORD,
-  base: "https://fixture.example.com/tenant/api/", enabled: true, approval: false, rate: 120, concurrent: 2,
+  base: "https://fixture.example.com/tenant/api/", enabled: true, rate: 120, concurrent: 2,
   accounts: [7], grants: Object.keys(operations).map((operation) => ({ agent: "agent", operation })), links: [],
 };
 const ctx = { waitUntil() {} };
@@ -444,9 +445,9 @@ try {
   for (const extra of [derived.id, dup.id, dup2.id, cjk.id, explicitClash.id, legacyAlias.id]) {
     await admin("DELETE", "/connections/" + extra);
   }
-  check("无 Bearer 不泄露动态工具", (await rpc("tools/list", {}, null)).result.tools.some((x) => x.name.startsWith("test_") || x.name === "cloudmail_approval_status"), false);
-  check("逐操作授权发现", (await rpc("tools/list", {})).result.tools.filter((x) => x.name.startsWith("test_") || x.name === "cloudmail_approval_status").length, 18);
-  check("未授权发现", (await rpc("tools/list", {}, "other")).result.tools.some((x) => x.name.startsWith("test_") || x.name === "cloudmail_approval_status"), false);
+  check("无 Bearer 不泄露动态工具", (await rpc("tools/list", {}, null)).result.tools.some((x) => x.name.startsWith("test_")), false);
+  check("逐操作授权发现", (await rpc("tools/list", {})).result.tools.filter((x) => x.name.startsWith("test_")).length, 17);
+  check("未授权发现", (await rpc("tools/list", {}, "other")).result.tools.some((x) => x.name.startsWith("test_")), false);
   check("未授权直调", await call("identity", {}, "other"), "tool_denied");
   check("旧授权不扩权", await call("identity", {}, "old"), "tool_denied");
   check("越权邮箱拒绝", await call("list_email", { accountId: 8 }), "mailbox_denied");
@@ -468,42 +469,40 @@ try {
     check(op + " 业务失败脱敏", await call(op, args), "upstream_business");
   }
   check("登录成功且裸 JWT", calls[0].route === "login" && calls[1].auth === "fixture.jwt.1");
-  check("连接审批启用", (await update({ approval: true })).ok);
+  const historicalApproval = crypto.randomUUID();
+  sqlite.prepare(`INSERT INTO cloudmail_approvals
+    (id, connection_id, agent_id, operation, version, digest, state, expires)
+    VALUES (?, ?, 'agent', 'send_email', 1, 'fixture', 'pending', 0)`).run(historicalApproval, id);
+  sqlite.prepare(`INSERT INTO cloudmail_audit
+    (id, connection_id, actor, operation, approval_id, started, state)
+    VALUES (?, ?, 'agent', 'send_email', ?, ?, 'pending')`).run(crypto.randomUUID(), id, historicalApproval, Date.now() + 10000);
+  check("更新连接并重置会话", (await update({})).ok);
   failure = { route: "login", once: true };
   check("登录业务失败脱敏", await call("identity"), "upstream_business");
   const adminStart = calls.length;
   check("管理员连接测试成功", (await admin("POST", "/connections/" + id + "/test")).ok);
   check("管理员测试只发一条身份请求", calls.slice(adminStart).filter((entry) => entry.route === "my/loginUserInfo").length, 1);
   check("管理员邮箱选择可看到范围外的候选", (await admin("POST", "/connections/" + id + "/addresses", {})).data.length, 2);
+  const tools = (await rpc("tools/list", {})).result.tools;
+  check("工具列表无审批状态工具", tools.some((tool) => tool.name === "cloudmail_approval_status"), false);
+  check("CloudMail schema 无审批参数", tools.filter((tool) => tool.name.startsWith("test_"))
+    .every((tool) => !Object.hasOwn(tool.inputSchema.properties, "approval_id")));
   const start = calls.length;
-  const pending = await call("send_email", fixtures.send_email);
-  const review = (decision, approval = pending.approval_id) => admin("POST", "/approvals/" + approval, { decision });
-  const consume = (request = fixtures.send_email, approval = pending.approval_id, agent = "agent") =>
-    call("send_email", { ...request, approval_id: approval }, agent);
-  const status = async (id) => (await rpc("tools/call", {
-    name: "cloudmail_approval_status", arguments: { approval_id: id },
-  })).result.structuredContent.state;
-  check("待审批状态", await status(pending.approval_id), "pending");
-  check("待批没有上游请求", calls.length, start);
-  check("未批执行被拒", await consume(), "approval_invalid");
-  check("面板收件及发件邮箱", (await admin()).approvals[0].details.sender, "scope@example.com");
-  check("面板可查看正文摘要", (await admin()).approvals[0].details.summary, BODY);
-  check("审批载荷为密文", sqlite.prepare("SELECT payload_enc FROM cloudmail_approvals").get().payload_enc.startsWith("enc1:"));
-  check("批准", (await review("approved")).ok);
-  check("批准绑定摘要", await consume({ ...fixtures.send_email, subject: "modified" }), "approval_invalid");
-  check("批准绑定 Agent", await consume(fixtures.send_email, pending.approval_id, "other"), "tool_denied");
-  const raced = await Promise.all([consume(), consume()]);
-  check("批准一次执行并原子拒绝重放", raced.map((item) => typeof item).sort(), ["object", "string"]);
-  check("已消费状态", await status(pending.approval_id), "consumed");
-  const denied = await call("send_email", fixtures.send_email);
-  check("拒绝", (await review("rejected", denied.approval_id)).ok);
-  check("拒绝后无法执行", await consume(fixtures.send_email, denied.approval_id), "approval_invalid");
-  const expired = await call("send_email", fixtures.send_email);
-  sqlite.prepare("UPDATE cloudmail_approvals SET expires=0 WHERE id=?").run(expired.approval_id);
-  check("过期无法批准", (await review("approved", expired.approval_id)).ok, false);
-  check("过期状态", await status(expired.approval_id), "expired");
-  check("关闭审批", (await update({ approval: false })).ok);
-  check("关闭审批直通", await call("send_email", fixtures.send_email), { data: null });
+  const auditCount = () => sqlite.prepare("SELECT count(*) AS n FROM cloudmail_audit WHERE connection_id=? AND operation='send_email' AND actor='agent' AND state='ok' AND approval_id IS NULL").get(id).n;
+  const audited = auditCount();
+  check("旧连接保留的审批字段不阻拦授权写操作", sqlite.prepare("SELECT approval FROM cloudmail_connections WHERE id=?").get(id).approval, 1);
+  check("授权写操作直接执行", await call("send_email", fixtures.send_email), { data: null });
+  check("直接执行只发一个写请求", calls.slice(start).map((entry) => entry.route), ["email/send"]);
+  check("直接执行写入审计", auditCount(), audited + 1);
+  check("拒绝旧审批参数", await call("send_email", { ...fixtures.send_email, approval_id: crypto.randomUUID() }), "invalid_arguments");
+  const connection = (await admin()).connections.find((item) => item.id === id);
+  check("创建时间来自连接记录", connection.created_at > 0);
+  check("最后活动来自审计", connection.last_activity_at,
+    sqlite.prepare("SELECT max(started) AS started FROM cloudmail_audit WHERE connection_id=? AND state<>'pending'").get(id).started);
+  check("旧审批与审计关联保留", sqlite.prepare(`SELECT p.state AS approval_state, a.state AS audit_state
+    FROM cloudmail_approvals p JOIN cloudmail_audit a ON a.approval_id=p.id WHERE p.id=?`).get(historicalApproval),
+    Object.assign(Object.create(null), { approval_state: "pending", audit_state: "pending" }));
+  check("管理面板不返回审批队列", Object.hasOwn(await admin(), "approvals"), false);
   const beforeRead = calls.length;
   failure = { route: "my/loginUserInfo", http: 401, once: true };
   check("401 只重登一次并重放读", !!(await call("identity")).data);
@@ -628,7 +627,7 @@ try {
   check("禁用连接", (await update({ enabled: false })).ok);
   check("禁用立即拒绝", await call("identity"), "tool_denied");
   check("删除连接", (await admin("DELETE", "/connections/" + id)).ok);
-  check("禁用立即隐藏", (await rpc("tools/list", {})).result.tools.some((x) => x.name.startsWith("test_") || x.name === "cloudmail_approval_status"), false);
+  check("禁用立即隐藏", (await rpc("tools/list", {})).result.tools.some((x) => x.name.startsWith("test_")), false);
   console.log(`\n${checks} checks, 0 failures`);
 } finally {
   globalThis.fetch = realFetch;

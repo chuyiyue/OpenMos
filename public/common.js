@@ -937,6 +937,23 @@
   // the same anchor toggles the menu shut.
   var currentMenu = null;
 
+  function apiConnectionRow(row) {
+    var time = Number(row.lastActivityAt);
+    var minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
+    var age = !time ? "无记录" : minutes < 1 ? "刚刚" :
+      minutes < 60 ? minutes + " 分钟前" :
+      minutes < 1440 ? Math.floor(minutes / 60) + " 小时前" : Math.floor(minutes / 1440) + " 天前";
+    return '<article class="api-connection">' +
+      '<div class="api-connection-name"><span class="cm-dot" tabindex="0" role="img" aria-label="' +
+      escapeHtml(row.status) + '" data-label="' + escapeHtml(row.status) + '" data-status="' + escapeHtml(row.tone) +
+      '"></span><strong title="' + escapeHtml(row.name) + '">' + escapeHtml(row.name) + '</strong></div>' +
+      '<span>' + escapeHtml(row.platform) + '</span><span title="' + escapeHtml(row.channel) + '">' +
+      escapeHtml(row.channel) + '</span><time title="' + escapeHtml(time ? formatMinute(time) : age) + '">' +
+      escapeHtml(age) + '</time><button type="button" class="ghost cm-more" ' + row.menuAttr +
+      '="' + escapeHtml(row.id) + '" aria-haspopup="menu" aria-label="' + escapeHtml(row.name + " 操作") +
+      '"><span aria-hidden="true">⋯</span></button></article>';
+  }
+
   function closeMenu() {
     if (!currentMenu) return;
     var menu = currentMenu;
@@ -953,7 +970,7 @@
     menu.el.remove();
   }
 
-  function openMenu(anchor, items) {
+  function openMenu(anchor, items, options) {
     if (currentMenu && currentMenu.anchor === anchor) {
       closeMenu();
       return null;
@@ -1005,7 +1022,10 @@
     var rect = anchor.getBoundingClientRect();
     var menuRect = el.getBoundingClientRect();
     var top = rect.bottom + 6;
-    if (top + menuRect.height > window.innerHeight - 8) {
+    if (options && options.down) {
+      el.style.maxHeight = Math.max(0, window.innerHeight - top - 8) + "px";
+      el.style.overflowY = "auto";
+    } else if (top + menuRect.height > window.innerHeight - 8) {
       top = Math.max(8, rect.top - menuRect.height - 6);
     }
     var left = Math.min(rect.left, window.innerWidth - menuRect.width - 8);
@@ -3278,6 +3298,7 @@
     openActionMenu: openActionMenu,
     openGroupManager: openGroupManager,
     openMenu: openMenu,
+    apiConnectionRow: apiConnectionRow,
     copyText: copyText,
     credentialNotice: credentialNotice,
     openManageDialog: openManageDialog,

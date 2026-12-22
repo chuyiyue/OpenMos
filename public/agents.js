@@ -218,7 +218,7 @@
           return agent.group_id || null;
         },
         renderItem: card,
-        ungroupedTitle: "未分组",
+        bareUngrouped: true,
         emptyGroupText: "添加 Agent时选择这个分组即可归入",
         emptyTitle: "还没有设备",
         emptyText: "点上方「添加 Agent」创建第一个",
@@ -1041,7 +1041,7 @@
           return item.group_id || null;
         },
         renderItem: appCard,
-        ungroupedTitle: "未分组",
+        bareUngrouped: true,
         emptyGroupText: "添加应用时选择这个分组即可归入",
         emptyTitle: "还没有应用",
         emptyText: "手动登记，或让外部 AI 客户端通过 OAuth 授权创建",

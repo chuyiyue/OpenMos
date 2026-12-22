@@ -60,13 +60,13 @@ async function uniqueAlias(db: Env["DB"], wanted: string): Promise<string> {
 }
 
 async function save(env: Env, body: Config, current?: Connection) {
-  const { name, base, email, password, accounts, enabled, approval, rate, concurrent, grants, links, version } = body;
+  const { name, base, email, password, accounts, enabled, rate, concurrent, grants, links, version } = body;
   if (typeof name !== "string" || !name.trim() || name.length > 80 ||
     typeof base !== "string" || base.length > 1000 ||
     typeof email !== "string" || email.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) ||
     typeof password !== "string" || password.length > 1024 ||
     !Array.isArray(accounts) || accounts.length > 100 || !accounts.every((id) => inRange(id, 1, Number.MAX_SAFE_INTEGER)) ||
-    typeof enabled !== "boolean" || typeof approval !== "boolean" ||
+    typeof enabled !== "boolean" ||
     !inRange(rate, 1, 120) || !inRange(concurrent, 1, 8) ||
     !Array.isArray(grants) || grants.length > 200 || !Array.isArray(links) || links.length > 50 ||
     (current && version !== current.version)) return invalid();
@@ -118,16 +118,16 @@ async function save(env: Env, body: Config, current?: Connection) {
   const id = current?.id ?? crypto.randomUUID();
   const nextVersion = (current?.version ?? 0) + 1;
   const values = [name.trim(), normalized, email, secret, JSON.stringify([...new Set(accounts)]),
-    Number(enabled), Number(approval), rate, concurrent];
+    Number(enabled), rate, concurrent];
   // The random edit token gates grant replacement within the same D1 batch.
   const edit = crypto.randomUUID();
   const update = current
-    ? db.prepare(`UPDATE cloudmail_connections SET name=?,base=?,email=?,credential_enc=?,accounts=?,enabled=?,approval=?,
+    ? db.prepare(`UPDATE cloudmail_connections SET name=?,base=?,email=?,credential_enc=?,accounts=?,enabled=?,
       max_rate=?,max_concurrent=?,edit_token=?,version=version+1,failures=0,blocked_until=0 WHERE id=? AND version=?`)
       .bind(...values, edit, id, current.version)
     : db.prepare(`INSERT INTO cloudmail_connections
-      (name,base,email,credential_enc,accounts,enabled,approval,max_rate,max_concurrent,edit_token,id,alias)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(...values, edit, id, alias);
+      (name,base,email,credential_enc,accounts,enabled,max_rate,max_concurrent,edit_token,id,alias,created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(...values, edit, id, alias, Date.now());
   // 编辑令牌用来判断「连接本身确实改到了」：更新后版本号与令牌是这一批的定值，
   // 没改到（版本冲突）则批里其余语句都被 EXISTS 挡住、空转，不会静默换掉授权。
   const committed = "version=? AND edit_token=?";
@@ -136,17 +136,8 @@ async function save(env: Env, body: Config, current?: Connection) {
     update,
     db.prepare(`DELETE FROM cloudmail_grants WHERE connection_id=? AND EXISTS(
       SELECT 1 FROM cloudmail_connections WHERE id=? AND ${committed})`).bind(id, id, ...proof),
-    // 审批里没提交的载荷本来就要清掉；提交过的只留状态，绑定的是操作和摘要，不指向授权行
-    db.prepare(`UPDATE cloudmail_approvals SET payload_enc=NULL WHERE connection_id=? AND payload_enc IS NOT NULL
-      AND EXISTS(SELECT 1 FROM cloudmail_connections WHERE id=? AND ${committed})`).bind(id, id, ...proof),
-    db.prepare(`UPDATE cloudmail_approvals SET state='revoked' WHERE connection_id=?
-      AND state IN ('pending','approved') AND EXISTS(
-        SELECT 1 FROM cloudmail_connections WHERE id=? AND ${committed})`).bind(id, id, ...proof),
     db.prepare(`DELETE FROM cloudmail_oauth_links WHERE connection_id=? AND EXISTS(
       SELECT 1 FROM cloudmail_connections WHERE id=? AND ${committed})`).bind(id, id, ...proof),
-    ...(current && (normalized !== current.base || email !== current.email || password)
-      ? [db.prepare(`DELETE FROM cloudmail_addresses WHERE connection_id=? AND EXISTS(
-          SELECT 1 FROM cloudmail_connections WHERE id=? AND ${committed})`).bind(id, id, ...proof)] : []),
     ...[...bindings].map(([app, agent]) => db.prepare(`INSERT INTO cloudmail_oauth_links
       SELECT id, ?, ? FROM cloudmail_connections WHERE id=? AND ${committed}`).bind(app, agent, id, ...proof)),
     ...expanded.map(({ agent, operation }) => db.prepare(`INSERT INTO cloudmail_grants
@@ -156,17 +147,8 @@ async function save(env: Env, body: Config, current?: Connection) {
   return saved ? json({ ok: true, id, version: nextVersion }) : invalid();
 }
 
-function preview(operation: string, value: Config, sender?: string) {
-  if (operation === "send_email") return {
-    sender, accountId: value.accountId, receiveEmail: value.receiveEmail, subject: value.subject,
-    summary: String(value.text || value.content || "").slice(0, 320),
-    attachments: Array.isArray(value.attachments) ? value.attachments.map((file) => asRecord(file)?.filename) : [],
-  };
-  return Object.fromEntries(Object.entries(value).filter(([key]) => key !== "password" && key !== "token"));
-}
-
 export async function handleCloudMailAdmin(request: Request, env: Env, path: string): Promise<Response | null> {
-  const match = /^\/api\/cloudmail(?:\/(connections|approvals)\/([a-f0-9-]{36})(\/(?:test|addresses))?)?$/.exec(path);
+  const match = /^\/api\/cloudmail(?:\/(connections)\/([a-f0-9-]{36})(\/(?:test|addresses))?)?$/.exec(path);
   if (!match) return null;
   const [, resource, id, test] = match;
   const method = request.method;
@@ -178,24 +160,16 @@ export async function handleCloudMailAdmin(request: Request, env: Env, path: str
   try {
     if (!resource && method === "GET") {
       await cleanCloudMail(db);
-      const connections = await rows<Connection>(db, `SELECT id,alias,name,base,email,accounts,approval,enabled,
-        version,max_rate,max_concurrent FROM cloudmail_connections ORDER BY name`);
-      const grants = await rows(db, "SELECT connection_id, agent_id AS agent, operation FROM cloudmail_grants");
+      const connections = await rows<Connection & { created_at: number | null; last_activity_at: number | null }>(db, `SELECT id,alias,name,base,email,accounts,enabled,
+        version,max_rate,max_concurrent,created_at,
+        (SELECT max(started) FROM cloudmail_audit WHERE connection_id=c.id AND state<>'pending') AS last_activity_at
+        FROM cloudmail_connections c ORDER BY name`);
+      const grants = await rows<{ connection_id: string; agent: string; operation: string }>(db, "SELECT connection_id, agent_id AS agent, operation FROM cloudmail_grants");
       const apps = await rows(db, "SELECT id, name FROM oauth_apps ORDER BY name");
       const links = await rows(db, "SELECT connection_id, app_id AS app, agent_id AS agent FROM cloudmail_oauth_links");
       const agents = await rows(db, "SELECT id, name FROM agents ORDER BY name");
-      const pending = await rows<{ id: string; agent: string; connection: string; operation: string; payload_enc: string; expires: number }>(db,
-        `SELECT p.id, coalesce(a.name,p.agent_id) AS agent, c.name AS connection, p.operation, p.payload_enc,p.expires
-          FROM cloudmail_approvals p JOIN cloudmail_connections c ON c.id=p.connection_id
-          LEFT JOIN agents a ON a.id=p.agent_id WHERE p.state='pending' AND p.expires>? ORDER BY p.expires LIMIT 100`, Date.now());
-      const approvals = await Promise.all(pending.map(async ({ payload_enc, ...item }) => {
-        const clear = await revealCredential(env, payload_enc);
-        const parsed = clear ? asRecord(JSON.parse(clear)) : null;
-        const args = asRecord(parsed?.args);
-        return { ...item, details: args ? preview(item.operation, args, typeof parsed?.sender === "string" ? parsed.sender : undefined) : null };
-      }));
       return json({ ok: true, connections: connections.map((row) => ({ ...row, credential: "••••••••", accounts: JSON.parse(row.accounts) })),
-        grants, agents, apps, links, approvals, operations: operationNames.map((key) => ({ key, route: operations[key].route,
+        grants, agents, apps, links, operations: operationNames.map((key) => ({ key, route: operations[key].route,
           write: operations[key].method !== "GET", admin: /^(allEmail|user|regKey)\//.test(operations[key].route) })),
         // 授权矩阵的四个分类、各自的展开结果，以及「按 Agent 归并后每个分类是否全勾」——
         // 面板不自己重算分类，免得前后端口径漂移。
@@ -212,10 +186,10 @@ export async function handleCloudMailAdmin(request: Request, env: Env, path: str
           const own = grants.filter((grant) => grant.connection_id === row.id);
           const held: Record<string, Record<string, boolean>> = {};
           for (const grant of own) {
-            const owner = classOfOperation(grant.operation as string);
+            const owner = classOfOperation(grant.operation);
             if (!owner) continue;
-            held[grant.agent as string] ??= {};
-            held[grant.agent as string][grant.operation as string] = true;
+            held[grant.agent] ??= {};
+            held[grant.agent][grant.operation] = true;
           }
           const cells = Object.fromEntries(Object.entries(held).map(([agent, operations]) => [agent,
             Object.fromEntries(permissionClassNames.map((name) => [name,
@@ -246,20 +220,7 @@ export async function handleCloudMailAdmin(request: Request, env: Env, path: str
         return json({ ok: true });
       }
     }
-    if (resource === "approvals" && !test && id && method === "POST") {
-      const body = await readJsonBody(request, 1024);
-      if (!body.ok) return body.response;
-      const state = body.value.decision;
-      if (state !== "approved" && state !== "rejected") return invalid();
-      const now = Date.now();
-      const actor = await panelActor(request, env);
-      const decided = await db.prepare(`UPDATE cloudmail_approvals SET state=?, reviewed_by=?, reviewed_at=?,
-        payload_enc=NULL WHERE id=? AND state='pending' AND expires>? AND payload_enc IS NOT NULL AND EXISTS(
-          SELECT 1 FROM cloudmail_connections c WHERE c.id=connection_id AND c.enabled=1 AND c.version=cloudmail_approvals.version
-        ) RETURNING id`).bind(state, actor, now, id, now).first();
-      return decided ? json({ ok: true }) : invalid();
-    }
-    return methodNotAllowed(resource === "connections" ? "POST, PUT, DELETE" : resource ? "POST" : "GET, POST");
+    return methodNotAllowed(resource ? "POST, PUT, DELETE" : "GET, POST");
   } catch (error) {
     const state = error instanceof CloudMailError ? error.state : "cloudmail_unavailable";
     return json({ ok: false, error: state }, 409);
