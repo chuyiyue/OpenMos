@@ -515,11 +515,28 @@
     });
   }
 
+  // CloudMail 连接管理挂在 API 页签里（同一处入口，不另起页面）：
+  // #cloudmail 分区由 mcp-skills-cloudmail.js 渲染，数据走 /api/cloudmail
+  function cloudmailHost() {
+    return (
+      '<div class="stack" data-cloudmail id="cloudmail">' +
+      (window.CloudMailSection ? "" : C.emptyState("CloudMail 接入区没有加载", "请刷新页面重试")) +
+      "</div>"
+    );
+  }
+
+  function paintCloudMail() {
+    var host = document.querySelector("[data-cloudmail]");
+    if (!host || !window.CloudMailSection) return;
+    window.CloudMailSection.render(host);
+  }
+
   function apiHtml() {
     var store = state.local.api;
     return (
       '<div class="stack">' +
       groupedHtml("api", state.groups, store.items, apiCard, "点上方「添加 API」登记第一个") +
+      cloudmailHost() +
       "</div>"
     );
   }
@@ -535,6 +552,12 @@
     document.querySelectorAll("[data-head-actions]").forEach(function (el) {
       el.hidden = el.getAttribute("data-head-actions") !== name;
     });
+    if (name === "api") {
+      if (window.CloudMailSection) {
+        window.CloudMailSection.load().then(paintCloudMail);
+      }
+      paintCloudMail();
+    }
     history.replaceState(null, "", "#" + name);
   }
 
@@ -615,6 +638,10 @@
       )
     );
     bind();
+    if (window.CloudMailSection) {
+      window.CloudMailSection.load().then(paintCloudMail);
+      paintCloudMail();
+    }
   }
 
   var bound = false;
@@ -629,6 +656,8 @@
   function onInput(event) {
     var target = event.target;
     if (!(target instanceof HTMLElement)) return;
+    // CloudMail 分区的输入自己处理，别混进 MCP 表单草稿
+    if (target.closest("[data-cloudmail]")) return;
     if (target.hasAttribute("data-project-search")) {
       state.query = target.value;
       document.querySelector("[data-project-list]").innerHTML = projectListHtml();
@@ -643,6 +672,8 @@
   function onClick(event) {
     var target = event.target;
     if (!(target instanceof Element)) return;
+    // CloudMail 分区的按钮与菜单由 mcp-skills-cloudmail.js 自己派发
+    if (target.closest("[data-cloudmail]")) return;
     var tab = target.closest(".page-tab[data-tab]");
     if (tab) {
       activateTab(tab.getAttribute("data-tab"));
@@ -1356,4 +1387,8 @@
 
   render();
   load();
+  if (window.CloudMailSection) {
+    window.CloudMailSection.load().then(paintCloudMail);
+    paintCloudMail();
+  }
 })();
