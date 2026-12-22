@@ -88,3 +88,23 @@
 - CloudMail 向量 260 项，0 失败。迁移对五张保留表逐行比较所有保留字段，覆盖连接密文、逐操作授权、OAuth 绑定、范围和审计。另验证列表无明文、设置可取原值、授权写入直接执行及 MCP 邮箱工具消失。
 - 保险库邮箱删除向量 9 项、权限向量 220 项、OAuth 逻辑向量 33 项，均为 0 失败。全量 20 套向量共 1,309 项、0 失败。备份干跑和 `node scripts/check.mjs` 均通过。隔离的本地 Wrangler D1 从空库应用迁移后，OAuth 端到端验收 91 项、0 失败，其中 58 项为额外端到端检查。另在内存 SQLite 从空库验证全部 62 份迁移。
 - 截图使用本地模拟数据。26 张对照图位于 `shots-no-approval/round2-*`，覆盖桌面与移动端的浅色和暗色邮局设置、Agent 权限及删除弹窗，另附保险库页签改前改后各一张。四种组合均检查了删除取消、处理中状态、失败反馈及成功反馈。所有验证均在本地完成。
+
+## 任务十 · 接入地址完整拼接
+
+Agent 管理弹窗原先先渲染并允许复制通用 `域名/mcp`，获取令牌成功后才替换。读取返回错误时直接退出，轮换成功又主动清空地址中的令牌，所以这两条路径都会停留在通用地址。用模拟的旧令牌 409 响应和轮换成功响应分别复现。旧记录只有摘要时，服务端要求轮换才能获得可用令牌。令牌读取继续走现有审计路径。
+
+| 核查位置 | 证据与处理 |
+| --- | --- |
+| Agent 页面与全站侧栏 Agent 入口 | `public/agents.js` 和 `public/shell.js` 均调用 `openAgentManage`。`public/common.js` 的接入地址行位于页签区上方，概览、权限、记录、高级共用。原有成功读取路径已经显示完整域名和完整令牌，省略协议、完整复制并提示成功。现统一在读取中或失败时显示状态，拿到令牌后才提供复制。轮换成功立即从响应拼接新地址，迟到的读取结果不会覆盖新令牌。 |
+| MCP 与 Skills → MCP 管理面板 | `public/mcp-skills.js` 的「端点」原先展示原始 URL，另设复制按钮。现按完整域名、路径和原有查询参数换行展示，HTTP(S) 地址仅在可见文本省略协议，点击或键盘激活复制原值，成功或失败均有提示。注册表使用该外部服务保存的端点。 |
+| MCP 注册表卡片与编辑字段 | 卡片原有「复制地址」传入完整 `endpoint_url`，共享 `data-copy` 处理器提供成功或失败反馈，卡片没有展示 URL。编辑字段保存实际配置，HTTP(S) 输入保留协议，stdio 输入可填启动命令。 |
+| MCP `agents_get` 与健康元数据 | `src/mcp.ts` 在审计后已返回当前请求完整 origin、`/mcp?token=` 和目标 Agent 的完整令牌，保留协议供客户端直接使用。`src/system-http.ts` 的 `mcp_endpoint` 是机器读取的路由元数据，前端没有把它渲染成 Agent 接入地址。 |
+
+- 全量 20 套向量通过，CloudMail 260 项、0 失败。使用 Node 22 的 `--experimental-strip-types` 运行。`node scripts/check.mjs` 与 `git diff --check` 通过。
+- Chromium 使用相同模拟服务与令牌核验，改前代码来自 `7341b2b`。桌面和 390px 移动端断言旧令牌失败时没有可复制地址、读取成功和轮换后显示完整新地址、地址换行、剪贴板保留协议与令牌。鼠标和键盘复制均验证反馈，模拟剪贴板拒绝时提示失败并保留可见地址。截图中的域名和令牌均为测试数据。
+
+| 场景 | 桌面 | 390px 移动端 |
+| --- | --- | --- |
+| Agent 高级页旧令牌只存摘要 | [改前](shots-no-approval/task10-before-desktop-legacy.jpg) · [改后](shots-no-approval/task10-after-desktop-legacy.jpg) | [改前](shots-no-approval/task10-before-mobile-legacy.jpg) · [改后](shots-no-approval/task10-after-mobile-legacy.jpg) |
+| Agent 高级页轮换令牌后 | [改前](shots-no-approval/task10-before-desktop-rotation.jpg) · [改后](shots-no-approval/task10-after-desktop-rotation.jpg) | [改前](shots-no-approval/task10-before-mobile-rotation.jpg) · [改后](shots-no-approval/task10-after-mobile-rotation.jpg) |
+| MCP 注册表端点 | [改前](shots-no-approval/task10-before-desktop-registry.jpg) · [改后](shots-no-approval/task10-after-desktop-registry.jpg) | [改前](shots-no-approval/task10-before-mobile-registry.jpg) · [改后](shots-no-approval/task10-after-mobile-registry.jpg) |

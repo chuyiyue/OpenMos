@@ -273,9 +273,10 @@
         }) +
         '<div class="manage-info-card"><dl class="kv">' +
         kv("端点",
-          '<span class="mono">' + C.escapeHtml(server.endpoint_url || "未填写") + "</span>" +
-          (server.endpoint_url ? ' <button type="button" class="copy-btn" data-copy="' +
-            C.escapeHtml(server.endpoint_url) + '" data-label="复制">复制</button>' : "")
+          server.endpoint_url
+            ? '<span class="mono copy-text" tabindex="0" role="button" data-endpoint-copy title="点击复制" data-copy="' +
+              C.escapeHtml(server.endpoint_url) + '">' + C.escapeHtml(C.endpointDisplayText(server.endpoint_url)) + "</span>"
+            : "未填写"
         ) +
         kv("状态", pill(server.status === "active" ? "ok" : "idle", server.status === "active" ? "已启用" : "已停用")) +
         "</dl></div>" +

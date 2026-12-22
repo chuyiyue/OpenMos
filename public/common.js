@@ -797,8 +797,9 @@
     );
   }
 
-  function mcpEndpoint() {
-    return location.origin + "/mcp";
+  function mcpEndpoint(token) {
+    var url = location.origin + "/mcp";
+    return token ? url + "?token=" + encodeURIComponent(token) : url;
   }
 
   // Display form of the MCP endpoint: the full address, without the
@@ -847,7 +848,6 @@
     var partial = !!(opts && opts.partial);
     var initialTab = opts && (opts.tab === "perms" || opts.tab === "advanced") ? opts.tab : "overview";
     var active = agent.status === "active";
-    var endpoint = mcpEndpoint();
     var advanced =
       "<div class=\"manage-actions\">" +
       (active
@@ -877,11 +877,10 @@
       "<div><dt>状态</dt><dd>" +
       statusPill(active ? "enabled" : "disabled") +
       "</dd></div>" +
-      "<div><dt>接入地址</dt><dd><span class=\"mono copy-text\" tabindex=\"0\" role=\"button\" data-agent-endpoint data-copy=\"" +
-      escapeHtml(endpoint) +
-      "\" title=\"点击复制\">" +
-      escapeHtml(endpointDisplayText(endpoint)) +
-      "</span></dd></div>" +
+      '<div><dt>接入地址</dt><dd>' +
+      '<span data-agent-endpoint-status role="status">正在读取接入地址…</span>' +
+      '<span class="mono copy-text" tabindex="0" role="button" data-agent-endpoint data-endpoint-copy title="点击复制" hidden></span>' +
+      '</dd></div>' +
       "</dl></div>" +
       "<div class=\"page-tabs manage-tabs\" role=\"tablist\" aria-label=\"Agent 管理\">" +
       "<button type=\"button\" class=\"page-tab\" role=\"tab\" data-mtab=\"overview\" aria-selected=\"" + (initialTab === "overview" ? "true" : "false") + "\">概览</button>" +
@@ -1093,29 +1092,34 @@
       if (typeof options.onChanged === "function") options.onChanged(message || "");
     }
 
-    // Endpoint URL with the token appended: revealed once per open and
-    // swapped into the info head (both the visible text and what the
-    // copy button copies). When the token cannot be revealed (legacy
-    // agents without a retrievable token, or any failure) the plain
-    // address stays. After a rotation the old token is dead, so the row
-    // falls back to the plain address until the next open.
-    var endpointWithToken = null;
+    var endpointWithToken = "";
+    var endpointStatus = "正在读取接入地址…";
     function applyEndpointToken() {
-      var url = endpointWithToken || mcpEndpoint();
       var text = ctrl.bodyEl.querySelector("[data-agent-endpoint]");
-      if (text) {
-        text.textContent = endpointDisplayText(url);
-        text.setAttribute("data-copy", url);
+      if (!text) return;
+      var status = ctrl.bodyEl.querySelector("[data-agent-endpoint-status]");
+      status.textContent = endpointStatus;
+      status.hidden = Boolean(endpointWithToken);
+      text.hidden = !endpointWithToken;
+      if (endpointWithToken) {
+        text.textContent = endpointDisplayText(endpointWithToken);
+        text.setAttribute("data-copy", endpointWithToken);
       }
     }
-    function loadEndpointToken() {
-      api("POST", "/api/agents/" + encodeURIComponent(agentId) + "/reveal-token")
-        .then(function (result) {
-          if (!result.data || result.data.ok !== true || !result.data.token) return;
-          endpointWithToken = mcpEndpoint() + "?token=" + encodeURIComponent(result.data.token);
-          applyEndpointToken();
-        })
-        .catch(function () {});
+
+    async function loadEndpointToken() {
+      try {
+        var result = await api("POST", "/api/agents/" + encodeURIComponent(agentId) + "/reveal-token");
+        if (endpointWithToken) return; // Rotation may have supplied a newer token.
+        if (result.data && result.data.ok === true && result.data.token) {
+          endpointWithToken = mcpEndpoint(result.data.token);
+        } else {
+          endpointStatus = (result.data && result.data.error) || "接入地址读取失败，请重新打开设置重试";
+        }
+      } catch (_) {
+        endpointStatus = "接入地址读取失败，请重新打开设置重试";
+      }
+      applyEndpointToken();
     }
 
     // ---- Permission matrix (local pending state; one PATCH on save) ----
@@ -1998,9 +2002,9 @@
               setStatus((result.data && result.data.error) || "没有轮换成功，请重试", true);
               return;
             }
-            changed("已轮换令牌");
-            endpointWithToken = null;
+            endpointWithToken = mcpEndpoint(result.data.token);
             applyEndpointToken();
+            changed("已轮换令牌");
             var resultDialog = openFormDialog({
               title: "新令牌",
               bodyHtml: "",
@@ -2010,7 +2014,7 @@
               },
             });
             resultDialog.showResult(
-              "<p>新令牌只显示这一次。旧令牌已经失效，请立刻复制并换到设备上</p>" + copyLine(result.data.token, "复制令牌"),
+              "<p>旧令牌已经失效，请复制新令牌并换到设备上</p>" + copyLine(result.data.token, "复制令牌"),
               "我已复制",
             );
           })
@@ -2734,6 +2738,13 @@
     var button = target.closest("[data-copy]");
     if (!button) return;
     var value = button.getAttribute("data-copy") || "";
+    if (button.hasAttribute("data-endpoint-copy")) {
+      copyText(value).then(
+        function () { toast("已复制"); },
+        function () { toast("复制失败，请手动复制", "danger"); },
+      );
+      return;
+    }
     var isCopyText = button.classList.contains("copy-text");
     var label = button.getAttribute("data-label") ||
       (isCopyText ? (button._copyOriginal ?? button.textContent) : "复制");
@@ -3277,6 +3288,7 @@
     openSidePanel: openSidePanel,
     openAgentManage: openAgentManage,
     manageInfoHead: manageInfoHead,
+    endpointDisplayText: endpointDisplayText,
     wireManageTabs: wireManageTabs,
     mcpEndpoint: mcpEndpoint,
     permDomains: PERM_DOMAINS,
