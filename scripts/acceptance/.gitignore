@@ -1,0 +1,5 @@
+acceptance-ca.key
+acceptance-ca.pem
+acceptance-ca.srl
+ssl-cert-file.pem
+.wrangler/

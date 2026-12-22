@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "验收线本地依赖：wrangler 把真实的 src/index.ts 跑进 workerd；undici 在本地起 CONNECT 代理，让 worker 走 https 访问模拟上游",
+  "devDependencies": { "wrangler": "4.44.0", "undici": "7.30.5" }
+}

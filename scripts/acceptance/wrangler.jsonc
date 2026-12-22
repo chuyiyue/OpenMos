@@ -1,0 +1,34 @@
+// 验收用 wrangler 配置：入口就是仓库真实的 src/index.ts，数据落本地
+// .wrangler/ 里的 D1 模拟库。纯本地，不部署、不连远端。
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "openmos-cloudmail-acceptance",
+  "main": "../../src/index.ts",
+  "compatibility_date": "2026-10-30",
+  "workers_dev": false,
+  "assets": {
+    "directory": "../../public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "openmos-cloudmail-acceptance",
+      "database_id": "00000000-0000-4000-8000-00000000acc9",
+      "migrations_dir": "../../migrations"
+    }
+  ],
+  // 出站中继（scripts/cloudmail-egress.mjs + 验收的 https 终结器）在验收里监听
+  // 443：worker 侧 cloudMailEgress 走 assertSafeHttpsUrl，只接受 https 且端口必须
+  // 缺省或 443，带 :8712 之类会直接判成 network。
+  "vars": {
+    "VAULT_KEY": "8UrecIycDOrd-RkP8ZxaRcZOjZ-F-Fnz_k_HVDicas8",
+    "ADMIN_USERNAME": "acceptance-admin",
+    "ADMIN_PASSWORD": "acceptance-admin-password-only-local",
+    "CLOUDMAIL_EGRESS_URL": "https://cloudmail-egress-acceptance.lvh.me/",
+    "CLOUDMAIL_EGRESS_TOKEN": "acceptance-egress-token-0123456789abcdef"
+  }
+}
