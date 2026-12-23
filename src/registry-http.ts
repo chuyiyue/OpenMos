@@ -1,4 +1,5 @@
-import { repoWriteGate } from "./repo-storage";
+import { repoCutoverOn, repoDelete, repoGetEntity, repoListEntities, repoWrite, repoWriteGate } from "./repo-storage";
+import type { Tag } from "./registry";
 // Admin REST for the registry. The caller has already checked the session.
 
 import { handleCloudMailAdmin } from "./cloudmail/admin";
@@ -49,6 +50,317 @@ async function findGroup(env: Env, id: string): Promise<{ scope: string; name: s
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// 切读（线 C）：mcp 域 cutover 打开时，面板的 MCP 集合与详情读仓库里
+// 的 mcp/<safeId>.json，写路径走 repoWrite/repoDelete。
+//
+// 仓库文件只存公开字段（id/name/title/description/endpoint_url/transport/
+// tags_json/category/summary/group_id/auth_type），密钥、启动配置、工具快照
+// 这些 D1 列不在仓库里，也不进仓库（encodeEntity 的 mcp 白名单就把它们挡在
+// 外面）。所以在仓库模式下：
+//   - 详情里 launch_config_json / config_json / snapshot / snapshot_at /
+//     snapshot_status 一律给 null 与 "none"，ai_status 给 "none"，不伪造；
+//   - 手动填工具快照（PUT {snapshot_json}）与探活刷新（refresh-snapshot）
+//     没有仓库列可写，返回明确错误；
+//   - D1↔仓库之间的差异留成 REPORT 里的遗留项，不在本轮偷偷补列。
+// 切读关着时 repoListEntities 返回 null，下面每一条都原样走 D1 老路。
+
+const MCP_REPO_UNSUPPORTED = "仓库模式下 MCP 的快照与密钥类字段暂不支持，请先在设置里把 MCP 切回 D1";
+
+function mcpCutoverError(message: string): Response {
+  return json({ ok: false, error: message, code: "repository_mode_unsupported" }, 409);
+}
+
+function mcpNum(value: unknown, fallback: number): number {
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(number) ? Math.floor(number) : fallback;
+}
+
+// 仓库行 → 与 D1 ServerRow 同形状的行，喂给下面的 publicServer() 得到同构
+// 响应：没进仓库的列补 null / "none"，不猜。
+function mcpServerRow(row: Record<string, any>, now: number): Record<string, any> {
+  return {
+    id: String(row.id),
+    name: String(row.name ?? ""),
+    title: String(row.title ?? ""),
+    description: typeof row.description === "string" ? row.description : "",
+    endpoint_url: String(row.endpoint_url ?? ""),
+    transport: String(row.transport ?? "http"),
+    launch_config_json: null,
+    auth_type: String(row.auth_type ?? "none"),
+    config_json: null,
+    tags_json: typeof row.tags_json === "string" ? row.tags_json : "[]",
+    category: typeof row.category === "string" ? row.category : "",
+    group_id: typeof row.group_id === "string" && row.group_id ? row.group_id : null,
+    summary: typeof row.summary === "string" && row.summary ? row.summary : null,
+    summary_source: typeof row.summary === "string" && row.summary ? "human" : null,
+    status: typeof row.status === "string" && row.status ? row.status : "active",
+    version: Math.max(1, mcpNum(row.version, 1)),
+    ttl_seconds: 86400,
+    snapshot_json: null,
+    snapshot_at: null,
+    snapshot_status: "none",
+    snapshot_error: null,
+    content_hash: "",
+    ai_status: "none",
+    created_at: mcpNum(row.created_at, now),
+    updated_at: mcpNum(row.updated_at, now),
+  };
+}
+
+// 写仓库的行：只放 encodeEntity(mcp) 的白名单字段，其余一律不带。
+function mcpServerFile(row: Record<string, any>): Record<string, any> {
+  return {
+    id: String(row.id),
+    name: String(row.name ?? ""),
+    title: String(row.title ?? ""),
+    description: typeof row.description === "string" ? row.description : "",
+    endpoint_url: String(row.endpoint_url ?? ""),
+    transport: String(row.transport ?? "http"),
+    tags_json: typeof row.tags_json === "string" ? row.tags_json : "[]",
+    category: typeof row.category === "string" ? row.category : "",
+    summary: typeof row.summary === "string" && row.summary ? row.summary : null,
+    group_id: typeof row.group_id === "string" && row.group_id ? row.group_id : null,
+    auth_type: String(row.auth_type ?? "none"),
+  };
+}
+
+function asNum(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function tagsOf(raw: unknown): Tag[] {
+  if (typeof raw !== "string" || !raw) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  const tags: Tag[] = [];
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const text = (item as { text?: unknown }).text;
+    const source = (item as { source?: unknown }).source;
+    if (typeof text !== "string") continue;
+    const trimmed = text.trim();
+    if (!trimmed || (source !== "human" && source !== "ai")) continue;
+    tags.push({ text: trimmed.slice(0, 32), source });
+  }
+  return tags;
+}
+
+// registry.ts 的 toPublic() 不导出（本轮只改 http 层），这里按它的同一份口径
+// 给面板装配公开形状：缺的列给 null / "none"，不猜。
+function publicServer(row: Record<string, any>): Record<string, unknown> {
+  return {
+    id: row.id,
+    name: row.name,
+    title: row.title,
+    description: row.description ?? "",
+    endpoint_url: row.endpoint_url,
+    transport: row.transport,
+    launch_config_json: row.launch_config_json,
+    auth_type: row.auth_type,
+    config_json: row.config_json,
+    tags: tagsOf(row.tags_json),
+    category: row.category ?? "",
+    group_id: row.group_id ?? null,
+    summary: row.summary,
+    summary_source: row.summary_source,
+    status: row.status,
+    version: asNum(row.version) ?? 1,
+    ttl_seconds: asNum(row.ttl_seconds) ?? 86400,
+    snapshot: row.snapshot_json ? { tools: [] } : null,
+    snapshot_at: asNum(row.snapshot_at),
+    snapshot_status: row.snapshot_status || "none",
+    snapshot_error: row.snapshot_error ?? null,
+    ai_status: row.ai_status || "pending",
+    created_at: asNum(row.created_at) ?? 0,
+    updated_at: asNum(row.updated_at) ?? 0,
+  };
+}
+
+async function mcpServerRows(env: Env): Promise<Record<string, any>[]> {
+  const now = Date.now();
+  return ((await repoListEntities(env, "mcp")) ?? []).map((row) => mcpServerRow(row, now));
+}
+
+// 入参校验沿用 D1 路的字段与文案（readServerInput 在 registry.ts 里不导出），
+// 校验顺序按面板表单从上到下，保证同一个错误给同一个提示。
+const MCP_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+function mcpJsonField(value: unknown, label: string): string | null {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string") throw new Error(label + "不是合法的 JSON");
+  const text = value.trim();
+  if (!text) return null;
+  if (text.length > 16000) throw new Error(label + "过长");
+  try {
+    JSON.parse(text);
+  } catch {
+    throw new Error(label + "不是合法的 JSON");
+  }
+  return text;
+}
+
+function mcpHumanTags(value: unknown): string {
+  const raw = Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : typeof value === "string"
+      ? value.split(/[,，]/)
+      : [];
+  const tags = raw.map((tag) => tag.trim().replace(/\s+/g, " ")).filter(Boolean).slice(0, 20);
+  return JSON.stringify(tags.map((text) => ({ text: text.slice(0, 32), source: "human" })));
+}
+
+interface RepoMcpInput {
+  name: string;
+  title: string;
+  description: string;
+  endpoint_url: string;
+  transport: string;
+  auth_type: string;
+  tags_json: string;
+  category: string;
+  group_id: string | null;
+  summary: string | null;
+}
+
+function readRepoMcpInput(value: unknown, existing: Record<string, any> | null): RepoMcpInput {
+  if (!value || typeof value !== "object") throw new Error("请求格式不正确");
+  const body = value as Record<string, unknown>;
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  if (!name) throw new Error("请填写名称");
+  if (!MCP_NAME_RE.test(name)) throw new Error("名称只能使用小写字母、数字、下划线和连字符");
+  const title = typeof body.title === "string" ? body.title.trim() : "";
+  if (!title) throw new Error("请填写标题");
+  if (title.length > 120) throw new Error("标题过长");
+  const description = typeof body.description === "string" ? body.description.trim() : "";
+  if (description.length > 4000) throw new Error("说明过长");
+  const transport = typeof body.transport === "string" ? body.transport : "";
+  if (transport !== "http" && transport !== "sse" && transport !== "stdio") throw new Error("传输方式不正确");
+  const endpoint = typeof body.endpoint_url === "string" ? body.endpoint_url.trim() : "";
+  if (!endpoint) throw new Error("请填写端点");
+  if (endpoint.length > 2000) throw new Error("端点过长");
+  if (transport !== "stdio") {
+    let url: URL;
+    try {
+      url = new URL(endpoint);
+    } catch {
+      throw new Error("http 和 sse 的端点需要以 http:// 或 https:// 开头");
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      throw new Error("http 和 sse 的端点需要以 http:// 或 https:// 开头");
+    }
+  }
+  // 启动配置与运行配置是 D1 列（可能带密钥），仓库不存。入参有值就照旧校验
+  // 格式，但落盘时丢弃——返回体里 transport/auth 之外的配置一律为 null。
+  mcpJsonField(body.launch_config_json ?? "", "启动配置");
+  mcpJsonField(body.config_json ?? "", "配置");
+  const auth = typeof body.auth_type === "string" ? body.auth_type : "";
+  if (auth !== "none" && auth !== "bearer" && auth !== "oauth") throw new Error("鉴权方式不正确");
+  const status = body.status == null || body.status === "" ? "active" : body.status;
+  if (status !== "active" && status !== "disabled") throw new Error("状态不正确");
+  const category = typeof body.category === "string" ? body.category.trim() : "";
+  if (category.length > 40) throw new Error("分类过长");
+  if (/[\u0000-\u001f\u007f]/.test(title) || /[\u0000-\u001f\u007f]/.test(endpoint) || /[\u0000-\u001f\u007f]/.test(category)) {
+    throw new Error("文本里不能包含控制字符");
+  }
+  const groupId = typeof body.group_id === "string" ? body.group_id.trim() : "";
+  if (groupId.length > 64) throw new Error("分组不正确");
+  const summaryText = typeof body.summary === "string" ? body.summary.trim() : "";
+  if (summaryText.length > 200) throw new Error("简介过长");
+  let summary: string | null = null;
+  if (summaryText) {
+    const stripped = summaryText.replace(/[。．.]+$/u, "");
+    summary = stripped || null;
+  } else if (existing && existing.summary_source === "ai" && existing.summary) {
+    summary = String(existing.summary);
+  }
+  if (body.ttl_seconds != null && body.ttl_seconds !== "") {
+    const ttl = Number(body.ttl_seconds);
+    if (!Number.isInteger(ttl) || ttl < 60 || ttl > 2592000) throw new Error("存活时间需要在 60 到 2592000 秒之间");
+  }
+  const tagsJson = body.tags === undefined && body.tags_text === undefined
+    ? (existing ? String(existing.tags_json ?? "[]") : "[]")
+    : mcpHumanTags(body.tags ?? body.tags_text);
+  return {
+    name,
+    title,
+    description,
+    endpoint_url: endpoint,
+    transport,
+    auth_type: auth,
+    tags_json: tagsJson,
+    category,
+    group_id: groupId || null,
+    summary,
+  };
+}
+
+async function repoCreateMcpServer(
+  env: Env,
+  body: unknown,
+  actor: string,
+  now: number,
+): Promise<{ ok: true; server: Record<string, any> } | { ok: false; status: number; error: string }> {
+  let input: RepoMcpInput;
+  try {
+    input = readRepoMcpInput(body, null);
+  } catch (error) {
+    return { ok: false, status: 400, error: (error as Error).message };
+  }
+  const rows = await mcpServerRows(env);
+  if (rows.some((row) => row.name === input.name)) return { ok: false, status: 409, error: "名称已存在" };
+  const row = mcpServerFile({
+    ...input,
+    id: "mcp_" + crypto.randomUUID().replace(/-/g, "").slice(0, 12),
+    status: (body as Record<string, unknown>).status ?? "active",
+    version: 1,
+    created_at: now,
+    updated_at: now,
+  });
+  await repoWrite(env, "mcp", row, actor);
+  return { ok: true, server: publicServer(mcpServerRow(row, now)) };
+}
+
+async function repoUpdateMcpServer(
+  env: Env,
+  current: Record<string, any>,
+  body: unknown,
+  actor: string,
+  now: number,
+): Promise<{ ok: true; server: Record<string, any> } | { ok: false; status: number; error: string }> {
+  let input: RepoMcpInput;
+  try {
+    input = readRepoMcpInput(body, current);
+  } catch (error) {
+    return { ok: false, status: 400, error: (error as Error).message };
+  }
+  const rows = await mcpServerRows(env);
+  if (rows.some((row) => row.id !== current.id && row.name === input.name)) {
+    return { ok: false, status: 409, error: "名称已存在" };
+  }
+  const status = (body as Record<string, unknown>).status;
+  // 版本号：D1 路在 updateServer 里每次改动 +1，但仓库文件按契约只存公开字段
+  // （id/name/title/description/endpoint_url/transport/tags_json/category/
+  // summary/group_id/auth_type），没有 version，encodeEntity 也不带它。所以仓库
+  // 模式下的版本恒为 1——这里不做"假装 +1"却写不进去的事。
+  const row = mcpServerFile({
+    ...current,
+    ...input,
+    status: typeof status === "string" && status ? status : current.status,
+    created_at: mcpNum(current.created_at, now),
+    updated_at: now,
+  });
+  await repoWrite(env, "mcp", row, actor);
+  return { ok: true, server: publicServer(mcpServerRow(row, now)) };
+}
+
 export async function handleRegistryRequest(request: Request, env: Env, ctx: WaitCtx, path: string): Promise<Response | null> {
   if (request.method.toUpperCase() !== "GET" && path.startsWith("/api/mcp-servers")) { const gate = await repoWriteGate(env); if (gate) return gate; }
   if (path === "/api/cloudmail" || path.startsWith("/api/cloudmail/")) return handleCloudMailAdmin(request, env, path);
@@ -78,6 +390,12 @@ export async function handleRegistryRequest(request: Request, env: Env, ctx: Wai
 async function mcpCollection(request: Request, env: Env, ctx: WaitCtx): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
+    const repoRows = await repoListEntities(env, "mcp");
+    if (repoRows !== null) {
+      // 读序与 listServers 一致：updated_at 降序。
+      const servers = (await mcpServerRows(env)).sort((a, b) => b.updated_at - a.updated_at);
+      return json({ ok: true, servers: servers.map(publicServer) });
+    }
     try {
       return json({ ok: true, servers: await listServers(env.DB) });
     } catch {
@@ -89,6 +407,22 @@ async function mcpCollection(request: Request, env: Env, ctx: WaitCtx): Promise<
     if (gate) return gate;
     const body = await readJson(request);
     if (!body.ok) return body.response;
+    if (await repoCutoverOn(env, "mcp")) {
+      const actor = await panelActor(request, env);
+      const created = await repoCreateMcpServer(env, body.value, actor, Date.now());
+      if (created.ok) {
+        const name = created.server.title || created.server.name;
+        await logOp(env.DB, {
+          actor,
+          module: "MCP",
+          action: "添加",
+          targetId: created.server.id,
+          targetName: name,
+          text: `添加了 MCP「${name}」`,
+        });
+      }
+      return serverResponse(created, true);
+    }
     const created = await createServer(env, ctx, body.value);
     if (created.ok) {
       const name = created.server.title || created.server.name;
@@ -109,6 +443,11 @@ async function mcpCollection(request: Request, env: Env, ctx: WaitCtx): Promise<
 async function mcpOne(request: Request, env: Env, ctx: WaitCtx, id: string): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
+    const repoRow = await repoGetEntity(env, "mcp", id);
+    if (repoRow !== undefined) {
+      if (!repoRow) return json({ ok: false, error: "未找到" }, 404);
+      return json({ ok: true, server: publicServer(mcpServerRow(repoRow, Date.now())) });
+    }
     try {
       const server = await readPublicServer(env.DB, id);
       if (!server) return json({ ok: false, error: "未找到" }, 404);
@@ -122,6 +461,26 @@ async function mcpOne(request: Request, env: Env, ctx: WaitCtx, id: string): Pro
     if (gate) return gate;
     const body = await readJson(request);
     if (!body.ok) return body.response;
+    const repoRow = await repoGetEntity(env, "mcp", id);
+    if (repoRow !== undefined) {
+      if (!repoRow) return json({ ok: false, error: "未找到" }, 404);
+      // 手动填工具快照写的是 snapshot_json 一列，仓库文件没有这一列。
+      if (isManualSnapshot(body.value)) return mcpCutoverError(MCP_REPO_UNSUPPORTED);
+      const actor = await panelActor(request, env);
+      const updated = await repoUpdateMcpServer(env, mcpServerRow(repoRow, Date.now()), body.value, actor, Date.now());
+      if (updated.ok) {
+        const name = String(updated.server.title || updated.server.name);
+        await logOp(env.DB, {
+          actor,
+          module: "MCP",
+          action: "修改",
+          targetId: id,
+          targetName: name,
+          text: `修改了 MCP「${name}」`,
+        });
+      }
+      return serverResponse(updated, false);
+    }
     if (isManualSnapshot(body.value)) {
       const raw = (body.value as { snapshot_json?: unknown }).snapshot_json;
       const saved = await saveManualSnapshot(env, ctx, id, raw);
@@ -155,6 +514,22 @@ async function mcpOne(request: Request, env: Env, ctx: WaitCtx, id: string): Pro
   if (method === "DELETE") {
     const gate = await mutationGate(request);
     if (gate) return gate;
+    const repoRow = await repoGetEntity(env, "mcp", id);
+    if (repoRow !== undefined) {
+      if (!repoRow) return json({ ok: false, error: "未找到" }, 404);
+      const actor = await panelActor(request, env);
+      await repoDelete(env, "mcp", id, actor);
+      const name = String(repoRow.title || repoRow.name || id);
+      await logOp(env.DB, {
+        actor,
+        module: "MCP",
+        action: "删除",
+        targetId: id,
+        targetName: name,
+        text: `删除了 MCP「${name}」`,
+      });
+      return json({ ok: true });
+    }
     const before = await readPublicServer(env.DB, id).catch(() => null);
     const removed = await deleteServer(env.DB, id);
     if (!removed.ok) return json({ ok: false, error: removed.error }, removed.status);
@@ -176,6 +551,7 @@ async function refreshOne(request: Request, env: Env, ctx: WaitCtx, id: string):
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
   const gate = await mutationGate(request);
   if (gate) return gate;
+  if (await repoCutoverOn(env, "mcp")) return mcpCutoverError(MCP_REPO_UNSUPPORTED);
   const refreshed = await refreshServerSnapshot(env, ctx, id, null);
   if (refreshed.ok) {
     const name = refreshed.server.title || refreshed.server.name;
