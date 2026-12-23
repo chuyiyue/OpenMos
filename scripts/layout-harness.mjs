@@ -991,14 +991,28 @@ const ASSERT_SCRIPT = String.raw`
   }
   out.offenders = [...offenders.values()].sort((a, b) => b.over - a.over).slice(0, 24);
   // 1b) 左缘越界：可见盒的左缘跑到视口左侧 > 1px，记 -Npx（与右侧同一套口径：
-  //     祖先越界就只记最外层，祖先带 overflow 的盒子由自己裁剪）。
-  //     屏幕外抽屉（.sidebar 未展开、translateX(-100%)）与登录页那种整页居中壳
-  //     不算——后者的左缘等于视口左边，不会触发；抽屉靠右侧判定 <= 0 跳过。
+  //     祖先越界就只记最外层）。
+  //     与右侧不同的一点：.sidebar 为了纵向滚动设了 overflow-y: auto，按 CSS 规范
+  //     另一个轴的 visible 会被算成 auto，于是它被 insideClipper 当成“自己会裁剪
+  //     横向溢出”而整支跳过——账号头像向左溢出的 -6px 就永远报不出来。这里把
+  //     侧栏这个“伪横向裁剪器”摘掉：它只裁纵向，不裁横向（横向溢出会把整个页
+  //     面顶宽，由 scrollWidth 断言兜住）。
+  //     屏幕外抽屉（未展开、translateX(-100%)）靠 rect.right <= 0 跳过。
+  const clippedByLeft = (el) => {
+    let p = el.parentElement;
+    while (p && p !== document.body) {
+      const style = getComputedStyle(p);
+      const sideScrollOnly = p.classList.contains("sidebar") && style.overflowX === "auto" && style.overflowY === "auto";
+      if (style.overflowX !== "visible" && !sideScrollOnly) return true;
+      p = p.parentElement;
+    }
+    return false;
+  };
   const leftOffenders = new Map();
   for (const el of document.querySelectorAll("body *:not(script):not(style):not(link):not(meta):not(title)")) {
     if (el.closest("dialog:not([open])")) continue;
     if (!visible(el)) continue;
-    if (insideClipper(el)) continue;
+    if (clippedByLeft(el)) continue;
     const rect = el.getBoundingClientRect();
     const under = -rect.left;
     if (under <= 1) continue;
