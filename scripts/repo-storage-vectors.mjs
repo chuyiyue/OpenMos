@@ -407,5 +407,46 @@ await ok("前端刷新失败不看漏 4xx，成功也不再只提示「已刷新
   assert.match(fn, /state\.repoSelected = ""/);
 });
 
+// ---------------------------------------------------------------------------
+// 从 B 线（task/repo-storage-empty-repos-ui）吸收的两条断言。原断言假设
+// 「刷新只回安装元数据、repositories 永远为空」，与合并后语义冲突：合并后刷新
+// 必须同时给出 id 与 installation_id（同值）以及真实仓库列表。所以断言改成
+// 对齐合并语义——字段必须齐、值必须一致，并且绝不虚构仓库。
+
+await ok("刷新响应同时给出 id 与 installation_id（同值）、account 与 repositories[]", async () => {
+  // GitHub 会带一堆前端不该依赖的干扰字段；这里只取它该给的。
+  const noisy = { ...installRow(7654321, "chuyiyue"), target_type: "User", app_slug: "openmos-config-sync" };
+  await withGitHub(ghRoutes({ installations: [noisy], repos: { total_count: 1, repositories: [repoRow(4444, "chuyiyue/openmos-config", true)] } }), async () => {
+    const { status, body } = await refreshBody();
+    assert.equal(status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.installations.length, 1);
+    const inst = body.installations[0];
+    // id 与 installation_id 并存且同值：旧前端读 id，新前端读 installation_id。
+    assert.equal(String(inst.id), "7654321", "id 必须保留，兼容旧前端");
+    assert.equal(inst.installation_id, "7654321", "installation_id 就是 GitHub 的安装 id");
+    assert.equal(String(inst.id), inst.installation_id, "两个字段必须同值，否则下拉 value 会出现 undefined");
+    assert.equal(inst.account, "chuyiyue");
+    assert.equal(Array.isArray(inst.repositories), true);
+    assert.equal(inst.repositories.length, 1, "拿到安装之后必须再问一次 /installation/repositories");
+    assert.equal(inst.repositories[0].repo_id, 4444);
+    assert.equal(inst.repositories[0].full_name, "chuyiyue/openmos-config");
+    assert.equal(inst.repositories[0].private, true);
+  });
+});
+
+await ok("刷新响应不会虚构仓库：GitHub 说 0 个就是空数组，不返回 undefined", async () => {
+  // repositories 为 undefined 会让前端把整个安装静默跳过，只剩一个空下拉；
+  // 反过来更糟——凭空造出仓库会让用户点到不存在的目标。
+  await withGitHub(ghRoutes({ installations: [installRow(42, "someone")], repos: { total_count: 0, repositories: [] } }), async () => {
+    const { status, body } = await refreshBody();
+    assert.equal(status, 200);
+    const inst = body.installations[0];
+    assert.deepEqual(inst.repositories, [], "没有授权的仓库就是空数组，不是 undefined");
+    assert.equal(String(inst.id), inst.installation_id);
+    assert.equal(JSON.stringify(inst).includes("ghs_"), false, "响应里不能出现 installation token");
+  });
+});
+
 console.log("repo-storage vectors: " + pass + " passed, " + (total - pass) + " failed");
 if (pass !== total) process.exitCode = 1;

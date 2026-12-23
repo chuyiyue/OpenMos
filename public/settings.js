@@ -1244,20 +1244,23 @@
         installation_id: String(inst.installation_id),
         account: inst.account || "GitHub",
         list_error: typeof inst.list_error === "string" ? inst.list_error : "",
+        // 仓库行原样留下 repo_id/full_name/private/default_branch/owner，
+        // 只丢掉连 id 或全名都没有、选了也绑不上的行。
         repositories: (Array.isArray(inst.repositories) ? inst.repositories : []).filter(function (repo) { return repo && repo.repo_id != null && repo.full_name; })
       };
     });
   }
   function repoPrivateCount() {
     var total = 0;
-    state.repoInstallations.forEach(function (inst) { total += inst.repositories.filter(function (repo) { return repo.private; }).length; });
+    state.repoInstallations.forEach(function (inst) { total += (inst.repositories || []).filter(function (repo) { return repo.private; }).length; });
     return total;
   }
   function repoOptionsHtml() {
     return state.repoInstallations.map(function (inst) {
       // 一个仓库都没读到的安装不留下空分组；原因单独占一行，不和仓库选项混在一起。
-      if (!inst.repositories.length) return inst.list_error ? '<option value="" disabled>' + C.escapeHtml(inst.list_error) + '</option>' : '';
-      var rows = inst.repositories.map(function (repo) {
+      var repos = inst.repositories || [];
+      if (!repos.length) return inst.list_error ? '<option value="" disabled>' + C.escapeHtml(inst.list_error) + '</option>' : '';
+      var rows = repos.map(function (repo) {
         return '<option value="' + C.escapeHtml(inst.installation_id + ":" + repo.repo_id) + '"' + (repo.private ? '' : ' disabled') + '>' + C.escapeHtml(repo.full_name) + (repo.private ? '' : ' · 公开仓库不可用') + '</option>';
       }).join("");
       return '<optgroup label="' + C.escapeHtml(inst.account || "GitHub") + '">' + rows + '</optgroup>';
