@@ -1,0 +1,1161 @@
+#!/usr/bin/env node
+// 全站布局验收 harness。
+//
+// 做的事：起一个本地静态服务伺服 public/，用真实感的 mock 种子数据接管
+// /api/*（不碰后端、不连生产），再用系统 chromium 按 1280 / 768 / 390
+// （可选 1024 / 480）与浅色 / 暗色逐页真渲染截图，并在页面内跑几何断言：
+// 横向溢出、溢出的元素、同排卡片等高、按钮文字不换行溢出、下拉开向与勾选
+// 位置。结果写成 问题清单 JSON + 截图目录。
+//
+// ---- 用法 --------------------------------------------------------------
+//
+// 依赖只有 playwright-core，且不进仓库（仓库仍然没有 package.json）：
+//
+//   npm i --prefix /tmp/layout-harness playwright-core   # 一次性
+//   node scripts/layout-harness.mjs --core /tmp/layout-harness/node_modules/playwright-core
+//
+// 或者复用已有的全局安装：
+//
+//   node scripts/layout-harness.mjs                 # 自动找 PLAYWRIGHT_CORE / /tmp/playwright-core / /tmp/pw
+//   PLAYWRIGHT_CORE=/path/to/playwright-core node scripts/layout-harness.mjs
+//
+// 常用参数（都有默认值）：
+//   --out <dir>        截图与 JSON 输出目录，默认 /tmp/layout-shots（不进仓库）
+//   --widths 1280,768,390,1024,480   默认 1280,768,390
+//   --themes light,dark              默认 light,dark
+//   --pages overview,login,...       默认全部（见 PAGES）
+//   --chromium <path>  浏览器，默认 /usr/bin/chromium
+//   --port <n>         静态服务端口，默认 0（随机）
+//   --only-assert      不截图，只跑断言（CI 用，快）
+//   --keep-open        结束时打印服务地址并等待（手工排查用）
+//
+// 端口是随机的，所以可以并行跑多份；输出目录互相独立即可。
+//
+// ---- 页面清单 ----------------------------------------------------------
+//
+// 每个页面一条，含路径与要覆盖的页签/子层。mock 形状照各页脚本真实读取
+// 的字段拼（agents.js、machines.js、memory-soul.js、mcp-skills.js、
+// agenda/*.js、vault.js、settings.js、index.js、shell.js、common.js），
+// 种子数据里有超长中英混排名称、无空格长串、≥8 条的多条目、空状态与
+// 长令牌。改页面字段时请顺手改这里，否则断言会跑在空数据上。
+//
+// 体积与时间：全套 11 页 × 3 档 × 2 主题 = 66 张图，本机约 2–4 分钟。
+
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
+import { mkdir, writeFile, rm } from "node:fs/promises";
+import { dirname, extname, join, normalize, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, "..");
+const PUBLIC_DIR = join(ROOT, "public");
+
+// ---- 参数 --------------------------------------------------------------
+
+function parseArgs(argv) {
+  const out = { widths: [1280, 768, 390], themes: ["light", "dark"] };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    const next = () => argv[++i];
+    if (arg === "--out") out.out = next();
+    else if (arg === "--widths") out.widths = next().split(",").map(Number).filter((n) => n > 0);
+    else if (arg === "--themes") out.themes = next().split(",").filter((t) => t === "light" || t === "dark");
+    else if (arg === "--pages") out.pages = next().split(",").filter(Boolean);
+    else if (arg === "--chromium") out.chromium = next();
+    else if (arg === "--core") out.core = next();
+    else if (arg === "--port") out.port = Number(next());
+    else if (arg === "--only-assert") out.onlyAssert = true;
+    else if (arg === "--keep-open") out.keepOpen = true;
+    else if (arg === "--probe") out.probe = next();
+    else if (arg === "-h" || arg === "--help") out.help = true;
+    else throw new Error(`未知参数 ${arg}`);
+  }
+  // 默认写到 /tmp：截图体积大且是验收产物，不该落在工作区里被误提交
+  out.out = resolve(out.out || join(tmpdir(), "layout-shots"));
+  out.chromium = out.chromium || process.env.CHROMIUM_PATH || "/usr/bin/chromium";
+  return out;
+}
+
+// ---- 种子数据 ----------------------------------------------------------
+// 时间基于固定基准，保证多次运行截图可比。
+
+const NOW = Date.UTC(2026, 11, 24, 10, 30, 0);
+const MIN = 60 * 1000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+
+const LONG_ZH =
+  "把跨区域同步失败的重试策略、幂等键与审计日志三件事一次拆清楚，并保证每个 Agent 在断网八小时后仍能按顺序回放，不做任何静默丢弃";
+const LONG_NOSPACE = "precheck-rollback-verification-only-without-any-retry-budget-2026-12-24";
+const LONG_TOKEN = "hvm_agt_9f2c4d7e8a6b1c3d5e7f9012a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6";
+const LONG_URL =
+  "https://mcp.internal.openmos.example-corp-with-a-very-long-hostname.internal/mcp/v1/registry/stream?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZ2VuX29yY2giLCJzY29wZSI6InJlYWQgd3JpdGUifQ";
+const LONG_EMAIL = "administrator-with-a-very-long-name@regular-expression-build-pipeline.example.technology";
+const LONG_DOMAIN = "very-long-subdomain-chain-proxy-gateway-edge-compute.internal.example.technology";
+
+function iso(ms) {
+  return new Date(ms).toISOString();
+}
+
+function agentRow(i, overrides) {
+  const base = {
+    id: "agt_orchestrator_primary_" + i,
+    name: "编排 Agent · 北美西部集群 · 第 " + i + " 号副本",
+    status: "active",
+    permissions: {
+      mcp: { read: true, write: true },
+      skills: { read: true, write: false },
+      memory: { read: true, write: true },
+      soul: { read: true, write: false },
+      tasks: { read: true, write: true },
+      calendar: { read: true, write: false },
+      vault: { read: false, write: false },
+      machines: { read: true, write: false },
+      advanced: {},
+    },
+    last_seen_at: NOW - i * 37 * MIN,
+    call_count: 1024 * i + 7,
+    pinned_at: i === 1 ? NOW - DAY : null,
+    group_id: i % 3 === 0 ? "grp_agents_research" : null,
+    avatar_icon: null,
+    avatar_url: null,
+    has_custom_avatar: false,
+  };
+  return { ...base, ...overrides };
+}
+
+const SEED = {
+  "/api/auth/me": () => ({
+    ok: true,
+    username: "royechuyi",
+    avatar_color: "avatar-2",
+    avatar_icon: "star",
+    has_custom_avatar: false,
+  }),
+  "/api/version": () => ({ ok: true, build: "dev" }),
+  "/api/sidebar/agents": () => ({
+    ok: true,
+    agents: [1, 2, 3, 4, 5, 6, 7, 8].map((i) =>
+      agentRow(i, {
+        name: ["编排 主控 · 北美西部", "研究 · 长时任务队列", "值守 · " + LONG_NOSPACE, "档案 · 冷存储同步", "巡检 · 边缘节点", "回归 · 全量重放", "网关 · 出口代理", "记忆 · 向量回填"][i - 1],
+        pinned: i <= 2,
+        status: ["active", "active", "active", "paused", "active", "active", "active", "paused"][i - 1],
+      }),
+    ),
+  }),
+  "/api/overview": () => ({
+    ok: true,
+    stats: {
+      agents: { total: 8, active: 6, disabled: 2 },
+      mcp_servers: { total: 12, active: 10, disabled: 2 },
+      machines: { total: 9, by_kind: { server: 4, cloud: 3, worker: 2 } },
+      tasks: { total: 37, open: 12, done: 25 },
+      memories: 24,
+      souls: 8,
+      calendars: { total: 5, events_next_7d: 19 },
+      vault_entries: 17,
+    },
+    activity: Array.from({ length: 10 }, (_, i) => ({
+      at: NOW - i * 43 * MIN,
+      actor: ["编排 Agent", "研究 Agent", "值守 Agent", LONG_NOSPACE][i % 4],
+      text:
+        i % 3 === 0
+          ? "同步了 " + LONG_ZH.slice(0, 42) + " 的记忆条目"
+          : i % 3 === 1
+            ? "完成一次 MCP 注册表探活，刷新 6 个工具快照"
+            : "把备份目标从 GitHub 仓库切到 WebDAV 网盘，并重新校验凭据",
+    })),
+    alerts: [
+      { kind: "calendar_sync", at: NOW - 3 * HOUR, text: "日历同步连续失败 3 次：" + LONG_DOMAIN },
+      { kind: "backup_failed", at: NOW - 9 * HOUR, text: "备份失败，仓库返回 409 Conflict，路径 /data/snapshots/" + LONG_NOSPACE },
+      { kind: "task_overdue", at: NOW - 2 * DAY, text: "有 3 个待办已逾期超过 48 小时" },
+      { kind: "backup_never", at: NOW - 5 * DAY, text: "还没有成功跑过一次自动备份" },
+      { kind: "registry_probe_failed", at: NOW - 6 * HOUR, text: "MCP 注册表探活失败：" + LONG_URL },
+      { kind: "agent_disabled", at: NOW - 20 * HOUR, text: "有 2 个 Agent 已停用超过 7 天，建议清理" },
+    ],
+  }),
+  "/api/records": (url) => {
+    const limit = Number(url.searchParams.get("limit") || 50);
+    const rows = Array.from({ length: 26 }, (_, i) => ({
+      at: NOW - i * 27 * MIN,
+      module: ["mcp", "calendar", "tasks", "memory", "soul", "machines"][i % 6],
+      module_label: ["MCP 与 Skills", "日历", "任务", "记忆", "Soul", "云计算资源"][i % 6],
+      actor: ["编排 Agent", "研究 Agent", "值守 Agent", LONG_NOSPACE][i % 4],
+      text:
+        i % 2 === 0
+          ? "调用了 search_events 并取回 24 条结果，耗时 412 毫秒"
+          : "写入了记忆条目「" + LONG_ZH.slice(0, 30) + "…」，向量回填排队中",
+    }));
+    return { ok: true, total: 1284, records: rows.slice(0, limit), has_more: limit < 1284 };
+  },
+  "/api/oplog": (url) => {
+    const limit = Number(url.searchParams.get("limit") || 50);
+    const rows = Array.from({ length: 24 }, (_, i) => ({
+      at: NOW - i * 51 * MIN,
+      board: ["agents", "mcp-skills", "machines", "memory-soul", "tasks-calendar", "vault", "settings", "groups"][i % 8],
+      module: ["Agents", "MCP 与 Skills", "云计算资源", "记忆与 Soul", "日程与待办", "保险库", "设置", "分组"][i % 8],
+      action: ["创建", "更新", "删除", "轮换", "导出"][i % 5],
+      text:
+        i % 3 === 0
+          ? "「" + LONG_NOSPACE + "」的权限从只读改为读写"
+          : i % 3 === 1
+            ? "重建了分组顺序，共 7 个分组"
+            : "导出了记忆与 Soul，共 32 个文件，用时 4.8 秒",
+    }));
+    return { ok: true, total: 932, entries: rows.slice(0, limit), has_more: limit < 932 };
+  },
+  "/api/agents": () => ({
+    ok: true,
+    agents: Array.from({ length: 9 }, (_, i) =>
+      agentRow(i + 1, {
+        name: [
+          "编排 主控 · 北美西部",
+          "研究 · 长时任务队列",
+          "值守 · " + LONG_NOSPACE,
+          "档案 · 冷存储同步",
+          "巡检 · 边缘节点",
+          "回归 · 全量重放",
+          "网关 · 出口代理",
+          "记忆 · 向量回填",
+          LONG_EMAIL,
+        ][i],
+        status: ["active", "active", "paused", "active", "active", "paused", "active", "active", "active"][i],
+      }),
+    ),
+  }),
+  "/api/groups": (url) => {
+    const scope = url.searchParams.get("scope") || "";
+    const base = [
+      { id: "grp_agents_research", name: "研究与长周期任务" },
+      { id: "grp_agents_edge", name: "边缘与出口" },
+      { id: "grp_agents_archive", name: "档案与冷存储 " + LONG_ZH.slice(0, 12) },
+      { id: "grp_agents_empty", name: "还没有成员的分组" },
+    ];
+    const map = {
+      agent: base,
+      machines: [{ id: "grp_machines_cn", name: "国内节点" }, { id: "grp_machines_os", name: "海外节点" }],
+      mcp: [{ id: "grp_mcp_official", name: "官方注册表" }],
+    };
+    const list = scope === "mcp" ? map.mcp : scope === "machines" ? map.machines : base;
+    return { ok: true, groups: list.map((g) => ({ ...g, member_count: scope === "mcp" ? 4 : 3 })) };
+  },
+  "/api/extras/apps": () => ({
+    ok: true,
+    apps: Array.from({ length: 4 }, (_, i) => ({
+      id: "ext_app_" + i,
+      name: ["内部报表导出器", "桌面快捷指令", LONG_NOSPACE, "监控告警转发"][i],
+      base_url: [LONG_URL, "https://api.internal/export", "https://hooks.example/notify", "https://metrics.internal"][i],
+      auth_note: "Bearer " + LONG_TOKEN.slice(0, 48),
+      status: i === 2 ? "disabled" : "active",
+      note: "给运维台用",
+      created_at: NOW - (i + 2) * DAY,
+    })),
+  }),
+  "/api/oauth/apps": () => ({
+    ok: true,
+    apps: Array.from({ length: 3 }, (_, i) => ({
+      id: "oauth_app_" + i,
+      client_id: "omc_" + LONG_NOSPACE + "_" + i,
+      name: ["Claude Desktop", "Raycast 扩展", "自建 CLI " + LONG_ZH.slice(0, 8)][i],
+      status: i === 1 ? "revoked" : "active",
+      permissions: { mcp: { read: true, write: true }, memory: { read: true, write: false } },
+      created_at: NOW - (i + 3) * DAY,
+      last_used_at: NOW - i * 5 * HOUR,
+    })),
+  }),
+  "/api/machines": () => ({
+    ok: true,
+    machines: [
+      ...Array.from({ length: 4 }, (_, i) => ({
+        id: "mach_srv_" + i,
+        kind: "server",
+        name: ["上海-01", "新加坡-02", "法兰克福-03", "俄勒冈-04"][i],
+        note: ["主控节点 · " + LONG_ZH.slice(0, 16), "备份节点", LONG_NOSPACE, "边缘探针"][i],
+        hostname: ["openmos-sh-01.internal", "openmos-sg-02.internal", LONG_DOMAIN, "openmos-us-04.internal"][i],
+        ip: ["10.16.32." + (11 + i), "10.24.8." + (21 + i), "172.16.4." + (31 + i), "10.8.0." + (41 + i)][i],
+        status: ["running", "running", "paused", "error"][i],
+        os: ["Debian 12", "Ubuntu 24.04", "Alpine 3.20", "Debian 12"][i],
+        spec: ["4 核 / 8 GB / 120 GB", "2 核 / 4 GB / 60 GB", "8 核 / 16 GB / 320 GB", "2 核 / 2 GB / 40 GB"][i],
+        region: ["shanghai", "singapore", "frankfurt", "oregon"][i],
+        ssh_port: 22,
+        ssh_user: "root",
+        has_ssh_secret: true,
+        connection_id: null,
+        group_id: i < 2 ? "grp_machines_cn" : "grp_machines_os",
+        probe_at: NOW - i * 12 * MIN,
+        updated_at: NOW - i * DAY,
+      })),
+      ...Array.from({ length: 3 }, (_, i) => ({
+        id: "mach_cloud_" + i,
+        kind: "cloud",
+        name: ["hk-proxy-01", "jp-relay-02", "us-west-builder-03"][i],
+        note: "",
+        hostname: ["hk-proxy-01", "jp-relay-02", "us-west-builder-03"][i],
+        ip: "203.0.113." + (11 + i),
+        status: ["running", "stopped", "running"][i],
+        os: "Debian 12",
+        spec: "1 核 / 1 GB / 20 GB",
+        region: ["hong kong", "tokyo", "United States"][i],
+        connection_id: "conn_cloud_" + (i % 2),
+        group_id: "grp_machines_os",
+        updated_at: NOW - i * 3 * HOUR,
+      })),
+      ...Array.from({ length: 2 }, (_, i) => ({
+        id: "mach_worker_" + i,
+        kind: "worker",
+        name: ["openmos-edge", "openmos-vercel-dashboard"][i],
+        platform: i === 0 ? "cloudflare" : "vercel",
+        description: i === 0 ? "边缘函数与 D1 绑定" : LONG_ZH.slice(0, 28),
+        status: "running",
+        cf_account_id: "cf_" + LONG_NOSPACE,
+        team_id: i === 1 ? "team_" + LONG_NOSPACE : null,
+        has_api_token: true,
+        group_id: null,
+        stats: { workers: 12, requests: 184320, d1: 3, zones: 4, projects: 9, vdomains: 21, deploy: NOW - 4 * HOUR },
+        updated_at: NOW - i * 6 * HOUR,
+      })),
+    ],
+  }),
+  "/api/machines/providers": () => ({
+    ok: true,
+    connections: [
+      { id: "conn_cloud_0", name: "阿里云 · 华东", provider: "aliyun", status: "ok", account: LONG_EMAIL, updated_at: NOW - DAY },
+      { id: "conn_cloud_1", name: "AWS · 俄勒冈", provider: "aws", status: "error", account: "AKIA" + LONG_NOSPACE, updated_at: NOW - 2 * DAY },
+    ],
+  }),
+  "/api/misub": () => ({
+    ok: true,
+    connections: [
+      { id: "misub_1", name: "主订阅", status: "ok", updated_at: NOW - 2 * HOUR },
+      { id: "misub_2", name: LONG_NOSPACE, status: "error", updated_at: NOW - 3 * DAY },
+    ],
+    nodes: Array.from({ length: 8 }, (_, i) => ({
+      name: "节点 " + (i + 1) + " · " + ["香港", "东京", "新加坡", "洛杉矶"][i % 4],
+      type: ["ss", "vmess", "trojan", "vless"][i % 4],
+      remark: i === 0 ? LONG_NOSPACE : "",
+      used: 1024 * 1024 * (300 + i * 120),
+      total: 1024 * 1024 * 1024,
+    })),
+  }),
+  "/api/memory": () => ({
+    ok: true,
+    memories: Array.from({ length: 9 }, (_, i) => ({
+      id: "mem_" + i,
+      title: ["部署口径", "回滚步骤", "凭据轮换节奏", "导出限制", "日历时区约定", "会话清理", "备份目标", "长名字条目 " + LONG_ZH.slice(0, 20), "边界情况"][i],
+      content: LONG_ZH + "。" + LONG_ZH,
+      ai_summary: i % 2 === 0 ? LONG_ZH + "。" + LONG_ZH.slice(0, 40) : "",
+      scope: ["global", "agent", "vault"][i % 3],
+      source: ["human", "ai"][i % 2],
+      weight: 100 - i * 7,
+      pinned: i < 2,
+      tags: [["部署", "回滚"], ["凭据"], ["日历", "时区", LONG_NOSPACE], []][i % 4],
+      updated_at: NOW - i * 7 * HOUR,
+    })),
+  }),
+  "/api/memory/proposals": () => ({
+    ok: true,
+    proposals: Array.from({ length: 3 }, (_, i) => ({
+      id: "prop_" + i,
+      kind: "merge",
+      title: ["合并两条重复的部署口径记忆", "给 6 条记忆补标签", "把过期凭据记忆归档"][i],
+      reason: LONG_ZH.slice(0, 50),
+      created_at: NOW - (i + 1) * 5 * HOUR,
+      items: [{ id: "mem_" + i }, { id: "mem_" + (i + 1) }],
+    })),
+  }),
+  "/api/repo-storage/status": () => ({ ok: true, status: "ready", repository: "chuyiyue/openmos-data" }),
+  "/api/soul": () => ({
+    ok: true,
+    souls: Array.from({ length: 7 }, (_, i) => ({
+      id: "soul_" + i,
+      agent_name: ["编排 Agent", "研究 Agent", "值守 Agent", LONG_NOSPACE, "巡检 Agent", "回归 Agent", "网关 Agent"][i],
+      version: 12 - i,
+      status: i % 3 === 0 ? "active" : i % 3 === 1 ? "pending" : "paused",
+      content: LONG_ZH,
+      updated_at: NOW - i * 9 * HOUR,
+    })),
+  }),
+  "/api/mcp-servers": () => ({
+    ok: true,
+    servers: Array.from({ length: 6 }, (_, i) => ({
+      id: "mcp_" + i,
+      name: ["filesystem", "calendar", "vault-bridge", LONG_NOSPACE, "tokens-ci", "notion-mirror"][i],
+      title: ["本地文件系统", "日历聚合", "保险库桥接", "超长名字的服务端 " + LONG_ZH.slice(0, 14), "tokens.ci 用量", "Notion 镜像"][i],
+      version: 3 - (i % 3),
+      description: LONG_ZH.slice(0, 60),
+      endpoint_url: i % 2 === 0 ? LONG_URL : "https://mcp.internal/" + i + "/mcp",
+      transport: ["http", "sse", "stdio"][i % 3],
+      auth_type: ["none", "bearer", "header"][i % 3],
+      status: i === 4 ? "disabled" : "active",
+      category: "general",
+      group_id: i < 2 ? "grp_mcp_official" : null,
+      snapshot_status: ["fresh", "none", "stale"][i % 3],
+      snapshot_at: NOW - i * 4 * HOUR,
+      snapshot: { tools: Array.from({ length: 4 }, (_, t) => ({ name: "tool_" + t, description: LONG_ZH.slice(0, 40) })) },
+      ttl_seconds: 86400,
+      tags: ["官方", i % 2 ? "只读" : "读写"],
+    })),
+  }),
+  "/api/mcp-audit": () => ({
+    ok: true,
+    audit: Array.from({ length: 5 }, (_, i) => ({
+      server_id: "mcp_" + (i % 3),
+      agent_name: "编排 Agent",
+      created_at: NOW - i * 3 * HOUR,
+    })),
+  }),
+  "/api/extras/skills": () => ({
+    ok: true,
+    skills: Array.from({ length: 5 }, (_, i) => ({
+      id: "skill_" + i,
+      name: ["web-search", "wrangler-deploy", "vault-read", LONG_NOSPACE, "calendar-write"][i],
+      version: "1." + i + ".0",
+      source: ["官方注册表", "自建", "官方注册表"][i % 3],
+      used_by: ["编排、研究、值守", LONG_NOSPACE, "网关"][i % 3],
+      status: i === 2 ? "disabled" : "enabled",
+      group_id: i < 2 ? "grp_mcp_official" : null,
+      description: LONG_ZH.slice(0, 48),
+      content: LONG_ZH,
+    })),
+  }),
+  "/api/extras/apis": () => ({
+    ok: true,
+    apis: Array.from({ length: 5 }, (_, i) => ({
+      id: "api_" + i,
+      name: ["tokens.ci", "cloudmail", "repo-storage", LONG_NOSPACE, "metrics"][i],
+      base_url: i === 3 ? LONG_URL : "https://api" + i + ".internal/v1",
+      auth_note: "Authorization: Bearer " + LONG_TOKEN.slice(0, 40),
+      status: i === 2 ? "disabled" : "active",
+      note: LONG_ZH.slice(0, 30),
+      group_id: null,
+      created_at: NOW - i * DAY,
+    })),
+  }),
+  "/api/agenda/sources": () => ({
+    ok: true,
+    sources: [
+      { collection_id: "col_gcal", collection_name: "Google 日历", account_label: "royechuyi@gmail.com", color: "#CC785C", enabled: true },
+      { collection_id: "col_dida", collection_name: "滴答清单 · 工作", account_label: "work", color: "#5E7F3B", enabled: true },
+      { collection_id: "col_outlook", collection_name: "Outlook 日历 " + LONG_ZH.slice(0, 10), account_label: LONG_EMAIL, color: "#4F6D8A", enabled: true },
+    ],
+  }),
+  "/api/agenda/accounts": () => ({
+    ok: true,
+    accounts: [
+      { id: "acc_gcal", kind: "google", label: "royechuyi@gmail.com", enabled: 1, status: "ok" },
+      { id: "acc_dida", kind: "dida365", label: "work", enabled: 1, status: "ok" },
+      { id: "acc_outlook", kind: "outlook", label: LONG_EMAIL, enabled: 0, status: "error" },
+    ],
+  }),
+  "/api/agenda/settings": () => ({
+    ok: true,
+    settings: { default_tz: "Asia/Shanghai", default_reminder_minutes: 10, week_start: 1 },
+  }),
+  "/api/agenda/pins": () => ({
+    ok: true,
+    pins: Array.from({ length: 3 }, (_, i) => ({
+      pin_id: "pin_" + i,
+      item_kind: "event",
+      item_id: "evt_" + i,
+      label: ["项目发布日", "季度复盘", LONG_ZH.slice(0, 10)][i],
+      state: i === 2 ? "invalid" : "counting",
+      days: i === 0 ? 0 : 12 - i * 4,
+      countdown_mode: "days",
+      next_at: NOW + (12 - i * 4) * DAY,
+      item: { title: ["项目发布日", "季度复盘", LONG_ZH.slice(0, 10)][i], all_day: true, start_date: "2026-12-24", source: { account_label: "royechuyi@gmail.com", collection_name: "Google 日历" } },
+    })),
+  }),
+  "/api/agenda/events": (url) => {
+    const from = Number(url.searchParams.get("from") || 0);
+    const limit = Number(url.searchParams.get("limit") || 100);
+    const spanning = url.searchParams.get("limit") === "200";
+    const count = spanning ? 14 : 6;
+    const items = Array.from({ length: count }, (_, i) => ({
+      id: "evt_" + (spanning ? 100 + i : i),
+      kind: "event",
+      title: [
+        "周会 · 同步进度与风险",
+        LONG_ZH.slice(0, 26),
+        "客户回访 " + (i + 1),
+        LONG_NOSPACE,
+        "发布窗口",
+        "夜间批处理",
+      ][i % 6],
+      start: Math.max(from, NOW) + i * 5 * HOUR,
+      end: Math.max(from, NOW) + i * 5 * HOUR + HOUR,
+      all_day: i % 5 === 4,
+      status: i % 7 === 3 ? "tentative" : "confirmed",
+      location: i % 3 === 0 ? "线上会议 · " + LONG_DOMAIN : "",
+      source: { account_label: "royechuyi@gmail.com", collection_name: "Google 日历" },
+      collection_id: "col_gcal",
+      stale: i === 5,
+      last_synced_at: NOW - HOUR,
+      remote_url: LONG_URL,
+      note: i === 1 ? LONG_ZH : "",
+    }));
+    return { ok: true, items: items.slice(0, limit), next_cursor: null };
+  },
+  "/api/agenda/todos": () => ({
+    ok: true,
+    items: Array.from({ length: 8 }, (_, i) => ({
+      id: "todo_" + i,
+      kind: "todo",
+      title: ["补齐备份校验", LONG_ZH.slice(0, 22), "更新接入文档", LONG_NOSPACE, "轮换令牌", "整理告警", "核对账单", "清理会话"][i],
+      status: i % 3 === 0 ? "completed" : "needs_action",
+      due_at: NOW - (i - 2) * 6 * HOUR,
+      due_date: "2026-12-2" + (i % 9),
+      source: { account_label: "work", collection_name: "滴答清单 · 工作" },
+      collection_id: "col_dida",
+      stale: false,
+    })),
+    next_cursor: null,
+  }),
+  "/api/agenda/feeds": () => ({
+    ok: true,
+    feeds: Array.from({ length: 3 }, (_, i) => ({
+      id: "feed_" + i,
+      label: ["工作台订阅", "手机订阅 · " + LONG_ZH.slice(0, 10), LONG_NOSPACE][i],
+      url: "https://openmos.example/api/agenda/feeds/" + LONG_NOSPACE + i + ".ics",
+      collections: [["col_gcal", "col_dida"], ["col_outlook"], []][i],
+      mode: ["full", "busy", "no_notes"][i],
+      include_todos: i !== 1,
+      last_used_at: i === 2 ? 0 : NOW - i * 5 * HOUR,
+      revoked: i === 2,
+    })),
+  }),
+  "/api/agenda/reminders": () => ({
+    ok: true,
+    rules: Array.from({ length: 4 }, (_, i) => ({
+      id: "rule_" + i,
+      scope: ["global", "source", "item", "global"][i],
+      minutes_before: [10, 30, 60, 1440][i],
+      enabled: i === 3 ? 0 : 1,
+      channel_id: "chan_" + (i % 2),
+      label: ["默认提前 10 分钟", "日历来源提前 30 分钟", LONG_ZH.slice(0, 10), "隔天提醒"][i],
+    })),
+    channels: [
+      { id: "chan_0", kind: "webhook", label: "企业微信机器人", enabled: 1, target: LONG_URL },
+      { id: "chan_1", kind: "email", label: LONG_EMAIL, enabled: 0, target: LONG_EMAIL },
+    ],
+    jobs: Array.from({ length: 3 }, (_, i) => ({ id: "job_" + i, at: NOW + i * HOUR, status: "queued" })),
+  }),
+  "/api/agenda/legacy": () => ({ ok: true, legacy: { calendars: 3, events: 128, tasks: 46 } }),
+  "/api/agenda/legacy/events": () => ({
+    ok: true,
+    events: Array.from({ length: 6 }, (_, i) => ({ id: "old_evt_" + i, title: "旧日程 " + (i + 1) + " · " + LONG_ZH.slice(0, 16), start: NOW - i * DAY })),
+  }),
+  "/api/agenda/legacy/tasks": () => ({
+    ok: true,
+    tasks: Array.from({ length: 6 }, (_, i) => ({ id: "old_task_" + i, title: "旧任务 " + (i + 1) + " · " + LONG_ZH.slice(0, 16), status: i % 2 ? "done" : "open" })),
+  }),
+  "/api/agenda/channels": () => ({ ok: true, channels: [{ id: "chan_0", kind: "webhook", label: "企业微信机器人", enabled: 1 }] }),
+  "/api/vault/entries": () => ({
+    ok: true,
+    entries: Array.from({ length: 9 }, (_, i) => ({
+      id: "entry_" + i,
+      name: ["GitHub 备份仓库", "Cloudflare API", "阿里云主账号", LONG_NOSPACE, "WebDAV 网盘", "Stripe 测试密钥", "Notion 集成", LONG_EMAIL, "自建 Gitea"][i],
+      url: i === 3 ? LONG_URL : "https://" + ["github.com", "dash.cloudflare.com", "account.aliyun.com", "", "dav.example.com", "dashboard.stripe.com", "notion.so", "", "git.internal"][i],
+      username: ["chuyiyue", LONG_EMAIL, "root@" + LONG_DOMAIN, "svc-account", "backup", "sk_test_" + LONG_NOSPACE, "notion-owner", "readonly", "admin"][i],
+      has_password: true,
+      note: i === 2 ? LONG_ZH.slice(0, 40) : "",
+      group_id: i < 4 ? "vgrp_cloud" : null,
+      updated_at: NOW - i * 11 * HOUR,
+    })),
+  }),
+  "/api/vault/gateways": () => ({
+    ok: true,
+    gateways: Array.from({ length: 3 }, (_, i) => ({
+      id: "gw_" + i,
+      name: ["主网关 · 官方转发", "自建网关 " + LONG_NOSPACE, "备用网关"][i],
+      base_url: i === 1 ? LONG_URL : "https://gw" + i + ".internal/v1",
+      status: i === 2 ? "disabled" : "active",
+      group_id: i === 0 ? "vgrp_cloud" : null,
+      has_key: true,
+      updated_at: NOW - i * 2 * DAY,
+    })),
+  }),
+  "/api/vault/groups": () => ({
+    ok: true,
+    groups: [
+      { id: "vgrp_cloud", name: "云服务账号" },
+      { id: "vgrp_dev", name: "开发与仓库 " + LONG_ZH.slice(0, 8) },
+    ],
+  }),
+  "/api/vault/gateway-usage": () => ({
+    ok: true,
+    username: "royechuyi",
+    stats: { requests: 184320, tokens_in: 12800000, tokens_out: 3200000, cost: 42.5 },
+    daily: Array.from({ length: 14 }, (_, i) => ({ date: "2026-12-" + String(i + 10).padStart(2, "0"), requests: 8000 + i * 640 })),
+    models: [
+      { model: "claude-sonnet-4.5-with-an-extremely-long-identifier-for-testing", requests: 120000, tokens: 9400000 },
+      { model: "gpt-5.1-mini", requests: 42000, tokens: 1800000 },
+      { model: "mistral-large-3", requests: 12320, tokens: 900000 },
+    ],
+  }),
+  "/api/vault/totp": () => ({
+    ok: true,
+    items: Array.from({ length: 9 }, (_, i) => ({
+      id: "totp_" + i,
+      issuer: ["GitHub", "Cloudflare", LONG_NOSPACE, "阿里云", "AWS", "Notion", "Stripe", "自建 Gitea", "Vercel"][i],
+      account: ["chuyiyue", LONG_EMAIL, "ops", "root", "backup", "notion-owner", "finance", "admin", "royechuyi"][i],
+      period: 30,
+      digits: 6,
+      algorithm: "SHA1",
+      tags: i % 3 === 0 ? ["工作", "重要"] : [],
+    })),
+    codes: {},
+  }),
+  "/api/vault/totp/codes": () => ({ ok: true, codes: [] }),
+  "/api/account/profile": () => ({
+    ok: true,
+    profile_username: "royechuyi",
+    avatar_color: "avatar-2",
+    avatar_icon: "star",
+    has_custom_avatar: false,
+  }),
+  "/api/account/totp": () => ({ ok: true, enabled: false, recovery_left: 8 }),
+  "/api/account/github": () => ({ ok: true, bound: true, login: "chuyiyue", bound_at: NOW - 30 * DAY }),
+  "/api/account/sessions": () => ({
+    ok: true,
+    sessions: Array.from({ length: 6 }, (_, i) => ({
+      id: "sess_" + i,
+      current: i === 0,
+      created_at: NOW - i * DAY,
+      last_seen_at: NOW - i * HOUR,
+      ip: "203.0.113." + (20 + i),
+      user_agent:
+        i === 0
+          ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36"
+          : "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1",
+    })),
+  }),
+  "/api/system/info": () => ({
+    ok: true,
+    version: "1.4.0",
+    build_commit: "789f17f",
+    database_name: "hivemos",
+    domain: LONG_DOMAIN,
+    mcp_tools: 24,
+    counts: { agents: 8, mcp_servers: 12, memories: 24, souls: 8, tasks: 37, calendars: 5, events: 128, machines: 9, vault_entries: 17 },
+    cron: { interval_hours: 1, schedule: "0 * * * *", last_run_at: NOW - 12 * MIN, active: true },
+  }),
+  "/api/settings": () => ({
+    ok: true,
+    settings: { cron_interval_hours: 6, sidebar_pin_limit: 8 },
+  }),
+  "/api/backup": () => ({
+    ok: true,
+    schedule: { enabled: true, target: "github", interval_hours: 24, next_due_at: NOW + 9 * HOUR },
+    last_run_at: NOW - 15 * HOUR,
+    last_result: "ok",
+    targets: {
+      github: { enabled: true, owner: "chuyiyue", repo: "openmos-backup", branch: "main", path_prefix: "data/snapshots", visibility: "private", last_run_at: NOW - 15 * HOUR },
+      webdav: { enabled: false, base_url: LONG_URL, username: LONG_EMAIL, remote_dir: "openmos/" + LONG_NOSPACE },
+    },
+    interval_hours: 24,
+    next_due_at: NOW + 9 * HOUR,
+  }),
+  "/api/v1/auth/config": () => ({ ok: true, github_enabled: true }),
+  "/api/agenda/p0d/flag": () => ({ ok: true, enabled: true }),
+};
+
+// 所有未列出的 GET 回一个可用的空壳；写请求回 ok，方便走查时点按钮。
+const FALLBACK = {
+  entries: [], records: [], groups: [], agents: [], machines: [], servers: [], apps: [], skills: [], apis: [],
+  memories: [], proposals: [], souls: [], pins: [], items: [], feeds: [], rules: [], channels: [], jobs: [],
+  sessions: [], gateways: [], connections: [], audit: [], targets: {}, settings: {}, counts: {},
+};
+
+// ---- 静态服务 + mock ---------------------------------------------------
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".woff2": "font/woff2",
+  ".ico": "image/x-icon",
+  ".txt": "text/plain; charset=utf-8",
+};
+
+function isBlank(value) {
+  return value === null || value === undefined || value === "" ||
+    (Array.isArray(value) && value.length === 0) ||
+    (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0);
+}
+
+// 深补空字段：让未单独写种子的接口也能拿到页面脚本期待的键。
+function backfill(value, depth = 0) {
+  if (depth > 3 || !value || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((entry) => backfill(entry, depth + 1));
+  const out = { ...value };
+  for (const [key, shell] of Object.entries(FALLBACK)) {
+    if (isBlank(out[key])) out[key] = JSON.parse(JSON.stringify(shell));
+  }
+  return out;
+}
+
+function seedFor(pathname, url) {
+  const handler = SEED[pathname];
+  if (handler) return { status: 200, text: JSON.stringify(handler(url)) };
+  if (/^\/api\/(vault\/)?reveal$|reveal-tokens$|rotate$/.test(pathname)) {
+    return { status: 200, text: JSON.stringify({ ok: true, reveal: { value: LONG_TOKEN, kind: "token" }, token: LONG_TOKEN }) };
+  }
+  if (/^\/api\/soul\/[^/]+\/versions/.test(pathname)) {
+    return { status: 200, text: JSON.stringify({ ok: true, versions: [], soul: { id: pathname.split("/")[3], agent_name: "编排 Agent", version: 12, content: LONG_ZH } }) };
+  }
+  if (/^\/api\/soul\/[^/]+$/.test(pathname)) {
+    return { status: 200, text: JSON.stringify({ ok: true, soul: { id: pathname.split("/").pop(), agent_name: "编排 Agent", version: 12, content: LONG_ZH, updated_at: NOW } }) };
+  }
+  if (/^\/api\/agenda\/items\//.test(pathname)) {
+    return {
+      status: 200,
+      text: JSON.stringify({
+        ok: true,
+        item: {
+          id: pathname.split("/").pop(),
+          kind: "event",
+          title: LONG_ZH.slice(0, 30),
+          start: NOW + HOUR,
+          end: NOW + 2 * HOUR,
+          status: "confirmed",
+          location: "线上会议 · " + LONG_DOMAIN,
+          note: LONG_ZH,
+          remote_url: LONG_URL,
+          source: { account_label: "royechuyi@gmail.com", collection_name: "Google 日历" },
+          last_synced_at: NOW - HOUR,
+        },
+      }),
+    };
+  }
+  if (pathname.startsWith("/api/")) {
+    return { status: 200, text: JSON.stringify(backfill({ ok: true })) };
+  }
+  return null;
+}
+
+function startServer(port) {
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const pathname = url.pathname.replace(/\/+$/, "") || "/";
+    // OAuth 授权页是服务端渲染的，这里按 src/oauth-http.ts 的 pageShell 结构
+    // 复刻一份最小可用页面（样式表与脚本仍走真实静态资源）。
+    if (pathname === "/oauth/authorize") {
+      const body = await readFile(join(HERE, "layout-harness-oauth.html"), "utf8").catch(() => "");
+      const payload = {
+        client: { id: "omc_demo", name: "Claude Desktop", host: "claude.ai" },
+        params: {
+          client_id: "omc_demo",
+          redirect_uri: "https://claude.ai/cb",
+          state: "xyz",
+          code_challenge: "a".repeat(43),
+          code_challenge_method: "S256",
+        },
+        appName: "Claude Desktop",
+        domains: ["mcp", "skills", "api", "memory", "soul", "tasks", "calendar", "vault", "machines"].map((key) => ({ key })),
+        advanced: ["agents_other", "soul_other", "totp"].map((key) => ({ key })),
+      };
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      res.end(body.replace("/*__PAYLOAD__*/null", JSON.stringify(payload)));
+      return;
+    }
+    if (pathname.startsWith("/api/") || pathname === "/mcp") {
+      const seeded = req.method === "GET" || req.method === "HEAD" ? seedFor(pathname, url) : { status: 200, text: JSON.stringify(backfill({ ok: true })) };
+      const answer = seeded || { status: 200, text: JSON.stringify(backfill({ ok: true })) };
+      res.writeHead(answer.status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+      res.end(req.method === "HEAD" ? undefined : answer.text);
+      return;
+    }
+    // 静态资源：目录名或无扩展名的页面路径走 html_handling: auto-trailing-slash
+    let filePath = join(PUBLIC_DIR, normalize(pathname).replace(/^(\.\.[/\\])+/, ""));
+    if (pathname === "/" || pathname.endsWith("/")) filePath = join(filePath, "index.html");
+    if (!extname(filePath) && existsSync(filePath + ".html")) filePath += ".html";
+    try {
+      const data = await readFile(filePath);
+      res.writeHead(200, {
+        "content-type": MIME[extname(filePath)] || "application/octet-stream",
+        "cache-control": "no-store",
+      });
+      res.end(data);
+    } catch {
+      const notFound = await readFile(join(PUBLIC_DIR, "404.html")).catch(() => null);
+      res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
+      res.end(notFound || "not found");
+    }
+  });
+  return new Promise((done) => server.listen(port || 0, "127.0.0.1", () => done(server)));
+}
+
+// ---- 页面清单 ----------------------------------------------------------
+// tab：页签（.page-tab 的 data-tab 或文本），点击后才截。
+// sub：保险库子层这类二级切换。
+// prepare：截前额外动作（开弹窗、开菜单、开抽屉）。
+
+const PAGES = [
+  { name: "overview", path: "/" },
+  { name: "overview-calls", path: "/#calls" },
+  { name: "overview-oplog", path: "/#oplog" },
+  { name: "agents", path: "/agents.html" },
+  { name: "agents-apps", path: "/agents.html#apps" },
+  { name: "machines", path: "/machines.html" },
+  { name: "machines-hosts", path: "/machines.html#hosts" },
+  { name: "machines-edge", path: "/machines.html#edge" },
+  { name: "memory", path: "/memory-soul.html" },
+  { name: "soul", path: "/memory-soul.html#soul" },
+  { name: "mcp", path: "/mcp-skills.html" },
+  { name: "mcp-skills", path: "/mcp-skills.html#skills" },
+  { name: "mcp-apis", path: "/mcp-skills.html#api" },
+  { name: "agenda", path: "/agenda.html" },
+  { name: "agenda-calendar", path: "/agenda.html#calendar" },
+  { name: "agenda-todos", path: "/agenda.html#todos" },
+  { name: "agenda-sources", path: "/agenda.html#sources" },
+  { name: "agenda-history", path: "/agenda.html#history" },
+  { name: "vault", path: "/vault.html" },
+  { name: "vault-totp", path: "/vault.html#totp" },
+  { name: "vault-gateway", path: "/vault.html#gateway" },
+  { name: "settings", path: "/settings.html" },
+  { name: "login", path: "/login.html" },
+  { name: "notfound", path: "/this-page-does-not-exist" },
+  { name: "oauth", path: "/oauth/authorize?client_id=omc_demo" },
+];
+
+// ---- 页面内断言 --------------------------------------------------------
+
+const ASSERT_SCRIPT = String.raw`
+(() => {
+  const out = { docWidth: 0, clientWidth: 0, overflowX: 0, offenders: [], groups: [], buttonOverflow: [], clippedText: [], menus: [] };
+  const root = document.documentElement;
+  out.docWidth = Math.round(root.scrollWidth);
+  out.clientWidth = Math.round(root.clientWidth);
+  out.overflowX = Math.max(0, out.docWidth - out.clientWidth);
+  const vw = root.clientWidth;
+  const visible = (el) => {
+    const style = getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0.5 && rect.height > 0.5;
+  };
+  // 祖先带 overflow-x 滚动/裁剪的盒子自己会处理横向溢出（设置页手机导航条、代码块等），
+  // 它们和它们的子元素不参与“越界”判定
+  const insideClipper = (el) => {
+    let p = el.parentElement;
+    while (p && p !== document.body) {
+      const style = getComputedStyle(p);
+      if (style.overflowX !== "visible") return true;
+      p = p.parentElement;
+    }
+    return false;
+  };
+  const describe = (el) => {
+    const cls = String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || "")
+      .trim().split(/\s+/).filter(Boolean).slice(0, 4).join(".");
+    const text = (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 24);
+    return el.tagName.toLowerCase() + (cls ? "." + cls : "") + (el.id ? "#" + el.id : "") + (text ? "[" + text + "]" : "");
+  };
+  // 1) 越界元素：右缘超出视口 > 1px 的可见盒（只记最外层：祖先越界就跳过子节点，
+  //    并跳过自带滚动条的盒子——那是内容滚动，不是布局错位）
+  const offenders = new Map();
+  for (const el of document.querySelectorAll("body *:not(script):not(style):not(link):not(meta):not(title)")) {
+    if (el.closest("dialog:not([open])")) continue;
+    if (!visible(el)) continue;
+    if (insideClipper(el)) continue;
+    const rect = el.getBoundingClientRect();
+    const over = rect.right - vw;
+    if (over <= 1) continue;
+    if (rect.right <= 0) continue;
+    let parentOver = false;
+    let p = el.parentElement;
+    while (p && p !== document.body) {
+      const pr = p.getBoundingClientRect();
+      if (pr.right - vw > 1) { parentOver = true; break; }
+      p = p.parentElement;
+    }
+    if (parentOver) continue;
+    const key = describe(el);
+    const prev = offenders.get(key);
+    if (!prev || prev.over < over) offenders.set(key, { selector: key, over: Math.round(over), text: (el.textContent || "").trim().slice(0, 40) });
+  }
+  out.offenders = [...offenders.values()].sort((a, b) => b.over - a.over).slice(0, 24);
+  // 2) 同排卡片等高：按 top 升序扫描，和当前行首 top 相差超过 8px 视为换行
+  for (const list of document.querySelectorAll(".card-grid, .stat-grid, .list, .totp-grid, .card-actions, .add-bar, .page-head-actions, .manage-actions")) {
+    if (!visible(list)) continue;
+    const kids = [...list.children].filter(visible);
+    if (kids.length < 2) continue;
+    // 按 top 升序扫描：和当前行首 top 相差超过 8px 就换行
+    const sorted = kids
+      .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+      .sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
+    const rows = [];
+    let current = null;
+    for (const item of sorted) {
+      if (!current || Math.abs(item.rect.top - current.top) > 8) {
+        current = { top: Math.round(item.rect.top), items: [] };
+        rows.push(current);
+      }
+      current.items.push(item.el);
+    }
+    for (const { items: row } of rows) {
+      if (row.length < 2) continue;
+      const heights = row.map((n) => Math.round(n.offsetHeight));
+      const min = Math.min(...heights);
+      const max = Math.max(...heights);
+      if (max - min > 1) {
+        out.groups.push({ selector: describe(list), row: row.length, heights, diff: max - min });
+      }
+    }
+  }
+  out.groups = out.groups.slice(0, 16);
+  // 3) 文字溢出：可滚动盒子里实际内容宽超过内容盒即为截断/溢出。
+  //    带 overflow: hidden 且没有 text-overflow: ellipsis 的按钮算“文字截断
+  //    无省略号”，单独标红；其余（省略号、滚动容器）只记录不判定失败。
+  const clipped = (el) => {
+    const over = el.scrollWidth - el.clientWidth;
+    if (over <= 1) return null;
+    const style = getComputedStyle(el);
+    const hides = style.overflowX === "hidden" || style.overflowX === "clip";
+    const ellipsis = style.textOverflow === "ellipsis";
+    return { over: Math.round(over), hides, ellipsis };
+  };
+  for (const btn of document.querySelectorAll("button, a.button, .page-tab, .segment, .guide-tab, .cs-btn, .tag, .badge")) {
+    if (!visible(btn)) continue;
+    const found = clipped(btn);
+    if (!found) continue;
+    out.buttonOverflow.push({
+      selector: describe(btn),
+      over: found.over,
+      truncation: found.hides && !found.ellipsis,
+      text: (btn.textContent || "").trim().slice(0, 30),
+    });
+  }
+  out.buttonOverflow = out.buttonOverflow.slice(0, 16);
+  // 3b) 正文级截断：名称、元信息、行内文本被裁掉而且没有省略号。
+  //     .alert-text / .feed li > span 这类正文块用 overflow-wrap 换行，行数会
+  //     增加而不会横向裁字，scrollWidth 不超内容盒，不参与判定。
+  for (const el of document.querySelectorAll(".record-name, .device-name, .device-state, .kv dd, .card-meta dd, .session-title h3, .cs-label, .manage-info-name, .stat-hint")) {
+    if (!visible(el)) continue;
+    const found = clipped(el);
+    if (!found || found.ellipsis) continue;
+    out.clippedText.push({ selector: describe(el), over: found.over, text: (el.textContent || "").trim().slice(0, 30) });
+  }
+  out.clippedText = out.clippedText.slice(0, 16);
+  // 4) 浮层（下拉/菜单/弹窗）：必须向下开且在视口内
+  for (const menu of document.querySelectorAll(".cs-list, .pop-menu, .group-manager-pop")) {
+    if (!visible(menu)) continue;
+    const rect = menu.getBoundingClientRect();
+    const anchor = menu.parentElement ? menu.parentElement.getBoundingClientRect() : null;
+    out.menus.push({
+      selector: describe(menu),
+      opensDown: anchor ? rect.top >= anchor.top : null,
+      insideViewport: rect.left >= -1 && rect.right <= vw + 1,
+      height: Math.round(rect.height),
+    });
+  }
+  for (const dialog of document.querySelectorAll("dialog[open]")) {
+    const rect = dialog.getBoundingClientRect();
+    out.menus.push({
+      selector: describe(dialog),
+      opensDown: null,
+      insideViewport: rect.left >= -1 && rect.right <= vw + 1,
+      height: Math.round(rect.height),
+    });
+  }
+  return out;
+})()
+`;
+
+// ---- 主流程 ------------------------------------------------------------
+
+function resolveCore(cliCore) {
+  const candidates = [cliCore, process.env.PLAYWRIGHT_CORE, "/tmp/playwright-core", "/tmp/pw/node_modules/playwright-core"];
+  for (const candidate of candidates) {
+    if (candidate && existsSync(join(candidate, "index.js"))) return candidate;
+    if (candidate && existsSync(join(candidate, "package.json"))) return candidate;
+  }
+  return null;
+}
+
+async function openDialogs(page) {
+  // 代表浮层：卡片管理弹窗（最密的一种）、确认弹窗、下拉。
+  const opened = await page.evaluate(() => {
+    const zone = document.querySelector("[data-manage]");
+    if (!zone) return false;
+    zone.click();
+    return true;
+  });
+  await page.waitForTimeout(450);
+  return opened;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.help) {
+    console.log(await readFile(fileURLToPath(import.meta.url), "utf8").then((s) => s.split("\n").slice(0, 40).join("\n")));
+    return;
+  }
+  const corePath = resolveCore(args.core);
+  if (!corePath) {
+    console.error("找不到 playwright-core。先 `npm i --prefix /tmp/layout-harness playwright-core`，再用 --core 指向它。");
+    process.exit(2);
+  }
+  // playwright-core 是 CommonJS：ESM 下具名导出不稳，取默认导出的对象再拿 chromium
+  const loaded = await import(pathToFileURL(join(corePath, "index.js")).href);
+  const chromium = (loaded.default || loaded).chromium;
+
+  const selected = args.pages ? PAGES.filter((p) => args.pages.includes(p.name)) : PAGES;
+  const server = await startServer(args.port);
+  const base = "http://127.0.0.1:" + server.address().port;
+  await mkdir(args.out, { recursive: true });
+
+  const browser = await chromium.launch({ executablePath: args.chromium, args: ["--no-sandbox", "--font-render-hinting=none"] });
+
+  // --probe：单页单宽度，把某个选择器（或整页）的盒模型挖出来，排查用
+  if (args.probe) {
+    const entry = selected[0] || PAGES[0];
+    const width = args.widths[0];
+    const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: args.themes[0] });
+    await context.addInitScript((value) => {
+      try { localStorage.setItem("openmos-theme", value); } catch (error) { /* ignore */ }
+    }, args.themes[0]);
+    const page = await context.newPage();
+    page.on("pageerror", (err) => console.log("PAGEERROR", err.message));
+    await page.goto(base + entry.path, { waitUntil: "load" });
+    await page.waitForTimeout(500);
+    const info = await page.evaluate((selector) => {
+      const nodes = [...document.querySelectorAll(selector)];
+      return nodes.slice(0, 12).map((el) => {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return {
+          tag: el.tagName.toLowerCase(),
+          cls: el.className,
+          rect: { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.width), h: Math.round(rect.height), right: Math.round(rect.right) },
+          scrollW: el.scrollWidth,
+          clientW: el.clientWidth,
+          display: style.display,
+          position: style.position,
+          width: style.width,
+          minWidth: style.minWidth,
+          whiteSpace: style.whiteSpace,
+          overflow: style.overflow,
+          parent: el.parentElement ? el.parentElement.tagName.toLowerCase() + "." + el.parentElement.className : null,
+        };
+      });
+    }, args.probe);
+    console.log(JSON.stringify(info, null, 2));
+    await browser.close();
+    server.close();
+    return;
+  }
+
+  const problems = [];
+  const shots = [];
+
+  for (const theme of args.themes) {
+    for (const width of args.widths) {
+      const context = await browser.newContext({
+        viewport: { width, height: width <= 480 ? 844 : 900 },
+        deviceScaleFactor: 1,
+        colorScheme: theme,
+        reducedMotion: "reduce",
+      });
+      await context.addInitScript((value) => {
+        try {
+          localStorage.setItem("openmos-theme", value);
+          localStorage.setItem("openmos-sidebar", "expanded");
+        } catch (error) {
+          /* ignore */
+        }
+      }, theme);
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (err) => errors.push(String(err.message || err)));
+
+      for (const entry of selected) {
+        await page.goto(base + entry.path, { waitUntil: "load" });
+        await page.waitForTimeout(520);
+        const shotBase = entry.name + "-" + width + "-" + theme;
+        const geo = await page.evaluate(ASSERT_SCRIPT);
+        const record = { page: entry.name, path: entry.path, width, theme, geo, errors: [...errors] };
+        errors.length = 0;
+        if (!args.onlyAssert) {
+          await page.screenshot({ path: join(args.out, shotBase + ".png"), fullPage: true });
+          shots.push(shotBase + ".png");
+        }
+
+        // 浮层：1280 与 390 各开一个代表弹窗（卡片管理弹窗）
+        if (!args.onlyAssert && (width === 1280 || width === 390) && entry.name === "agents") {
+          const opened = await openDialogs(page);
+          if (opened) {
+            const dialogGeo = await page.evaluate(ASSERT_SCRIPT);
+            record.dialog = dialogGeo;
+            await page.screenshot({ path: join(args.out, entry.name + "-dialog-" + width + "-" + theme + ".png"), fullPage: false });
+            shots.push(entry.name + "-dialog-" + width + "-" + theme + ".png");
+          }
+        }
+        // 抽屉：390 打开侧栏
+        if (!args.onlyAssert && width === 390 && entry.name === "overview") {
+          await page.click("#menu-toggle").catch(() => {});
+          await page.waitForTimeout(320);
+          await page.screenshot({ path: join(args.out, "overview-drawer-" + width + "-" + theme + ".png"), fullPage: false });
+          shots.push("overview-drawer-" + width + "-" + theme + ".png");
+        }
+
+        const issues = [];
+        if (record.geo.overflowX > 1) issues.push("横向溢出 " + record.geo.overflowX + "px");
+        for (const off of record.geo.offenders) issues.push("越界 " + off.selector + " +" + off.over + "px");
+        for (const g of record.geo.groups)
+          issues.push("不等高 " + g.selector + " " + g.heights.join("/") + " (差 " + g.diff + ")");
+        for (const b of record.geo.buttonOverflow) if (b.truncation) issues.push("按钮文字截断无省略号 " + b.selector + " +" + b.over + "px");
+        for (const c of record.geo.clippedText) issues.push("文本被裁 " + c.selector + " +" + c.over + "px");
+        if (record.dialog) {
+          if (record.dialog.overflowX > 1) issues.push("弹窗态横向溢出 " + record.dialog.overflowX + "px");
+          for (const m of record.dialog.menus) if (m.insideViewport === false) issues.push("弹窗越界 " + m.selector);
+        }
+        if (record.errors.length) issues.push("脚本错误 " + record.errors.join(" | ").slice(0, 160));
+        if (issues.length) problems.push({ ...record, issues, geo: undefined, dialog: record.dialog ? { menus: record.dialog.menus, overflowX: record.dialog.overflowX, offenders: record.dialog.offenders } : undefined });
+
+        // 断言失败的整页几何留着排查
+        for (const g of record.geo.groups) {
+          if (g.diff > 8) problems.push({ page: entry.name, width, theme, issues: ["等高大差 " + g.selector + " " + g.heights.join("/")], detail: g });
+        }
+      }
+      await context.close();
+    }
+  }
+
+  await browser.close();
+  const report = {
+    generatedAt: new Date(NOW).toISOString(),
+    base,
+    widths: args.widths,
+    themes: args.themes,
+    pages: selected.map((p) => p.name),
+    shots,
+    problems,
+  };
+  const jsonPath = join(args.out, "problems.json");
+  await writeFile(jsonPath, JSON.stringify(report, null, 2));
+  console.log("\n页面 " + selected.length + " 个 × 宽度 " + args.widths.join("/") + " × 主题 " + args.themes.join("/"));
+  console.log("截图 " + shots.length + " 张：" + args.out);
+  console.log("问题 " + problems.length + " 条 —— " + jsonPath);
+  for (const p of problems.slice(0, 60)) {
+    console.log("  [" + p.page + " " + p.width + " " + p.theme + "] " + p.issues.join("; "));
+  }
+  if (args.keepOpen) {
+    console.log("服务地址 " + base + "（Ctrl-C 退出）");
+    await new Promise(() => {});
+  }
+  server.close();
+  if (problems.length && process.argv.includes("--fail-on-problem")) process.exit(1);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
