@@ -2,6 +2,32 @@
 (function () {
   var C = window.HiveCommon;
   var activeTab = location.hash === "#soul" ? "soul" : "memory";
+  var repoGateStatus = null;
+  var repoGateKnown = false;
+  var repoGateTimer = 0;
+  function repoGateBlocked() { return repoGateKnown && repoGateStatus !== "ready"; }
+  function repoGateReason() { return repoGateStatus === "shared_readonly" ? "仓库有共享者，当前为只读" : "请先完成 GitHub 仓库存储安装与绑定"; }
+  function repoGateHtml() {
+    if (!repoGateBlocked()) return "";
+    var shared = repoGateStatus === "shared_readonly";
+    return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : "记忆与 Soul 数据存于 GitHub 仓库，请先完成安装与绑定") + (shared ? "" : ' <a href="/settings.html#repo-storage-panel">去设置</a>') + '</div>';
+  }
+  function applyRepoGate() {
+    if (!repoGateBlocked()) return;
+    var selectors = '[data-add], [data-card-act="edit"], [data-card-act="delete"], [data-mem-act="tag-all"], [data-mem-act="merge-tags"], [data-prop-act="approve"], [data-prop-act="reject"]';
+    document.querySelectorAll(selectors).forEach(function (button) {
+      if (button.disabled && button.getAttribute("data-repo-gated") === "true") return;
+      button.disabled = true; button.title = repoGateReason(); button.setAttribute("data-repo-gated", "true");
+    });
+  }
+  function watchRepoGate() {
+    if (!window.MutationObserver) return;
+    var observer = new MutationObserver(function () {
+      if (repoGateTimer) clearTimeout(repoGateTimer);
+      repoGateTimer = window.setTimeout(function () { repoGateTimer = 0; applyRepoGate(); }, 40);
+    });
+    observer.observe(document.getElementById("page") || document.body, { childList: true, subtree: true });
+  }
   function now() {
     var d = new Date();
     function p(n) { return (n < 10 ? "0" : "") + n; }
@@ -375,7 +401,7 @@
       "</div></div>";
     C.mount(
       C.layout(
-        head +
+        repoGateHtml() + head +
           "<div data-panel=\"memory\"" + (activeTab === "memory" ? "" : " hidden") + ">" + memoryHtml + "</div>" +
           "<div data-panel=\"soul\"" + (activeTab === "soul" ? "" : " hidden") + ">" + soulHtml + "</div>"
       )
@@ -1350,6 +1376,11 @@
     }
   }
   render();
+  watchRepoGate();
+  C.api("GET", "/api/repo-storage/status").then(function (result) {
+    if (!result.data || !result.data.status) return;
+    repoGateStatus = result.data.status; repoGateKnown = true; render(); applyRepoGate();
+  }).catch(function () {});
   loadMemories();
   loadProposals();
   loadSouls();

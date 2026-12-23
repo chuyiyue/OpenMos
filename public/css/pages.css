@@ -221,6 +221,39 @@ button.calendar-swatch:hover { background: var(--swatch-color); }
     min-height: 52px;
   }
 }
+.repo-domain-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) auto minmax(8rem, 1.4fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+.repo-domain-row:last-child { border-bottom: 0; }
+#repo-storage-panel .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+#repo-storage-panel a.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--text);
+  text-decoration: none;
+}
+#repo-storage-panel a.button[aria-disabled="true"] { opacity: .55; }
+@media (max-width: 639px) {
+  .repo-domain-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .repo-domain-row > .subtle { grid-column: 1 / -1; }
+  #repo-storage-panel .actions > * { max-width: 100%; }
+}
 
 .form-grid { display: grid; gap: 12px; }
 .auth-type { display: grid; gap: 6px; font-size: var(--fs-sm); color: var(--text-2); }

@@ -11,6 +11,16 @@
     sessionsPending: true,
     featuresPending: true,
     backupPending: true,
+    repoStatus: null,
+    repoError: "",
+    repoBusy: false,
+    repoInstallations: [],
+    repoSelected: "",
+    repoResults: {},
+    repoCutover: {},
+    repoSecret: "",
+    repoAppId: "",
+    repoAppSlug: "",
     accountStatus: "",
     system: null,
     systemError: "",
@@ -1198,8 +1208,98 @@
         backupStatusBlock() +
         "</div>" +
         backupTargets() +
-        backupAutoPanel()
+        backupAutoPanel() +
+        repoStoragePanel()
     );
+  }
+
+  var REPO_STATUS = {
+    unconfigured: ["idle", "未配置"], app_configured: ["warn", "已配置应用"],
+    installed_unselected: ["warn", "待选择仓库"], ready: ["ok", "已就绪"],
+    shared_readonly: ["warn", "共享只读"], public_blocked: ["danger", "仓库已公开"], error: ["danger", "异常"],
+  };
+  var REPO_DOMAINS = [["skill", "Skill"], ["mcp", "MCP 端点"], ["soul", "Soul"], ["memory", "记忆"]];
+  function repoReady() { return state.repoStatus && state.repoStatus.status === "ready"; }
+  function repoErrorText(result, fallback) {
+    var code = result && result.data && result.data.code;
+    if (code === "repository_not_installed") return "请先完成仓库存储安装与绑定";
+    if (code === "repository_readonly") return "仓库有共享者，当前为只读";
+    return C.explain(result && result.data && result.data.error, fallback);
+  }
+  function normalizeCutover(value) {
+    var aliases = { skills: "skill", mcp_servers: "mcp", mcp_endpoints: "mcp", souls: "soul", memories: "memory" };
+    var out = {};
+    if (Array.isArray(value)) value.forEach(function (key) { out[aliases[key] || key] = true; });
+    else if (value && typeof value === "object") Object.keys(value).forEach(function (key) { if (value[key]) out[aliases[key] || key] = true; });
+    return out;
+  }
+  function loadRepoStatus(silent) {
+    if (!silent) { state.repoError = ""; render(); }
+    return C.api("GET", "/api/repo-storage/status").then(function (result) {
+      if (result.status >= 400 || !result.data || result.data.status == null) throw new Error("读取仓库存储状态失败");
+      state.repoStatus = result.data;
+      state.repoError = "";
+      state.repoCutover = normalizeCutover(result.data.cutover_domains);
+      if (!silent) render();
+      return result.data;
+    }).catch(function (error) {
+      state.repoError = error.message || "读取仓库存储状态失败";
+      render();
+      throw error;
+    });
+  }
+  function repoStoragePanel() {
+    var s = state.repoStatus;
+    var html = '<section class="panel stack" id="repo-storage-panel" aria-labelledby="repo-storage-title"><div class="section-head"><h3 id="repo-storage-title">GitHub 仓库存储</h3>';
+    if (state.repoError) return html + '</div><p class="callout danger" role="alert">' + C.escapeHtml(state.repoError) + '</p><button type="button" class="secondary" data-action="repo-retry">重试</button></section>';
+    if (!s) return html + '</div><p class="subtle">正在读取仓库存储</p></section>';
+    var meta = REPO_STATUS[s.status] || REPO_STATUS.error;
+    html += '<span class="status-indicator" data-status="' + meta[0] + '">' + meta[1] + '</span></div>';
+    if (s.repo_full_name) html += '<p><strong>仓库</strong> · ' + C.escapeHtml(s.repo_full_name) + '</p>';
+    if (Number(s.shared_count) > 0) html += '<p><strong>共享者</strong> · ' + Number(s.shared_count) + (Array.isArray(s.shared_names) && s.shared_names.length ? '（' + C.escapeHtml(s.shared_names.join("、")) + '）' : '') + '</p>';
+    if (s.last_checked_at) html += '<p class="subtle">最近复检 · ' + C.escapeHtml(C.formatMinute(s.last_checked_at) || "尚未复检") + '</p>';
+    else html += '<p class="subtle">尚未复检</p>';
+    if (s.last_error) html += '<p class="callout danger" role="alert">' + C.escapeHtml(s.last_error) + '</p>';
+    if (s.status === "unconfigured") {
+      html += '<form class="stack" id="repo-app-form"><label>App ID<input name="app_id" autocomplete="off" value="' + C.escapeHtml(state.repoAppId) + '" required></label><label>App slug<input name="app_slug" autocomplete="off" value="' + C.escapeHtml(state.repoAppSlug) + '" required></label><label>私钥<textarea name="private_key" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc" required></textarea></label><button type="submit"' + (state.repoBusy ? ' disabled' : '') + '>保存</button></form>';
+    } else {
+      html += '<div class="actions"><a class="button secondary' + (s.install_url ? '' : ' disabled') + '"' + (s.install_url ? ' href="' + C.escapeHtml(s.install_url) + '" target="_blank" rel="noopener"' : ' aria-disabled="true" title="安装地址暂不可用"') + '>安装</a><button type="button" class="secondary" data-action="repo-refresh-installs"' + (state.repoBusy ? ' disabled' : '') + '>刷新</button><button type="button" class="secondary" data-action="repo-check"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="请先绑定仓库"' : '') + '>复检</button><button type="button" class="danger" data-action="repo-unbind"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="当前没有绑定仓库"' : '') + '>解绑</button></div>';
+      html += '<label>仓库<select data-repo-select><option value="">选择私人仓库</option>' + state.repoInstallations.map(function (inst) { return '<optgroup label="' + C.escapeHtml(inst.account || "GitHub") + '">' + (inst.repositories || []).map(function (repo) { return '<option value="' + C.escapeHtml(inst.installation_id + ":" + repo.repo_id) + '"' + (repo.private ? '' : ' disabled') + '>' + C.escapeHtml(repo.full_name) + (repo.private ? '' : ' · 公开仓库不可用') + '</option>'; }).join("") + '</optgroup>'; }).join("") + '</select></label><button type="button" data-action="repo-bind"' + (!state.repoSelected || state.repoBusy ? ' disabled' : '') + '>绑定</button>';
+    }
+    html += '<div class="stack"><h4>迁移与读取</h4>' + REPO_DOMAINS.map(function (domain) {
+      var ready = repoReady(); var result = state.repoResults[domain[0]];
+      return '<div class="repo-domain-row"><strong>' + domain[1] + '</strong><button type="button" class="secondary" data-action="repo-migrate" data-domain="' + domain[0] + '"' + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : '') + '>导出</button>' + (result ? '<span class="subtle">已导出 ' + Number(result.count || 0) + ' 条 · ' + C.escapeHtml(String(result.commit_sha || "").slice(0, 7)) + '</span>' : '') + '<button type="button" class="switch" role="switch" aria-label="' + domain[1] + '切读" aria-checked="' + (!!state.repoCutover[domain[0]]) + '" data-action="repo-cutover" data-domain="' + domain[0] + '"' + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : '') + '><span class="switch-knob"></span></button></div>';
+    }).join("") + '</div></section>';
+    return html;
+  }
+  function repoAction(method, path, body, fallback) {
+    if (state.repoBusy) return Promise.resolve();
+    state.repoBusy = true; render();
+    return C.api(method, path, body).then(function (result) {
+      state.repoBusy = false;
+      if (result.status >= 400 || (result.data && result.data.ok === false)) { toast(repoErrorText(result, fallback)); render(); return false; }
+      return loadRepoStatus(true).catch(function () {}).then(function () { render(); toast("操作完成"); return true; });
+    }).catch(function () { state.repoBusy = false; toast("网络异常，请重试"); render(); return false; });
+  }
+  function refreshRepoInstallations() {
+    state.repoBusy = true; render();
+    C.api("POST", "/api/repo-storage/installations/refresh", {}).then(function (result) {
+      state.repoBusy = false;
+      if (result.status >= 400) toast(repoErrorText(result, "刷新安装失败"));
+      else { state.repoInstallations = result.data.installations || []; toast("安装已刷新"); }
+      render();
+    }).catch(function () { state.repoBusy = false; toast("网络异常，请重试"); render(); });
+  }
+  function submitRepoApp(form) {
+    state.repoAppId = form.elements.app_id.value.trim(); state.repoAppSlug = form.elements.app_slug.value.trim();
+    var privateKey = form.elements.private_key.value;
+    var payload = { app_id: state.repoAppId, app_slug: state.repoAppSlug, private_key: privateKey };
+    form.elements.private_key.value = ""; state.repoBusy = true; render();
+    C.api("PUT", "/api/repo-storage/app", payload).then(function (result) {
+      state.repoBusy = false; payload.private_key = "";
+      if (result.status >= 400) { toast(repoErrorText(result, "保存应用失败")); render(); return; }
+      toast("应用已保存"); loadRepoStatus(true).then(render).catch(function () {});
+    }).catch(function () { state.repoBusy = false; payload.private_key = ""; toast("网络异常，请重试"); render(); });
   }
 
   function resetBackupTest(id) {
@@ -1522,6 +1622,12 @@
     [accountPanel, sessionsPanel, featuresPanel, backupPanel, gatewayPanel, systemPanel].forEach(function (renderPanel, index) {
       settingsSections[index].querySelector(".settings-section-content").innerHTML = renderPanel();
     });
+    if (location.hash === "#repo-storage-panel") {
+      window.setTimeout(function () {
+        var repoCard = document.getElementById("repo-storage-panel");
+        if (repoCard) repoCard.scrollIntoView({ block: "start" });
+      }, 0);
+    }
     if (keepAnchor) anchor.scrollIntoView();
     scheduleSettingsNav();
     bind();
@@ -1556,6 +1662,7 @@
     page.addEventListener("click", onClick);
     page.addEventListener("submit", onSubmit);
     page.addEventListener("change", onAvatarFileChange);
+    page.addEventListener("change", function (event) { if (event.target.matches("[data-repo-select]")) { state.repoSelected = event.target.value; event.target.closest("#repo-storage-panel").querySelector('[data-action="repo-bind"]').disabled = !state.repoSelected || state.repoBusy; } });
   }
 
   function onInput(event) {
@@ -1620,6 +1727,35 @@
     var control = target.closest("[data-action]");
     if (!control || state.busy) return;
     var action = control.getAttribute("data-action");
+    if (action === "repo-retry") { loadRepoStatus(false).catch(function () {}); return; }
+    if (action === "repo-refresh-installs") { refreshRepoInstallations(); return; }
+    if (action === "repo-check") { repoAction("POST", "/api/repo-storage/check", {}, "复检失败"); return; }
+    if (action === "repo-bind") {
+      var selected = state.repoSelected.split(":");
+      if (selected.length === 2) repoAction("PUT", "/api/repo-storage/repository", { installation_id: selected[0], repo_id: selected[1] }, "绑定失败");
+      return;
+    }
+    if (action === "repo-unbind") {
+      C.askConfirm({ title: "解绑仓库", text: "解绑后仓库存储停止使用，已导出的数据仍保留在 GitHub 仓库", confirmLabel: "解绑", danger: true, onConfirm: function () { return repoAction("DELETE", "/api/repo-storage/repository", undefined, "解绑失败"); } });
+      return;
+    }
+    if (action === "repo-migrate") {
+      var domain = control.getAttribute("data-domain");
+      if (state.repoBusy) return;
+      state.repoBusy = true; render();
+      C.api("POST", "/api/repo-storage/migrate", { domain: domain }).then(function (result) {
+        state.repoBusy = false;
+        if (result.status >= 400) { toast(repoErrorText(result, "导出失败")); render(); return; }
+        state.repoResults[domain] = result.data; toast("已导出 " + Number(result.data.count || 0) + " 条"); render();
+      }).catch(function () { state.repoBusy = false; toast("网络异常，请重试"); render(); });
+      return;
+    }
+    if (action === "repo-cutover") {
+      var cutDomain = control.getAttribute("data-domain"); var enabled = control.getAttribute("aria-checked") !== "true";
+      function saveCutover() { repoAction("PUT", "/api/repo-storage/cutover", { domain: cutDomain, enabled: enabled }, "切读设置失败").then(function (ok) { if (ok) state.repoCutover[cutDomain] = enabled; render(); }); }
+      if (enabled) C.askConfirm({ title: "切换读取来源", text: "开启后该域读路径切到 GitHub 仓库", confirmLabel: "开启", onConfirm: saveCutover }); else saveCutover();
+      return;
+    }
     if (action === "avatar-remove") removeAvatar();
     else if (action === "reload-account") reloadAccount();
     else if (action === "github-bind") bindGithub();
@@ -1651,7 +1787,8 @@
     if (!(form instanceof HTMLFormElement)) return;
     event.preventDefault();
     if (state.busy) return;
-    if (form.id === "profile-form") submitProfile();
+    if (form.id === "repo-app-form") submitRepoApp(form);
+    else if (form.id === "profile-form") submitProfile();
     else if (form.id === "password-form") submitPassword();
     else if (form.id === "features-form") submitFeatures();
     else if (form.id === "backup-auto-form") submitBackupAuto();
@@ -2356,6 +2493,7 @@
     loadFeatures(token);
     loadBackup(token);
     loadGateways();
+    loadRepoStatus(true).catch(function () {});
   }
 
   // 手动保存的同类设置：离开页面前提醒还没提交的改动
