@@ -648,12 +648,44 @@
     return JSON.stringify(a) === JSON.stringify(b);
   }
 
-  function api(method, url, body) {
+  // options.timeoutMs 是可选的第四参：给了就中止，不给行为与以前完全一致。
+  // 超时抛出的错误带 code === "request_timeout"，调用方据此把它和网络故障分开。
+  function api(method, url, body, options) {
     var headers = { accept: "application/json" };
     var init = { method: method, headers: headers, cache: "no-store" };
     if (body !== undefined) {
       headers["content-type"] = "application/json";
       init.body = JSON.stringify(body);
+    }
+    var timeoutMs = options && Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 0;
+    if (timeoutMs) {
+      var controller = new AbortController();
+      var timedOut = false;
+      init.signal = controller.signal;
+      var timer = setTimeout(function () {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
+      var clear = function () { clearTimeout(timer); };
+      if (method === "DELETE" && pendingDeletes.has(url)) {
+        clear();
+        return Promise.resolve({ status: 409, data: { ok: false, error: "操作处理中" } });
+      }
+      var guarded = fetch(url, init).then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          return { status: response.status, data: data || {} };
+        });
+      }, function (error) {
+        if (timedOut) {
+          var timeout = new Error("请求超时");
+          timeout.code = "request_timeout";
+          timeout.timeoutMs = timeoutMs;
+          throw timeout;
+        }
+        throw error;
+      }).finally(clear);
+      if (method !== "DELETE") return guarded;
+      return trackDelete(url, guarded);
     }
     if (method === "DELETE" && pendingDeletes.has(url)) {
       return Promise.resolve({ status: 409, data: { ok: false, error: "操作处理中" } });
@@ -664,6 +696,11 @@
       });
     });
     if (method !== "DELETE") return request;
+    return trackDelete(url, request);
+  }
+
+  // DELETE 的确认弹窗收尾与去重登记，超时与非超时两条路共用。
+  function trackDelete(url, request) {
     var confirmation = confirmingAction;
     var tracked = request.then(function (result) {
       var ok = result.status < 400 && result.data.ok !== false;

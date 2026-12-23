@@ -17,6 +17,7 @@
     repoInstallations: [],
     repoSelected: "",
     repoResults: {},
+    repoExport: { domain: "", since: 0 },
     repoCutover: {},
     repoSecret: "",
     repoAppId: "",
@@ -1225,7 +1226,77 @@
     var code = result && result.data && result.data.code;
     if (code === "repository_not_installed") return "请先完成仓库存储安装与绑定";
     if (code === "repository_readonly") return "仓库有共享者，当前为只读";
+    if (code === "repository_timeout") return "GitHub 响应超时，可以稍后重试；重复导出不会产生重复文件";
+    if (code === "repository_rate_limited") return "GitHub 接口限流，请过几分钟再试";
+    if (code === "repository_secret_blocked") return "待导出的内容含敏感凭据，已被拦截；请先在对应条目里换掉明文密钥";
+    if (code === "repository_conflict") return "仓库内容与本地不一致，请先复检后再导出";
     return C.explain(result && result.data && result.data.error, fallback);
+  }
+  // 导出比其它动作慢得多（后端要逐条写 GitHub），单独给一条超时线：60 秒。
+  // 内存 43 条这类分片提交的正常耗时远在 60 秒以内，只有后端卡住才会踩到。
+  var REPO_EXPORT_TIMEOUT_MS = 60000;
+  var repoExportTimer = null;
+  function repoExportSeconds() {
+    return Math.max(0, Math.floor((Date.now() - state.repoExport.since) / 1000));
+  }
+  // 只改那一行按钮的文本与 aria，不整页重绘：整页重绘会重建 DOM、丢焦点与
+  // 滚动位置，每秒一次根本不能用。
+  function pumpRepoExport() {
+    var node = document.querySelector('[data-action="repo-migrate"][data-domain="' + state.repoExport.domain + '"]');
+    if (node) {
+      node.textContent = "导出中… " + repoExportSeconds() + " 秒";
+      node.setAttribute("aria-busy", "true");
+    }
+  }
+  function stopRepoExportTimer() {
+    if (repoExportTimer != null) clearInterval(repoExportTimer);
+    repoExportTimer = null;
+  }
+  // 导出开始时先整页重绘一次（所有按钮进入禁用态），之后只由 pumpRepoExport
+  // 更新被点那一行的文本。
+  function startRepoExport(domain) {
+    state.repoExport = { domain: domain, since: Date.now() };
+    state.repoBusy = true;
+    render();
+    stopRepoExportTimer();
+    repoExportTimer = setInterval(pumpRepoExport, 1000);
+    pumpRepoExport();
+  }
+  function endRepoExport() {
+    stopRepoExportTimer();
+    state.repoBusy = false;
+    state.repoExport = { domain: "", since: 0 };
+  }
+  function repoRowResultText(result) {
+    var count = Number(result && result.count) || 0;
+    var sha = String((result && result.commit_sha) || "").slice(0, 7);
+    var head = result && result.unchanged ? "内容未变，已是最新" : "已导出 " + count + " 条";
+    return sha ? head + " · " + sha : head;
+  }
+  function repoExportSucceeded(result) {
+    return !!result && !(result.status >= 400) && !(result.data && result.data.ok === false);
+  }
+  function repoExportFailed(result) {
+    endRepoExport();
+    if (result && result.data && result.data.code) {
+      toast(repoErrorText(result, "导出失败"));
+    } else {
+      // 没有 code 的失败沿用后端原文；后端连原文都没给时才用兜底文案。
+      toast(C.explain(result && result.data && result.data.error, "导出失败"));
+    }
+    render();
+  }
+  // 导出成功：unchanged 与真导出分开说，行内结果两种情况都显示 commit 短 sha。
+  function repoExportDone(domain, data) {
+    endRepoExport();
+    var payload = data || {};
+    state.repoResults[domain] = payload;
+    var name = "该域";
+    REPO_DOMAINS.forEach(function (entry) { if (entry[0] === domain) name = entry[1]; });
+    toast(payload.unchanged
+      ? name + "内容未变，已是最新 · commit " + (String(payload.commit_sha || "").slice(0, 7) || "—")
+      : "已导出 " + (Number(payload.count) || 0) + " 条 · " + name);
+    render();
   }
   function normalizeCutover(value) {
     var aliases = { skills: "skill", mcp_servers: "mcp", mcp_endpoints: "mcp", souls: "soul", memories: "memory" };
@@ -1335,7 +1406,10 @@
     }
     html += '<div class="stack"><h4>迁移与读取</h4>' + REPO_DOMAINS.map(function (domain) {
       var ready = repoReady(); var result = state.repoResults[domain[0]];
-      return '<div class="repo-domain-row"><strong>' + domain[1] + '</strong><button type="button" class="secondary" data-action="repo-migrate" data-domain="' + domain[0] + '"' + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : '') + '>导出</button>' + (result ? '<span class="subtle">已导出 ' + Number(result.count || 0) + ' 条 · ' + C.escapeHtml(String(result.commit_sha || "").slice(0, 7)) + '</span>' : '') + '<button type="button" class="switch" role="switch" aria-label="' + domain[1] + '切读" aria-checked="' + (!!state.repoCutover[domain[0]]) + '" data-action="repo-cutover" data-domain="' + domain[0] + '"' + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : '') + '><span class="switch-knob"></span></button></div>';
+      var exporting = !!(state.repoExport && state.repoExport.domain === domain[0]);
+      // 首次重绘时就把「导出中… N 秒」和 aria-busy 带上，计时器只负责之后每秒改文本。
+      var migrateLabel = exporting ? "导出中… " + repoExportSeconds() + " 秒" : "导出";
+      return '<div class="repo-domain-row"><strong>' + domain[1] + '</strong><button type="button" class="secondary" data-action="repo-migrate" data-domain="' + domain[0] + '"' + (exporting ? ' aria-busy="true"' : '') + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : '') + '>' + migrateLabel + '</button>' + (result ? '<span class="subtle">' + C.escapeHtml(repoRowResultText(result)) + '</span>' : '') + '<button type="button" class="switch" role="switch" aria-label="' + domain[1] + '切读" aria-checked="' + (!!state.repoCutover[domain[0]]) + '" data-action="repo-cutover" data-domain="' + domain[0] + '"' + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : '') + '><span class="switch-knob"></span></button></div>';
     }).join("") + '</div></section>';
     return html;
   }
@@ -1841,12 +1915,20 @@
     if (action === "repo-migrate") {
       var domain = control.getAttribute("data-domain");
       if (state.repoBusy) return;
-      state.repoBusy = true; render();
-      C.api("POST", "/api/repo-storage/migrate", { domain: domain }).then(function (result) {
-        state.repoBusy = false;
-        if (result.status >= 400) { toast(repoErrorText(result, "导出失败")); render(); return; }
-        state.repoResults[domain] = result.data; toast("已导出 " + Number(result.data.count || 0) + " 条"); render();
-      }).catch(function () { state.repoBusy = false; toast("网络异常，请重试"); render(); });
+      startRepoExport(domain);
+      C.api("POST", "/api/repo-storage/migrate", { domain: domain }, { timeoutMs: REPO_EXPORT_TIMEOUT_MS }).then(function (result) {
+        if (!repoExportSucceeded(result)) { repoExportFailed(result); return; }
+        repoExportDone(domain, result.data);
+      }).catch(function (error) {
+        // 已等待秒数要在清状态之前取：endRepoExport 会把 since 归零。
+        var waited = repoExportSeconds();
+        endRepoExport();
+        // 超时不是网络故障：后端可能已经在写，重试是安全的（不会产生重复文件）。
+        toast(error && error.code === "request_timeout"
+          ? "导出超时（已等 " + waited + " 秒），可以稍后重试；重复导出不会产生重复文件"
+          : "网络异常，请重试");
+        render();
+      });
       return;
     }
     if (action === "repo-cutover") {
