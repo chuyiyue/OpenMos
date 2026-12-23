@@ -21,6 +21,7 @@
     repoSecret: "",
     repoAppId: "",
     repoAppSlug: "",
+    repoAppEdit: false,
     accountStatus: "",
     system: null,
     systemError: "",
@@ -1248,6 +1249,20 @@
       throw error;
     });
   }
+  // 初次配置与重新配置共用一张表单。私钥从不回显：重新配置时留空表示沿用
+  // 已保存的私钥，只有填了新内容才会替换。
+  function repoAppForm(reconfigure) {
+    return '<form class="stack" id="repo-app-form">' +
+      '<label>App ID<input name="app_id" autocomplete="off" inputmode="numeric" value="' + C.escapeHtml(state.repoAppId) + '"' + (reconfigure ? '' : ' required') + '></label>' +
+      '<label>App slug<input name="app_slug" autocomplete="off" value="' + C.escapeHtml(state.repoAppSlug) + '"></label>' +
+      '<label>私钥<textarea name="private_key" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="' + (reconfigure ? '留空表示不修改私钥' : '-----BEGIN RSA PRIVATE KEY-----') + '"' + (reconfigure ? '' : ' required') + '></textarea></label>' +
+      '<p class="subtle field-hint">' + (reconfigure
+        ? '留空表示不改私钥；粘贴新私钥会替换已保存的那份。解析包生成的 PKCS#1 与 PKCS#8 私钥都能直接用'
+        : 'GitHub App 生成的私钥原样粘贴即可，不必自己转换格式') + '</p>' +
+      '<div class="row-actions"><button type="submit"' + (state.repoBusy ? ' disabled aria-busy="true">保存中…' : '>保存') + '</button>' +
+      (reconfigure ? button("取消", "repo-app-cancel", "ghost", state.repoBusy) : '') +
+      '</div></form>';
+  }
   function repoStoragePanel() {
     var s = state.repoStatus;
     var html = '<section class="panel stack" id="repo-storage-panel" aria-labelledby="repo-storage-title"><div class="section-head"><h3 id="repo-storage-title">GitHub 仓库存储</h3>';
@@ -1265,8 +1280,15 @@
     else html += '<p class="subtle">尚未复检</p>';
     if (s.last_error) html += '<p class="callout danger" role="alert">' + C.escapeHtml(s.last_error) + '</p>';
     if (s.status === "unconfigured") {
-      html += '<form class="stack" id="repo-app-form"><label>App ID<input name="app_id" autocomplete="off" value="' + C.escapeHtml(state.repoAppId) + '" required></label><label>App slug<input name="app_slug" autocomplete="off" value="' + C.escapeHtml(state.repoAppSlug) + '" required></label><label>私钥<textarea name="private_key" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc" required></textarea></label><button type="submit"' + (state.repoBusy ? ' disabled' : '') + '>保存</button></form>';
+      html += repoAppForm(false);
     } else {
+      // 已配置时只列出当前应用，编辑入口收进「重新配置」，免得保存后表单常驻却改不动
+      var appFacts = [];
+      if (s.app_id) appFacts.push(["App ID", C.escapeHtml(String(s.app_id))]);
+      if (s.app_slug) appFacts.push(["App slug", C.escapeHtml(String(s.app_slug))]);
+      if (appFacts.length) html += C.facts(appFacts);
+      if (state.repoAppEdit) html += repoAppForm(true);
+      else html += '<div class="row-actions">' + button("重新配置", "repo-app-edit", "secondary", state.repoBusy) + '</div>';
       html += '<div class="actions"><a class="button secondary' + (s.install_url ? '' : ' disabled') + '"' + (s.install_url ? ' href="' + C.escapeHtml(s.install_url) + '" target="_blank" rel="noopener"' : ' aria-disabled="true" title="安装地址暂不可用"') + '>安装</a><button type="button" class="secondary" data-action="repo-refresh-installs"' + (state.repoBusy ? ' disabled' : '') + '>刷新</button><button type="button" class="secondary" data-action="repo-check"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="请先绑定仓库"' : '') + '>复检</button><button type="button" class="danger" data-action="repo-unbind"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="当前没有绑定仓库"' : '') + '>解绑</button></div>';
       html += '<label>仓库<select data-repo-select><option value="">选择私人仓库</option>' + state.repoInstallations.map(function (inst) { return '<optgroup label="' + C.escapeHtml(inst.account || "GitHub") + '">' + (inst.repositories || []).map(function (repo) { return '<option value="' + C.escapeHtml(inst.installation_id + ":" + repo.repo_id) + '"' + (repo.private ? '' : ' disabled') + '>' + C.escapeHtml(repo.full_name) + (repo.private ? '' : ' · 公开仓库不可用') + '</option>'; }).join("") + '</optgroup>'; }).join("") + '</select></label><button type="button" data-action="repo-bind"' + (!state.repoSelected || state.repoBusy ? ' disabled' : '') + '>绑定</button>';
     }
@@ -1294,15 +1316,38 @@
       render();
     }).catch(function () { state.repoBusy = false; toast("网络异常，请重试"); render(); });
   }
+  // 重新配置入口：把当前 App 资料填进表单再展开，私钥一栏永远留空。
+  function openRepoAppEdit() {
+    var s = state.repoStatus || {};
+    state.repoAppId = s.app_id == null ? "" : String(s.app_id);
+    state.repoAppSlug = s.app_slug == null ? "" : String(s.app_slug);
+    state.repoAppEdit = true;
+    state.focus = '#repo-app-form [name="private_key"]';
+    render();
+  }
+  function closeRepoAppEdit() {
+    state.repoAppEdit = false;
+    state.repoAppId = "";
+    state.repoAppSlug = "";
+    state.focus = '[data-action="repo-app-edit"]';
+    render();
+  }
   function submitRepoApp(form) {
-    state.repoAppId = form.elements.app_id.value.trim(); state.repoAppSlug = form.elements.app_slug.value.trim();
+    var appId = form.elements.app_id.value.trim();
+    var slug = form.elements.app_slug.value.trim();
+    // 私钥不回显，留空就是沿用已保存的那份；只有填了内容才随请求一起发出去。
     var privateKey = form.elements.private_key.value;
-    var payload = { app_id: /^\d+$/.test(state.repoAppId) ? Number(state.repoAppId) : state.repoAppId, app_slug: state.repoAppSlug, private_key: privateKey };
+    if (!/^\d+$/.test(appId)) { toast("请填写 GitHub App 的数字 App ID"); return; }
+    state.repoAppId = appId; state.repoAppSlug = slug;
+    var payload = { app_id: Number(appId), app_slug: slug };
+    if (privateKey.trim()) payload.private_key = privateKey;
     form.elements.private_key.value = ""; state.repoBusy = true; render();
     C.api("PUT", "/api/repo-storage/app", payload).then(function (result) {
       state.repoBusy = false; payload.private_key = "";
       if (result.status >= 400) { toast(repoErrorText(result, "保存应用失败")); render(); return; }
-      toast("应用已保存"); loadRepoStatus(true).then(render).catch(function () {});
+      state.repoAppEdit = false;
+      toast(result.data && result.data.private_key_kept ? "应用已保存，私钥未改动" : "应用已保存");
+      loadRepoStatus(true).then(render).catch(function () {});
     }).catch(function () { state.repoBusy = false; payload.private_key = ""; toast("网络异常，请重试"); render(); });
   }
 
@@ -1732,6 +1777,8 @@
     if (!control || state.busy) return;
     var action = control.getAttribute("data-action");
     if (action === "repo-retry") { loadRepoStatus(false).catch(function () {}); return; }
+    if (action === "repo-app-edit") { openRepoAppEdit(); return; }
+    if (action === "repo-app-cancel") { closeRepoAppEdit(); return; }
     if (action === "repo-refresh-installs") { refreshRepoInstallations(); return; }
     if (action === "repo-check") { repoAction("POST", "/api/repo-storage/check", {}, "复检失败"); return; }
     if (action === "repo-bind") {

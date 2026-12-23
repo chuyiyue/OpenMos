@@ -16,6 +16,7 @@
 
 import { connect } from "cloudflare:sockets";
 import { bytesToHex } from "./util";
+import { derReader, OID_EC, OID_ED25519, OID_RSA } from "./der-key";
 
 export type SshAuthType = "password" | "key";
 
@@ -431,57 +432,15 @@ function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Minimal DER reader for private-key files
+// Minimal DER reader for private-key files (shared with repository storage)
 
-class DerReader {
-  private off = 0;
-  constructor(private buf: Uint8Array) {}
-  private readLen(): number {
-    let len = this.buf[this.off++];
-    if (len & 0x80) {
-      const n = len & 0x7f;
-      len = 0;
-      for (let i = 0; i < n; i++) len = (len << 8) | this.buf[this.off++];
-    }
-    return len;
-  }
-  readTlv(tag: number): Uint8Array {
-    if (this.buf[this.off++] !== tag) throw new SshProbeError("key_unsupported", "私钥格式无法识别");
-    const len = this.readLen();
-    const out = this.buf.slice(this.off, this.off + len);
-    this.off += len;
-    return out;
-  }
-  seq(): DerReader {
-    return new DerReader(this.readTlv(0x30));
-  }
-  int(): Uint8Array {
-    return this.readTlv(0x02);
-  }
-  octetString(): Uint8Array {
-    return this.readTlv(0x04);
-  }
-  oid(): string {
-    const bytes = this.readTlv(0x06);
-    const parts: number[] = [Math.floor(bytes[0] / 40), bytes[0] % 40];
-    let value = 0;
-    for (let i = 1; i < bytes.length; i++) {
-      value = (value << 7) | (bytes[i] & 0x7f);
-      if (!(bytes[i] & 0x80)) {
-        parts.push(value);
-        value = 0;
-      }
-    }
-    return parts.join(".");
-  }
-  skipAny(): void {
-    const tag = this.buf[this.off++];
-    void tag;
-    const len = this.readLen();
-    this.off += len;
-  }
-  done(): boolean {
-    return this.off >= this.buf.length;
+// The shared reader reports malformed DER with a plain Error; SSH callers want
+// their own typed error, so translate at the boundary.
+function sshDerReader(buf: Uint8Array) {
+  try {
+    return derReader(buf);
+  } catch {
+    throw new SshProbeError("key_unsupported", "私钥格式无法识别");
   }
 }
 
@@ -568,7 +527,7 @@ function derIntToJwkFields(names: string[], ints: Uint8Array[]): Record<string, 
 }
 
 async function loadPkcs1Rsa(der: Uint8Array): Promise<LoadedKey> {
-  const seq = new DerReader(der).seq();
+  const seq = sshDerReader(der).seq();
   const ints: Uint8Array[] = [];
   while (!seq.done()) ints.push(seq.int());
   // version, n, e, d, p, q, dp, dq, qi
@@ -578,13 +537,13 @@ async function loadPkcs1Rsa(der: Uint8Array): Promise<LoadedKey> {
 }
 
 async function loadPkcs8(der: Uint8Array): Promise<LoadedKey> {
-  const top = new DerReader(der);
+  const top = sshDerReader(der);
   const seq = top.seq();
   seq.int();
   const algSeq = seq.seq();
   const oid = algSeq.oid();
   const inner = seq.octetString();
-  if (oid === "1.3.101.112") {
+  if (oid === OID_ED25519) {
     // Ed25519: inner is an octet string wrapping the 32-byte seed; the public
     // key comes from a JWK export of the imported key.
     const key = await crypto.subtle.importKey("pkcs8", der as BufferSource, { name: "Ed25519" }, true, ["sign"]);
@@ -593,10 +552,10 @@ async function loadPkcs8(der: Uint8Array): Promise<LoadedKey> {
     const pub = b64decode(jwk.x.replaceAll("-", "+").replaceAll("_", "/"));
     return ed25519LoadedKey(pub, der);
   }
-  if (oid === "1.2.840.113549.1.1.1") return loadPkcs1Rsa(inner);
-  if (oid === "1.2.840.10045.2.1") {
+  if (oid === OID_RSA) return loadPkcs1Rsa(inner);
+  if (oid === OID_EC) {
     // EC key: inner is SEC1 — version, private int, [0] oid skipped, [1] pub.
-    const ecSeq = new DerReader(inner).seq();
+    const ecSeq = sshDerReader(inner).seq();
     ecSeq.int();
     const d = ecSeq.octetString();
     // Remaining tagged fields: parse leniently to find the public point.
@@ -678,7 +637,7 @@ async function loadPrivateKey(secret: string): Promise<LoadedKey> {
   if (label === "PRIVATE KEY") return loadPkcs8(der);
   if (label === "RSA PRIVATE KEY") return loadPkcs1Rsa(der);
   if (label === "EC PRIVATE KEY") {
-    const ecSeq = new DerReader(der).seq();
+    const ecSeq = sshDerReader(der).seq();
     ecSeq.int();
     const d = ecSeq.octetString();
     const rest = ecSeq.rest();
