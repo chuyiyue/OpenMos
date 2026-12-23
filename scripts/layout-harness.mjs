@@ -242,6 +242,65 @@ const SEED = {
     const list = scope === "mcp" ? map.mcp : scope === "machines" ? map.machines : base;
     return { ok: true, groups: list.map((g) => ({ ...g, member_count: scope === "mcp" ? 4 : 3 })) };
   },
+  // 任务 / 日历（tasks-calendar.html）：时间戳一律用 iso() 出 ISO 字符串——
+  // 直接给毫秒数会让日历页抛 Invalid time value，面板空着“通过”断言。
+  "/api/tasks": () => ({
+    ok: true,
+    tasks: Array.from({ length: 9 }, (_, i) => ({
+      id: "task_" + i,
+      title: i % 3 === 0 ? LONG_ZH : i % 3 === 1 ? LONG_NOSPACE + "-" + i : "第 " + i + " 项例行巡检 · 跨区域同步与回滚演练",
+      from: i % 2 ? "编排 Agent · 北美西部集群 · 第 " + i + " 号副本" : "royechuyi@gmail.com",
+      assignee: i % 2 ? "备份 Agent" : "编排 Agent · 东南亚集群",
+      note: LONG_ZH,
+      status: ["queued", "running", "done", "failed"][i % 4],
+      created_at: iso(NOW - i * 3 * HOUR),
+      updated_at: iso(NOW - i * 41 * MIN),
+    })),
+  }),
+  "/api/calendar/calendars": () => ({
+    ok: true,
+    calendars: Array.from({ length: 6 }, (_, i) => ({
+      id: "cal_" + i,
+      name: i % 2 ? "个人日历" : "工作 · " + LONG_NOSPACE + "-" + i,
+      kind: i % 3 === 0 ? "mirror" : "native",
+      color: ["#CC785C", "#5E7F3B", "#A8731B", "#4F6D8A", "#7A5C8A", "#625E53"][i],
+      timezone: "Asia/Shanghai",
+      is_default: i === 0,
+      source_host: i % 3 === 0 ? LONG_DOMAIN : undefined,
+      sync_status: i % 3 === 0 ? "error" : undefined,
+      sync_fail_count: i % 3 === 0 ? 3 : undefined,
+      sync_error: i % 3 === 0 ? "订阅地址返回 409 Conflict，" + LONG_ZH : undefined,
+      sync_paused: i % 3 === 0,
+      last_sync_at: iso(NOW - i * 5 * HOUR),
+    })),
+  }),
+  "/api/calendar/events": () => ({
+    ok: true,
+    instances: Array.from({ length: 26 }, (_, i) => ({
+      event_id: "evt_" + i,
+      master_id: "evt_" + i,
+      calendar_id: "cal_" + (i % 6),
+      title: i % 4 === 0 ? LONG_ZH.slice(0, 26) : i % 4 === 1 ? LONG_NOSPACE + "-" + i : "周会 · 第 " + i + " 期",
+      start: iso(NOW + (i % 20) * 4 * HOUR),
+      end: iso(NOW + (i % 20) * 4 * HOUR + HOUR),
+      all_day: i % 7 === 0,
+      recurring: i % 5 === 0,
+      status: "confirmed",
+      source: i % 3 === 0 ? "mirror" : "native",
+      location: i % 2 ? LONG_DOMAIN : "线上会议",
+      tzid: "Asia/Shanghai",
+    })),
+  }),
+  "/api/calendar/feeds": () => ({
+    ok: true,
+    feeds: Array.from({ length: 3 }, (_, i) => ({
+      id: "feed_" + i,
+      name: "订阅 · " + LONG_NOSPACE + "-" + i,
+      calendar_id: i === 0 ? null : "cal_" + i,
+      token: LONG_TOKEN.slice(0, 24) + i,
+      last_used_at: iso(NOW - i * 2 * HOUR),
+    })),
+  }),
   "/api/extras/apps": () => ({
     ok: true,
     apps: Array.from({ length: 4 }, (_, i) => ({
@@ -326,16 +385,61 @@ const SEED = {
       { id: "conn_cloud_1", name: "AWS · 俄勒冈", provider: "aws", status: "error", account: "AKIA" + LONG_NOSPACE, updated_at: NOW - 2 * DAY },
     ],
   }),
+  // MiSub 代理页签（machines.html#proxy）：meta=1 与快照走同一个种子——页面先读
+  // /api/misub?meta=1 判 active_id，再读 /api/misub 拿快照；缺 active_id 会落到
+  // 「添加服务商」空态，订阅 / 订阅组 / 节点三类卡就不会真渲染。
+  // 时间戳在这里是毫秒数：页面走 fmtLocalTime / new Date(ms)。
   "/api/misub": () => ({
     ok: true,
+    active_id: "misub_1",
     connections: [
-      { id: "misub_1", name: "主订阅", status: "ok", updated_at: NOW - 2 * HOUR },
-      { id: "misub_2", name: LONG_NOSPACE, status: "error", updated_at: NOW - 3 * DAY },
+      { id: "misub_1", name: "主订阅 · " + LONG_ZH.slice(0, 10), base_url: LONG_URL, status: "ok", active: true, updated_at: NOW - 2 * HOUR },
+      { id: "misub_2", name: LONG_NOSPACE, base_url: "https://misub.example.technology", status: "error", active: false, updated_at: NOW - 3 * DAY },
     ],
-    nodes: Array.from({ length: 8 }, (_, i) => ({
-      name: "节点 " + (i + 1) + " · " + ["香港", "东京", "新加坡", "洛杉矶"][i % 4],
-      type: ["ss", "vmess", "trojan", "vless"][i % 4],
-      remark: i === 0 ? LONG_NOSPACE : "",
+    config: { refresh_enabled: true, auto_interval_hours: 6 },
+    vault_key_state: "on",
+    sync: {
+      synced_at: NOW - 25 * MIN,
+      last_attempt_at: NOW - 25 * MIN,
+      last_ok: true,
+      last_error: "",
+      auto_interval_hours: 6,
+      next_manual_at: NOW + 2 * HOUR,
+    },
+    subscriptions: Array.from({ length: 9 }, (_, i) => ({
+      id: "sub_" + i,
+      name: i % 3 === 0 ? "机场订阅 · " + LONG_ZH.slice(0, 14) : i % 3 === 1 ? LONG_NOSPACE + "-" + i : "订阅 " + (i + 1) + " · 亚洲节点",
+      group: ["主力", "备用", LONG_ZH.slice(0, 6)][i % 3],
+      tags: [["香港", "IEPL"], ["东京"], [], ["洛杉矶", LONG_NOSPACE]][i % 4],
+      node_count: 18 + i * 7,
+      upload: 1024 * 1024 * (180 + i * 40),
+      download: 1024 * 1024 * (1400 + i * 260),
+      total: 1024 * 1024 * 1024 * 20,
+      expire: Math.floor((NOW + (i + 3) * DAY) / 1000),
+      last_update: NOW - i * 3 * HOUR,
+      last_error: i === 2 ? "订阅地址返回 403 Forbidden，" + LONG_ZH : "",
+      enabled: i !== 5,
+      url: "https://misub.example.technology/api/v1/subscribe/" + LONG_NOSPACE + "-" + i + "?token=" + LONG_TOKEN.slice(0, 40),
+    })),
+    profiles: Array.from({ length: 7 }, (_, i) => ({
+      id: "prof_" + i,
+      name: i % 3 === 0 ? "订阅组 · " + LONG_ZH.slice(0, 16) : i % 3 === 1 ? LONG_NOSPACE + "-profile-" + i : "组合 " + (i + 1),
+      description: i % 2 ? LONG_ZH : LONG_ZH.slice(0, 20),
+      total_nodes: 24 + i * 5,
+      subscription_count: 1 + (i % 4),
+      manual_count: i % 3,
+      enabled: i !== 4,
+    })),
+    manual_nodes: Array.from({ length: 26 }, (_, i) => ({
+      id: "node_" + i,
+      name: i % 4 === 0 ? "节点 · " + LONG_ZH.slice(0, 12) : i % 4 === 1 ? LONG_NOSPACE + "-node-" + i : "节点 " + (i + 1) + " · " + ["香港", "东京", "新加坡", "洛杉矶"][i % 4],
+      code: ["hk", "jp", "sg", "us"][i % 4],
+      protocol: ["ss", "vmess", "trojan", "vless"][i % 4],
+      server: LONG_DOMAIN,
+      port: 443,
+      group: ["主力", "备用", "手工"][i % 3],
+      disabled: i % 9 === 0,
+      link: "vmess://" + LONG_TOKEN.slice(0, 48),
       used: 1024 * 1024 * (300 + i * 120),
       total: 1024 * 1024 * 1024,
     })),
@@ -806,6 +910,7 @@ const PAGES = [
   { name: "machines", path: "/machines.html" },
   { name: "machines-hosts", path: "/machines.html#hosts" },
   { name: "machines-edge", path: "/machines.html#edge" },
+  { name: "machines-proxy", path: "/machines.html#proxy" },
   { name: "memory", path: "/memory-soul.html" },
   { name: "soul", path: "/memory-soul.html#soul" },
   { name: "mcp", path: "/mcp-skills.html" },
@@ -820,6 +925,9 @@ const PAGES = [
   { name: "vault-totp", path: "/vault.html#totp" },
   { name: "vault-gateway", path: "/vault.html#gateway" },
   { name: "settings", path: "/settings.html" },
+  { name: "tasks-calendar", path: "/tasks-calendar.html" },
+  { name: "tasks-tab", path: "/tasks-calendar.html#tasks" },
+  { name: "calendar-tab", path: "/tasks-calendar.html#calendar" },
   { name: "login", path: "/login.html" },
   { name: "notfound", path: "/this-page-does-not-exist" },
   { name: "oauth", path: "/oauth/authorize?client_id=omc_demo" },
@@ -829,7 +937,7 @@ const PAGES = [
 
 const ASSERT_SCRIPT = String.raw`
 (() => {
-  const out = { docWidth: 0, clientWidth: 0, overflowX: 0, offenders: [], groups: [], buttonOverflow: [], clippedText: [], menus: [] };
+  const out = { docWidth: 0, clientWidth: 0, overflowX: 0, offenders: [], leftOffenders: [], groups: [], buttonOverflow: [], clippedText: [], menus: [] };
   const root = document.documentElement;
   out.docWidth = Math.round(root.scrollWidth);
   out.clientWidth = Math.round(root.clientWidth);
@@ -882,6 +990,31 @@ const ASSERT_SCRIPT = String.raw`
     if (!prev || prev.over < over) offenders.set(key, { selector: key, over: Math.round(over), text: (el.textContent || "").trim().slice(0, 40) });
   }
   out.offenders = [...offenders.values()].sort((a, b) => b.over - a.over).slice(0, 24);
+  // 1b) 左缘越界：可见盒的左缘跑到视口左侧 > 1px，记 -Npx（与右侧同一套口径：
+  //     祖先越界就只记最外层，祖先带 overflow 的盒子由自己裁剪）。
+  //     屏幕外抽屉（.sidebar 未展开、translateX(-100%)）与登录页那种整页居中壳
+  //     不算——后者的左缘等于视口左边，不会触发；抽屉靠右侧判定 <= 0 跳过。
+  const leftOffenders = new Map();
+  for (const el of document.querySelectorAll("body *:not(script):not(style):not(link):not(meta):not(title)")) {
+    if (el.closest("dialog:not([open])")) continue;
+    if (!visible(el)) continue;
+    if (insideClipper(el)) continue;
+    const rect = el.getBoundingClientRect();
+    const under = -rect.left;
+    if (under <= 1) continue;
+    if (rect.right <= 0) continue;
+    let parentUnder = false;
+    let p = el.parentElement;
+    while (p && p !== document.body) {
+      if (p.getBoundingClientRect().left < -1) { parentUnder = true; break; }
+      p = p.parentElement;
+    }
+    if (parentUnder) continue;
+    const key = describe(el);
+    const prev = leftOffenders.get(key);
+    if (!prev || prev.over < under) leftOffenders.set(key, { selector: key, over: Math.round(under), text: (el.textContent || "").trim().slice(0, 40) });
+  }
+  out.leftOffenders = [...leftOffenders.values()].sort((a, b) => b.over - a.over).slice(0, 24);
   // 2) 同排卡片等高：按 top 升序扫描，和当前行首 top 相差超过 8px 视为换行
   for (const list of document.querySelectorAll(".card-grid, .stat-grid, .list, .totp-grid, .card-actions, .add-bar, .page-head-actions, .manage-actions")) {
     if (!visible(list)) continue;
@@ -1109,16 +1242,18 @@ async function main() {
         const issues = [];
         if (record.geo.overflowX > 1) issues.push("横向溢出 " + record.geo.overflowX + "px");
         for (const off of record.geo.offenders) issues.push("越界 " + off.selector + " +" + off.over + "px");
+        for (const off of record.geo.leftOffenders) issues.push("左缘越界 " + off.selector + " -" + off.over + "px");
         for (const g of record.geo.groups)
           issues.push("不等高 " + g.selector + " " + g.heights.join("/") + " (差 " + g.diff + ")");
         for (const b of record.geo.buttonOverflow) if (b.truncation) issues.push("按钮文字截断无省略号 " + b.selector + " +" + b.over + "px");
         for (const c of record.geo.clippedText) issues.push("文本被裁 " + c.selector + " +" + c.over + "px");
         if (record.dialog) {
           if (record.dialog.overflowX > 1) issues.push("弹窗态横向溢出 " + record.dialog.overflowX + "px");
+          for (const off of record.dialog.leftOffenders || []) issues.push("弹窗左缘越界 " + off.selector + " -" + off.over + "px");
           for (const m of record.dialog.menus) if (m.insideViewport === false) issues.push("弹窗越界 " + m.selector);
         }
         if (record.errors.length) issues.push("脚本错误 " + record.errors.join(" | ").slice(0, 160));
-        if (issues.length) problems.push({ ...record, issues, geo: undefined, dialog: record.dialog ? { menus: record.dialog.menus, overflowX: record.dialog.overflowX, offenders: record.dialog.offenders } : undefined });
+        if (issues.length) problems.push({ ...record, issues, geo: undefined, dialog: record.dialog ? { menus: record.dialog.menus, overflowX: record.dialog.overflowX, offenders: record.dialog.offenders, leftOffenders: record.dialog.leftOffenders } : undefined });
 
         // 断言失败的整页几何留着排查
         for (const g of record.geo.groups) {
@@ -1155,7 +1290,14 @@ async function main() {
   if (problems.length && process.argv.includes("--fail-on-problem")) process.exit(1);
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+// 供浮层脚本复用：同一份 mock 服务 + 页面清单 + 主题预置。
+export { startServer, PAGES, seedFor, resolveCore };
+
+// 只在直接运行时跑全站覆盖；被 import 时不要把整套截图/断言带着跑一遍。
+const invokedDirectly = process.argv[1] && process.argv[1].endsWith("layout-harness.mjs");
+if (invokedDirectly) {
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}
