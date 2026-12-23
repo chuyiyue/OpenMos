@@ -1238,16 +1238,14 @@ article.mcp-project-card .card-actions {
 }
 
 .vault-auth-filters {
-  display: flex;
-  flex-wrap: wrap;
+  --vault-filter-height: 38px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.5fr) auto;
   align-items: end;
   gap: 12px;
   margin-bottom: 12px;
 }
-.vault-auth-filters label {
-  flex: 1 1 140px;
-  min-width: 0;
-}
+.vault-auth-filters label { min-width: 0; }
 /* Keep the settings side panel pinned to the viewport throughout its entrance. */
 dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-settings-in; }
 @keyframes vault-auth-settings-in {
@@ -1265,3 +1263,55 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 [data-legacy] { margin-top: 16px; }
 [data-legacy] .callout { margin-bottom: 12px; }
 [data-totp-root] .totp-card { overflow-wrap: anywhere; min-width: 0; }
+[data-totp-root] .totp-card-main {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(22px, 1fr) auto auto;
+  gap: var(--space-2);
+}
+[data-totp-root] .totp-card-top h3,
+[data-totp-root] .totp-account {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-totp-root] .totp-card-top .badge { flex: none; }
+[data-totp-root] .totp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: var(--space-1);
+}
+[data-totp-root] .totp-tags .badge { max-width: 100%; white-space: normal; }
+[data-totp-root] .totp-output {
+  block-size: 7rem;
+  overflow: auto;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  font-size: var(--fs-sm);
+}
+[data-totp-root] .totp-output .totp-code {
+  cursor: auto;
+  font-variant-numeric: tabular-nums;
+}
+[data-totp-root] .totp-card .manage-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+.vault-auth-filters :is(input, select, .cs-btn, button[type="submit"]) {
+  height: var(--vault-filter-height);
+}
+.vault-auth-filters .cs-wrap .cs-list {
+  width: 100%;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.vault-auth-filters .cs-opt > span:first-child { min-width: 0; }
+@media (max-width: 639px) {
+  .vault-auth-filters {
+    --vault-filter-height: 44px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

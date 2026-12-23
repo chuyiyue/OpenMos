@@ -126,15 +126,27 @@
     }
   }
 
-  function card(entry, source, legacy) {
+  function sourceLabel(row, index, count) {
+    if (!row.name.includes("@")) return row.name;
+    var number = index + 1;
+    if (row.type === "kv" && row.mode === "mirror") {
+      return "镜像数据源" + (count > 1 ? " " + number : "");
+    }
+    return "数据源 " + number;
+  }
+
+  function card(entry, legacy) {
     var article = document.createElement("article");
+    var issuer = esc(entry.issuer || "未命名");
+    var account = esc(entry.account);
+    var tags = legacy ? [] : entry.tags;
     article.className = "totp-card totp-card-main";
-    article.innerHTML = '<div><strong>' + esc(entry.issuer || "未命名") + '</strong> ' +
-      C.badge(legacy ? "TOTP" : entry.type.toUpperCase()) +
-      '<div class="subtle">' + esc(entry.account) + "</div></div>" +
-      (legacy ? "" : '<div class="subtle">' + esc(source || "Auth") + "</div><div>" +
-        entry.tags.map(function (tag) { return C.badge(tag); }).join(" ") + "</div>") +
-      '<div role="status"></div><div class="manage-actions">' + button("取码") + button("复制") + "</div>";
+    article.innerHTML = '<div><div class="totp-card-top"><h3 title="' + issuer + '">' + issuer + '</h3>' +
+      C.badge(legacy ? "TOTP" : entry.type.toUpperCase()) + '</div>' +
+      '<div class="subtle totp-account" title="' + account + '">' + account + "</div></div>" +
+      '<div class="totp-tags">' + tags.map(function (tag) { return C.badge(tag); }).join("") + "</div>" +
+      '<div class="totp-output" role="status">' + C.badge("待取码") + '</div>' +
+      '<div class="manage-actions">' + button("取码") + button("复制") + "</div>";
     var output = article.querySelector('[role="status"]');
     var buttons = article.querySelectorAll("button");
     var expire;
@@ -164,7 +176,7 @@
           var seconds = Math.ceil((deadline - Date.now()) / 1000);
           if (!article.isConnected || seconds <= 0) {
             clearInterval(expire);
-            status(output, "已收起", "可再次取码");
+            status(output, "已收起");
           } else if (lifetime != null) {
             remaining.textContent = "剩余 " + seconds + " 秒";
           }
@@ -226,12 +238,15 @@
       status(feedback, "加载中…");
       try {
         var result = await request("GET", base + "entries?" + query);
-        var sources = new Map(result.sources.map(function (row) { return [row.sourceId, row.name]; }));
-        options(source, result.sources.map(function (row) { return { value: row.sourceId, label: row.name }; }), "全部");
+        var choices = result.sources.map(function (row, index) {
+          return { value: row.sourceId, label: sourceLabel(row, index, result.sources.length) };
+        });
+        var sources = new Map(choices.map(function (choice) { return [choice.value, choice.label]; }));
+        options(source, choices, "全部");
         tags = result.tags;
         updateTags();
         result.entries.forEach(function (entry) {
-          entries.append(card(entry, sources.get(entry.source_id), false));
+          entries.append(card(entry, false));
         });
         if (result.truncated) {
           var names = result.truncated_sources.map(function (id) { return sources.get(id) || "Auth"; });
@@ -259,7 +274,7 @@
         '<div class="callout info">' + C.badge("只读") + " 仅管理员可取码</div>" +
         '<div class="totp-grid"></div>');
       result.entries.forEach(function (entry) {
-        legacy.querySelector(".totp-grid").append(card(entry, "", true));
+        legacy.querySelector(".totp-grid").append(card(entry, true));
       });
     }).catch(function (error) {
       legacy.innerHTML = C.section("遗留验证码", "", esc(error.message));
