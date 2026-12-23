@@ -34,7 +34,7 @@ export async function handleSoulRequest(request: Request, env: Env, ctx: WaitCtx
   if (request.method.toUpperCase() !== "GET" && isCrossSite(request)) {
     return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   }
-  if (request.method.toUpperCase() !== "GET") { const gate = await repoWriteGate(env); if (gate) return gate; }
+  if (path.startsWith("/api/soul") && request.method.toUpperCase() !== "GET") { const gate = await repoWriteGate(env); if (gate) return gate; }
   if (path === "/api/soul") return collection(request, env);
   const versionMove = /^\/api\/soul\/([A-Za-z0-9_-]+)\/versions\/(\d+)\/move$/.exec(path);
   if (versionMove && versionMove[1] && versionMove[2]) return versionMoveRoute(request, env, versionMove[1], versionMove[2]);
