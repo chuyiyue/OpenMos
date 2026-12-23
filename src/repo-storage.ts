@@ -62,9 +62,200 @@ async function verify(c:Config,env:Env){try{const t=await token(c,env),r=await g
 type RepoTree={t:string;commit:any;tr:any};
 async function readTree(c:Config,env:Env):Promise<RepoTree>{const t=await token(c,env),ref=await gh(API+"/repos/"+c.repo_full_name+"/git/ref/heads/"+c.default_branch,t),commit=await gh(API+"/repos/"+c.repo_full_name+"/git/commits/"+ref.object.sha,t),tr=await gh(API+"/repos/"+c.repo_full_name+"/git/trees/"+commit.tree.sha+"?recursive=1",t);return{t,commit,tr};}
 // 路径 → blob sha。tree 里的 blob 条目自带 sha，正好拿来和本地算出的比对。
-function treeBlobs(tr:any):Map<string,string>{const m=new Map<string,string>();for(const a of Array.isArray(tr?.tree)?tr.tree:[])if(a?.type==="blob"&&typeof a.path==="string"&&typeof a.sha==="string")m.set(a.path,a.sha);return m;}
-async function readDataBlob(c:Config,x:RepoTree,path:string){const f=(x.tr.tree as any[]).find(a=>a.type==="blob"&&a.path===path);if(!f)return null;const b=await gh(API+"/repos/"+c.repo_full_name+"/git/blobs/"+f.sha,x.t);return new TextDecoder().decode(ub64(b.content));}
+// 路径与 sha 两种来源都认：多数响应直接给 tree[].path/sha，GitHub 对较大的仓库
+// 改成分享式编码（顶层 dirs[]/names[]，bulk[] 每行 [目录索引,文件名索引,模式,sha]），
+// 这时 tree[] 里没有 path。不认这一种，编码仓库读出来就是零条。
+function treeEntries(tr:any):Array<{path:string;sha:string}>{
+  const out:Array<{path:string;sha:string}>=[];
+  for(const a of Array.isArray(tr?.tree)?tr.tree:[])if(a?.type==="blob"&&typeof a.path==="string"&&typeof a.sha==="string")out.push({path:a.path,sha:a.sha});
+  if(out.length)return out;
+  const dirs=tr?.dirs,names=tr?.names;
+  if(!Array.isArray(dirs)||!Array.isArray(names)||!Array.isArray(tr?.bulk))return out;
+  for(const row of tr.bulk){if(!Array.isArray(row)||row.length<4)continue;const[di,ni,_,blobSha]=row;const dir=String(dirs[di]??""),name=String(names[ni]??"");if(!name||typeof blobSha!=="string"||!blobSha)continue;out.push({path:dir?dir+"/"+name:name,sha:blobSha})}
+  return out;
+}
+function treeBlobs(tr:any):Map<string,string>{const m=new Map<string,string>();for(const e of treeEntries(tr))m.set(e.path,e.sha);return m;}
+async function readDataBlob(c:Config,x:RepoTree,path:string){const f=treeEntries(x.tr).find(e=>e.path===path);if(!f)return null;const b=await gh(API+"/repos/"+c.repo_full_name+"/git/blobs/"+f.sha,x.t);return new TextDecoder().decode(ub64(b.content));}
 export async function readRepoFile(env:Env,path:string){const c=await cfg(env);if(!c||c.status!=="ready"||!c.repo_full_name)return null;return readDataBlob(c,await readTree(c,env),path);}
+
+// ---------------------------------------------------------------------------
+// 切读读路径：cutover 打开的域直接从仓库读，不再回落到 D1 旧表。
+//
+// 生产事故是四个 list 全返回 0：切读开着，读路径却还在读 D1，而旧行已经删空。
+// 所以这里的纪律是「要么拿到仓库数据，要么抛错」，绝不返回空数组假装成功。
+//
+// 一次列表就是一次 readTree 快照（3 个请求：token + ref + commit + tree）加
+// 每个命中文件 1 个 blob 请求。解码结果按 仓库+域+commit sha 缓存在模块里：
+// 同一 commit 上重复 list / get 不再取 blob，而 repoWrite 一旦提交 commit 就变了，
+// 缓存自然失效，不需要显式清理。缓存只存解码后的行，从不存 installation token
+// 或私钥——token 仍在 token() 自己的短命缓存里。
+const ENTITY_CACHE_LIMIT=32;
+const entityCache=new Map<string,any[]>();
+function entityCacheGet(k:string){const v=entityCache.get(k);if(!v)return null;entityCache.delete(k);entityCache.set(k,v);return v;}
+function entityCacheSet(k:string,v:any[]){entityCache.delete(k);entityCache.set(k,v);while(entityCache.size>ENTITY_CACHE_LIMIT)entityCache.delete(entityCache.keys().next().value as string);}
+
+type Decoded={id:string;row:Record<string,any>};
+// 域的前缀与文件形态（契约「仓库文件格式」）。soul 只认 soul/<safeId>/index.md，
+// mcp 只认 mcp/<safeId>.json：soul 目录下的其他文件（版本、附件）不是实体。
+const DOMAIN_PREFIX:Record<string,string>={memory:"memory/",soul:"soul/",skill:"skills/",mcp:"mcp/"};
+function entityPathOf(d:RepoDomain,p:string):boolean{const pre=DOMAIN_PREFIX[d],rest=typeof p==="string"&&p.startsWith(pre)?p.slice(pre.length):null;if(!rest)return false;if(d==="soul")return /^[^/]+\/index\.md$/.test(rest);if(d==="mcp")return /^[^/]+\.json$/.test(rest);return /^([^/]+)\.md$/.test(rest)}
+// path 里的 safeId 段就是 id 在文件系统里的写法：memory/<safeId>.md、
+// skills/<safeId>.md、mcp/<safeId>.json、soul/<safeId>/index.md（文件名固定是
+// index.md，id 在目录名上）。safeId 会把 "M 1" 压成 "m-1"，压不回去的实体仍以
+// frontmatter/JSON 里的 id 为准，这里只是兜底。
+function idFromPath(path:string){const seg=String(path||"").split("/").filter(Boolean);const last=seg.pop()||"";const base=/^index\.md$/i.test(last)?seg.pop()||"":last;return base.replace(/\.(?:md|json)$/i,"");}
+const sameId=(a:string,b:string)=>safeId(a)===safeId(b);
+function trimNum(v:unknown){const n=typeof v==="number"?v:Number(v);return Number.isFinite(n)?n:null;}
+// frontmatter 里没写的字段是 undefined，补默认值时写成 null 的也可能读回 null；
+// 两者都表示"没有值"，不能当成 0 / 空字符串。
+const isEmptyValue=(v:unknown)=>v==null||v==="";
+// souls 表的 version 是 INTEGER NOT NULL DEFAULT 1，skills 表的 version 是 TEXT：
+// 这里按 D1 的口径归一成数字，坏值退回 1，避免让 NaN 传进响应。
+function versionOf(v:unknown){if(isEmptyValue(v))return 1;const n=trimNum(v);return n==null?1:n}
+function frontmatterOf(text:string):{head:Record<string,any>;body:string}|null{
+  const s=String(text??"").replace(/^\uFEFF/,"").replace(/\r\n/g,"\n"),first=s.indexOf("\n");
+  if(!s.startsWith("---")||first<0)return null;
+  const lines=s.slice(first+1).split("\n"),head:Record<string,any>={},seen=new Set<string>();
+  let i=0;
+  for(;i<lines.length;i++){
+    const line=lines[i];
+    if(line.trim()==="---")break;
+    if(line.trim()==="")continue; // 分隔行里的空行无害
+    const m=/^([A-Za-z_][A-Za-z0-9_.-]*):(.*)$/.exec(line);
+    if(!m)return null; // 坏行：整块 frontmatter 不可信
+    const key=m[1];
+    if(seen.has(key))return null; // 同一个键出现两次，不知道该信哪个
+    seen.add(key);
+    try{head[key]=JSON.parse(m[2].trim())}catch{return null} // 契约：每行 key: JSON 值
+  }
+  if(i>=lines.length)return null; // 没等到收尾的 ---
+  return{head,body:lines.slice(i+1).join("\n")};
+}
+// 契约签名：decodeEntity(domain 在前)。仓库里的调用点是 (path, domain) 的
+// 自然顺序，所以两种参数顺序都认，避免线 B/C 照着 path/domain 顺序调用时静默
+// 传反、拿回一个 id 像域名的行。
+function isDomain(v:unknown):v is RepoDomain{return typeof v==="string"&&(REPO_DOMAINS as readonly string[]).includes(v)}
+export function decodeEntity(d:RepoDomain,path:string,text:string):any|null;
+export function decodeEntity(path:string,d:RepoDomain,text:string):any|null;
+export function decodeEntity(a:RepoDomain|string,b:RepoDomain|string,text:string):any|null{
+  const domain=isDomain(a)?a:isDomain(b)?b:null;
+  if(!domain)return null;
+  const path=String(isDomain(a)?b:a||"");
+  const decoded=decodeRaw(domain,path,String(text??""));
+  return decoded?decoded.row:null;
+}
+function decodeRaw(d:RepoDomain,path:string,text:string):Decoded|null{
+  if(!entityPathOf(d,path))return null;
+  const guess=idFromPath(path);
+  if(d==="mcp"){
+    let v:any;
+    try{v=JSON.parse(text.replace(/^\uFEFF/,""))}catch{return null}
+    if(!v||typeof v!=="object"||Array.isArray(v))return null;
+    const id=typeof v.id==="string"&&v.id.trim()?v.id:guess;
+    const row:Record<string,any>={...v,id};
+    // MCP 服务器行在 D1 里有 status / tags_json 两列，仓库文件不带；补齐成与
+    // registry.toPublic() 读到的一致（status 缺省 active，tags 缺省空表）。
+    if(typeof row.status!=="string"||!row.status)row.status="active";
+    if(typeof row.tags_json!=="string")row.tags_json="[]";
+    return{id,row};
+  }
+  const fm=frontmatterOf(text);
+  if(!fm)return null;
+  const rawId=fm.head.id;
+  const id=typeof rawId==="string"&&rawId.trim()?rawId:typeof rawId==="number"&&Number.isFinite(rawId)?String(rawId):guess;
+  const row:Record<string,any>={...fm.head,id,content:fm.body};
+  if(d==="memory"){
+    // memoryPublic() 无条件读这些字段：少一个就是 undefined 穿透到 MCP 响应。
+    if(row.deleted_at===undefined)row.deleted_at=null;
+    if(row.invalidated===undefined||row.invalidated===null)row.invalidated=0;
+    else row.invalidated=row.invalidated===true?1:row.invalidated===false?0:Number(row.invalidated)||0;
+    if(typeof row.tags_json!=="string")row.tags_json="[]";
+    row.version=versionOf(row.version);
+  }
+  if(d==="soul"){
+    // soulSummary/soulDetail 只读 5 个 frontmatter 字段 + 正文；version 缺失时
+    // 与 D1 默认一致取 1。
+    row.version=versionOf(row.version);
+  }
+  if(d==="skill"){
+    // skillSummary() 读 source：skills 表有这一列，仓库文件没有。
+    if(row.source===undefined)row.source=null;
+    if(typeof row.tags_json!=="string")row.tags_json="[]";
+  }
+  return{id,row};
+}
+// 顺序是契约的一部分：memory 按 updated_at 降序（缺失排最后），其余按 id 升序。
+function sortRows(d:RepoDomain,rows:Decoded[]):Decoded[]{
+  const byId=(a:Decoded,b:Decoded)=>(a.id<b.id?-1:a.id>b.id?1:0);
+  if(d!=="memory")return rows.sort(byId);
+  const at=(r:Decoded)=>trimNum(r.row.updated_at);
+  return rows.sort((a,b)=>{const x=at(a),y=at(b);if(x==null&&y==null)return byId(a,b);if(x==null)return 1;if(y==null)return -1;if(x!==y)return y-x;return byId(a,b)});
+}
+// 记忆列表在 D1 老路上只看活记忆（未删除、未失效、未过期）。切读后没有 D1 的
+// WHERE 兜底，所以由这里过滤，口径对齐 listMemories 的默认视图；否则一部被
+// 取代/过期/删除的记忆会重新出现在列表里，只剩一个不存在的 id。
+//   - deleted_at：D1 是墓碑时间戳，导出时没带这一列的旧行解码后是 null。
+//   - invalidated：D1 是 0/1；frontmatter 里写成 false 也要算活，不能用 Number()
+//     （Number(false) 是 0，但 Number(null) 也是 0，两种缺省得分开判断）。
+function aliveMemory(row:Record<string,any>,now:number){
+  if(!isEmptyValue(row.deleted_at))return false;
+  const inv=isEmptyValue(row.invalidated)?0:row.invalidated;
+  if(inv===true||Number(inv)!==0)return false;
+  const exp=isEmptyValue(row.expires_at)?null:trimNum(row.expires_at);
+  if(exp!=null&&exp<=now)return false;
+  return true;
+}
+const sleepShort=(ms:number)=>new Promise<void>(ok=>setTimeout(ok,ms));
+// 列表是读路径，写路径的 429 熔断不该在这里生效（一次列表就是几十个 blob）。
+// gh() 已经识别了 retry-after 并留在错误上，这里按它等一次，再失败就交给调用方。
+async function ghRead(url:string,t:string):Promise<any>{try{return await gh(url,t)}catch(e:any){if(e?.code!=="repository_rate_limited"||!(Number(e.retryAfter)>0))throw e;await sleepShort(Math.min(Number(e.retryAfter),5000));return gh(url,t)}}
+async function readBlobBySha(c:Config,x:RepoTree,sha:string){const b=await ghRead(API+"/repos/"+c.repo_full_name+"/git/blobs/"+sha,x.t);return new TextDecoder().decode(ub64(b.content));}
+export async function repoListEntities(env:Env,d:RepoDomain):Promise<any[]|null>{
+  if(!(await repoCutoverOn(env,d)))return null;
+  const c=await cfg(env);
+  // 切读开着却没有可读仓库：报和 repoWrite 一模一样的错误，绝不静默回退 D1 空表。
+  if(!c||c.status!=="ready"||!c.repo_full_name){const x=repoError(c?.status||"");throw bad(x.code,x.status,x.code)}
+  const key=c.repo_full_name+"|"+d+"|";
+  // 影子索引的 commit 只要都等于分支头，就是同一份快照，不必再读一次分支头
+  // （一次 readTree 是 3 个请求）。读影子索引失败不能拖垮读路径，退回全量读取。
+  try{
+    const at=(await env.DB.prepare("SELECT commit_sha FROM repo_shadow_index WHERE domain=?").bind(d).all<{commit_sha:string|null}>()).results||[];
+    const shas=at.map(r=>r.commit_sha).filter((v):v is string=>!!v);
+    if(shas.length&&shas.length===at.length&&shas.every(v=>v===shas[0])){
+      const hit=entityCacheGet(key+shas[0]);
+      if(hit)return hit.map(r=>({...r}));
+    }
+  }catch{}
+  const x=await readTree(c,env),commitSha=String(x.commit.sha||"");
+  const cached=commitSha?entityCacheGet(key+commitSha):null;
+  if(cached)return cached.map(r=>({...r}));
+  const now=Date.now(),out:Decoded=[];
+  const entries:[string,string][]=[];
+  for(const e of treeEntries(x.tr))if(entityPathOf(d,e.path))entries.push([e.path,e.sha]);
+  for(const[path,sha]of entries.sort((l,r)=>(l[0]<r[0]?-1:l[0]>r[0]?1:0))){
+    let text:string;
+    try{text=await readBlobBySha(c,x,sha)}catch(e:any){if(e?.status===404)continue;throw e}
+    const row=decodeRaw(d,path,text);
+    if(!row)continue; // 坏文件跳过，不整表失败
+    if(d==="memory"&&!aliveMemory(row.row,now))continue;
+    out.push(row);
+  }
+  const rows=sortRows(d,out).map(r=>r.row);
+  if(commitSha)entityCacheSet(key+commitSha,rows);
+  return rows.map(r=>({...r}));
+}
+// get 走 list 的同一份快照（一次 tree + 缓存内命中）：仓库被直接改过时以仓库为准，
+// 影子索引只是 D1 的辅助表，可能落后于仓库。代价是一次 list，但同一 commit 上
+// 第二次取就是纯内存；按 id 直取 blob 只能省掉第一次的那次遍历，却要多维护一条
+// 索引与仓库不一致的路径，不值得。
+export async function repoGetEntity(env:Env,d:RepoDomain,id:string):Promise<any|null|undefined>{
+  if(!(await repoCutoverOn(env,d)))return undefined;
+  const want=String(id??"");
+  if(!want)return null;
+  const rows=await repoListEntities(env,d);
+  for(const row of rows||[]){if(row.id===want)return row;if(sameId(String(row.id),want))return row}
+  return null;
+}
 // Writes never POST a blob per file: the tree API accepts inline `content`, so a
 // whole domain lands in one create-tree + one commit + one ref PATCH, on top of
 // the single head read. 43 memories are 6 requests (token + ref + commit + tree
@@ -99,7 +290,8 @@ async function commit(c:Config,env:Env,files:Record<string,string|null>,message:
 }
 function pick(r:any,ks:string[]){const o:Record<string,unknown>={};for(const k of ks)if(r[k]!==undefined)o[k]=r[k];return o}
 function fm(data:Record<string,unknown>,body:string){return "---\n"+Object.entries(data).map(([k,v])=>k+": "+JSON.stringify(v??null)).join("\n")+"\n---\n"+body;}
-export function encodeEntity(domain:RepoDomain,r:any){const id=String(r.id??r.agent_name??domain),s=safeId(id);if(domain==="memory")return{id,path:"memory/"+s+".md",version:Number(r.version||1),content:fm(pick(r,["id","title","scope","source","tags_json","version","created_at","updated_at","group_id","kind","agent_name","expires_at","supersedes_id","invalidated"]),String(r.content||""))};if(domain==="skill")return{id,path:"skills/"+s+".md",version:Number(r.version||1),content:fm(pick(r,["id","name","description","status","version","used_by","group_id","created_at","updated_at"]),String(r.content||""))};if(domain==="soul")return{id,path:"soul/"+s+"/index.md",version:Number(r.version||1),content:fm(pick(r,["id","agent_name","version","created_at","updated_at"]),String(r.content||r.soul||""))};if(domain==="mcp")return{id,path:"mcp/"+s+".json",version:1,content:JSON.stringify(pick(r,["id","name","title","description","endpoint_url","transport","tags_json","category","summary","group_id","auth_type"]),null,2)+"\n"};if(domain==="agents")return{id,path:"agents/"+s+".json",version:1,content:JSON.stringify(pick(r,["id","name","description","note","status","group_id"]),null,2)+"\n"};throw bad("aggregate catalog domain",400)}
+const MEMORY_FM_FIELDS=["id","title","scope","source","tags_json","version","created_at","updated_at","group_id","kind","agent_name","expires_at","supersedes_id","invalidated"];
+export function encodeEntity(domain:RepoDomain,r:any){const id=String(r.id??r.agent_name??domain),s=safeId(id);if(domain==="memory"){const d=r.deleted_at==null?null:r.deleted_at,body=String(r.content||""),fields=d?{...pick(r,MEMORY_FM_FIELDS),deleted_at:d}:pick(r,MEMORY_FM_FIELDS);return{id,path:"memory/"+s+".md",version:Number(r.version||1),content:fm(fields,body)}};if(domain==="skill")return{id,path:"skills/"+s+".md",version:Number(r.version||1),content:fm(pick(r,["id","name","description","status","version","used_by","group_id","created_at","updated_at"]),String(r.content||""))};if(domain==="soul")return{id,path:"soul/"+s+"/index.md",version:Number(r.version||1),content:fm(pick(r,["id","agent_name","version","created_at","updated_at"]),String(r.content||r.soul||""))};if(domain==="mcp")return{id,path:"mcp/"+s+".json",version:1,content:JSON.stringify(pick(r,["id","name","title","description","endpoint_url","transport","tags_json","category","summary","group_id","auth_type"]),null,2)+"\n"};if(domain==="agents")return{id,path:"agents/"+s+".json",version:1,content:JSON.stringify(pick(r,["id","name","description","note","status","group_id"]),null,2)+"\n"};throw bad("aggregate catalog domain",400)}
 // 合并 manifest：读一次现有 manifest（和 commit 用同一个 tree 快照），只改这一域
 // 的条目，其余原样保留。
 // generated_at 只在时间戳真的缺失时才补：每次都刷新会让内容永远"变了"，unchanged
@@ -110,20 +302,36 @@ async function shadow(env:Env,d:string,id:string,path:string,content:string,comm
 // 也要补齐；DB.batch 不存在（本地/测试替身）时退回串行。
 const SHADOW_UPSERT="INSERT INTO repo_shadow_index(domain,entity_id,path,sha256,version,commit_sha,updated_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(domain,entity_id) DO UPDATE SET path=excluded.path,sha256=excluded.sha256,version=excluded.version,commit_sha=excluded.commit_sha,updated_at=CURRENT_TIMESTAMP";
 async function shadowMany(env:Env,d:string,rows:Array<{id:string;path:string;content:string;version:number}>,commitSha:string){if(!rows.length)return;const stmts:D1PreparedStatement[]=[];for(const r of rows)stmts.push(env.DB.prepare(SHADOW_UPSERT).bind(d,r.id,r.path,await sha(r.content),r.version,commitSha));try{if(typeof env.DB.batch==="function"){await env.DB.batch(stmts);return}}catch{}for(const s of stmts)await s.run();}
-export async function repoWrite(env:Env,d:RepoDomain,row:any,actor="system"){const c=await cfg(env);if(!c||c.status!=="ready"||!c.repo_full_name){const x=repoError(c?.status||"");throw bad(x.code,x.status,x.code)}const x=encodeEntity(d,row),t=await readTree(c,env),m=await mergeManifest(c,t,d,{[x.id]:{path:x.path,sha256:await sha(x.content),version:x.version}}),w=await commit(c,env,{[x.path]:x.content,"manifest.json":m},"openmos("+d+"): update "+x.id+" actor="+actor,t);await shadow(env,d,x.id,x.path,x.content,w.commit,x.version);await log(env,actor,"write","ok",d,x.id,w.commit);return w.commit;}
+export async function repoWrite(env:Env,d:RepoDomain,row:any,actor="system"){const c=await cfg(env);if(!c||c.status!=="ready"||!c.repo_full_name){const x=repoError(c?.status||"");throw bad(x.code,x.status,x.code)}const x=encodeEntity(d,d==="memory"?memoryEntityRow(row):row),t=await readTree(c,env),m=await mergeManifest(c,t,d,{[x.id]:{path:x.path,sha256:await sha(x.content),version:x.version}}),w=await commit(c,env,{[x.path]:x.content,"manifest.json":m},"openmos("+d+"): update "+x.id+" actor="+actor,t);await shadow(env,d,x.id,x.path,x.content,w.commit,x.version);await log(env,actor,"write","ok",d,x.id,w.commit);return w.commit;}
 export async function repoDelete(env:Env,d:RepoDomain,id:string,actor="system"){const c=await cfg(env);if(!c||c.status!=="ready"||!c.repo_full_name){const x=repoError(c?.status||"");throw bad(x.code,x.status,x.code)}const old=(await env.DB.prepare("SELECT path FROM repo_shadow_index WHERE domain=? AND entity_id=?").bind(d,id).first<{path:string}>())?.path||(d==="memory"?"memory/"+safeId(id)+".md":d+"/"+safeId(id)+".json"),tomb="trash/"+d+"/"+safeId(id)+"-"+Date.now()+".json",text=JSON.stringify({id,domain:d,deleted_at:new Date().toISOString()},null,2)+"\n",t=await readTree(c,env),m=await mergeManifest(c,t,d,{},[id]),w=await commit(c,env,{[old]:null,[tomb]:text,"manifest.json":m},"openmos("+d+"): delete "+id+" actor="+actor,t);await env.DB.prepare("DELETE FROM repo_shadow_index WHERE domain=? AND entity_id=?").bind(d,id).run();await log(env,actor,"delete","ok",d,id,w.commit);return w.commit;}
 // 记忆导出只搬还没失效、没删除的行。deleted_at 软删除行留着墓碑，不必再导一次；
 // invalidated 是被取代的历史版本。两者都留在 D1，导出文件与 manifest 结构不变。
 // souls/skills 表没有 deleted_at 列（迁移 0010/0012），不能给它们加这个过滤，
 // 否则 Soul/Skill 导出会在生产直接报 no such column。
+//
+// 写文件时补上 deleted_at / invalidated（memoryEntityRow）：编码是「行里有什么就
+// 写什么」，这两列缺了，墓碑与失效行在切读后会解码成"活的"。导出与 repoWrite 都
+// 走这一层，frontmatter 字段仍是原来那套、manifest 结构不变。
 const MIGRATE_TABLES:Record<string,string>={memory:"memories",soul:"souls",skill:"skills",mcp:"mcp_servers",agents:"agents",groups:"groups",memory_groups:"memory_groups",apis:"apis"};
 function migrateRows(env:Env,d:string){const table=MIGRATE_TABLES[d];const where=d==="memory"?" WHERE deleted_at IS NULL AND invalidated=0":"";return env.DB.prepare("SELECT * FROM "+table+where).all<any>();}
+function memoryEntityRow(r:any){return{...r,deleted_at:r.deleted_at??null,invalidated:r.invalidated??0}}
 // 一次导出的全部工作：1 次读分支头（3 个请求）＋ 1 次读旧 manifest（1）＋
 // 必要时 3 个写请求（create tree / commit / PATCH ref）。上限 7 个请求，与条数无关。
 // 失败时写一条 error 审计，审计自己失败也不覆盖原错误；成功审计与返回结构保持原样。
-export async function migrateRepo(env:Env,d:string,actor:string){const c=await cfg(env);if(!c||c.status!=="ready"||!c.repo_full_name){const x=repoError(c?.status||"");throw bad(x.code,x.status,x.code)}if(!REPO_DOMAINS.includes(d as RepoDomain))throw bad("未知的记忆域，无法导出",400,"repository_unknown_domain");try{const rows=((await migrateRows(env,d))as any).results||[],files:Record<string,string|null>={},entries:Record<string,any>={},index:Array<{id:string;path:string;content:string;version:number}>=[];if(["groups","memory_groups","apis"].includes(d)){const path=d==="memory_groups"?"catalog/memory-groups.json":"catalog/"+d+".json",content=JSON.stringify(rows.map((r:any)=>pick(r,["id","name","description","note","status","group_id"])),null,2)+"\n";files[path]=content;entries[d]={path,sha256:await sha(content),version:1}}else for(const r of rows){const x=encodeEntity(d as RepoDomain,r);files[x.path]=x.content;entries[x.id]={path:x.path,sha256:await sha(x.content),version:x.version};index.push({id:x.id,path:x.path,content:x.content,version:x.version})}if(!rows.length)return{domain:d,count:0,files:0,commit_sha:null,unchanged:true};const t=await readTree(c,env);files["manifest.json"]=await mergeManifest(c,t,d,entries);const w=await commit(c,env,files,"openmos("+d+"): migrate "+rows.length+" entities actor="+actor,t);await shadowMany(env,d,index.length?index:Object.entries(entries).map(([id,e]:any)=>({id,path:e.path,content:files[e.path]!,version:e.version})),w.commit);await log(env,actor,"migrate","ok",d,null,w.commit);return{domain:d,count:rows.length,files:Object.keys(files).length,commit_sha:w.commit,unchanged:w.unchanged};}catch(e:any){await logFailure(env,actor,"migrate",d,String(e?.code||"repository_error"));throw e;}}
+export async function migrateRepo(env:Env,d:string,actor:string){const c=await cfg(env);if(!c||c.status!=="ready"||!c.repo_full_name){const x=repoError(c?.status||"");throw bad(x.code,x.status,x.code)}if(!REPO_DOMAINS.includes(d as RepoDomain))throw bad("未知的记忆域，无法导出",400,"repository_unknown_domain");try{const rows=((await migrateRows(env,d))as any).results||[],files:Record<string,string|null>={},entries:Record<string,any>={},index:Array<{id:string;path:string;content:string;version:number}>=[];if(["groups","memory_groups","apis"].includes(d)){const path=d==="memory_groups"?"catalog/memory-groups.json":"catalog/"+d+".json",content=JSON.stringify(rows.map((r:any)=>pick(r,["id","name","description","note","status","group_id"])),null,2)+"\n";files[path]=content;entries[d]={path,sha256:await sha(content),version:1}}else for(const r of rows){const x=encodeEntity(d as RepoDomain,d==="memory"?memoryEntityRow(r):r);files[x.path]=x.content;entries[x.id]={path:x.path,sha256:await sha(x.content),version:x.version};index.push({id:x.id,path:x.path,content:x.content,version:x.version})}if(!rows.length)return{domain:d,count:0,files:0,commit_sha:null,unchanged:true};const t=await readTree(c,env);files["manifest.json"]=await mergeManifest(c,t,d,entries);const w=await commit(c,env,files,"openmos("+d+"): migrate "+rows.length+" entities actor="+actor,t);await shadowMany(env,d,index.length?index:Object.entries(entries).map(([id,e]:any)=>({id,path:e.path,content:files[e.path]!,version:e.version})),w.commit);await log(env,actor,"migrate","ok",d,null,w.commit);return{domain:d,count:rows.length,files:Object.keys(files).length,commit_sha:w.commit,unchanged:w.unchanged};}catch(e:any){await logFailure(env,actor,"migrate",d,String(e?.code||"repository_error"));throw e;}}
 export async function repoWriteGate(env:Env):Promise<Response|null>{const c=await cfg(env);if(c?.status==="ready")return null;const x=repoError(c?.status||"");return json({ok:false,error:x.code,code:x.code},x.status)}
 export async function cutoverDomains(env:Env):Promise<string[]>{const c=await cfg(env);try{return JSON.parse(c?.cutover_domains_json||"[]")}catch{return[]}}
+// 切读开关真正的判定在这个纯函数里：切读存成域名字符串数组是现在的写法，但面板
+// 既读数组也读 {domain:true} 对象（还给 skills/souls/mcp_servers 这类旧别名留了
+// 兜底），线上真实值是哪一种都不该让读路径静默退回 D1。
+const CUTOVER_ALIASES:Record<string,RepoDomain>={memories:"memory",souls:"soul",skills:"skill",mcp_servers:"mcp",mcp_endpoints:"mcp"};
+function cutoverOn(raw:unknown,d:RepoDomain):boolean{
+  const has=(k:unknown)=>{const s=String(k??""),name=(CUTOVER_ALIASES[s]||s) as RepoDomain;return name===d};
+  if(Array.isArray(raw))return raw.some(has);
+  if(raw&&typeof raw==="object")return Object.entries(raw as Record<string,unknown>).some(([k,v])=>!!v&&has(k));
+  return false;
+}
+export async function repoCutoverOn(env:Env,d:RepoDomain):Promise<boolean>{return cutoverOn(await cutoverDomains(env),d)}
 export async function dailyRepoCheck(env:Env,now=Date.now()){const c=await cfg(env);if(c?.repo_id&&(!c.last_checked_at||now-Date.parse(c.last_checked_at)>=86400000))await verify(c,env);}
 // The dropdown list is built from the installation itself: an installation
 // token without repository_ids is granted every repository the App was
