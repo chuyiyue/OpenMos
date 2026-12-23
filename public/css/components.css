@@ -406,14 +406,17 @@ article.record {
 
 .record-icon { width: 20px; height: 20px; flex: none; color: var(--text-3); }
 
+/* Record name: shown in full (Roye: names get a fixed column, no ellipsis
+   games). Long names and unbroken strings wrap inside the column; places
+   that need one line (MCP project cards, sidebar device rows) set their
+   own ellipsis rules. */
 .record-name {
   margin: 0;
   font-size: var(--fs-lg);
   font-weight: 600;
   line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .record-head .badge,
@@ -591,12 +594,13 @@ dialog.side-panel[open] { animation: side-panel-in 0.22s ease; }
 
 .entry-row .session-main { flex: 1; min-width: 0; }
 
+/* Vault entry names wrap inside the row instead of stretching it: the
+   row's overflow handling is .session-main's overflow-wrap. */
 .entry-row .session-title h3 {
   margin: 0;
   font-size: var(--fs-md);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .entry-row .session-row[data-manage] { cursor: pointer; }
@@ -818,7 +822,7 @@ dialog.side-panel[open] { animation: side-panel-in 0.22s ease; }
 .modal-card::-webkit-scrollbar-corner, .modal-card::-webkit-scrollbar-corner, .perm-menu::-webkit-scrollbar-corner, .cs-list::-webkit-scrollbar-corner { background: transparent; }
 
 .alert-list { display: grid; gap: 8px; }
-.alert-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-md); background: var(--bg-sunken); color: var(--text); text-decoration: none; }
+.alert-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-md); background: var(--bg-sunken); color: var(--text); text-decoration: none; min-width: 0; }
 a.alert-row:hover { background: var(--surface-hover); }
 .alert-row.tone-danger { background: var(--danger-soft); }
 .alert-row.tone-warn { background: var(--warning-soft); }
@@ -827,7 +831,7 @@ a.alert-row:hover { background: var(--surface-hover); }
 .alert-icon.tone-warn { color: var(--warning-text); }
 .alert-icon svg { width: 16px; height: 16px; }
 .alert-main { display: grid; gap: 2px; min-width: 0; }
-.alert-text { font-weight: 600; }
+.alert-text { font-weight: 600; overflow-wrap: anywhere; }
 .alert-main time { color: var(--text-3); font-size: var(--fs-sm); }
 
 /* Minimal memory cards: one sentence + a corner pin. */
@@ -892,6 +896,8 @@ a.alert-row:hover { background: var(--surface-hover); }
 .cs-btn:disabled { opacity: .5; cursor: default; }
 .cs-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-chevron { flex: none; width: 16px; height: 16px; color: var(--text-3); }
+/* Dropdowns always open downwards; the list caps its own width so it
+   stays inside the viewport. */
 .cs-wrap .cs-list {
   position: absolute;
   top: calc(100% + 6px);
@@ -925,7 +931,7 @@ a.alert-row:hover { background: var(--surface-hover); }
 .cs-opt:hover { background: var(--bg-sunken); }
 .cs-opt.is-selected { background: var(--bg-sunken); font-weight: 600; }
 .cs-opt:disabled { opacity: 0.5; cursor: default; }
-.cs-opt-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-opt-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-check { flex: none; width: 16px; height: 16px; color: var(--text); }
 .cs-empty { padding: 8px 10px; color: var(--text-3); font-size: var(--fs-sm); }
 /* The pager's compact size select keeps its inline, auto-width shape. */
@@ -983,9 +989,12 @@ a.alert-row:hover { background: var(--surface-hover); }
 .card-list:has(> .mem-card) { grid-auto-rows: 1fr; }
 /* All record cards: rows in a list share one height, and each card is a
    flex column whose action row is pinned to the bottom, so cards line up
-   across a row and across the page. */
-.card-list { grid-auto-rows: 1fr; }
-.card-list > article.record { height: 100%; }
+   across a row and across the page. .card-grid is the same list with
+   columns, so it gets the same rules. */
+.card-list,
+.card-grid { grid-auto-rows: 1fr; }
+.card-list > article.record,
+.card-grid > article.record { height: 100%; }
 article.record .card-actions { margin-top: auto; }
 .mem-card { height: 100%; }
 

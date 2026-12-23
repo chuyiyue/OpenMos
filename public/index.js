@@ -105,6 +105,13 @@
     registry_probe_failed: { tone: "danger", icon: "plug", href: "/mcp-skills.html" },
   };
   var ALERT_ORDER = { danger: 0, warn: 1, info: 2 };
+  // 告警正文常带长 URL 与令牌：截到 96 字加省略号，链接仍由整行承载。
+  var ALERT_TEXT_MAX = 96;
+  function collapseLong(text) {
+    var s = String(text == null ? "" : text);
+    if (s.length <= ALERT_TEXT_MAX) return s;
+    return s.slice(0, ALERT_TEXT_MAX).replace(/\s+$/, "") + "…";
+  }
   function alertList(alerts) {
     var sorted = alerts.slice().sort(function (a, b) {
       var ta = ALERT_TONES[a.kind] ? ALERT_ORDER[ALERT_TONES[a.kind].tone] : 3;
@@ -121,7 +128,7 @@
             : "";
           var inner =
             '<span class="alert-icon tone-' + meta.tone + '">' + C.iconSvg(meta.icon) + "</span>" +
-            '<span class="alert-main"><span class="alert-text">' + C.escapeHtml(item.text) + "</span>" + time + "</span>";
+            '<span class="alert-main"><span class="alert-text">' + C.escapeHtml(collapseLong(item.text)) + "</span>" + time + "</span>";
           return meta.href
             ? '<a class="alert-row tone-' + meta.tone + '" href="' + meta.href + '">' + inner + "</a>"
             : '<div class="alert-row tone-' + meta.tone + '">' + inner + "</div>";

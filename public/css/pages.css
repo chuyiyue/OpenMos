@@ -308,8 +308,10 @@ button.calendar-swatch:hover { background: var(--swatch-color); }
 /* 选主机网格：左右各一条小条 */
 .wiz-devices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
-/* 总览：最近动态与告警同行各半 */
-.overview-split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+/* 总览：最近动态与告警同行各半。track 必须 minmax(0, 1fr)：1fr 的自动
+   最小尺寸是 min-content，告警里的长文本会把轨撑到视口外 */
+
+.overview-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .overview-split > * { min-width: 0; }
 @media (max-width: 860px) {
   .overview-split { grid-template-columns: 1fr; }
@@ -681,7 +683,7 @@ img, svg, video, canvas { max-width: 100%; }
 }
 .session-row.is-current { border-color: var(--text); background: var(--bg-sunken); }
 .session-main { display: grid; gap: 2px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
-.session-title { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.session-title { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 .session-title h3 { margin: 0; }
 .session-row .subtle { margin: 0; }
 .session-row > button { flex: none; }
