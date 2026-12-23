@@ -63,6 +63,7 @@ import { agendaPageRedirect, agendaP0dEnabled, agendaSchedulerEnabled } from "./
 import { refreshActiveSnapshots } from "./registry";
 import { issueSession, publicUser, requireAdminUser } from "./session";
 import { getAvatarData } from "./avatar";
+import { handleRepoStorage } from "./repo-storage";
 
 const LOGIN_BODY_BYTES = 8 * 1024;
 
@@ -142,6 +143,8 @@ export default {
       if (path === "/api/auth/me") return me(request, env);
       const totpAccount = await handleTotpAccount(request, env, path);
       if (totpAccount) return totpAccount;
+      const repoStorage = await handleRepoStorage(request, env, path, admin.username);
+      if (repoStorage) return repoStorage;
       const account = await handleAccountRequest(request, env, path);
       if (account) return account;
       const github = await handleGithubAuthedRequest(request, env, path);
