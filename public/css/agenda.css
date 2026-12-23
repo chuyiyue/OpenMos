@@ -1,17 +1,41 @@
 /* 日程与待办聚合页（P0-C，/agenda.html）：全部颜色走 tokens，零新增变量。
    组件复用现有 .record / .cal-* / .segmented / .copy-line 体系。 */
 
+/* 来源筛选条：每个来源一个 chip，按行换行排列，不把页面撑出横向滚动。
+   桌面靠右与页头动作同边；窄屏落到下一行并靠左。 */
 .agenda-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
+  justify-content: flex-end;
   margin: 0 0 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
+.agenda-filters::-webkit-scrollbar { display: none; }
+
+@media (max-width: 1023px) {
+  .agenda-filters {
+    justify-content: flex-start;
+  }
+}
+
+/* 每个来源一个 chip：色点在左、名字在右。名字过长时在 chip 内换行收尾，
+   不做省略号——省略号会让 flex 的换行对齐把色点挤出 chip 左缘（实测
+   色点左移到 chip 外 30px）。 */
 .agenda-filters .segment {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 14em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  text-align: left;
 }
 
 .agenda-dot {
@@ -23,6 +47,7 @@
 
 /* ⓘ 折叠提示：小圆圈图标，文字在 title / aria-label 里，不占正文 */
 .agenda-hint {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 16px;
@@ -39,6 +64,39 @@
 }
 
 .agenda-hint:hover, .agenda-hint:focus-visible { color: var(--text); border-color: var(--border-strong); }
+
+/* 提示气泡：贴在 ⓘ 左侧展开，窄屏也不出视口；纯 CSS，不新增变量 */
+.agenda-hint::after {
+  content: attr(title);
+  position: absolute;
+  right: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: min(17rem, 60vw);
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+  z-index: 2;
+}
+
+.agenda-hint:is(:hover, :focus-visible)::after { opacity: 1; }
+
+@media (max-width: 639px) {
+  .agenda-hint::after { max-width: 70vw; }
+}
 
 /* 议程列表按日分组 */
 .agenda-day-group { margin-bottom: 4px; }
