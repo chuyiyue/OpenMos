@@ -1257,7 +1257,11 @@
     html += '<span class="status-indicator" data-status="' + meta[0] + '">' + meta[1] + '</span></div>';
     if (s.repo_full_name) html += '<p><strong>仓库</strong> · ' + C.escapeHtml(s.repo_full_name) + '</p>';
     if (Number(s.shared_count) > 0) html += '<p><strong>共享者</strong> · ' + Number(s.shared_count) + (Array.isArray(s.shared_names) && s.shared_names.length ? '（' + C.escapeHtml(s.shared_names.join("、")) + '）' : '') + '</p>';
-    if (s.last_checked_at) html += '<p class="subtle">最近复检 · ' + C.escapeHtml(C.formatMinute(s.last_checked_at) || "尚未复检") + '</p>';
+    if (s.last_checked_at != null && s.last_checked_at !== "") {
+      var checkedAt = typeof s.last_checked_at === "number" ? s.last_checked_at : Date.parse(s.last_checked_at);
+      var checkedText = Number.isFinite(checkedAt) ? C.formatMinute(checkedAt) : "";
+      html += '<p class="subtle">最近复检 · ' + C.escapeHtml(checkedText || "尚未复检") + '</p>';
+    }
     else html += '<p class="subtle">尚未复检</p>';
     if (s.last_error) html += '<p class="callout danger" role="alert">' + C.escapeHtml(s.last_error) + '</p>';
     if (s.status === "unconfigured") {
