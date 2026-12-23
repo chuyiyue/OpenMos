@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { webcrypto } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { DatabaseSync } from "node:sqlite";
@@ -520,6 +520,456 @@ await ok("repoOwner 取 full_name 的 owner 部分并小写化", async () => {
   assert.equal(repoOwner("  chuyiyue/openmos-config  "), "chuyiyue");
   assert.equal(repoOwner("no-slash"), "no-slash");
   assert.equal(repoOwner(""), "");
+});
+
+// ---------------------------------------------------------------------------
+// 记忆导出（POST /api/repo-storage/migrate {domain:"memory"}）卡死。
+// 生产现象：skill/mcp/soul 导出成功，43 条记忆的 memory 导出两次都转到超时，
+// repo_storage_audit 与 repo_shadow_index 里都没有 memory 的记录——说明它从未
+// 走到 commit 成功之后。根因是逐文件 POST /git/blobs（43+1 次串行），加上 gh()
+// 没有超时，任何一次挂起就无限转圈。
+//
+// 下面这些用例走真实的 handleRepoStorage → migrateRepo → commit 路径，只把 GitHub
+// 换成内存里的假仓库（ref/commit/tree/blob 语义按 GitHub 文档实现，blob sha 用
+// 真实的 git hash-object 规则算），D1 用 node:sqlite。断言的是请求次数与次数上限，
+// 不是"跑得通"这种自证。
+
+sqlite.exec("CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, title TEXT NOT NULL, scope TEXT NOT NULL DEFAULT '全局', content TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'panel', tags_json TEXT, version INTEGER NOT NULL DEFAULT 1, ai_summary TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER, group_id TEXT, pinned_at INTEGER, weight INTEGER NOT NULL DEFAULT 0, ai_state TEXT NOT NULL DEFAULT 'none', kind TEXT, agent_name TEXT, expires_at INTEGER, last_accessed_at INTEGER, access_count INTEGER NOT NULL DEFAULT 0, content_hash TEXT, supersedes_id TEXT, invalidated INTEGER NOT NULL DEFAULT 0)");
+
+const gitSha = (buf) => {
+  const body = Buffer.from(buf);
+  return createHash("sha1").update(Buffer.concat([Buffer.from(`blob ${body.length}\u0000`), body])).digest("hex");
+};
+
+// 内存里的假 GitHub 仓库：一个分支、一棵平铺 tree、按 git 的 hash-object 规则
+// 算 blob / tree / commit 的对象 id。语义只覆盖 src/repo-storage.ts 用到的端点，
+// 但 tree 快照必须能被"分支头 commit → tree → 条目"真的查回来，否则测不出请求
+// 次数与 unchanged。
+const fakeRepo = () => {
+  const objects = { blob: new Map(), tree: new Map(), commit: new Map() }; // sha -> 内容
+  const state = {
+    ref: "",                 // 当前分支头 commit sha
+    calls: [],               // 每一次 GitHub 请求（含 GET），用来断言请求数
+    hang: null,              // null | RegExp：命中就永不 resolve（只能靠 abort 脱身）
+    fail: null,              // (call) => Response|null：注入单次失败
+    // 向量的请求预算：设了就把每次请求的 signal 换成一个这么短的超时。gh() 尊重调用方
+    // 传进来的 signal，所以读取分支头的等待会在 deadline 到点时被 abort 掉，不必真等
+    // 生产默认的 10 秒。keepAlive 用来把 Node 的事件循环顶住：AbortSignal.timeout 的
+    // 计时器是 unref 的，只有它时进程会直接退出而不是超时。
+    deadlineMs: null,
+  };
+  const keepAlive = [];
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const commit = (treeSha, parent, message) => {
+    const sha = createHash("sha1").update(`commit ${treeSha}\n${parent ?? ""}\n${message}`).digest("hex");
+    objects.commit.set(sha, { tree: treeSha, parent: parent ?? null, message });
+    state.ref = sha;
+    return sha;
+  };
+  const snapshot = (sha) => objects.commit.get(sha)?.tree ?? sha;
+  return {
+    state,
+    objects,
+    // 文件表（path → blob sha），测试用来看仓库里到底有什么。
+    files() {
+      return new Map(objects.tree.get(snapshot(state.ref)) ?? []);
+    },
+    writeCalls() { return state.calls.filter((c) => c.method !== "GET"); },
+    seed(initial) {
+      const entries = [];
+      for (const [path, content] of Object.entries(initial)) {
+        const sha = gitSha(content);
+        objects.blob.set(sha, content);
+        entries.push([path, sha]);
+      }
+      entries.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+      const treeSha = createHash("sha1").update(JSON.stringify(entries)).digest("hex");
+      objects.tree.set(treeSha, entries);
+      commit(treeSha, null, "seed");
+    },
+    fetch: async (url, init = {}) => {
+      const target = String(url);
+      const method = String(init.method || "GET").toUpperCase();
+      const call = { url: target, method, body: init.body || null };
+      state.calls.push(call);
+      call.signal = init.signal instanceof AbortSignal;
+      if (state.deadlineMs) {
+        // 记录 gh() 有没有自己挂超时（call.signal），然后用一个短的组合 signal 顶掉
+        // 它的默认 10 秒：向量不真等 10 秒，但被测代码里"请求带 signal"这件事照测。
+        // keepAlive 把事件循环顶住，否则 AbortSignal.timeout 的 unref 计时器不会触发。
+        keepAlive.push(new Promise((ok) => setTimeout(ok, state.deadlineMs * 3)));
+        return fakeFetch(call, { ...init, signal: AbortSignal.timeout(state.deadlineMs) });
+      }
+      return fakeFetch(call, init);
+    },
+    // 等所有 keepAlive 计时器落地：用例结束前把事件循环留够，超时才会真的触发。
+    async settle() { await Promise.all(keepAlive); },
+  };
+  async function fakeFetch(call, init) {
+    const target = call.url, method = call.method;
+      if (state.hang === "all" || (state.hang instanceof RegExp && state.hang.test(target))) {
+        return new Promise((_, reject) => {
+          const signal = init.signal;
+          if (!signal) return; // 没有 signal 就真的永不 resolve —— 正是旧的挂死形态
+          if (signal.aborted) return reject(Object.assign(new Error("aborted"), { name: "TimeoutError" }));
+          signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "TimeoutError" })));
+        });
+      }
+      if (state.fail) { const r = state.fail(call); if (r) return r; }
+      const path = target.replace(/^https:\/\/api\.github\.com/, "");
+      if (/\/app\/installations\/\d+\/access_tokens$/.test(path)) return json({ token: "ghs_fake_memory_token", expires_at: expiresAt() });
+      if (/\/git\/ref\/heads\/main$/.test(path)) return json({ object: { sha: state.ref } });
+      if (/\/git\/commits\/[0-9a-f]+$/.test(path)) {
+        const sha = path.split("/").pop();
+        const c = objects.commit.get(sha);
+        return c ? json({ sha, tree: { sha: c.tree } }) : json({ message: "Not Found" }, 404);
+      }
+      if (/\/git\/trees\/[0-9a-f]+\?recursive=1$/.test(path)) {
+        const treeSha = path.match(/\/git\/trees\/([0-9a-f]+)/)[1];
+        const entries = objects.tree.get(treeSha);
+        if (!entries) return json({ message: "Not Found" }, 404);
+        return json({ sha: treeSha, tree: entries.map(([p, sha]) => ({ path: p, mode: "100644", type: "blob", sha })) });
+      }
+      if (/\/git\/blobs\/[0-9a-f]+$/.test(path)) {
+        const sha = path.split("/").pop();
+        if (!objects.blob.has(sha)) return json({ message: "Not Found" }, 404);
+        return json({ sha, content: Buffer.from(objects.blob.get(sha), "utf8").toString("base64"), encoding: "base64" });
+      }
+      if (/\/git\/trees$/.test(path) && method === "POST") {
+        const body = JSON.parse(init.body);
+        if (body.base_tree && !objects.tree.has(body.base_tree)) return json({ message: "not found" }, 404);
+        const entries = new Map(objects.tree.get(body.base_tree) ?? []);
+        for (const item of body.tree ?? []) {
+          assert.equal(item.type, "blob", "tree 条目只写 blob");
+          assert.equal(item.mode, "100644");
+          if ("content" in item) {
+            assert.equal(item.sha, undefined, "inline content 不能同时带 sha：带 sha 就得先 POST /git/blobs");
+            const sha = gitSha(item.content);
+            objects.blob.set(sha, item.content);
+            entries.set(item.path, sha);
+          } else {
+            assert.equal(item.sha, null, "删除项必须 sha:null");
+            entries.delete(item.path);
+          }
+        }
+        const sorted = [...entries.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+        const sha = createHash("sha1").update(JSON.stringify(sorted)).digest("hex");
+        objects.tree.set(sha, sorted);
+        return json({ sha });
+      }
+      if (/\/git\/commits$/.test(path) && method === "POST") {
+        const body = JSON.parse(init.body);
+        if (!objects.tree.has(body.tree)) return json({ message: "tree not found" }, 422);
+        const parent = (body.parents ?? [])[0] ?? null;
+        const sha = commit(body.tree, parent, body.message);
+        return json({ sha });
+      }
+      if (/\/git\/refs\/heads\/main$/.test(path) && method === "PATCH") {
+        const body = JSON.parse(init.body);
+        if (!objects.commit.has(body.sha)) return json({ message: "sha does not exist" }, 422);
+        if (body.force === false && body.sha !== state.ref && !(objects.commit.get(body.sha)?.parent === state.ref)) return json({ message: "Update is not a fast forward" }, 422);
+        state.ref = body.sha;
+        return json({ ref: "refs/heads/main", object: { sha: body.sha } });
+      }
+
+    return json({ message: "Not Found", path }, 404);
+  }
+};
+const memRows = (n, over = () => null) => Array.from({ length: n }, (_, i) => ({
+  id: "mem-" + String(i + 1).padStart(2, "0"),
+  title: "记忆 " + String(i + 1).padStart(2, "0"),
+  scope: i % 2 ? "全局" : "工作",
+  content: "第 " + (i + 1) + " 条记忆的正文，" + "内容填充 ".repeat(12),
+  source: "panel",
+  tags_json: JSON.stringify(["v" + (i % 3)]),
+  version: 1,
+  created_at: 1730000000000 + i,
+  updated_at: 1730000000000 + i,
+  ...(over(i) || {}),
+}));
+const resetMemories = (rows) => {
+  sqlite.exec("DELETE FROM memories");
+  for (const r of rows) sqlite
+    .prepare("INSERT INTO memories(id,title,scope,content,source,tags_json,version,created_at,updated_at,group_id,kind,agent_name,expires_at,supersedes_id,invalidated,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .run(r.id, r.title, r.scope, r.content, r.source, r.tags_json, r.version, r.created_at, r.updated_at, r.group_id ?? null, r.kind ?? null, r.agent_name ?? null, r.expires_at ?? null, r.supersedes_id ?? null, r.invalidated ?? 0, r.deleted_at ?? null);
+};
+const resetAudit = () => sqlite.exec("DELETE FROM repo_storage_audit");
+const auditRows = () => sqlite.prepare("SELECT * FROM repo_storage_audit ORDER BY id").all();
+const shadowRows = () => sqlite.prepare("SELECT * FROM repo_shadow_index WHERE domain='memory' ORDER BY entity_id").all();
+const resetShadow = () => sqlite.exec("DELETE FROM repo_shadow_index");
+const readyConfig = () => sqlite.prepare("UPDATE repo_storage_config SET status='ready',repo_full_name='chuyiyue/openmos-config',default_branch='main',shared_count=0,shared_names_json='[]',installation_id='196641092',repo_id='901' WHERE id=1").run();
+const migrateReq = (domain = "memory") => new Request(baseUrl + "/api/repo-storage/migrate", { method: "POST", headers: { "content-type": "application/json" }, body: jsonBody({ domain }) });
+const migrate = async (domain = "memory") => {
+  const res = await handleRepoStorage(migrateReq(domain), env, "/api/repo-storage/migrate", "admin");
+  return { status: res.status, body: await res.json() };
+};
+// 走一遍真实端点，GitHub 换成假仓库。
+const withFakeGitHub = async (repo, run) => {
+  const real = globalThis.fetch;
+  globalThis.fetch = repo.fetch;
+  try { return await run(); } finally { globalThis.fetch = real; }
+};
+
+await ok("43 条记忆导出：请求总数有界，不再逐文件 POST /git/blobs", async () => {
+  resetShadow(); resetAudit(); resetMemories(memRows(43));
+  sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
+  readyConfig();
+  const repo = fakeRepo();
+  repo.seed({ "README.md": "openmos config\n" });
+  const out = await withFakeGitHub(repo, () => migrate("memory"));
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.equal(out.body.ok, true);
+  assert.equal(out.body.domain, "memory");
+  assert.equal(out.body.count, 43);
+  assert.equal(out.body.files, 44, "43 个记忆文件 + manifest.json");
+  assert.equal(typeof out.body.commit_sha, "string");
+  assert.equal(out.body.unchanged, false);
+  const calls = repo.state.calls;
+  // 硬上限：1 次换 token + 3 次读分支头 + 1 次读旧 manifest（没有则 0）+ 3 次写。
+  assert.ok(calls.length <= 8, "一次导出最多 8 个 GitHub 请求，实际 " + calls.length + "：" + calls.map((c) => c.method + " " + c.url.replace(/^https:\/\/api\.github\.com/, "")).join(" | "));
+  assert.equal(calls.filter((c) => c.method === "POST" && /\/git\/blobs$/.test(c.url)).length, 0, "绝不能有逐文件 POST /git/blobs");
+  assert.equal(calls.filter((c) => c.method === "POST" && /\/git\/trees$/.test(c.url)).length, 1);
+  assert.equal(calls.filter((c) => c.method === "POST" && /\/git\/commits$/.test(c.url)).length, 1);
+  assert.equal(calls.filter((c) => c.method === "PATCH").length, 1);
+  // inline content 真的带上了 43 条记忆正文，且都是 md 路径。
+  const treeCall = calls.find((c) => c.method === "POST" && /\/git\/trees$/.test(c.url));
+  const items = JSON.parse(treeCall.body).tree;
+  assert.equal(items.filter((i) => /^memory\/[a-z0-9._-]+\.md$/.test(i.path)).length, 43);
+  assert.equal(items.filter((i) => i.path === "manifest.json").length, 1);
+  for (const item of items) assert.equal(typeof item.content, "string", "每个条目都用 inline content：" + item.path);
+  // 仓库里真的落了 43 个文件 + manifest，manifest 条目与文件一一对应。
+  const written = [...repo.files().keys()].filter((p) => p.startsWith("memory/"));
+  assert.equal(written.length, 43);
+  const manifest = JSON.parse(repo.objects.blob.get(repo.files().get("manifest.json")));
+  assert.equal(Object.keys(manifest.entities.memory).length, 43);
+  for (const id of Object.keys(manifest.entities.memory)) assert.equal(manifest.entities.memory[id].path, "memory/" + safeId(id) + ".md");
+  // 影子索引 43 行，commit_sha 与返回一致。
+  const shadow = shadowRows();
+  assert.equal(shadow.length, 43);
+  assert.equal(shadow.every((r) => r.commit_sha === out.body.commit_sha), true);
+  // 成功审计保持原样：一条 migrate ok。
+  const audits = auditRows();
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].action, "migrate");
+  assert.equal(audits[0].result, "ok");
+  assert.equal(audits[0].domain, "memory");
+});
+
+await ok("重复导出同一域：unchanged、无新 commit、无重复文件", async () => {
+  const repo = fakeRepo();
+  repo.seed({ "README.md": "openmos config\n" });
+  sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
+  readyConfig();
+  const first = await withFakeGitHub(repo, () => migrate("memory"));
+  assert.equal(first.body.ok, true);
+  const blobsAfterFirst = repo.objects.blob.size;
+  repo.state.calls.length = 0;
+  resetShadow(); // 模拟"上次 commit 成功但 shadow 没写完"
+  const second = await withFakeGitHub(repo, () => migrate("memory"));
+  assert.equal(second.status, 200, JSON.stringify(second.body));
+  assert.equal(second.body.ok, true);
+  assert.equal(second.body.unchanged, true, "内容未变必须是 unchanged");
+  assert.equal(second.body.commit_sha, first.body.commit_sha, "unchanged 时返回现有 commit_sha");
+  assert.equal(second.body.count, 43);
+  const writes = repo.writeCalls();
+  assert.deepEqual(writes.map((c) => c.method), [], "内容未变时一个写请求都不发");
+  assert.equal(repo.objects.blob.size, blobsAfterFirst, "不产生新 blob");
+  assert.equal([...repo.files().keys()].filter((p) => p.startsWith("memory/")).length, 43, "不产生重复文件");
+  // manifest 的 generated_at 也不能每次变：unchanged 时整份 manifest 没被重写。
+  const manifest = JSON.parse(repo.objects.blob.get(repo.files().get("manifest.json")));
+  assert.equal(Object.keys(manifest.entities.memory).length, 43);
+  // 影子索引仍要补齐 43 行（上次可能没写完）。
+  assert.equal(shadowRows().length, 43);
+});
+
+await ok("某条记忆含机密模式：repository_secret_blocked，且零个写请求", async () => {
+  resetShadow(); resetAudit();
+  resetMemories(memRows(43, (i) => (i === 17 ? { content: "token: ghp_abcdefghijklmnopqrstuvwxyz0123" } : null)));
+  sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
+  readyConfig();
+  const repo = fakeRepo();
+  repo.seed({ "README.md": "openmos config\n" });
+  const out = await withFakeGitHub(repo, () => migrate("memory"));
+  assert.equal(out.status, 400, JSON.stringify(out.body));
+  assert.equal(out.body.ok, false);
+  assert.equal(out.body.code, "repository_secret_blocked");
+  assert.match(out.body.error, /[\u4e00-\u9fa5]/);
+  assert.equal(/ghp_|abcdefghij/.test(out.body.error), false, "错误文案不能回吐机密原文");
+  // 扫描在第一个写请求之前完成：POST/PATCH 一个都没有。
+  assert.deepEqual(repo.writeCalls().map((c) => c.method), [], "机密拦截时不能发出任何写请求");
+  assert.equal(repo.files().has("memory/mem-18.md"), false, "被拦的那条不能落盘");
+  assert.equal(shadowRows().length, 0);
+  // 失败留痕：一条 error 审计，带 code，不带正文。
+  const audits = auditRows();
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].action, "migrate");
+  assert.match(audits[0].result, /^error/);
+  assert.match(audits[0].result, /repository_secret_blocked/);
+  assert.equal(JSON.stringify(audits).includes("ghp_"), false, "审计不能带机密原文");
+});
+await ok("记忆导出时 GitHub 挂起：40ms 内报 repository_timeout/504，并落 error 审计", async () => {
+  resetShadow(); resetAudit();
+  resetMemories(memRows(43));
+  sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
+  readyConfig();
+  const repo = fakeRepo();
+  repo.seed({ "README.md": "openmos config\n" });
+  // 读分支头的那次 GET 永不返回：旧实现（fetch 没有 signal）会一直转圈。
+  repo.state.hang = /\/git\/ref\/heads\/main$/;
+  repo.state.deadlineMs = 40;
+  const started = Date.now();
+  const out = await withFakeGitHub(repo, () => migrate("memory"));
+  const elapsed = Date.now() - started;
+  await repo.settle();
+  assert.equal(out.status, 504, JSON.stringify(out.body));
+  assert.equal(out.body.ok, false);
+  assert.equal(out.body.code, "repository_timeout");
+  assert.match(out.body.error, /GitHub 请求超时/);
+  assert.ok(elapsed < 3000, "必须在超时内结束，实际 " + elapsed + "ms");
+  // 超时不重试：同一个 GET 只发了一次。
+  assert.equal(repo.state.calls.filter((c) => /\/git\/ref\/heads\/main$/.test(c.url)).length, 1, "超时不重试");
+  assert.deepEqual(repo.writeCalls(), [], "读分支头就挂了，一个写请求都不该发");
+  const audits = auditRows().filter((r) => r.action === "migrate");
+  assert.equal(audits.length, 1, "失败必须留一条审计");
+  assert.match(audits[0].result, /^error/);
+  assert.match(audits[0].result, /repository_timeout/);
+  assert.equal(shadowRows().length, 0);
+  // gh() 自己就得挂上超时 signal；否则上面那个 deadline 只是向量补的兜底，生产里
+  // 还是原先那个无限转圈。
+  assert.equal(repo.state.calls.every((c) => c.signal === true), true, "每个 GitHub 请求都必须由 gh() 带上 AbortSignal");
+});
+
+await ok("写请求挂起（create tree 不返回）同样 504，且不留半截文件", async () => {
+  resetShadow(); resetAudit();
+  resetMemories(memRows(43));
+  sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
+  readyConfig();
+  const repo = fakeRepo();
+  repo.seed({ "README.md": "openmos config\n" });
+  repo.state.hang = /\/git\/trees$/;
+  repo.state.deadlineMs = 40;
+  const before = repo.files().size;
+  const started = Date.now();
+  const out = await withFakeGitHub(repo, () => migrate("memory"));
+  await repo.settle();
+  assert.equal(out.status, 504, JSON.stringify(out.body));
+  assert.equal(out.body.code, "repository_timeout");
+  assert.ok(Date.now() - started < 3000);
+  assert.equal(repo.files().size, before, "写请求挂起时仓库没有多出文件");
+  assert.equal(repo.state.calls.filter((c) => c.method === "POST" && /\/git\/trees$/.test(c.url)).length, 1, "POST 超时不重试");
+  assert.equal(shadowRows().length, 0);
+  assert.match(auditRows().filter((r) => r.action === "migrate")[0].result, /^error:repository_timeout/);
+  assert.equal(repo.state.calls.filter((c) => c.method === "POST").every((c) => c.signal === true), true, "写请求也必须带 AbortSignal");
+});
+
+await ok("gh() 给每个请求挂超时 signal，调用方传来的 signal 优先", async () => {
+  const { gh, GH_TIMEOUT_MS, timeoutOf } = await import("../src/repo-storage.ts");
+  assert.equal(GH_TIMEOUT_MS, 10000, "默认 10 秒：这些端点 p99 在亚秒级，够宽又撑不爆一次请求的预算");
+  // timeoutOf 是 gh() 给每个请求挑 signal 的地方：没有调用方 signal 就用默认 10 秒的，
+  // 有就原样尊重（向量靠这个注入短超时，生产不受影响）。
+  const own = timeoutOf({});
+  assert.ok(own instanceof AbortSignal);
+  assert.equal(own.aborted, false, "默认 10 秒不会立刻触发");
+  const mine = AbortSignal.timeout(5000);
+  assert.equal(timeoutOf({ signal: mine }), mine, "调用方的 signal 必须被复用，不能被替换成默认的");
+  // 真跑一次：对端永不返回时，短 signal 一到就抛 repository_timeout，不做重试。
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (url, init = {}) => {
+    calls++;
+    assert.ok(init.signal instanceof AbortSignal, "每个请求都必须带 signal");
+    return new Promise((_, reject) => {
+      init.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "TimeoutError" })));
+    });
+  };
+  const keep = new Promise((ok) => setTimeout(ok, 60));
+  try {
+    const started = Date.now();
+    const err = await gh("https://api.github.com/repos/x/y/git/ref/heads/main", "t", { signal: AbortSignal.timeout(20) }).then(() => null, (e) => e);
+    assert.ok(Date.now() - started < 3000);
+    assert.equal(err.code, "repository_timeout");
+    assert.equal(err.status, 504);
+    assert.match(err.message, /GitHub 请求超时/);
+    assert.equal(calls, 1, "超时不重试");
+  } finally {
+    globalThis.fetch = real;
+    await keep;
+  }
+});
+
+await ok("导出失败时审计写不进去也不掩盖原错误", async () => {
+  // 审计表被删：写审计必然失败，但用户仍然该看到真正的原因（机密拦截）。
+  resetShadow();
+  resetMemories(memRows(3, (i) => (i === 0 ? { content: "token: ghp_abcdefghijklmnopqrstuvwxyz0123" } : null)));
+  sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
+  readyConfig();
+  sqlite.exec("ALTER TABLE repo_storage_audit RENAME TO repo_storage_audit_off");
+  const repo = fakeRepo();
+  repo.seed({ "README.md": "openmos config\n" });
+  try {
+    const out = await withFakeGitHub(repo, () => migrate("memory"));
+    assert.equal(out.status, 400);
+    assert.equal(out.body.code, "repository_secret_blocked");
+  } finally {
+    sqlite.exec("ALTER TABLE repo_storage_audit_off RENAME TO repo_storage_audit");
+  }
+  assert.deepEqual(repo.writeCalls(), []);
+});
+
+await ok("429 立即停手并带 retryAfter，不做无退避重试", async () => {
+  const { gh } = await import("../src/repo-storage.ts");
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return new Response("{}", { status: 429, headers: { "retry-after": "7", "content-type": "application/json" } }); };
+  try {
+    const err = await gh("https://api.github.com/repos/x/y/git/ref/heads/main", "t").then(() => null, (e) => e);
+    assert.equal(err.code, "repository_rate_limited");
+    assert.equal(err.status, 429);
+    assert.equal(err.retryAfter, 7000);
+    assert.equal(calls, 1, "429 不重试");
+  } finally { globalThis.fetch = real; }
+});
+
+await ok("GET 5xx 有上限退避，POST 5xx 不重试", async () => {
+  const { gh } = await import("../src/repo-storage.ts");
+  const real = globalThis.fetch;
+  try {
+    let gets = 0;
+    globalThis.fetch = async () => { gets++; return new Response("boom", { status: 502 }); };
+    const ge = await gh("https://api.github.com/repos/x/y/git/ref/heads/main", "t").then(() => null, (e) => e);
+    assert.equal(gets, 3, "GET 5xx 最多 3 次（2 次退避）");
+    assert.equal(ge.status, 502);
+    let posts = 0;
+    globalThis.fetch = async () => { posts++; return new Response("boom", { status: 502 }); };
+    const pe = await gh("https://api.github.com/repos/x/y/git/trees", "t", { method: "POST", body: "{}" }).then(() => null, (e) => e);
+    assert.equal(posts, 1, "POST 5xx 不重试：写请求重放可能重复建对象");
+    assert.equal(pe.status, 502);
+  } finally { globalThis.fetch = real; }
+});
+
+await ok("已删除与已失效的记忆不导出，文件与 manifest 结构不变", async () => {
+  resetShadow(); resetAudit();
+  const rows = memRows(43);
+  rows[41] = { ...rows[41], deleted_at: 1730000001000 };
+  rows[42] = { ...rows[42], invalidated: 1 };
+  resetMemories(rows);
+  sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
+  readyConfig();
+  const repo = fakeRepo();
+  repo.seed({ "README.md": "x\n" });
+  const out = await withFakeGitHub(repo, () => migrate("memory"));
+  assert.equal(out.body.ok, true);
+  assert.equal(out.body.count, 41);
+  assert.equal(out.body.files, 42, "41 个记忆文件 + manifest.json");
+  assert.equal([...repo.files().keys()].filter((p) => p.startsWith("memory/")).length, 41);
+  assert.equal(repo.files().has("memory/" + safeId(rows[41].id) + ".md"), false);
+  assert.equal(repo.files().has("memory/" + safeId(rows[42].id) + ".md"), false);
+  const manifest = JSON.parse(repo.objects.blob.get(repo.files().get("manifest.json")));
+  assert.equal(Object.keys(manifest.entities.memory).length, 41);
+  assert.equal(shadowRows().length, 41);
+  // frontmatter 字段没动。
+  const sample = repo.objects.blob.get(repo.files().get("memory/" + safeId(rows[0].id) + ".md"));
+  assert.match(sample, /^---\nid: "mem-01"\ntitle: "记忆 01"\nscope: "工作"/);
 });
 
 console.log("repo-storage vectors: " + pass + " passed, " + (total - pass) + " failed");

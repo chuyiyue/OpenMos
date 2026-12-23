@@ -17,7 +17,8 @@ export class DerKeyError extends Error {
 
 class DerReader {
   private off = 0;
-  constructor(private buf: Uint8Array) {}
+  private buf: Uint8Array;
+  constructor(buf: Uint8Array) { this.buf = buf; }
   private readLen(): number {
     let len = this.buf[this.off++];
     if (len & 0x80) {
