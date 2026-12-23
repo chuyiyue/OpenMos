@@ -117,3 +117,36 @@
 
 /* 来源色点也出现在卡片 pill 位 */
 .record .badge .agenda-dot { display: inline-block; width: 10px; height: 10px; }
+
+/* 「添加数据源」的类型选择：横向分段控件（七个取值），标签在上、轨道整宽。
+   段按钮按内容取宽，轨道在整宽内换行——390 下自动折成两行，不做横向滚动，
+   选中态沿用共享层 .segment[aria-pressed="true"]（底色 + 加粗 + 轻阴影）。 */
+.add-source-type {
+  display: grid;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.add-source-types {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.add-source-types .segment {
+  min-width: 0;
+  /* 七个取值在桌面一行放得下：共享层 .segment 左右各 12px，这里收到 10px
+     刚好让「CalDAV / iCloud」这一类长标签也不把最后一段挤到第二行 */
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+@media (max-width: 639px) {
+  .add-source-types .segment {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}

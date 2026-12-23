@@ -110,6 +110,30 @@ const VAULT_KEY = Buffer.from(keyBytes).toString("base64url");
 const env = { DB: db, VAULT_KEY };
 
 const { sha256Hex, SESSION_COOKIE } = await import("../src/auth.ts");
+// 添加数据源对话框的 provider 取值集合：从 public/agenda.js 解析，不依赖具体
+// 控件形态。三种形态都认——
+//   1. 原生下拉的 <option value="ics"> 字面量；
+//   2. 分段 / 按钮上的 data-provider="ics" 字面量；
+//   3. 分段控件用的取值表（SOURCE_TYPES = [["ics", "ICS 订阅"], …]）。
+// 第 3 种是现在 agenda.js 的样子：标签在表里，按钮由表渲染，所以只扫属性
+// 会漏掉除默认值以外的取值。
+const PROVIDER_VALUES = ["ics", "google", "microsoft", "caldav", "todoist", "ticktick", "dida365"];
+function providerValues(source) {
+  const found = new Set();
+  for (const match of source.matchAll(/data-provider="([a-z0-9]+)"|value="([a-z0-9]+)"/g)) {
+    found.add(match[1] || match[2]);
+  }
+  // 取值表：SOURCE_TYPES = [["ics", "ICS 订阅"], …] —— 取每一组的第一个元素。
+  const table = source.match(/(?:SOURCE_TYPES|PROVIDER_TYPES|ADD_SOURCE_TYPES)\s*=\s*\[([\s\S]*?)\n\s*\];/);
+  if (table) {
+    for (const group of table[1].matchAll(/\[\s*"([a-z0-9]+)"\s*,\s*"([^"]*)"\s*\]/g)) found.add(group[1]);
+  }
+  return [...found];
+}
+function hasProvider(list, value) {
+  return list.includes(value);
+}
+
 const { getProvider, listProviderDescriptors } = await import("../src/agenda/providers/registry.ts");
 const {
   handleOAuthCallback,
@@ -368,7 +392,18 @@ const workCollection = one("SELECT * FROM agenda_collections WHERE remote_id = '
 {
   const agendaJs = readFileSync(new URL("../public/agenda.js", import.meta.url), "utf8");
   const sourcesJs = readFileSync(new URL("../public/agenda/sources.js", import.meta.url), "utf8");
-  expect("添加数据源对话框含 TickTick 选项", agendaJs.includes('<option value="ticktick">TickTick（滴答清单）</option>'), true);
+  // 类型选择是分段控件，改成解析 provider 取值集合后逐个断言存在。
+  const dialogProviders = providerValues(agendaJs);
+  expect("添加数据源对话框的类型取值覆盖 ics/google/microsoft/caldav/todoist/ticktick/dida365", [
+    hasProvider(dialogProviders, "ics"),
+    hasProvider(dialogProviders, "google"),
+    hasProvider(dialogProviders, "microsoft"),
+    hasProvider(dialogProviders, "caldav"),
+    hasProvider(dialogProviders, "todoist"),
+    hasProvider(dialogProviders, "ticktick"),
+    hasProvider(dialogProviders, "dida365"),
+  ], PROVIDER_VALUES.map(() => true));
+  expect("添加数据源对话框含 TickTick 选项", hasProvider(dialogProviders, "ticktick"), true);
   expect("账户卡片中文案含 TickTick", sourcesJs.includes('ticktick: "TickTick"'), true);
   expect("TickTick 走授权按钮", /account\.provider === "ticktick"/.test(sourcesJs), true);
   // 面向用户的新增文案最后一句末尾不带句号
