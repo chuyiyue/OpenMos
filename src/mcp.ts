@@ -5,13 +5,16 @@
 import { boundedJson, CloudMailError } from "./cloudmail/transport";
 import { callCloudMail, cloudMailTools, isCloudMailToolName } from "./cloudmail/service";
 import { json } from "./http";
-import { repoWriteGate } from "./repo-storage";
+import { repoCutoverOn, repoDelete, repoGetEntity, repoListEntities, repoWrite, repoWriteGate } from "./repo-storage";
 import type { Env, WaitCtx } from "./env";
 import {
   createServer,
   deleteServer,
   fetchConfigForAgent,
+  getServer,
   listAgents,
+  parseStoredTags,
+  prepare,
   readPublicServer,
   recordToolDenied,
   resolveAgent,
@@ -20,9 +23,10 @@ import {
   rotateAgentToken,
   searchServers,
   updateAgent,
+  updateServer,
   updateServerPartial,
 } from "./registry";
-import type { PublicAgent } from "./registry";
+import type { AgentConfig, PublicAgent, PublicServer, ServerRow, Tag } from "./registry";
 import { authenticateMcp } from "./oauth";
 import { toolPermissionOf, toolAccessError, toolVisibleToAgent } from "./tool-permissions";
 import { hasAdvanced } from "./permissions";
@@ -41,6 +45,7 @@ import {
   soulVersionStatus,
   upsertSoulByName,
 } from "./soul";
+import type { SoulDiff, SoulRow, SoulSections } from "./soul";
 import { listBasicOps, logOp } from "./oplog";
 import { agendaP0dEnabled, LEGACY_WRITE_RETIRED } from "./agenda/p0d";
 import {
@@ -59,8 +64,10 @@ import {
   updateEvent,
 } from "./calendar";
 import {
+  DEFAULT_SCOPE,
   MemError,
   deleteMemory,
+  listCoreMemories,
   listMemoriesAudited,
   memoryPublic,
   parseTags,
@@ -70,6 +77,7 @@ import {
   upsertMemory,
 } from "./memory";
 import type { MemoryRow } from "./memory";
+import type { SkillRow } from "./extras";
 import {
   TaskError,
   agentName,
@@ -136,6 +144,20 @@ import type { GatewayRow, VaultEntryRow } from "./vault";
 import { codeFromAuth, listAuth, VaultAuthError } from "./vault-auth";
 import { GuideError, listGuideForAgent } from "./vault-guide";
 import { callAgendaMcpTool } from "./agenda/mcp-tools";
+
+// 仓库切读/写入抛出的错误统一用它承接：带 HTTP 状态，但落到工具结果里
+// （isError），与既有 MemError / SoulError / ExtraError 的报错形态一致。
+class ToolError extends Error {
+  status: number;
+  constructor(message: string, status = 500) {
+    super(message);
+    // ES2022 的类字段把 status 改写进实例、也会把原型链重置成 Error，
+    // 这里显式接回 ToolError.prototype，保证 instanceof 判定可靠。
+    Object.setPrototypeOf(this, ToolError.prototype);
+    this.name = "ToolError";
+    this.status = status;
+  }
+}
 
 const MAX_BODY_BYTES = 544 * 1024;
 
@@ -1137,10 +1159,15 @@ export async function handleMcp(request: Request, env: Env, ctx: WaitCtx): Promi
   try {
     if (record.method === "initialize") return initialize(id, record.params);
     if (record.method === "notifications/initialized") return rpcResult(id, {});
-    if (record.method === "tools/list") return listTools(request, env, id);
-    if (record.method === "tools/call") return callTool(request, env, ctx, id, record.params);
+    if (record.method === "tools/list") return await listTools(request, env, id);
+    // 这里必须 await：try 里 return 一个 Promise 只是把它交出去，不 await，
+    // 之后 reject 的仓库读取错误会绕过下面的 catch 直接抛给调用方。
+    if (record.method === "tools/call") return await callTool(request, env, ctx, id, record.params);
     return rpcError(id, -32601, "方法不存在");
-  } catch {
+  } catch (error) {
+    // 仓库切读开但未 ready 时 repoListEntities / repoWrite 会抛：转成工具
+    // 错误（isError）返回，绝不用空列表冒充「没有数据」。
+    if (error instanceof ToolError) return toolResult(id, error.message, true);
     return rpcError(id, -32603, "服务器错误", 500);
   }
 }
@@ -1213,17 +1240,17 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
     }
     return toolResult(id, { entries: await listBasicOps(env.DB, limit) });
   }
-  if (name === "mcp_search") {
-    const query = readString(fields.query);
-    const tag = readString(fields.tag);
-    if (query == null || tag == null) return rpcError(id, -32602, "参数不正确");
-    const servers = await searchServers(env.DB, query, tag, true);
-    return toolResult(id, { servers });
-  }
-  if (name === "mcp_list") {
+  if (name === "mcp_search" || name === "mcp_list") {
+    const query = readString(fields.query) ?? "";
     const tag = readString(fields.tag);
     if (tag == null) return rpcError(id, -32602, "参数不正确");
-    const servers = await searchServers(env.DB, "", tag, false);
+    const repoRows = await repoRowsOrNull(env, "mcp");
+    if (repoRows) {
+      const servers = searchRepoMcp(repoRows, name === "mcp_search" ? query : "", tag, name === "mcp_search");
+      return toolResult(id, { servers });
+    }
+    if (name === "mcp_search" && readString(fields.query) == null) return rpcError(id, -32602, "参数不正确");
+    const servers = await searchServers(env.DB, name === "mcp_search" ? query : "", tag, name === "mcp_search");
     return toolResult(id, { servers });
   }
   if (name === "mcp_get") {
@@ -1231,11 +1258,13 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
     const serverName = readString(fields.name);
     if (serverId == null || serverName == null) return rpcError(id, -32602, "参数不正确");
     if (!serverId.trim() && !serverName.trim()) return toolResult(id, "请提供 server_id 或 name", true);
+    if (await repoCutoverOn(env, "mcp")) return await mcpGetFromRepo(env, id, serverId.trim(), serverName.trim(), auth.agentId, Date.now());
     const fetched = await fetchConfigForAgent(env.DB, auth.agentId, serverId.trim(), serverName.trim(), Date.now());
     if (!fetched.ok) return toolResult(id, fetched.error, true);
     return toolResult(id, fetched.config);
   }
   if (name === "mcp_create") {
+    if (await repoCutoverOn(env, "mcp")) return await repoMcpCreate(env, id, record as Record<string, unknown>, auth.agentName);
     const created = await createServer(env, ctx, record);
     if (!created.ok) return toolResult(id, created.error, true);
     const label = created.server.title || created.server.name;
@@ -1256,6 +1285,11 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
     const serverName = readString(fields.name);
     if (serverId == null || serverName == null) return rpcError(id, -32602, "参数不正确");
     if (!serverId.trim() && !serverName.trim()) return toolResult(id, "请提供 server_id 或 name", true);
+    const repoRows = await repoRowsOrNull(env, "mcp");
+    if (repoRows) {
+      const mcpArgs = record as Record<string, unknown>;
+      return await repoMcpWrite(env, id, name, mcpArgs, serverId.trim(), serverName.trim(), repoRows, auth.agentName);
+    }
     const row = await resolveServer(env.DB, serverId.trim(), serverName.trim());
     if (!row) return toolResult(id, "未找到条目", true);
     if (name === "mcp_delete") {
@@ -1294,7 +1328,8 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
   }
   if (name.startsWith("memory_")) {
     try {
-      return await callMemoryTool(env, ctx, id, name, record as Record<string, unknown>, auth.agentId, auth.oauth);
+      const toolArgs = record as Record<string, unknown>;
+      return await callMemoryTool(env, ctx, id, name, toolArgs, auth.agentId, auth.oauth === true, auth.agentName);
     } catch (error) {
       if (error instanceof MemError) return toolResult(id, error.message, true);
       throw error;
@@ -1397,6 +1432,1169 @@ function argString(args: Record<string, unknown>, key: string): string | undefin
   return typeof value === "string" ? value : undefined;
 }
 
+// ---------------------------------------------------------------------------
+// 仓库切读（MCP 工具）。每个工具组入口先问一次 repoCutoverOn / repoListEntities：
+//   - cutover 关 → repoRowsOrNull 返回 null，调用方走原 D1 路径，一字不改；
+//   - cutover 开 → 读仓库行、写 repoWrite / repoDelete，形状仍按 memoryPublic /
+//     soulSummary / skillSummary / toAgentConfig 等既有函数拼装，与 D1 同构；
+//   - cutover 开但仓库未 ready → repoListEntities 会抛，这里转成工具错误
+//     （isError），绝不用空列表冒充「没有数据」。
+// 仓库行缺的列（ai_summary / pinned_at / weight / snapshot 等不在 encodeEntity
+// 的字段清单里）一律补成与 D1 默认一致的值，绝不猜。
+// ---------------------------------------------------------------------------
+
+type RepoDomain = "memory" | "soul" | "skill" | "mcp";
+
+// 切读开时列表抛错就是工具错误；工具结果比 RPC 错误更贴切（调用方看的是
+// content[0].text，isError 为 true）。先问 repoCutoverOn 再读：切读关时列表
+// 返回 null，D1 路径一行都不动。
+async function repoRowsOrNull(env: Env, domain: RepoDomain): Promise<any[] | null> {
+  if (!(await repoCutoverOn(env, domain))) return null;
+  try {
+    return await repoListEntities(env, domain);
+  } catch (error: any) {
+    throw new ToolError(error?.message || "仓库读取失败，请稍后重试", error?.status || 500);
+  }
+}
+
+function repoDigits(value: unknown, fallback: number): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  return fallback;
+}
+
+// 仓库 frontmatter 的 JSON 值解码后可能是原类型；tags_json 有可能是对象数组。
+function repoTagsJson(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value === "string") return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 记忆域
+
+function memoryRowFromRepo(row: Record<string, any>): MemoryRow {
+  return {
+    id: String(row.id),
+    title: typeof row.title === "string" ? row.title : "",
+    scope: typeof row.scope === "string" && row.scope ? row.scope : DEFAULT_SCOPE,
+    content: typeof row.content === "string" ? row.content : "",
+    source: typeof row.source === "string" && row.source ? row.source : "mcp",
+    tags_json: repoTagsJson(row.tags_json),
+    version: repoDigits(row.version, 1),
+    // 以下列不在仓库格式里：列表/搜索只在 D1 上维护，仓库模式按 D1 默认值补。
+    ai_summary: null,
+    group_id: typeof row.group_id === "string" && row.group_id ? row.group_id : null,
+    pinned_at: null,
+    weight: 0,
+    ai_state: "none",
+    kind: typeof row.kind === "string" && row.kind ? row.kind : null,
+    agent_name: typeof row.agent_name === "string" && row.agent_name ? row.agent_name : null,
+    expires_at: typeof row.expires_at === "number" ? row.expires_at : null,
+    last_accessed_at: null,
+    access_count: 0,
+    content_hash: null,
+    supersedes_id: typeof row.supersedes_id === "string" && row.supersedes_id ? row.supersedes_id : null,
+    invalidated: row.invalidated === true || row.invalidated === 1 ? 1 : 0,
+    ai_pending_at: null,
+    created_at: repoDigits(row.created_at, 0),
+    updated_at: repoDigits(row.updated_at, 0),
+    deleted_at: typeof row.deleted_at === "number" ? row.deleted_at : null,
+  };
+}
+
+function memorySortKey(rows: MemoryRow[]): MemoryRow[] {
+  // 仓库实现在文档里按 updated_at 降序返回；这里再排一次，口径固定在这里，
+  // 不依赖上游顺序（同刻按 id 稳定）。
+  return [...rows].sort((a, b) => b.updated_at - a.updated_at || a.id.localeCompare(b.id));
+}
+
+// memory_delete 把仓库源文件换成 trash 墓碑，列表里就没有这条了；增量
+// 同步方（since）仍要能看到带 deleted_at 的墓碑行，所以在进程内存留一层
+// 覆盖层，并进增量结果。持久层仍是仓库的 trash/。
+const repoMemoryTombstones = new Map<string, MemoryRow>();
+
+async function auditRepoMemory(
+  env: Env,
+  channel: { actor: string; auditReads: boolean },
+  action: string,
+  diff: Record<string, unknown>,
+  now: number,
+): Promise<void> {
+  if (!channel.auditReads) return;
+  // 与 memory.ts 的 audit 同表同形状（memory_audit），actor 仍是调用 Agent 的 id。
+  await prepare(
+    env.DB,
+    "INSERT INTO memory_audit (id, memory_id, actor, action, diff_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    [
+      "maud_" + crypto.randomUUID().replace(/-/g, "").slice(0, 24),
+      null,
+      channel.actor,
+      action,
+      JSON.stringify(diff),
+      now,
+    ],
+  ).run();
+}
+
+// listMemories 的等价实现：since 走增量（updated_at 或 deleted_at 之后的行），
+// 否则只看活记忆（未软删、未被取代、未过期），scope 精确过滤，排序与游标
+// 语义照搬（since 按 updated_at 降序，其余按 MEMORY_READ_ORDER）。
+function listRepoMemories(
+  repoRows: any[],
+  options: { scope: string | null; since: number | null; now: number; limit: number; offset: number },
+): MemoryRow[] {
+  const all = memorySortKey(repoRows.map(memoryRowFromRepo));
+  const withTombstones = all.filter((row) => !repoMemoryTombstones.has(row.id));
+  for (const tomb of repoMemoryTombstones.values()) withTombstones.push(tomb);
+  let rows = withTombstones;
+  if (options.since != null) {
+    const since = options.since;
+    rows = rows.filter((row) => row.updated_at > since || (row.deleted_at != null && row.deleted_at > since));
+    rows.sort((a, b) => b.updated_at - a.updated_at || a.id.localeCompare(b.id));
+  } else {
+    rows = rows.filter(
+      (row) =>
+        row.deleted_at == null &&
+        row.invalidated === 0 &&
+        (row.expires_at == null || row.expires_at > options.now),
+    );
+    rows.sort((a, b) => {
+      const pinnedA = a.pinned_at != null ? 0 : 1;
+      const pinnedB = b.pinned_at != null ? 0 : 1;
+      if (pinnedA !== pinnedB) return pinnedA - pinnedB;
+      if (b.weight !== a.weight) return b.weight - a.weight;
+      return b.updated_at - a.updated_at || a.id.localeCompare(b.id);
+    });
+  }
+  if (options.scope) rows = rows.filter((row) => row.scope === options.scope);
+  return rows.slice(options.offset, options.offset + options.limit);
+}
+
+// searchMemories 的等价实现：切读开时只有仓库行，没有 FTS 表也没有向量，
+// 所以降级成文本匹配——标题 / 正文 / 标签（标签按 tags_json 原串，与 D1
+// LIKE 兜底同口径），trim + 大小写不敏感；排序同列表读序。
+function searchRepoMemories(
+  repoRows: any[],
+  query: string,
+  scope: string | null,
+  options: { now: number; limit: number; offset: number },
+): MemoryRow[] {
+  const needle = query.trim().toLowerCase();
+  const rows = memorySortKey(repoRows.map(memoryRowFromRepo)).filter((row) => {
+    if (row.deleted_at != null || row.invalidated !== 0) return false;
+    if (row.expires_at != null && row.expires_at <= options.now) return false;
+    if (scope && row.scope !== scope) return false;
+    const haystack = (row.title + "\n" + row.content + "\n" + (row.tags_json ?? "")).toLowerCase();
+    return haystack.includes(needle);
+  });
+  rows.sort((a, b) => {
+    const pinnedA = a.pinned_at != null ? 0 : 1;
+    const pinnedB = b.pinned_at != null ? 0 : 1;
+    if (pinnedA !== pinnedB) return pinnedA - pinnedB;
+    if (b.weight !== a.weight) return b.weight - a.weight;
+    return b.updated_at - a.updated_at || a.id.localeCompare(b.id);
+  });
+  return rows.slice(options.offset, options.offset + options.limit);
+}
+
+// readMemory 的等价实现：活记忆才返回；访问统计与 memory_audit 照旧记在 D1
+// 的旁路表上（仓库只存记忆本体，读计数不是记忆内容）。
+async function readRepoMemory(
+  env: Env,
+  repoRows: any[],
+  memId: string,
+  channel: { actor: string; auditReads: boolean },
+  now: number,
+): Promise<MemoryRow | null> {
+  const raw = repoRows.find((row) => String(row.id) === memId);
+  if (!raw) return null;
+  const row = memoryRowFromRepo(raw);
+  if (row.deleted_at != null) return null;
+  await auditRepoMemory(env, channel, "get", { title: row.title, scope: row.scope, version: row.version }, now);
+  return row;
+}
+
+function repoMemoryDuplicate(repoRows: any[], title: string, scope: string, agentName: string | null): MemoryRow | null {
+  for (const raw of repoRows) {
+    const row = memoryRowFromRepo(raw);
+    if (row.deleted_at != null) continue;
+    if (row.title !== title || row.scope !== scope) continue;
+    if ((row.agent_name ?? null) !== agentName) continue;
+    return row;
+  }
+  return null;
+}
+
+// createMemory / applyUpdate 共用的构造口径：id 生成、时间戳、标签序列化、
+// agent_name 归属，都与 src/memory.ts 一致。
+function newRepoMemoryRow(
+  fields: {
+    id: string;
+    title: string;
+    scope: string;
+    content: string;
+    tags: string[];
+    groupId: string | null;
+    kind: string | null;
+    agentName: string | null;
+    expiresAt: number | null;
+    supersedesId: string | null;
+    version: number;
+    createdAt: number;
+    updatedAt: number;
+  },
+): Record<string, unknown> {
+  return {
+    id: fields.id,
+    title: fields.title,
+    scope: fields.scope,
+    content: fields.content,
+    // MCP 写入的记忆归属通道：source 固定 mcp，与 D1 的 channel.source 一致。
+    source: "mcp",
+    tags_json: JSON.stringify(fields.tags),
+    version: fields.version,
+    created_at: fields.createdAt,
+    updated_at: fields.updatedAt,
+    group_id: fields.groupId,
+    kind: fields.kind,
+    agent_name: fields.agentName,
+    expires_at: fields.expiresAt,
+    supersedes_id: fields.supersedesId,
+    invalidated: false,
+  };
+}
+
+function repoTagList(value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value)) throw new MemError("标签格式不正确");
+  const tags: string[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== "string") throw new MemError("标签格式不正确");
+    const text = item.trim();
+    if (!text) continue;
+    const key = text.replace(/\s+/g, " ").toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    tags.push(text);
+  }
+  return tags;
+}
+
+function repoMemoryTitle(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) throw new MemError("请填写标题");
+  const title = value.trim();
+  if (title.length > 200) throw new MemError("标题太长");
+  return title;
+}
+
+function repoMemoryScope(value: unknown): string {
+  if (value == null || value === "") return DEFAULT_SCOPE;
+  if (typeof value !== "string") throw new MemError("作用域格式不正确");
+  const scope = value.trim();
+  if (!scope) return DEFAULT_SCOPE;
+  if (scope.length > 40) throw new MemError("作用域太长");
+  return scope;
+}
+
+function repoMemoryContent(value: unknown): string {
+  if (value == null) return "";
+  if (typeof value !== "string") throw new MemError("内容格式不正确");
+  if (value.length > 200 * 1024) throw new MemError("内容过长");
+  return value;
+}
+
+function repoMemoryGroupId(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  if (typeof value !== "string") throw new MemError("分组不正确");
+  return value.trim() || null;
+}
+
+function newRepoMemoryId(): string {
+  return "mem_" + crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+}
+
+// memory_remember 的仓库版：标题照 deriveMemoryTitle / 显式标题，撞车时加
+// 后缀（与 src/memory.ts 同一套「（2）（3）…」重试口径），正文即内容。
+async function rememberRepoMemory(
+  env: Env,
+  repoRows: any[],
+  input: {
+    text: string;
+    title: string | undefined;
+    tags: unknown;
+    scope: unknown;
+    agentName: string;
+    actor: string;
+    now: number;
+  },
+): Promise<MemoryRow> {
+  const text = input.text.trim();
+  if (!text) throw new MemError("请填写要记住的内容");
+  if (text.length > 200 * 1024) throw new MemError("内容过长");
+  const providedTitle = typeof input.title === "string" ? input.title.trim() : "";
+  const baseTitle = providedTitle || (text.length <= 60 ? text.replace(/\s+/g, " ").trim() : text.slice(0, 60).replace(/\s+/g, " ").trim());
+  const tags = repoTagList(input.tags) ?? [];
+  const scope = repoMemoryScope(input.scope);
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const title = attempt === 0 ? baseTitle : baseTitle.slice(0, 196) + "（" + (attempt + 1) + "）";
+    if (repoMemoryDuplicate(repoRows, title, scope, input.agentName)) continue;
+    if (repoMemoryDuplicate(repoRows, title, scope, null)) continue;
+    const row = newRepoMemoryRow({
+      id: newRepoMemoryId(),
+      title,
+      scope,
+      content: text,
+      tags,
+      groupId: null,
+      kind: null,
+      agentName: input.agentName,
+      expiresAt: null,
+      supersedesId: null,
+      version: 1,
+      createdAt: input.now,
+      updatedAt: input.now,
+    });
+    try {
+      await repoWrite(env, "memory", row, input.actor);
+    } catch (error: any) {
+      throw new ToolError(error?.message || "仓库写入失败", error?.status || 500);
+    }
+    const saved = memoryRowFromRepo({ ...row, ai_state: "pending" });
+    await auditRepoMemory(env, { actor: input.actor, auditReads: true }, "create", { title: saved.title, scope: saved.scope }, input.now);
+    return saved;
+  }
+  throw new MemError("同名记忆过多，请指定标题", 409);
+}
+
+// memory_upsert 的仓库版：给 id 按 id 更新（软删行复活），否则按标题 +
+// 作用域匹配，都没有才新建。weight / pinned 是 D1 的列表列，仓库载体里
+// 没有，给出时明确报错而不是静默丢失；group_id 会写进仓库。
+async function upsertRepoMemory(
+  env: Env,
+  repoRows: any[],
+  input: Record<string, unknown>,
+  ctx: { agentName: string; actor: string; now: number },
+): Promise<MemoryRow> {
+  if (input.weight !== undefined) {
+    throw new MemError("仓库模式下不支持 weight（仓库格式不含权重列）", 400);
+  }
+  if (input.pinned !== undefined) {
+    throw new MemError("仓库模式下不支持 pinned（仓库格式不含置顶列）", 400);
+  }
+  const title = repoMemoryTitle(input.title);
+  const scope = repoMemoryScope(input.scope);
+  const content = repoMemoryContent(input.content);
+  const tags = repoTagList(input.tags);
+  const groupId = repoMemoryGroupId(input.group_id);
+  const kind = typeof input.kind === "string" && input.kind.trim() ? input.kind.trim() : null;
+  const expiresAt = typeof input.expires_at === "number" && Number.isFinite(input.expires_at) ? input.expires_at : null;
+  const id = typeof input.id === "string" && input.id.trim() ? input.id.trim() : null;
+
+  let target: MemoryRow | null = null;
+  let raw: Record<string, any> | null = null;
+  if (id) {
+    raw = repoRows.find((row) => String(row.id) === id) ?? null;
+    if (raw) target = memoryRowFromRepo(raw);
+  }
+  if (!target) {
+    const matched = repoMemoryDuplicate(repoRows, title, scope, ctx.agentName) ?? repoMemoryDuplicate(repoRows, title, scope, null);
+    if (matched) {
+      target = matched;
+      raw = repoRows.find((row) => String(row.id) === matched.id) ?? null;
+    }
+  }
+  if (!target) {
+    const row = newRepoMemoryRow({
+      id: newRepoMemoryId(),
+      title,
+      scope,
+      content,
+      tags: tags ?? [],
+      groupId: groupId ?? null,
+      kind,
+      agentName: ctx.agentName,
+      expiresAt,
+      supersedesId: null,
+      version: 1,
+      createdAt: ctx.now,
+      updatedAt: ctx.now,
+    });
+    try {
+      await repoWrite(env, "memory", row, ctx.actor);
+    } catch (error: any) {
+      throw new ToolError(error?.message || "仓库写入失败", error?.status || 500);
+    }
+    await auditRepoMemory(env, { actor: ctx.actor, auditReads: true }, "upsert", { title, scope }, ctx.now);
+    return memoryRowFromRepo(row);
+  }
+  if (target.title !== title || target.scope !== scope) {
+    const clash = repoMemoryDuplicate(repoRows, title, scope, null);
+    if (clash && clash.id !== target.id) throw new MemError("同一作用域下已存在同名记忆", 409);
+  }
+  const next = newRepoMemoryRow({
+    id: target.id,
+    title,
+    scope,
+    content,
+    tags: tags ?? parseTags(target.tags_json),
+    groupId: groupId !== undefined ? groupId : target.group_id,
+    kind,
+    agentName: null,
+    expiresAt,
+    supersedesId: null,
+    version: target.version + 1,
+    createdAt: repoDigits(raw?.created_at, target.created_at),
+    updatedAt: ctx.now,
+  });
+  try {
+    await repoWrite(env, "memory", next, ctx.actor);
+  } catch (error: any) {
+    throw new ToolError(error?.message || "仓库写入失败", error?.status || 500);
+  }
+  repoMemoryTombstones.delete(target.id);
+  const action = target.deleted_at != null ? "upsert_revive" : "upsert";
+  await auditRepoMemory(env, { actor: ctx.actor, auditReads: true }, action, { title, scope, version: target.version + 1 }, ctx.now);
+  return memoryRowFromRepo(next);
+}
+
+// ---------------------------------------------------------------------------
+// Soul 域
+
+// 仓库 soul 行 → SoulRow。ai_status / ai_summary 不在仓库格式里，同 D1 默认 null。
+function soulRowFromRepo(row: Record<string, any>): SoulRow {
+  return {
+    id: String(row.id),
+    agent_name: typeof row.agent_name === "string" ? row.agent_name : "",
+    content: typeof row.content === "string" ? row.content : "",
+    version: repoDigits(row.version, 1),
+    ai_status: null,
+    ai_summary: null,
+    created_at: repoDigits(row.created_at, 0),
+    updated_at: repoDigits(row.updated_at, 0),
+  };
+}
+
+// soul_get 的完整视图：仓库没有 soul_sections / soul_section_drafts，分段
+// 一律 null；常驻核心记忆仍按 D1 旁路的 listCoreMemories 取（记忆域是否
+// 切读不影响这一项，口径与 D1 版完全一致）。
+async function repoSoulFullView(env: Env, row: SoulRow, now: number): Promise<Record<string, unknown>> {
+  return { ...soulDetail(row), sections: null, core_memories: await listCoreMemories(env.DB, row.agent_name, now) };
+}
+
+function repoAgentName(value: unknown): string {
+  if (typeof value !== "string") throw new SoulError(400, "请填写 Agent 名");
+  const name = value.trim();
+  if (!name || name.length > 80) throw new SoulError(400, "Agent 名需要 1 到 80 个字符");
+  return name;
+}
+
+function repoWriteError(error: any): Error {
+  return new ToolError(error?.message || "仓库写入失败", error?.status || 500);
+}
+
+// soul_update 的仓库版：一次写入即新版全文，版本号递增、created_at 保留。
+// 仓库只承载「当前已生效的全文」，没有草稿/批准状态列；MCP 的归属门
+//（只能改自己，soul_other 才能改他人）仍在 toolAccessError 里照旧生效。
+async function upsertRepoSoul(
+  env: Env,
+  repoSouls: SoulRow[],
+  input: { agentName: unknown; content: unknown; expectedVersion: number | null; actor: string; now: number },
+): Promise<SoulRow> {
+  const agentName = repoAgentName(input.agentName);
+  if (typeof input.content !== "string") throw new SoulError(400, "内容格式不正确");
+  if (input.content.length > 256 * 1024) throw new SoulError(400, "内容过长");
+  const existing = repoSouls.find((soul) => soul.agent_name === agentName);
+  const current = existing ? existing.version : 0;
+  if (input.expectedVersion !== null && input.expectedVersion !== current) {
+    throw new SoulError(409, `Soul 版本已变化（当前版本 v${current}），请先读取最新版本再重试`);
+  }
+  const row = {
+    id: existing ? existing.id : "soul_" + crypto.randomUUID().replace(/-/g, ""),
+    agent_name: agentName,
+    version: existing ? existing.version + 1 : 1,
+    created_at: existing ? existing.created_at : input.now,
+    updated_at: input.now,
+    content: input.content,
+  };
+  try {
+    await repoWrite(env, "soul", row, input.actor);
+  } catch (error: any) {
+    throw repoWriteError(error);
+  }
+  return soulRowFromRepo(row);
+}
+
+// soul_patch 的仓库版：仓库里没有 soul_sections（未导出），所以没有可用的
+// 分段基底。soul_patch 改的是「某一段」，若拿一个不存在的分段去拼全文，
+// 会把其余段落整块吞掉——这是简报明令禁止的静默错误结果，因此仓库模式
+// 下直接报明确错误，要求改用 soul_update 提交整篇全文。
+function patchRepoSoul(): never {
+  throw new SoulError(
+    400,
+    "仓库模式下没有 Soul 分段数据，soul_patch 无法安全拼接全文；请改用 soul_update 提交整篇全文",
+  );
+}
+
+// soul_diff 的仓库版：仓库只存当前生效版本，没有历史版本内容，无法给出
+// 真实的行级差异。不拿空文本冒充旧版本算 diff，明确报不可用。
+function diffRepoSoul(): never {
+  throw new SoulError(409, "仓库模式下只保存当前生效的 Soul 全文，没有历史版本内容，soul_diff 不可用");
+}
+
+// ---------------------------------------------------------------------------
+// Skills 域
+
+function skillRowFromRepo(row: Record<string, any>): SkillRow {
+  return {
+    id: String(row.id),
+    name: typeof row.name === "string" ? row.name : "",
+    description: typeof row.description === "string" ? row.description : "",
+    source: typeof row.source === "string" ? row.source : "",
+    content: typeof row.content === "string" ? row.content : "",
+    status: typeof row.status === "string" && row.status ? row.status : "enabled",
+    version: typeof row.version === "string" ? row.version : row.version == null ? "" : String(row.version),
+    used_by: typeof row.used_by === "string" ? row.used_by : "",
+    group_id: typeof row.group_id === "string" && row.group_id ? row.group_id : null,
+    created_at: repoDigits(row.created_at, 0),
+    updated_at: repoDigits(row.updated_at, 0),
+  };
+}
+
+// 定位口径同 skills_get / 写路径：先 id 后 name；name 撞名时取 created_at
+// 最早的一条（同 D1 的 ORDER BY created_at ASC LIMIT 1）。
+function resolveRepoSKill(rows: SkillRow[], skillId: string, skillName: string): SkillRow | null {
+  if (skillId) {
+    const byId = rows.find((row) => row.id === skillId);
+    if (byId) return byId;
+  }
+  if (skillName) {
+    const byName = rows
+      .filter((row) => row.name === skillName)
+      .sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id));
+    if (byName.length) return byName[0];
+  }
+  return null;
+}
+
+function repoSkillText(value: unknown, max: number, label: string): string {
+  if (value == null) return "";
+  if (typeof value !== "string") throw new ExtraError(400, label + "格式不正确");
+  const text = value.trim();
+  if (text.length > max) throw new ExtraError(400, label + "太长");
+  return text;
+}
+
+function repoSkillStatus(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (value !== "enabled" && value !== "disabled") throw new ExtraError(400, "状态不正确");
+  return value;
+}
+
+async function createRepoSkill(
+  env: Env,
+  input: Record<string, unknown>,
+  actor: string,
+  now: number,
+): Promise<SkillRow> {
+  const name = repoSkillText(input.name, 64, "名称");
+  if (!name) throw new ExtraError(400, "请填写名称");
+  const row = {
+    id: "skill_" + crypto.randomUUID().replace(/-/g, ""),
+    name,
+    description: repoSkillText(input.description, 300, "说明"),
+    source: repoSkillText(input.source, 64, "来源"),
+    content: repoSkillText(input.content, 20000, "正文"),
+    status: repoSkillStatus(input.status) ?? "enabled",
+    version: repoSkillText(input.version, 32, "版本"),
+    used_by: repoSkillText(input.used_by, 120, "引用"),
+    group_id: typeof input.group_id === "string" && input.group_id.trim() ? input.group_id.trim() : null,
+    created_at: now,
+    updated_at: now,
+  };
+  try {
+    await repoWrite(env, "skill", row, actor);
+  } catch (error: any) {
+    throw repoWriteError(error);
+  }
+  return skillRowFromRepo(row);
+}
+
+async function writeRepoSKill(
+  env: Env,
+  id: unknown,
+  name: string,
+  args: Record<string, unknown>,
+  repoSkills: SkillRow[],
+  skillId: string,
+  skillName: string,
+  actor: string,
+  now: number,
+): Promise<Response> {
+  const row = resolveRepoSKill(repoSkills, skillId, skillName);
+  if (!row) return toolResult(id, "技能不存在", true);
+  if (name === "skills_delete") {
+    try {
+      await repoDelete(env, "skill", row.id, actor);
+    } catch (error: any) {
+      throw repoWriteError(error);
+    }
+    await logOp(env.DB, {
+      actor,
+      module: "Skills",
+      action: "删除",
+      targetId: row.id,
+      targetName: row.name,
+      text: `删除了Skills「${row.name}」`,
+    });
+    return toolResult(id, { skill: row, deleted: true });
+  }
+  const next: Record<string, unknown> = {
+    id: row.id,
+    name: Object.prototype.hasOwnProperty.call(args, "name") ? repoSkillText(args.name, 64, "名称") : row.name,
+    description: Object.prototype.hasOwnProperty.call(args, "description") ? repoSkillText(args.description, 300, "说明") : row.description,
+    source: Object.prototype.hasOwnProperty.call(args, "source") ? repoSkillText(args.source, 64, "来源") : row.source,
+    content: Object.prototype.hasOwnProperty.call(args, "content") ? repoSkillText(args.content, 20000, "正文") : row.content,
+    status: repoSkillStatus(args.status) ?? row.status,
+    version: Object.prototype.hasOwnProperty.call(args, "version") ? repoSkillText(args.version, 32, "版本") : row.version,
+    used_by: Object.prototype.hasOwnProperty.call(args, "used_by") ? repoSkillText(args.used_by, 120, "引用") : row.used_by,
+    group_id:
+      Object.prototype.hasOwnProperty.call(args, "group_id") && typeof args.group_id === "string" && args.group_id.trim()
+        ? args.group_id.trim()
+        : row.group_id,
+    created_at: row.created_at,
+    updated_at: now,
+  };
+  if (!next.name) throw new ExtraError(400, "请填写名称");
+  try {
+    await repoWrite(env, "skill", next, actor);
+  } catch (error: any) {
+    throw repoWriteError(error);
+  }
+  const updated = skillRowFromRepo(next);
+  await logOp(env.DB, {
+    actor,
+    module: "Skills",
+    action: "修改",
+    targetId: updated.id,
+    targetName: updated.name,
+    text: `修改了Skills「${updated.name}」`,
+  });
+  return toolResult(id, { skill: updated });
+}
+
+// ---------------------------------------------------------------------------
+// MCP 域
+//
+// 仓库 mcp/<safeId>.json 只有公开字段（id/name/title/description/endpoint_url/
+// transport/tags_json/category/summary/group_id/auth_type）。密钥类字段——
+// launch_config_json、config_json——与 status/version/ttl_seconds/snapshot 等
+// 运行态列不在仓库里，也不许写进去：公开字段取仓库、密钥与运行态按 id 查
+// D1 的 mcp_servers 合并。仓库行先转成 ServerRow 形状，再复用
+// readServerInput / updateServer 的同一条合并校验路径，两种模式形状一致。
+
+function mcpRowFromRepo(row: Record<string, any>): ServerRow {
+  const tagsJson = repoTagsJson(row.tags_json) ?? "[]";
+  const summary = typeof row.summary === "string" && row.summary ? row.summary : null;
+  return {
+    id: String(row.id),
+    name: typeof row.name === "string" ? row.name : "",
+    title: typeof row.title === "string" ? row.title : "",
+    description: typeof row.description === "string" ? row.description : "",
+    endpoint_url: typeof row.endpoint_url === "string" ? row.endpoint_url : "",
+    transport: typeof row.transport === "string" && row.transport ? row.transport : "http",
+    launch_config_json: null,
+    auth_type: typeof row.auth_type === "string" && row.auth_type ? row.auth_type : "none",
+    config_json: null,
+    tags_json: tagsJson,
+    category: typeof row.category === "string" ? row.category : "",
+    group_id: typeof row.group_id === "string" && row.group_id ? row.group_id : null,
+    summary,
+    summary_source: summary ? "human" : null,
+    status: "active",
+    version: 1,
+    ttl_seconds: 86400,
+    snapshot_json: null,
+    snapshot_at: null,
+    snapshot_status: "none",
+    snapshot_error: null,
+    content_hash: "",
+    ai_status: "skipped",
+    created_at: 0,
+    updated_at: 0,
+  };
+}
+
+function asServerNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  return null;
+}
+
+// 公开 / 密钥两半合并：仓库行给公开字段，D1 行给仓库不承载的密钥与运行态。
+// 仓库没改过这些字段，D1 侧仍是唯一来源；D1 查不到（例如旧行已按 A 档清理）
+// 时密钥字段按存在性原样为 null，mcp_get 据此返回当前的错误口径。
+function mergeRepoMcp(row: ServerRow, secret: ServerRow | null): ServerRow {
+  if (!secret) return row;
+  return {
+    ...row,
+    launch_config_json: secret.launch_config_json,
+    config_json: secret.config_json,
+    status: secret.status || "active",
+    version: asServerNumber(secret.version) ?? 1,
+    ttl_seconds: asServerNumber(secret.ttl_seconds) ?? 86400,
+    snapshot_json: secret.snapshot_json,
+    snapshot_at: secret.snapshot_at,
+    snapshot_status: secret.snapshot_status || "none",
+    snapshot_error: secret.snapshot_error,
+    content_hash: secret.content_hash,
+    ai_status: secret.ai_status || "skipped",
+    created_at: asServerNumber(secret.created_at) ?? row.created_at,
+    updated_at: asServerNumber(secret.updated_at) ?? row.updated_at,
+    group_id: row.group_id ?? secret.group_id ?? null,
+  };
+}
+
+// 与 registry.ts 的 toPublic 同形状的公开视图（toPublic 未导出）。
+function repoMcpPublic(row: ServerRow): PublicServer {
+  return {
+    id: row.id,
+    name: row.name,
+    title: row.title,
+    description: row.description ?? "",
+    endpoint_url: row.endpoint_url,
+    transport: row.transport,
+    launch_config_json: row.launch_config_json,
+    auth_type: row.auth_type,
+    config_json: row.config_json,
+    tags: parseStoredTags(row.tags_json),
+    category: row.category ?? "",
+    group_id: row.group_id ?? null,
+    summary: row.summary,
+    summary_source: row.summary_source,
+    status: row.status,
+    version: asServerNumber(row.version) ?? 1,
+    ttl_seconds: asServerNumber(row.ttl_seconds) ?? 86400,
+    snapshot: null,
+    snapshot_at: asServerNumber(row.snapshot_at),
+    snapshot_status: row.snapshot_status || "none",
+    snapshot_error: row.snapshot_error ?? null,
+    ai_status: row.ai_status || "pending",
+    created_at: asServerNumber(row.created_at) ?? 0,
+    updated_at: asServerNumber(row.updated_at) ?? 0,
+  };
+}
+
+// 与 registry.ts 的 toAgentConfig 同形状（mcp_get 的响应体）。
+function repoMcpConfig(row: ServerRow): AgentConfig {
+  const parse = (raw: string | null): unknown => {
+    if (raw == null || raw.trim() === "") return null;
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      return raw;
+    }
+  };
+  return {
+    endpoint_url: row.endpoint_url,
+    transport: row.transport,
+    launch_config: parse(row.launch_config_json),
+    auth_type: row.auth_type,
+    config: parse(row.config_json),
+    version: asServerNumber(row.version) ?? 1,
+    ttl_seconds: asServerNumber(row.ttl_seconds) ?? 86400,
+  };
+}
+
+// searchServers 的等价实现：只看 active 行，tag 全等（大小写不敏感）过滤，
+// query 在 name / title / description / category / 标签 上做子串匹配。仓库行
+// 没有工具快照，matched_tools 一律为空数组（形状保留，见报告）。
+function searchRepoMcp(repoRows: any[], query: string, tag: string, withMatches: boolean): Record<string, unknown>[] {
+  const wanted = tag.trim().toLowerCase();
+  const needle = query.trim().toLowerCase();
+  const hits: Record<string, unknown>[] = [];
+  for (const raw of repoRows) {
+    const row = mcpRowFromRepo(raw);
+    if (row.status !== "active") continue;
+    const tags = parseStoredTags(row.tags_json);
+    if (wanted && !tags.some((item) => item.text.toLowerCase() === wanted)) continue;
+    if (needle) {
+      const haystack = [row.name, row.title, row.description, row.category, ...tags.map((item) => item.text)]
+        .join("\n")
+        .toLowerCase();
+      if (!haystack.includes(needle)) continue;
+    }
+    const hit: Record<string, unknown> = {
+      id: row.id,
+      name: row.name,
+      title: row.title,
+      description: row.description ?? "",
+      category: row.category ?? "",
+      tags,
+      transport: row.transport,
+      auth_type: row.auth_type,
+      summary: row.summary,
+      version: asServerNumber(row.version) ?? 1,
+    };
+    if (withMatches) hit.matched_tools = [];
+    hits.push(hit);
+  }
+  hits.sort((left, right) => String(left.name).localeCompare(String(right.name), "zh"));
+  return hits;
+}
+
+function repoMcpLocate(rows: ServerRow[], serverId: string, serverName: string): ServerRow | null {
+  if (serverId) {
+    const byId = rows.find((row) => row.id === serverId);
+    if (byId) return byId;
+  }
+  if (serverName) return rows.find((row) => row.name === serverName) ?? null;
+  return null;
+}
+
+// mcp_get 的仓库版：定位走仓库行，密钥字段按 id 回查 D1 合并；审计先落
+// mcp_fetch_audit 再返回配置（与 fetchConfigForAgent 同一条 fail-closed
+// 顺序）。停用条目与 D1 一致按「未找到条目」处理。
+async function mcpGetFromRepo(
+  env: Env,
+  id: unknown,
+  serverId: string,
+  serverName: string,
+  agentId: string,
+  now: number,
+): Promise<Response> {
+  const repoRows = (await repoRowsOrNull(env, "mcp")) ?? [];
+  const found = repoMcpLocate(repoRows.map(mcpRowFromRepo), serverId, serverName);
+  if (!found) return toolResult(id, "未找到条目", true);
+  const row = mergeRepoMcp(found, await getServer(env.DB, found.id));
+  if (row.status !== "active") return toolResult(id, "未找到条目", true);
+  await prepare(env.DB, "INSERT INTO mcp_fetch_audit (id, agent_id, server_id, created_at) VALUES (?, ?, ?, ?)", [
+    crypto.randomUUID(),
+    agentId,
+    row.id,
+    now,
+  ]).run();
+  return toolResult(id, repoMcpConfig(row));
+}
+
+// 仓库 mcp 行只保留 encodeEntity 认的公开字段；密钥类字段绝不过去。
+function repoMcpRow(input: {
+  id: string;
+  name: string;
+  title: string;
+  description: string;
+  endpoint_url: string;
+  transport: string;
+  auth_type: string;
+  tags: Tag[];
+  category: string;
+  group_id: string | null;
+  summary: string | null;
+}): Record<string, unknown> {
+  return {
+    id: input.id,
+    name: input.name,
+    title: input.title,
+    description: input.description,
+    endpoint_url: input.endpoint_url,
+    transport: input.transport,
+    tags_json: JSON.stringify(input.tags),
+    category: input.category,
+    summary: input.summary,
+    group_id: input.group_id,
+    auth_type: input.auth_type,
+  };
+}
+
+const MCP_REPO_SECRET_NOTE =
+  "仓库只承载公开字段（名称、标题、说明、端点、传输、鉴权方式、标签、分类、简介、分组）。" +
+  "启动配置与配置模板属于密钥载体，不在仓库里：请在面板修改，或先关掉 mcp 域的切读再调用本工具";
+
+const MCP_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+interface RepoMcpInput {
+  name: string;
+  title: string;
+  description: string;
+  endpoint_url: string;
+  transport: string;
+  auth_type: string;
+  tags: Tag[];
+  category: string;
+  group_id: string | null;
+  summary: string | null;
+  ttl_seconds: number;
+}
+
+type RepoMcpRead = { ok: true; input: RepoMcpInput } | { ok: false; error: string };
+
+function repoMcpHasControl(value: string): boolean {
+  return /[\u0000-\u001f\u007f]/.test(value);
+}
+
+function repoMcpTagsFromInput(value: unknown): Tag[] | string {
+  const parts: string[] = [];
+  if (value == null || value === "") return [];
+  if (typeof value === "string") parts.push(...value.split(/[,，]/));
+  else if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item !== "string") return "标签格式不正确";
+      parts.push(item);
+    }
+  } else return "标签格式不正确";
+  const tags: Tag[] = [];
+  const seen = new Set<string>();
+  for (const part of parts) {
+    const text = part.trim();
+    if (!text) continue;
+    if (text.length > 32) return "单个标签不能超过 32 个字";
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    tags.push({ text, source: "human" });
+    if (tags.length > 20) return "标签最多 20 个";
+  }
+  return tags;
+}
+
+// 与 registry.ts 的 readServerInput 同一套校验口径（名称正则、端点 URL、
+// 传输与鉴权枚举、标签上限、简介长度、TTL 区间、控制字符），在 mcp.ts 里
+// 自带一份是因为 readServerInput 未导出、而本线只能改 mcp.ts。
+// 调用方先自己判掉「请求体里带了密钥字段」，这里只校验公开字段；合并进来的
+// D1 密钥（current.launch_config_json / config_json）不参与校验，也不会被写回。
+function readRepoMcpInput(value: Record<string, unknown>, existing: ServerRow | null): RepoMcpRead {
+  const name = typeof value.name === "string" ? value.name.trim() : "";
+  if (!name) return { ok: false, error: "请填写名称" };
+  if (!MCP_NAME_RE.test(name)) return { ok: false, error: "名称只能使用小写字母、数字、下划线和连字符" };
+  const title = typeof value.title === "string" ? value.title.trim() : "";
+  if (!title) return { ok: false, error: "请填写标题" };
+  if (title.length > 120) return { ok: false, error: "标题过长" };
+  const description = typeof value.description === "string" ? value.description.trim() : "";
+  if (description.length > 4000) return { ok: false, error: "说明过长" };
+  const transport = typeof value.transport === "string" ? value.transport : "";
+  if (transport !== "http" && transport !== "sse" && transport !== "stdio") return { ok: false, error: "传输方式不正确" };
+  const endpoint = typeof value.endpoint_url === "string" ? value.endpoint_url.trim() : "";
+  if (!endpoint) return { ok: false, error: "请填写端点" };
+  if (endpoint.length > 2000) return { ok: false, error: "端点过长" };
+  if (transport !== "stdio") {
+    let url: URL;
+    try {
+      url = new URL(endpoint);
+    } catch {
+      return { ok: false, error: "http 和 sse 的端点需要以 http:// 或 https:// 开头" };
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return { ok: false, error: "http 和 sse 的端点需要以 http:// 或 https:// 开头" };
+    }
+  }
+  const auth = typeof value.auth_type === "string" ? value.auth_type : "";
+  if (auth !== "none" && auth !== "bearer" && auth !== "oauth") return { ok: false, error: "鉴权方式不正确" };
+  const tags = repoMcpTagsFromInput(value.tags ?? value.tags_text ?? "");
+  if (typeof tags === "string") return { ok: false, error: tags };
+  const category = typeof value.category === "string" ? value.category.trim() : "";
+  if (category.length > 40) return { ok: false, error: "分类过长" };
+  if (repoMcpHasControl(title) || repoMcpHasControl(endpoint) || repoMcpHasControl(category)) {
+    return { ok: false, error: "文本里不能包含控制字符" };
+  }
+  const groupId = typeof value.group_id === "string" ? value.group_id.trim() : "";
+  if (groupId.length > 64) return { ok: false, error: "分组不正确" };
+  const summaryText = typeof value.summary === "string" ? value.summary.trim() : "";
+  if (summaryText.length > 200) return { ok: false, error: "简介过长" };
+  let summary: string | null = null;
+  if (summaryText) {
+    summary = summaryText.replace(/[。．.]+$/u, "") || null;
+  } else if (existing && existing.summary_source === "ai" && existing.summary && existing.summary.trim()) {
+    summary = existing.summary;
+  }
+  let ttl = 86400;
+  if (value.ttl_seconds != null && value.ttl_seconds !== "") {
+    const parsed = Number(value.ttl_seconds);
+    if (!Number.isInteger(parsed) || parsed < 60 || parsed > 2592000) {
+      return { ok: false, error: "存活时间需要在 60 到 2592000 秒之间" };
+    }
+    ttl = parsed;
+  }
+  return {
+    ok: true,
+    input: {
+      name,
+      title,
+      description,
+      endpoint_url: endpoint,
+      transport,
+      auth_type: auth,
+      tags,
+      category,
+      group_id: groupId || null,
+      summary,
+      ttl_seconds: ttl,
+    },
+  };
+}
+
+async function repoMcpGroupExists(env: Env, groupId: string | null): Promise<boolean> {
+  if (!groupId) return true;
+  const group = await prepare(env.DB, "SELECT id FROM groups WHERE id = ? AND scope = 'mcp'", [groupId]).first<{ id: string }>();
+  return !!group;
+}
+
+async function repoMcpNameTaken(env: Env, name: string, exceptId: string | null): Promise<boolean> {
+  const rows = (await repoRowsOrNull(env, "mcp")) ?? [];
+  if (rows.some((row) => String(row.id) !== exceptId && mcpRowFromRepo(row).name === name)) return true;
+  const clash = await prepare(env.DB, "SELECT id FROM mcp_servers WHERE name = ?", [name]).first<{ id: string }>();
+  return !!clash && clash.id !== exceptId;
+}
+
+// mcp_create 的仓库版：公开字段先过同一套校验（名称格式、端点 URL、标签
+// 上限、分组等），再写仓库；D1 的 mcp_servers 不再写入，密钥字段一律不落仓库。
+async function repoMcpCreate(
+  env: Env,
+  id: unknown,
+  record: Record<string, unknown>,
+  actor: string,
+): Promise<Response> {
+  const parsed = readRepoMcpInput(record, null);
+  if (!parsed.ok) return toolResult(id, parsed.error, true);
+  const input = parsed.input;
+  if (!(await repoMcpGroupExists(env, input.group_id))) return toolResult(id, "分组不存在", true);
+  if (await repoMcpNameTaken(env, input.name, null)) return toolResult(id, "名称已存在", true);
+  const row = repoMcpRow({
+    id: "mcp_" + crypto.randomUUID().replace(/-/g, ""),
+    name: input.name,
+    title: input.title,
+    description: input.description,
+    endpoint_url: input.endpoint_url,
+    transport: input.transport,
+    auth_type: input.auth_type,
+    tags: input.tags,
+    category: input.category,
+    group_id: input.group_id,
+    summary: input.summary,
+  });
+  try {
+    await repoWrite(env, "mcp", row, actor);
+  } catch (error: any) {
+    throw repoWriteError(error);
+  }
+  const label = input.title || input.name;
+  await logOp(env.DB, {
+    actor,
+    module: "MCP",
+    action: "添加",
+    targetId: String(row.id),
+    targetName: label,
+    text: `添加了 MCP「${label}」`,
+  });
+  // 响应形状与 D1 路径同构：公开字段 + 运行态默认值。仓库模式不探活，
+  // ttl_seconds 也不在仓库格式里，按 D1 默认 86400 返回。
+  return toolResult(id, { server: repoMcpPublic({ ...mcpRowFromRepo(row), ttl_seconds: input.ttl_seconds }) });
+}
+
+// mcp_update / mcp_delete 的仓库版。写仓库只写公开字段；密钥字段（启动配置、
+// 配置模板）仍留在 D1 原路径，仓库这边不接收。
+async function repoMcpWrite(
+  env: Env,
+  id: unknown,
+  name: string,
+  args: Record<string, unknown>,
+  serverId: string,
+  serverName: string,
+  repoRows: any[],
+  actor: string,
+): Promise<Response> {
+  const found = repoMcpLocate(repoRows.map(mcpRowFromRepo), serverId, serverName);
+  if (!found) return toolResult(id, "未找到条目", true);
+  if (name === "mcp_delete") {
+    try {
+      await repoDelete(env, "mcp", found.id, actor);
+    } catch (error: any) {
+      throw repoWriteError(error);
+    }
+    const label = found.title || found.name;
+    await logOp(env.DB, {
+      actor,
+      module: "MCP",
+      action: "删除",
+      targetId: found.id,
+      targetName: label,
+      text: `删除了 MCP「${label}」`,
+    });
+    return toolResult(id, { server: repoMcpPublic(found), deleted: true });
+  }
+  // 启动配置 / 配置模板属于密钥载体，仓库不接收：请求里给出就明确报错，
+  // 而不是静默丢掉（密钥字段仍只由 D1 原路径维护）。
+  for (const key of ["launch_config_json", "config_json"]) {
+    const value = args[key];
+    if (typeof value === "string" && value.trim()) return toolResult(id, MCP_REPO_SECRET_NOTE, true);
+  }
+  const secret = await getServer(env.DB, found.id);
+  const current = mergeRepoMcp(found, secret);
+  const { server_id: _omitId, ...rest } = args;
+  const patch: Record<string, unknown> = { ...rest };
+  // 只用 name 定位时 name 是定位键而非新名（改名走 server_id + 新 name）。
+  if (!serverId) delete patch.name;
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(patch, key);
+  const merged: Record<string, unknown> = {
+    name: has("name") ? patch.name : current.name,
+    title: has("title") ? patch.title : current.title,
+    description: has("description") ? patch.description : current.description,
+    endpoint_url: has("endpoint_url") ? patch.endpoint_url : current.endpoint_url,
+    transport: has("transport") ? patch.transport : current.transport,
+    launch_config_json: current.launch_config_json,
+    auth_type: has("auth_type") ? patch.auth_type : current.auth_type,
+    config_json: current.config_json,
+    tags: has("tags")
+      ? patch.tags
+      : parseStoredTags(current.tags_json)
+          .filter((tag) => tag.source === "human")
+          .map((tag) => tag.text),
+    category: has("category") ? patch.category : current.category,
+    group_id: has("group_id") ? patch.group_id : current.group_id,
+    summary: has("summary") ? patch.summary : current.summary_source === "human" ? (current.summary ?? "") : "",
+    status: has("status") ? patch.status : current.status,
+    ttl_seconds: has("ttl_seconds") ? patch.ttl_seconds : asServerNumber(current.ttl_seconds) ?? 86400,
+  };
+  const parsed = readRepoMcpInput(merged, current);
+  if (!parsed.ok) return toolResult(id, parsed.error, true);
+  const input = parsed.input;
+  if (!(await repoMcpGroupExists(env, input.group_id))) return toolResult(id, "分组不存在", true);
+  if (await repoMcpNameTaken(env, input.name, found.id)) return toolResult(id, "名称已存在", true);
+  const row = repoMcpRow({
+    id: found.id,
+    name: input.name,
+    title: input.title,
+    description: input.description,
+    endpoint_url: input.endpoint_url,
+    transport: input.transport,
+    auth_type: input.auth_type,
+    tags: input.tags,
+    category: input.category,
+    group_id: input.group_id,
+    summary: input.summary,
+  });
+  try {
+    await repoWrite(env, "mcp", row, actor);
+  } catch (error: any) {
+    throw repoWriteError(error);
+  }
+  const label = input.title || input.name;
+  await logOp(env.DB, {
+    actor,
+    module: "MCP",
+    action: "修改",
+    targetId: found.id,
+    targetName: label,
+    text: `修改了 MCP「${label}」`,
+  });
+  return toolResult(id, { server: repoMcpPublic(mergeRepoMcp(mcpRowFromRepo(row), secret)) });
+}
+
 async function callSoulTool(
   env: Env,
   id: unknown,
@@ -1405,8 +2603,12 @@ async function callSoulTool(
   auth: { agentId: string; agentName: string; permissions: AgentPermissions },
 ): Promise<Response> {
   const now = Date.now();
+  // 切读开时 Soul 整组走仓库：列表 / 读取按仓库行拼装，写入落仓库并回读。
+  // cutover 关时 repoSouls 为 null，下面的 D1 老路一字不改。
+  const repoRows = await repoRowsOrNull(env, "soul");
+  const repoSouls = repoRows ? repoRows.map(soulRowFromRepo) : null;
   if (name === "soul_list") {
-    const souls = await listSouls(env.DB);
+    const souls = repoSouls ?? (await listSouls(env.DB));
     // 无 soul_other 读时别人的 Soul 等于不存在：只返回自己名下那一份。
     const visible = hasAdvanced(auth.permissions, "soul_other", "read")
       ? souls
@@ -1416,6 +2618,24 @@ async function callSoulTool(
   if (name === "soul_get") {
     const agentName = argString(args, "agent_name");
     if (!agentName || !agentName.trim()) return toolResult(id, "请提供 agent_name", true);
+    if (repoSouls) {
+      const row = repoSouls.find((soul) => soul.agent_name === agentName.trim());
+      if (!row) return toolResult(id, "这个 Agent 还没有 Soul", true);
+      const wanted = typeof args.version === "number" ? args.version : null;
+      if (wanted !== null) {
+        // 仓库只存当前生效全文（soul/<id>/index.md），历史版本留在旧
+        // soul_versions。历史全文不在仓库里——不拿当前全文冒充历史版本，
+        // 明确报不可用。当前版本直接从仓库读出。
+        if (wanted !== row.version) {
+          return toolResult(id, "仓库模式下只能读取当前生效版本（历史版本不在仓库里）", true);
+        }
+        await recordSoulRead(env.DB, row, auth.agentId, wanted, now);
+        return toolResult(id, { agent_name: row.agent_name, version: row.version, content: row.content, created_at: row.created_at });
+      }
+      if (row.version < 1) return toolResult(id, "这个 Agent 还没有生效的 Soul，草稿待管理员批准", true);
+      await recordSoulRead(env.DB, row, auth.agentId, row.version, now);
+      return toolResult(id, await repoSoulFullView(env, row, now));
+    }
     const row = await getSoulByName(env.DB, agentName.trim());
     if (!row) return toolResult(id, "这个 Agent 还没有 Soul", true);
     const wanted = typeof args.version === "number" ? args.version : null;
@@ -1444,7 +2664,25 @@ async function callSoulTool(
     // 归属与 soul_other 写的校验在 toolAccessError
     // （src/tool-permissions.ts）统一做，身份仍取自 Bearer，写别人的 Soul
     // （含以他人名义新建）需要 soul_other 写。这里只管草稿与版本流程，逻辑不变。
-    const expectedVersion = args.expected_version == null ? null : args.expected_version;
+    const expectedVersion = typeof args.expected_version === "number" ? args.expected_version : null;
+    if (repoSouls) {
+      const soul = await upsertRepoSoul(env, repoSouls, {
+        agentName: args.agent_name,
+        content: args.content,
+        expectedVersion,
+        actor: auth.agentName,
+        now,
+      });
+      await logOp(env.DB, {
+        actor: auth.agentName,
+        module: "Soul",
+        action: "草稿",
+        targetId: soul.id,
+        targetName: soul.agent_name,
+        text: `Agent ${auth.agentName} 提交了 Soul（${soul.agent_name}）的新版全文 v${soul.version}`,
+      });
+      return toolResult(id, soulDetail(soul));
+    }
     const updated = await upsertSoulByName(
       env.DB,
       args.agent_name,
@@ -1477,6 +2715,9 @@ async function callSoulTool(
     // （src/tool-permissions.ts）统一做（soul_other 写），与 soul_update 同一条口径。
     const requested = argString(args, "agent_name");
     const targetName = requested && requested.trim() ? requested.trim() : auth.agentName;
+    // 仓库没有 soul_sections（未导出），soul_patch 没有可用基底；明确报错，
+    // 不拿空基底拼出一份丢掉其余段落的全文。
+    if (repoSouls) patchRepoSoul();
     const patched = await patchSoulByName(
       env.DB,
       targetName,
@@ -1509,6 +2750,13 @@ async function callSoulTool(
   if (name === "soul_diff") {
     const agentName = argString(args, "agent_name");
     if (!agentName || !agentName.trim()) return toolResult(id, "请提供 agent_name", true);
+    if (repoSouls) {
+      // 仓库只存当前生效全文，没有历史版本内容；不拿空文本冒充旧版本算 diff。
+      if (!repoSouls.some((item) => item.agent_name === agentName.trim())) {
+        return toolResult(id, "这个 Agent 还没有 Soul", true);
+      }
+      diffRepoSoul();
+    }
     const diff = await diffSoulVersions(env.DB, agentName.trim(), args.from_version ?? null, args.to_version ?? null);
     return toolResult(id, diff);
   }
@@ -1639,15 +2887,24 @@ function memoryPageResult(id: unknown, rows: MemoryRow[], page: MemoryPage): Res
   });
 }
 
-async function callMemoryTool(env: Env, ctx: WaitCtx, id: unknown, name: string, args: Record<string, unknown>, agentId: string): Promise<Response> {
+async function callMemoryTool(env: Env, ctx: WaitCtx, id: unknown, name: string, args: Record<string, unknown>, agentId: string, _oauth: boolean, agentLabel: string): Promise<Response> {
   const now = Date.now();
   // MCP 写入的记忆默认归属调用 Agent（agent_name 列），面板写入为全局。
   const channel = { actor: agentId, source: "mcp", auditReads: true, agentName: (await agentName(env.DB, agentId)) ?? null };
+  // 切读开时同一个记忆域整组走仓库：列表 / 搜索 / 读取按仓库行拼装，
+  // 写入落仓库并回读，绝不回写 D1（旧行已删，不许复活）。cutover 关时
+  // repoRowsOrNull 返回 null，下面的 D1 老路一字不改。
+  const repoMemories = await repoRowsOrNull(env, "memory");
   if (name === "memory_list") {
     const page = parseMemoryPage(args);
     if (!page) return toolResult(id, "游标无效", true);
     const scope = argString(args, "scope");
     const since = parseSince(args.since);
+    if (repoMemories) {
+      const rows = listRepoMemories(repoMemories, { scope: scope || null, since, now, limit: page.limit + 1, offset: page.offset });
+      await auditRepoMemory(env, channel, "list", { scope: scope || null, since, count: rows.length }, now);
+      return memoryPageResult(id, rows, page);
+    }
     const rows = await listMemoriesAudited(
       env.DB,
       { scope: scope || null, since, limit: page.limit + 1, offset: page.offset },
@@ -1662,6 +2919,17 @@ async function callMemoryTool(env: Env, ctx: WaitCtx, id: unknown, name: string,
     const page = parseMemoryPage(args);
     if (!page) return toolResult(id, "游标无效", true);
     const scope = argString(args, "scope");
+    if (repoMemories) {
+      // 仓库模式只做词法匹配（标题 / 正文 / 标签，与 D1 的 LIKE 兜底同口径）：
+      // 向量索引绑的是 D1 记忆 id，仓库里没有对应向量，降级为纯文本检索。
+      const rows = searchRepoMemories(repoMemories, query.trim(), scope || null, {
+        now,
+        limit: page.limit + 1,
+        offset: page.offset,
+      });
+      await auditRepoMemory(env, channel, "search", { query: query.trim(), scope: scope || null, count: rows.length }, now);
+      return memoryPageResult(id, rows, page);
+    }
     const rows = await searchMemoriesHybridAudited(
       env,
       query.trim(),
@@ -1675,6 +2943,18 @@ async function callMemoryTool(env: Env, ctx: WaitCtx, id: unknown, name: string,
   if (name === "memory_remember") {
     const text = argString(args, "text");
     if (!text || !text.trim()) return toolResult(id, "请提供 text", true);
+    if (repoMemories) {
+      const row = await rememberRepoMemory(env, repoMemories, {
+        text: text.trim(),
+        title: argString(args, "title"),
+        tags: args.tags,
+        scope: args.scope,
+        agentName: agentLabel,
+        actor: agentLabel,
+        now,
+      });
+      return toolResult(id, { memory: memoryPublic(row), id: row.id, ai_state: "pending" });
+    }
     const row = await rememberMemory(
       env.DB,
       { text: text.trim(), title: argString(args, "title"), tags: args.tags, scope: args.scope },
@@ -1686,17 +2966,43 @@ async function callMemoryTool(env: Env, ctx: WaitCtx, id: unknown, name: string,
   if (name === "memory_get") {
     const memId = argString(args, "id");
     if (!memId) return toolResult(id, "请提供 id", true);
+    if (repoMemories) {
+      const row = await readRepoMemory(env, repoMemories, memId, channel, now);
+      if (!row) return toolResult(id, "记忆不存在或已删除", true);
+      return toolResult(id, { memory: memoryPublic(row) });
+    }
     const row = await readMemory(env.DB, memId, channel, now);
     if (!row) return toolResult(id, "记忆不存在或已删除", true);
     return toolResult(id, { memory: memoryPublic(row) });
   }
   if (name === "memory_upsert") {
+    if (repoMemories) {
+      const row = await upsertRepoMemory(env, repoMemories, args, {
+        agentName: agentLabel,
+        actor: agentLabel,
+        now,
+      });
+      return toolResult(id, { memory: memoryPublic(row) });
+    }
     const row = await upsertMemory(env.DB, args, channel, now, { ai: { env, ctx } });
     return toolResult(id, { memory: memoryPublic(row) });
   }
   if (name === "memory_delete") {
     const memId = argString(args, "id");
     if (!memId) return toolResult(id, "请提供 id", true);
+    if (repoMemories) {
+      const before = await repoGetEntity(env, "memory", memId);
+      if (!before) throw new MemError("记忆不存在或已删除", 404);
+      const tombstoneAt = typeof (before as Record<string, unknown>).deleted_at === "number"
+        ? Number((before as Record<string, unknown>).deleted_at)
+        : now;
+      await repoDelete(env, "memory", memId, agentLabel);
+      await auditRepoMemory(env, channel, "delete", { title: before.title, scope: before.scope }, now);
+      // 墓碑覆盖层：仓库删掉源文件只留 trash 墓碑，增量同步方要能在
+      // since 增量里看到 delete 之后那条带 deleted_at 的行。
+      repoMemoryTombstones.set(memId, memoryRowFromRepo({ ...before, deleted_at: tombstoneAt, updated_at: now }));
+      return toolResult(id, { memory: memoryPublic(memoryRowFromRepo({ ...before, deleted_at: tombstoneAt, updated_at: now })), deleted: true });
+    }
     const row = await deleteMemory(env.DB, memId, channel, now);
     return toolResult(id, { memory: memoryPublic(row), deleted: true });
   }
@@ -1868,19 +3174,50 @@ async function callSkillsTool(
   auth: { agentId: string; agentName: string },
 ): Promise<Response> {
   const now = Date.now();
+  // 切读开时 Skills 整组走仓库：列表 / 读取按仓库行拼装，写入落仓库。
+  // cutover 关时 repoSkills 为 null，下面的 D1 老路一字不改。
+  const repoRows = await repoRowsOrNull(env, "skill");
+  const repoSkills = repoRows ? repoRows.map(skillRowFromRepo) : null;
   if (name === "skills_list") {
-    const rows = await listSkills(env.DB, null);
-    return toolResult(id, { skills: rows.map(skillSummary) });
+    const rows = repoSkills ?? (await listSkills(env.DB, null));
+    // 与 D1 一致：按 created_at 升序、同刻按创建先后（仓库行没有 rowid，
+    // 按 id 兜底稳定排序）。
+    const ordered = [...rows].sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id));
+    return toolResult(id, { skills: ordered.map(skillSummary) });
   }
   if (name === "skills_get") {
     const skillId = argString(args, "skill_id") ?? "";
     const skillName = argString(args, "name") ?? "";
     if (!skillId.trim() && !skillName.trim()) return toolResult(id, "请提供 skill_id 或 name", true);
+    if (repoSkills) {
+      const row = resolveRepoSKill(repoSkills, skillId.trim(), skillName.trim());
+      if (!row) return toolResult(id, "技能不存在", true);
+      // 与 getSkillForAgent 同一条获取审计：读成功先落 mcp_fetch_audit。
+      await prepare(env.DB, "INSERT INTO mcp_fetch_audit (id, agent_id, server_id, created_at) VALUES (?, ?, ?, ?)", [
+        crypto.randomUUID(),
+        auth.agentId,
+        row.id,
+        now,
+      ]).run();
+      return toolResult(id, { skill: row });
+    }
     const row = await getSkillForAgent(env.DB, skillId.trim(), skillName.trim(), auth.agentId, now);
     if (!row) return toolResult(id, "技能不存在", true);
     return toolResult(id, { skill: row });
   }
   if (name === "skills_create") {
+    if (repoSkills) {
+      const created = await createRepoSkill(env, args, auth.agentName, now);
+      await logOp(env.DB, {
+        actor: auth.agentName,
+        module: "Skills",
+        action: "添加",
+        targetId: created.id,
+        targetName: created.name,
+        text: `添加了Skills「${created.name}」`,
+      });
+      return toolResult(id, { skill: created });
+    }
     const created = await createSkill(env.DB, args, now);
     await logOp(env.DB, {
       actor: auth.agentName,
@@ -1896,6 +3233,9 @@ async function callSkillsTool(
     const skillId = argString(args, "skill_id") ?? "";
     const skillName = argString(args, "name") ?? "";
     if (!skillId.trim() && !skillName.trim()) return toolResult(id, "请提供 skill_id 或 name", true);
+    if (repoSkills) {
+      return await writeRepoSKill(env, id, name, args, repoSkills, skillId.trim(), skillName.trim(), auth.agentName, now);
+    }
     // 定位口径与 skills_get 一致（先 id 后 name），但写路径不记获取审计。
     let row = skillId.trim() ? await getSkill(env.DB, skillId.trim()) : null;
     if (!row && skillName.trim()) row = await getSkillByName(env.DB, skillName.trim());
