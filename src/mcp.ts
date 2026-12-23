@@ -5,6 +5,7 @@
 import { boundedJson, CloudMailError } from "./cloudmail/transport";
 import { callCloudMail, cloudMailTools, isCloudMailToolName } from "./cloudmail/service";
 import { json } from "./http";
+import { repoWriteGate } from "./repo-storage";
 import type { Env, WaitCtx } from "./env";
 import {
   createServer,
@@ -1183,6 +1184,17 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
   if (typeof name !== "string") return rpcError(id, -32602, "参数不正确");
   const record = args == null ? {} : args;
   if (typeof record !== "object" || Array.isArray(record)) return rpcError(id, -32602, "参数不正确");
+  // Repository-backed domains never silently fall back to a D1-only write.
+  // Reads remain available from the shadow/D1 path until an administrator
+  // explicitly cuts a domain over; mutations require a private ready repo.
+  const repoWriteTool = /^(memory_(remember|upsert|delete)|soul_(update|patch)|skills_(create|update|delete)|mcp_(create|update|delete))$/.test(name);
+  if (repoWriteTool) {
+    const gate = await repoWriteGate(env);
+    if (gate) {
+      const body:any = await gate.json();
+      return rpcError(id, -32009, body.code || "repository_not_installed", 409);
+    }
+  }
   const dynamic = toolPermissionOf(name) ? null :
     await callCloudMail(env, auth, name, record as Record<string, unknown>);
   if (dynamic) return dynamic.error ? toolResult(id, dynamic.error, true) : toolResult(id, dynamic.result);

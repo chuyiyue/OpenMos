@@ -63,7 +63,7 @@ import { agendaPageRedirect, agendaP0dEnabled, agendaSchedulerEnabled } from "./
 import { refreshActiveSnapshots } from "./registry";
 import { issueSession, publicUser, requireAdminUser } from "./session";
 import { getAvatarData } from "./avatar";
-import { handleRepoStorage } from "./repo-storage";
+import { dailyRepoCheck, handleRepoStorage } from "./repo-storage";
 
 const LOGIN_BODY_BYTES = 8 * 1024;
 
@@ -215,6 +215,10 @@ export default {
   async scheduled(event: ScheduledEvent, env: Env, ctx: WaitCtx): Promise<void> {
     ctx.waitUntil(cleanCloudMail(env.DB).catch(() => undefined));
     const now = event.scheduledTime || Date.now();
+    // Repository privacy/share verification is deliberately at most daily.
+    // One failed attempt is recorded by the module and never becomes a cron
+    // retry storm.
+    ctx.waitUntil(dailyRepoCheck(env, now).catch(() => undefined));
     // The trigger is hourly (wrangler.jsonc), the sweep runs at the interval
     // chosen in 功能设置. Between due runs this handler returns without
     // touching anything: no snapshot refresh, no mirror sync, no probe, and

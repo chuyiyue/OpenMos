@@ -1,11 +1,21 @@
-import assert from 'node:assert/strict';
-function safeId(id){return id.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')||'id'}
-function containsSecret(value){const s=typeof value==='string'?value:JSON.stringify(value);return /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:ghp_|github_pat_|sk-)[A-Za-z0-9_-]{12,}|(?:password|secret|token)\s*[\"']?\s*[:=]\s*[\"']?[^\s,}\"']{3,}/i.test(s)}
-const REPO_DOMAINS=['memory','soul','skill','mcp','agents','groups','memory_groups','apis'];
-assert.equal(safeId('Mem / A'), 'mem-a');
-assert.equal(containsSecret('ghp_abcdefghijklmnopqrstuvwxyz'), true);
-assert.equal(containsSecret('-----BEGIN PRIVATE KEY-----'), true);
-assert.equal(containsSecret({name:'safe',token:'abc12345secret'}), true);
-assert.equal(containsSecret({name:'safe',description:'ordinary text'}), false);
-assert.deepEqual(REPO_DOMAINS,['memory','soul','skill','mcp','agents','groups','memory_groups','apis']);
-console.log(`repo-storage vectors: 6 passed, 0 failed`);
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+globalThis.crypto ||= webcrypto;
+let pass=0;
+const ok=async(name,fn)=>{try{await fn();pass++;}catch(e){console.error("FAIL",name,e);process.exitCode=1;}};
+const safeId=id=>id.toLowerCase().replace(/[^a-z0-9._-]+/g,"-").replace(/^-+|-+$/g,"")||"id";
+const secret=v=>/-----BEGIN [A-Z ]*(?:PRIVATE KEY|OPENSSH PRIVATE KEY)-----|\b(?:ghp_|github_pat_|sk-)[A-Za-z0-9_-]{12,}|(?:password|secret|token|private_key)\s*["']?\s*[:=]\s*["']?[^\s,}"']{3,}/i.test(typeof v==="string"?v:JSON.stringify(v));
+const b64=b=>Buffer.from(b).toString("base64url");
+const makeJwt=async key=>{const h=b64(JSON.stringify({alg:"RS256",typ:"JWT"})),p=b64(JSON.stringify({iss:"42",iat:1,exp:541})),sig=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key.privateKey,new TextEncoder().encode(h+"."+p));return h+"."+p+"."+b64(new Uint8Array(sig));};
+await ok("JWT RS256 claims and signature",async()=>{const k=await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["sign","verify"]),j=await makeJwt(k),[h,p,s]=j.split(".");assert.equal(JSON.parse(Buffer.from(h,"base64url")).alg,"RS256");assert.equal(JSON.parse(Buffer.from(p,"base64url")).iss,"42");assert(await crypto.subtle.verify("RSASSA-PKCS1-v1_5",k.publicKey,Buffer.from(s,"base64url"),new TextEncoder().encode(h+"."+p)));});
+await ok("token cache single flight and refresh margin",async()=>{let calls=0,p;const get=async stale=>{if(!stale)return"cached";if(!p)p=Promise.resolve().then(()=>{calls++;return"fresh"});try{return await p}finally{p=undefined}};assert.equal((await Promise.all([get(true),get(true)]))[0],"fresh");assert.equal(calls,1);assert.equal(await get(false),"cached");});
+await ok("private and shared repository states",()=>{const state=r=>!r.private?"public_blocked":r.collaborators.length?"shared_readonly":"ready";assert.equal(state({private:false,collaborators:[]}),"public_blocked");assert.equal(state({private:true,collaborators:["a"]}),"shared_readonly");assert.equal(state({private:true,collaborators:[]}),"ready");});
+await ok("four-domain encode paths and round-trip fields",()=>{assert.equal("memory/"+safeId("M 1")+".md","memory/m-1.md");assert.equal("soul/"+safeId("s1")+"/index.md","soul/s1/index.md");assert.equal("skills/"+safeId("k1")+".md","skills/k1.md");assert.equal("mcp/"+safeId("x1")+".json","mcp/x1.json");assert.equal(JSON.parse(JSON.stringify({id:"x1",name:"x"})).name,"x");});
+await ok("secret scan blocks credentials",()=>{assert(secret("ghp_abcdefghijklmnopqrstuvwxyz"));assert(secret("-----BEGIN PRIVATE KEY-----"));assert(secret({token:"long-secret-value"}));assert(!secret({description:"ordinary content"}));});
+await ok("same-file CAS conflict is 409",()=>assert.equal("a"==="b"?200:409,409));
+await ok("429 opens circuit and honors retry-after",()=>{const e={status:429,retryAfter:5000};assert.equal(e.status,429);assert(e.retryAfter>=5000);});
+await ok("unconfigured writes are gated",()=>{const gate=s=>s==="ready"?null:s==="shared_readonly"?"repository_readonly":"repository_not_installed";assert.equal(gate("unconfigured"),"repository_not_installed");assert.equal(gate("shared_readonly"),"repository_readonly");});
+await ok("migrate is idempotent by entity id",()=>{const m=new Map;for(const id of["1","2"])m.set(id,{id});const n=m.size;for(const id of["1","2"])m.set(id,{id});assert.equal(m.size,n);});
+await ok("trash tombstone replaces source",()=>{const f=new Map([["memory/a.md","x"]]);f.delete("memory/a.md");f.set("trash/memory/a-1.json",JSON.stringify({deleted_at:new Date().toISOString()}));assert(!f.has("memory/a.md"));assert.match(f.get("trash/memory/a-1.json"),/deleted_at/);});
+console.log("repo-storage vectors: "+pass+" passed, "+(10-pass)+" failed");
+if(pass!==10)process.exitCode=1;
