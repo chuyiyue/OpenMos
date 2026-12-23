@@ -972,5 +972,24 @@ await ok("已删除与已失效的记忆不导出，文件与 manifest 结构不
   assert.match(sample, /^---\nid: "mem-01"\ntitle: "记忆 01"\nscope: "工作"/);
 });
 
+
+await ok("Soul 与 Skill 导出走真实表结构（无 deleted_at 列）不报错", async () => {
+  resetShadow(); resetAudit();
+  sqlite.exec("CREATE TABLE IF NOT EXISTS souls (id TEXT PRIMARY KEY, agent_name TEXT NOT NULL UNIQUE, content TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL DEFAULT 1, ai_status TEXT, ai_summary TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)");
+  sqlite.exec("CREATE TABLE IF NOT EXISTS skills (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'enabled', version TEXT NOT NULL DEFAULT '', used_by TEXT NOT NULL DEFAULT '', group_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)");
+  sqlite.exec("DELETE FROM souls"); sqlite.exec("DELETE FROM skills");
+  sqlite.prepare("INSERT INTO souls(id,agent_name,content,version,created_at,updated_at) VALUES(?,?,?,?,?,?)").run("soul-1","agent-a","soul body",1,1730000000000,1730000000000);
+  sqlite.prepare("INSERT INTO skills(id,name,description,content,status,version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").run("skill-1","skill-a","desc","skill body","enabled","1",1730000000000,1730000000000);
+  readyConfig();
+  const repo = fakeRepo();
+  repo.seed({ "README.md": "x\n" });
+  const soulOut = await withFakeGitHub(repo, () => migrate("soul"));
+  assert.equal(soulOut.status, 200, JSON.stringify(soulOut.body));
+  assert.equal(soulOut.body.count, 1);
+  const skillOut = await withFakeGitHub(repo, () => migrate("skill"));
+  assert.equal(skillOut.status, 200, JSON.stringify(skillOut.body));
+  assert.equal(skillOut.body.count, 1);
+});
+
 console.log("repo-storage vectors: " + pass + " passed, " + (total - pass) + " failed");
 if (pass !== total) process.exitCode = 1;

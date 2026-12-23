@@ -114,8 +114,10 @@ export async function repoWrite(env:Env,d:RepoDomain,row:any,actor="system"){con
 export async function repoDelete(env:Env,d:RepoDomain,id:string,actor="system"){const c=await cfg(env);if(!c||c.status!=="ready"||!c.repo_full_name){const x=repoError(c?.status||"");throw bad(x.code,x.status,x.code)}const old=(await env.DB.prepare("SELECT path FROM repo_shadow_index WHERE domain=? AND entity_id=?").bind(d,id).first<{path:string}>())?.path||(d==="memory"?"memory/"+safeId(id)+".md":d+"/"+safeId(id)+".json"),tomb="trash/"+d+"/"+safeId(id)+"-"+Date.now()+".json",text=JSON.stringify({id,domain:d,deleted_at:new Date().toISOString()},null,2)+"\n",t=await readTree(c,env),m=await mergeManifest(c,t,d,{},[id]),w=await commit(c,env,{[old]:null,[tomb]:text,"manifest.json":m},"openmos("+d+"): delete "+id+" actor="+actor,t);await env.DB.prepare("DELETE FROM repo_shadow_index WHERE domain=? AND entity_id=?").bind(d,id).run();await log(env,actor,"delete","ok",d,id,w.commit);return w.commit;}
 // 记忆导出只搬还没失效、没删除的行。deleted_at 软删除行留着墓碑，不必再导一次；
 // invalidated 是被取代的历史版本。两者都留在 D1，导出文件与 manifest 结构不变。
+// souls/skills 表没有 deleted_at 列（迁移 0010/0012），不能给它们加这个过滤，
+// 否则 Soul/Skill 导出会在生产直接报 no such column。
 const MIGRATE_TABLES:Record<string,string>={memory:"memories",soul:"souls",skill:"skills",mcp:"mcp_servers",agents:"agents",groups:"groups",memory_groups:"memory_groups",apis:"apis"};
-function migrateRows(env:Env,d:string){const table=MIGRATE_TABLES[d];const where=d==="memory"?" WHERE deleted_at IS NULL AND invalidated=0":d==="soul"||d==="skill"?" WHERE deleted_at IS NULL":"";return env.DB.prepare("SELECT * FROM "+table+where).all<any>();}
+function migrateRows(env:Env,d:string){const table=MIGRATE_TABLES[d];const where=d==="memory"?" WHERE deleted_at IS NULL AND invalidated=0":"";return env.DB.prepare("SELECT * FROM "+table+where).all<any>();}
 // 一次导出的全部工作：1 次读分支头（3 个请求）＋ 1 次读旧 manifest（1）＋
 // 必要时 3 个写请求（create tree / commit / PATCH ref）。上限 7 个请求，与条数无关。
 // 失败时写一条 error 审计，审计自己失败也不覆盖原错误；成功审计与返回结构保持原样。
