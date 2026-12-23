@@ -14,7 +14,9 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 
 let pass = 0;
+let TOTAL = 0;
 const ok = (name, fn) => {
+  TOTAL++;
   try {
     fn();
     pass++;
@@ -262,5 +264,80 @@ ok("公开仓库被标记为不可用，不会让人误以为可绑定", () => {
   assert.match(html, /<option value="1:11">chuyiyue\/secret<\/option>/);
 });
 
-console.log("repo-storage-ui vectors: " + pass + " passed, " + (5 - pass) + " failed");
-if (pass !== 5) process.exitCode = 1;
+// ---- 绑定之后卡片说的是什么 -----------------------------------------------
+// 绑定成功后卡片必须显示「现在绑的是哪个仓库」，并且复检/解绑可用；刷新拿到的
+// 安装清单可能已经过期（或用户根本没点过「刷新」），不能再拿「还没有读到安装」
+// 提醒一个已经绑定好的仓库。
+
+const BOUND = {
+  status: "ready",
+  repo_full_name: "chuyiyue/openmos-config",
+  shared_count: 0,
+  shared_names: [],
+  app_id: "6365861",
+  app_slug: "openmos-config-sync",
+  install_url: "https://github.com/apps/openmos-config-sync/installations/new",
+  cutover_domains: [],
+};
+// 某个 data-action 的按钮在 HTML 里是不是带 disabled。
+const buttonState = (html, action) => {
+  const match = html.match(new RegExp('<button[^>]*data-action="' + action + '"[^>]*>'));
+  assert.ok(match, "页面上必须有 " + action + " 按钮");
+  return /\sdisabled/.test(match[0]);
+};
+const fieldHints = (html) => [...html.matchAll(/<p class="subtle field-hint">([^<]*)<\/p>/g)].map((m) => m[1]);
+
+ok("绑定后卡片显示已绑定仓库，复检与解绑可用", () => {
+  state.repoStatus = BOUND;
+  state.repoInstallations = [];
+  const html = render();
+  assert.match(html, /<p><strong>仓库<\/strong> · chuyiyue\/openmos-config<\/p>/);
+  assert.equal(buttonState(html, "repo-check"), false, "已绑定后复检必须可点");
+  assert.equal(buttonState(html, "repo-unbind"), false, "已绑定后解绑必须可点");
+  assert.match(html, /data-status="ok">已就绪/);
+  // 只有 owner 时后端给 shared_count 0，卡片不该出现共享者一行。
+  assert.doesNotMatch(html, /共享者/);
+});
+
+ok("绑定后不再显示「还没有读到安装」，卡上不留空清单提示", () => {
+  state.repoStatus = BOUND;
+  state.repoInstallations = [];
+  const html = render();
+  assert.doesNotMatch(html, /还没有读到安装/);
+  assert.doesNotMatch(html, /没有私人仓库/);
+  assert.deepEqual(fieldHints(html), [], "已绑定的卡片没有待说明的空清单");
+});
+
+ok("共享只读时卡片列出他人共享者，导出与切读仍不可用", () => {
+  state.repoStatus = { ...BOUND, status: "shared_readonly", shared_count: 1, shared_names: ["someone-else"] };
+  state.repoInstallations = [];
+  const html = render();
+  assert.match(html, /<p><strong>共享者<\/strong> · 1（someone-else）<\/p>/);
+  assert.match(html, /data-status="warn">共享只读/);
+  assert.equal(buttonState(html, "repo-migrate"), true, "只读时导出必须禁用");
+  assert.equal(buttonState(html, "repo-check"), false, "只读状态仍然可以复检");
+});
+
+ok("未绑定时才提示还没读到安装，文案末尾不加句号", () => {
+  state.repoStatus = { ...BOUND, status: "installed_unselected", repo_full_name: null };
+  state.repoInstallations = [];
+  const html = render();
+  const hints = fieldHints(html);
+  assert.equal(hints.length, 1);
+  assert.match(hints[0], /还没有读到安装/);
+  assert.equal(/[。.]$/.test(hints[0]), false, "字段说明不加句号");
+  assert.equal(buttonState(html, "repo-check"), true, "未绑定时复检不可点");
+  assert.equal(buttonState(html, "repo-unbind"), true, "未绑定时解绑不可点");
+});
+
+ok("提示文案统一不带句号（空清单与无私人仓库两处）", () => {
+  state.repoStatus = { ...BOUND, status: "installed_unselected", repo_full_name: null };
+  state.repoInstallations = [{ installation_id: 1, account: "chuyiyue", repositories: [] }];
+  const hints = fieldHints(render());
+  assert.equal(hints.length, 1);
+  assert.match(hints[0], /没有私人仓库/);
+  assert.equal(/[。.]$/.test(hints[0]), false, "字段说明不加句号");
+});
+
+console.log("repo-storage-ui vectors: " + pass + " passed, " + (TOTAL - pass) + " failed");
+if (pass !== TOTAL) process.exitCode = 1;

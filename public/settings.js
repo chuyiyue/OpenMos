@@ -1267,8 +1267,8 @@
     }).join("");
   }
   function repoPickerHint() {
-    if (!state.repoInstallations.length) return '还没有读到安装。装好应用后点上面的「刷新」拉取仓库列表';
-    if (!repoPrivateCount()) return '应用已安装，但读到的仓库里没有私人仓库。仓库存储只支持私人仓库，请把仓库设为私人或调整应用授权后再点「刷新」';
+    if (!state.repoInstallations.length) return '还没有读到安装；装好应用后点上面的「刷新」拉取仓库列表';
+    if (!repoPrivateCount()) return '应用已安装，但读到的仓库里没有私人仓库；仓库存储只支持私人仓库，请把仓库设为私人或调整应用授权后再点「刷新」';
     return "";
   }
   function loadRepoStatus(silent) {
@@ -1294,7 +1294,7 @@
       '<label>App slug<input name="app_slug" autocomplete="off" value="' + C.escapeHtml(state.repoAppSlug) + '"></label>' +
       '<label>私钥<textarea name="private_key" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="' + (reconfigure ? '留空表示不修改私钥' : '-----BEGIN RSA PRIVATE KEY-----') + '"' + (reconfigure ? '' : ' required') + '></textarea></label>' +
       '<p class="subtle field-hint">' + (reconfigure
-        ? '留空表示不改私钥；粘贴新私钥会替换已保存的那份。解析包生成的 PKCS#1 与 PKCS#8 私钥都能直接用'
+        ? '留空表示不改私钥；粘贴新私钥会替换已保存的那份；解析包生成的 PKCS#1 与 PKCS#8 私钥都能直接用'
         : 'GitHub App 生成的私钥原样粘贴即可，不必自己转换格式') + '</p>' +
       '<div class="row-actions"><button type="submit"' + (state.repoBusy ? ' disabled aria-busy="true">保存中…' : '>保存') + '</button>' +
       (reconfigure ? button("取消", "repo-app-cancel", "ghost", state.repoBusy) : '') +
@@ -1328,7 +1328,9 @@
       else html += '<div class="row-actions">' + button("重新配置", "repo-app-edit", "secondary", state.repoBusy) + '</div>';
       html += '<div class="actions"><a class="button secondary' + (s.install_url ? '' : ' disabled') + '"' + (s.install_url ? ' href="' + C.escapeHtml(s.install_url) + '" target="_blank" rel="noopener"' : ' aria-disabled="true" title="安装地址暂不可用"') + '>安装</a><button type="button" class="secondary" data-action="repo-refresh-installs"' + (state.repoBusy ? ' disabled' : '') + '>刷新</button><button type="button" class="secondary" data-action="repo-check"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="请先绑定仓库"' : '') + '>复检</button><button type="button" class="danger" data-action="repo-unbind"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="当前没有绑定仓库"' : '') + '>解绑</button></div>';
       html += '<label>仓库<select data-repo-select><option value="">选择私人仓库</option>' + repoOptionsHtml() + '</select></label><button type="button" data-action="repo-bind"' + (!state.repoSelected || state.repoBusy ? ' disabled' : '') + '>绑定</button>';
-      var pickerHint = repoPickerHint();
+      // 已绑定后这张卡说的是「现在绑的是哪个仓库、复检/解绑能用」，空清单提示属于
+      // 还没绑定的状态；绑定后继续挂着它，会让人以为绑定没生效。
+      var pickerHint = s.repo_full_name ? "" : repoPickerHint();
       if (pickerHint) html += '<p class="subtle field-hint">' + C.escapeHtml(pickerHint) + '</p>';
     }
     html += '<div class="stack"><h4>迁移与读取</h4>' + REPO_DOMAINS.map(function (domain) {
