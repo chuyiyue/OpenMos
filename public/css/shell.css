@@ -573,6 +573,24 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   }
   .sidebar-nav a { justify-content: center; padding-left: 0; padding-right: 0; }
   .account-btn { justify-content: center; padding-left: 0; padding-right: 0; }
+  /* 图标轨里的账号区：用户名与 .btn-label 一起被收成 1px 的屏幕阅读器盒，
+     但它是 flex 子项，不脱流的话会跟 36px 头像抢这 60px —— 头像被压成
+     19px 并溢出到轨道左缘之外（实测左缘 -6px）。名字按绝对定位收走，
+     账号按钮固定成头像大小，头像居中。 */
+  .account-btn .account-name.btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip: rect(0, 0, 0, 0);
+  }
+  .sidebar-footer .account-btn {
+    flex: none;
+    width: 40px;
+    min-width: 40px;
+    padding-left: 0;
+    padding-right: 0;
+    gap: 0;
+  }
   .sidebar-nav a:hover .nav-label,
   .sidebar-nav a:focus-visible .nav-label,
   .account-btn:hover .btn-label,
