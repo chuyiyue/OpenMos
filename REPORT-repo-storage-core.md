@@ -1,6 +1,6 @@
 # Repository storage core report
 
-Commit: 4938fea (this report is committed with the implementation).
+Core implementation commit: e2bb540.
 
 Implemented migration 0092 and the authenticated /api/repo-storage
 administration API. The implementation stores App keys as enc1, signs short
