@@ -448,5 +448,79 @@ await ok("刷新响应不会虚构仓库：GitHub 说 0 个就是空数组，不
   });
 });
 
+// ---------------------------------------------------------------------------
+// 绑定私人仓库后被算成「共享只读」。/repos/{full_name}/collaborators 一定会把
+// 仓库 owner 自己列在第一位，旧实现把每一行都当共享者，于是 owner 本人绑自己的
+// 私人仓库就得到 shared_readonly、shared_count=1、shared_names=["owner"]，导出与
+// 切读被 gated。这里的断言走真实的绑定端点（PUT /api/repo-storage/repository），
+// 只有 GitHub 用假响应，检查的是 src/repo-storage.ts 的 verify()。
+
+const bindRoutes = ({ fullName = "chuyiyue/openmos-config", collaboratorLogins }) => [
+  { pattern: /\/app\/installations\/\d+\/access_tokens$/, method: "POST", json: { token: "ghs_fake_installation_token", expires_at: expiresAt() } },
+  { pattern: /\/repositories\/\d+$/, method: "GET", json: { id: 901, full_name: fullName, private: true, default_branch: "main" } },
+  { pattern: /\/repos\/[^/]+\/[^/]+\/collaborators\?per_page=100$/, method: "GET", json: collaboratorLogins.map((login) => ({ login })) },
+];
+const bind = (routes) => withGitHub(routes, async () => {
+  const res = await handleRepoStorage(put("/api/repo-storage/repository", { installation_id: 196641092, repo_id: 901 }), env, "/api/repo-storage/repository", "admin");
+  return { status: res.status, body: await res.json() };
+});
+const statusBody = async () => (await handleRepoStorage(new Request(baseUrl + "/api/repo-storage/status"), env, "/api/repo-storage/status", "admin")).json();
+
+await ok("绑定只看得到 owner 本人时是 ready 且 shared_count 为 0", async () => {
+  // GitHub 的 collaborators 列表永远包含 owner；它不是共享者。
+  const { status, body } = await bind(bindRoutes({ collaboratorLogins: ["chuyiyue"] }));
+  assert.equal(status, 200);
+  assert.equal(body.status, "ready", "owner 本人不算共享者，绑定后必须可写");
+  assert.equal(body.ok, true, "只有 owner 时绑定就是成功，不该再喊失败");
+  const row = configRow();
+  assert.equal(row.status, "ready");
+  assert.equal(row.shared_count, 0);
+  assert.deepEqual(JSON.parse(row.shared_names_json), []);
+  const view = await statusBody();
+  assert.equal(view.status, "ready");
+  assert.equal(view.shared_count, 0);
+  assert.deepEqual(view.shared_names, []);
+  assert.equal(view.repo_full_name, "chuyiyue/openmos-config");
+});
+
+await ok("排除 owner 是大小写不敏感的，owner 写在 full_name 里大小写随意", async () => {
+  const { body } = await bind(bindRoutes({ fullName: "ChuYiYue/openmos-config", collaboratorLogins: ["chuyiyue"] }));
+  assert.equal(body.status, "ready");
+  assert.equal(configRow().shared_count, 0);
+});
+
+await ok("owner 之外还有他人时是 shared_readonly，且只列他人", async () => {
+  const { status, body } = await bind(bindRoutes({ collaboratorLogins: ["chuyiyue", "someone-else", "third-dev"] }));
+  assert.equal(status, 200);
+  assert.equal(body.status, "shared_readonly");
+  assert.equal(body.ok, false, "有他人协作者时不该报成就绪可写");
+  const row = configRow();
+  assert.equal(row.status, "shared_readonly");
+  assert.equal(row.shared_count, 2);
+  const view = await statusBody();
+  assert.deepEqual(view.shared_names, ["someone-else", "third-dev"]);
+  assert.equal(view.shared_names.includes("chuyiyue"), false, "owner 不能出现在共享者名单里");
+});
+
+await ok("只读状态下导出会被拒绝，就绪状态放开", async () => {
+  // shared_readonly 时写入口必须报 repository_readonly（这条把状态和 gating 绑起来）。
+  assert.equal(configRow().status, "shared_readonly");
+  const blocked = await handleRepoStorage(new Request(baseUrl + "/api/repo-storage/migrate", { method: "POST", headers: { "content-type": "application/json" }, body: jsonBody({ domain: "skill" }) }), env, "/api/repo-storage/migrate", "admin");
+  assert.equal(blocked.status, 409);
+  assert.equal((await blocked.json()).code, "repository_readonly");
+  const { body } = await bind(bindRoutes({ collaboratorLogins: ["chuyiyue"] }));
+  assert.equal(body.status, "ready");
+  assert.deepEqual(JSON.parse(configRow().shared_names_json), [], "复检通过后旧共享者名单必须清空");
+});
+
+await ok("repoOwner 取 full_name 的 owner 部分并小写化", async () => {
+  const { repoOwner } = await import("../src/repo-storage.ts");
+  assert.equal(repoOwner("chuyiyue/openmos-config"), "chuyiyue");
+  assert.equal(repoOwner("ChuYiYue/OpenMos"), "chuyiyue");
+  assert.equal(repoOwner("  chuyiyue/openmos-config  "), "chuyiyue");
+  assert.equal(repoOwner("no-slash"), "no-slash");
+  assert.equal(repoOwner(""), "");
+});
+
 console.log("repo-storage vectors: " + pass + " passed, " + (total - pass) + " failed");
 if (pass !== total) process.exitCode = 1;
