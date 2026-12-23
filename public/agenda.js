@@ -242,12 +242,38 @@
     });
   }
 
+  // 添加数据源的「类型」是横向分段控件（七个取值），与其它选择类控件同一口径：
+  // 点一下切换选中态，隐藏 input 承接提交值，[data-kind-fields] 跟着切换。
+  var SOURCE_TYPES = [
+    ["ics", "ICS 订阅"],
+    ["google", "Google"],
+    ["microsoft", "Microsoft"],
+    ["caldav", "CalDAV / iCloud"],
+    ["todoist", "Todoist"],
+    ["ticktick", "TickTick"],
+    ["dida365", "嘀嗒清单"],
+  ];
+
+  function providerSegmentsHtml() {
+    return SOURCE_TYPES.map(function (type, index) {
+      return (
+        '<button type="button" class="segment" data-provider="' + type[0] + '" aria-pressed="' +
+        (index === 0 ? "true" : "false") + '">' + type[1] + "</button>"
+      );
+    }).join("");
+  }
+
   function openAddAccountDialog() {
     var ctrl = C.openFormDialog({
       title: "添加数据源",
       bodyHtml:
         '<label>名称<input name="label" maxlength="128" autocomplete="off" placeholder="如 我的日历" /></label>' +
-        '<label>类型<select name="provider"><option value="ics">ICS 订阅</option><option value="google">Google</option><option value="microsoft">Microsoft</option><option value="caldav">CalDAV / iCloud 日历</option><option value="todoist">Todoist</option><option value="ticktick">TickTick（滴答清单）</option><option value="dida365">嘀嗒清单</option></select></label>' +
+        '<div class="add-source-type"><span id="add-source-kind-label">类型</span>' +
+          '<div class="segmented add-source-types" role="group" aria-labelledby="add-source-kind-label">' +
+            providerSegmentsHtml() +
+          "</div>" +
+        "</div>" +
+        '<input type="hidden" name="provider" value="ics" />' +
         '<div data-kind-fields="ics"><label>ICS 订阅地址<input name="source_url" maxlength="2000" placeholder="https://…" autocomplete="off" /></label></div>' +
         '<div data-kind-fields="caldav" hidden>' +
           '<label>服务器地址<input name="server_url" maxlength="2000" autocomplete="off" placeholder="https://caldav.example.com/" /></label>' +
@@ -315,15 +341,21 @@
         });
       },
     });
-    var providerSelect = ctrl.form.querySelector('[name="provider"]');
-    function syncProviderFields() {
-      var provider = providerSelect ? providerSelect.value : "ics";
+    var providerInput = ctrl.form.querySelector('input[name="provider"]');
+    function setProvider(provider) {
+      if (providerInput) providerInput.value = provider;
+      ctrl.form.querySelectorAll(".add-source-types [data-provider]").forEach(function (button) {
+        button.setAttribute("aria-pressed", button.getAttribute("data-provider") === provider ? "true" : "false");
+      });
       ctrl.form.querySelectorAll("[data-kind-fields]").forEach(function (box) {
         box.hidden = box.getAttribute("data-kind-fields").split(" ").indexOf(provider) === -1;
       });
     }
-    if (providerSelect) providerSelect.addEventListener("change", syncProviderFields);
-    syncProviderFields();
+    ctrl.form.addEventListener("click", function (event) {
+      var button = event.target.closest ? event.target.closest(".add-source-types [data-provider]") : null;
+      if (button) setProvider(button.getAttribute("data-provider"));
+    });
+    setProvider(providerInput ? providerInput.value : "ics");
   }
 
   function authorizeAccount(accountId) {

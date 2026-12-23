@@ -541,7 +541,6 @@
       groupOf: function (item) { return item.group_id || null; },
       renderItem: function (item) { return cardFor(uiKind, item); },
       cardGrid: true,
-      equalRows: true,
       emptyTitle: "暂无内容",
       emptyText: "点上方按钮添加",
       emptyGroupText: "添加或编辑条目时选择这个分组即可归入",
@@ -1804,7 +1803,7 @@
         });
       })
       .join("");
-    return C.cardList(cards, true);
+    return C.cardList(cards);
   }
 
   function connInfoHtml(conn) {
@@ -3111,7 +3110,7 @@
     return (
       (subs.length > 6 ? misubSearchHtml("搜索名称、分组") : "") +
       '<div data-misub-rows>' +
-      (matched.length ? C.cardList(matched.map(misubSubscriptionCard).join(""), true) : '<p class="subtle">没有符合条件的订阅</p>') +
+      (matched.length ? C.cardList(matched.map(misubSubscriptionCard).join("")) : '<p class="subtle">没有符合条件的订阅</p>') +
       "</div>"
     );
   }
@@ -3137,7 +3136,7 @@
     var data = state.misub || {};
     if (misubSegment === "subscriptions") return misubSubscriptionsViewHtml();
     if (misubSegment === "profiles") {
-      return data.profiles && data.profiles.length ? C.cardList(data.profiles.map(misubProfileCard).join(""), true) : '<p class="subtle">没有订阅组</p>';
+      return data.profiles && data.profiles.length ? C.cardList(data.profiles.map(misubProfileCard).join("")) : '<p class="subtle">没有订阅组</p>';
     }
     return misubNodesViewHtml();
   }

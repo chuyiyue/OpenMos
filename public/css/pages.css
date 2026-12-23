@@ -113,14 +113,8 @@
   overflow-wrap: anywhere;
 }
 
-/* 共享层把 .card-meta dd 设成 nowrap + 省略号，密钥这类没有空格的长串
-   因此在窄屏撑破卡片（390 下 539px 宽）。这里放回换行，让整串密钥可见
-   可复制——凭据按产品决定明文展示，不截断。 */
-.card-meta dd:has(.copy-line) {
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-}
+/* 密钥这类没有空格的长串要在凭据卡上整段读完、可复制（产品决定明文展示，
+   不截断）。dd 的换行口径已在共享层；这里只管复制行自己的盒宽与断点。 */
 .card-meta dd .copy-line { max-width: 100%; }
 .card-meta dd .copy-line code {
   display: block;
@@ -130,17 +124,9 @@
   word-break: break-all;
 }
 
-/* 提案卡片的“涉及记忆”一栏可能列很多条标题，共享层给 dd 设的单行省略会
-   把提案内容吃掉；这里让提案卡按内容撑开，同一行的卡片仍由 card-grid 拉平。 */
+/* 提案卡片的“涉及记忆”一栏可能列很多条标题，让提案卡按内容撑开，
+   同一行的卡片仍由 card-grid 拉平。 */
 .prop-card .record-info { flex: 1 1 auto; }
-
-/* 任务卡片同一行高度不一致（176 vs 228）：共享层给卡片列设了 align-items:
-   start，卡内是纵向 flex，正文区不吸收剩余空间，于是短卡只按自己的内容
-   高度收尾。任务页只有这一份卡片列表，这里让卡片拉伸到行高、正文区吃掉
-   剩余空间，同一行的操作按钮因此落在同一条基线上。 */
-.list.card-grid { align-items: stretch; }
-.list.card-grid > * { align-self: stretch; }
-.list.card-grid > .record .record-info { flex: 1 1 auto; }
 
 button.copy-btn {
   min-height: 32px;
@@ -1084,8 +1070,6 @@ article.node-card .card-meta {
   .misub-chip-label { padding-top: 0; }
 }
 .misub-never .manage-actions { justify-content: center; }
-.misub-sub-card .card-meta dd { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-.misub-sub-card .card-meta dd .copy-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* MCP project list and its management dialog. */
 [data-project-list] > .panel,
@@ -1436,28 +1420,17 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 /* ---- B 线：Agents / 云计算资源（含向导与 MiSub 代理）/ MCP 注册表 ----
    本节只服务这三张页面里由本线脚本渲染的节点。共享层（tokens/base/
    shell/components）的规则不在这里重写；共享层本身的问题记在交付报告
-   的「跨线需求」。 */
+   的「跨线需求」。
 
-/* 同排卡片等高：共享层的 .card-grid 是 align-items: start + 自然高度，
-   MCP 注册表里「日程与待办聚合服务」这类长标题在窄屏折成两行，同排卡片
-   就出现 25px 高差，底部按钮跟着参差。这里让每行的轨道等高、卡片撑满轨道
-   （.card-actions 已有 margin-top: auto），标题一行还是三行，同排卡片高度
-   与按钮基线都对齐。 */
-.ai-card-grid { grid-auto-rows: 1fr; }
-.ai-card-grid > article.record { height: 100%; }
+   同排卡片等高不在这里：共享层 .card-grid 的 grid-auto-rows: 1fr +
+   article.record height: 100% 已覆盖本线全部网格（Agents 分组卡、云主机 /
+   边缘 / MiSub 三类卡、MCP 注册表卡），本线不再另加类或重复声明。 */
 
 /* 服务器卡片头的地域旗帜：与状态徽标同级，不参与压缩，不跟标题抢宽度。 */
 .record .flag-big {
   flex: none;
   font-size: 16px;
   line-height: 1;
-}
-
-/* 云主机 / 边缘计算卡片的事实行：值可能是一整条域名或账号 ID，
-   允许在任意位置换行，长串不撑破卡片。 */
-article.node-card .card-meta dd {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 /* MCP 注册表卡片的端点与配置行：等宽长串在卡片上省略，完整值进管理弹窗

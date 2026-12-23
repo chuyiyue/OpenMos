@@ -459,14 +459,18 @@ article.record {
 
 .card-meta dt { margin: 0; font-size: var(--fs-sm); color: var(--text-3); }
 
+/* 事实行的值（域名、账号 ID、备注、中英混排标题）一律换行读完，不做单行
+   省略：点击复制的值本来就有复制行，其余纯文本值这条是它们唯一的读全出口
+   （省略号既不静默截断，也不会把卡片撑破）。名称与值同一口径，见
+   .record-name 与 .kv dd。复制值仍由 .copy-text 的单行省略管：那里有 title
+   与点击复制兜底。 */
 .card-meta dd {
   margin: 0;
   min-width: 0;
   font-size: var(--fs-base);
   font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .card-actions { display: flex; gap: 8px; }
@@ -636,9 +640,11 @@ dialog.side-panel[open] { animation: side-panel-in 0.22s ease; }
    auto-fill floor of 400px per card: two columns only appear once each
    card can keep a readable ~400px (with the 64px rail sidebar that is
    roughly from a 950px viewport up), otherwise it falls back to one
-   column instead of squeezing. Cards keep their natural height
-   (align-items: start); nothing inside the card is stretched. */
-.card-grid { align-items: start; }
+   column instead of squeezing. Every track in a row takes the tallest
+   card's height (the equal-height block below), so items stretch to it;
+   cards keep their own content flow and the action row is pinned to the
+   bottom. */
+.card-grid { align-items: stretch; }
 .card-grid > * { min-width: 0; }
 
 @media (min-width: 640px) and (max-width: 1023px) {

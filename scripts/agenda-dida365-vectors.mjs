@@ -96,6 +96,30 @@ const VAULT_KEY = Buffer.from(keyBytes).toString("base64url");
 const env = { DB: db, VAULT_KEY };
 
 await import("../src/agenda/agenda-http.ts");
+// 添加数据源对话框的 provider 取值集合：从 public/agenda.js 解析，不依赖具体
+// 控件形态。三种形态都认——
+//   1. 原生下拉的 <option value="ics"> 字面量；
+//   2. 分段 / 按钮上的 data-provider="ics" 字面量；
+//   3. 分段控件用的取值表（SOURCE_TYPES = [["ics", "ICS 订阅"], …]）。
+// 第 3 种是现在 agenda.js 的样子：标签在表里，按钮由表渲染，所以只扫属性
+// 会漏掉除默认值以外的取值。
+const PROVIDER_VALUES = ["ics", "google", "microsoft", "caldav", "todoist", "ticktick", "dida365"];
+function providerValues(source) {
+  const found = new Set();
+  for (const match of source.matchAll(/data-provider="([a-z0-9]+)"|value="([a-z0-9]+)"/g)) {
+    found.add(match[1] || match[2]);
+  }
+  // 取值表：SOURCE_TYPES = [["ics", "ICS 订阅"], …] —— 取每一组的第一个元素。
+  const table = source.match(/(?:SOURCE_TYPES|PROVIDER_TYPES|ADD_SOURCE_TYPES)\s*=\s*\[([\s\S]*?)\n\s*\];/);
+  if (table) {
+    for (const group of table[1].matchAll(/\[\s*"([a-z0-9]+)"\s*,\s*"([^"]*)"\s*\]/g)) found.add(group[1]);
+  }
+  return [...found];
+}
+function hasProvider(list, value) {
+  return list.includes(value);
+}
+
 const { getProvider, listProviderDescriptors } = await import("../src/agenda/providers/registry.ts");
 const { sha256Hex, SESSION_COOKIE } = await import("../src/auth.ts");
 const {
@@ -616,7 +640,22 @@ async function discoverIds() {
   const agendaJs = readFileSync(new URL("../public/agenda.js", import.meta.url), "utf8");
   const sourcesJs = readFileSync(new URL("../public/agenda/sources.js", import.meta.url), "utf8");
   const didaTs = readFileSync(new URL("../src/agenda/providers/dida365.ts", import.meta.url), "utf8");
-  expect("对话框在 TickTick 之外有嘀嗒清单", agendaJs.includes('<option value="ticktick">TickTick（滴答清单）</option><option value="dida365">嘀嗒清单</option>'), true);
+  // 添加数据源的类型选择是分段控件，不再是 <option> 字面量：断言改成解析
+  // provider 取值集合，逐个取值断言存在（合并成一条也不削弱覆盖）。
+  const dialogProviders = providerValues(agendaJs);
+  expect("对话框的类型选项覆盖 ics/google/microsoft/caldav/todoist/ticktick/dida365", [
+    hasProvider(dialogProviders, "ics"),
+    hasProvider(dialogProviders, "google"),
+    hasProvider(dialogProviders, "microsoft"),
+    hasProvider(dialogProviders, "caldav"),
+    hasProvider(dialogProviders, "todoist"),
+    hasProvider(dialogProviders, "ticktick"),
+    hasProvider(dialogProviders, "dida365"),
+  ], [true, true, true, true, true, true, true]);
+  expect("对话框在 TickTick 之外有嘀嗒清单（两者是两个独立类型）", [
+    hasProvider(dialogProviders, "ticktick") && hasProvider(dialogProviders, "dida365"),
+    PROVIDER_VALUES.filter((value) => dialogProviders.includes(value)).length,
+  ], [true, PROVIDER_VALUES.length]);
   expect("账户卡片文案是嘀嗒清单", sourcesJs.includes('dida365: "嘀嗒清单"'), true);
   expect("授权按钮覆盖 dida365", sourcesJs.includes('account.provider === "dida365"'), true);
   const lines = [
