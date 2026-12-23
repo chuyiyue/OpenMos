@@ -51,6 +51,8 @@ OpenMos 基线为 `0c67ee4f5767411906407ed4eabb92c8c85d43fe`。生产库内已�
 | 390 浅色 | `mobile-light-unconfigured.png` | `mobile-light-settings.png` | `mobile-light-connected.png` | `mobile-light-codes-legacy.png` |
 | 390 暗色 | `mobile-dark-unconfigured.png` | `mobile-dark-settings.png` | `mobile-dark-connected.png` | `mobile-dark-codes-legacy.png` |
 
+Auth 设置侧栏复核发现，原有的滑入动画会在入场时把侧栏移出右边缘。Auth 设置改用原位淡入，沿用共享侧栏的 520 像素桌面宽度和移动端 92vw 宽度。表单列允许收缩，令牌框只允许纵向调整尺寸。重新生成了上表截图，并实际查看了桌面暗色和移动浅色设置图。浏览器逐帧检查了两种视口、两种主题下的侧栏边界、内容滚动宽度和六个表单控件的右边界。1280 和 390 像素视口下，控件最右分别为 1255 和 373 像素。
+
 ## 已知限制
 
 Auth 的条目接口每个数据源单次最多返回 100 条且没有分页。列表会明确标出截断，搜索由 Auth 处理。聚合需要完成每个所选数据源的查询，响应延迟较大时可能在整次操作的租约期限内超时。

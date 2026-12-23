@@ -1248,11 +1248,19 @@ article.mcp-project-card .card-actions {
   flex: 1 1 140px;
   min-width: 0;
 }
+/* Keep the settings side panel pinned to the viewport throughout its entrance. */
+dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-settings-in; }
+@keyframes vault-auth-settings-in {
+  from { opacity: 0.3; }
+}
+.vault-auth-settings {
+  grid-template-columns: minmax(0, 1fr);
+}
 .vault-auth-filters input,
 .vault-auth-filters select,
 .vault-auth-settings input,
 .vault-auth-settings textarea { width: 100%; }
-.vault-auth-settings textarea { overflow-wrap: anywhere; }
+.vault-auth-settings textarea { overflow-wrap: anywhere; resize: vertical; }
 [data-auth-status] { margin-bottom: 12px; }
 [data-legacy] { margin-top: 16px; }
 [data-legacy] .callout { margin-bottom: 12px; }
