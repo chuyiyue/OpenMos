@@ -10,11 +10,11 @@
   function repoGateHtml() {
     if (!repoGateBlocked()) return "";
     var shared = repoGateStatus === "shared_readonly";
-    return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : "记忆与 Soul 数据存于 GitHub 仓库，请先完成安装与绑定") + (shared ? "" : ' <a href="/settings.html#repo-storage-panel">去设置</a>') + '</div>';
+    return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : '记忆与 Soul 数据存于 GitHub 仓库，请先完成安装与绑定 <a class="secondary button" href="/settings.html#repo-storage-panel">去设置</a>') + '</div>';
   }
   function applyRepoGate() {
     if (!repoGateBlocked()) return;
-    var selectors = '[data-add], [data-card-act="edit"], [data-card-act="delete"], [data-mem-act="tag-all"], [data-mem-act="merge-tags"], [data-prop-act="approve"], [data-prop-act="reject"]';
+    var selectors = '[data-add], [data-card-act="edit"], [data-card-act="delete"], [data-mem-act="tag-all"], [data-mem-act="merge-tags"], [data-prop-act="approve"], [data-prop-act="reject"], [data-ver-act="edit"], [data-ver-act="rename"], [data-ver-act="rename-save"], [data-ver-act="rollback"], [data-ver-act="delete"], [data-ver-act="approve"], [data-ver-act="reject"], [data-ver-act="up"], [data-ver-act="down"]';
     document.querySelectorAll(selectors).forEach(function (button) {
       if (button.disabled && button.getAttribute("data-repo-gated") === "true") return;
       button.disabled = true; button.title = repoGateReason(); button.setAttribute("data-repo-gated", "true");

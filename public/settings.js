@@ -1240,7 +1240,7 @@
       state.repoStatus = result.data;
       state.repoError = "";
       state.repoCutover = normalizeCutover(result.data.cutover_domains);
-      if (!silent) render();
+      render();
       return result.data;
     }).catch(function (error) {
       state.repoError = error.message || "读取仓库存储状态失败";
@@ -1293,7 +1293,7 @@
   function submitRepoApp(form) {
     state.repoAppId = form.elements.app_id.value.trim(); state.repoAppSlug = form.elements.app_slug.value.trim();
     var privateKey = form.elements.private_key.value;
-    var payload = { app_id: state.repoAppId, app_slug: state.repoAppSlug, private_key: privateKey };
+    var payload = { app_id: /^\d+$/.test(state.repoAppId) ? Number(state.repoAppId) : state.repoAppId, app_slug: state.repoAppSlug, private_key: privateKey };
     form.elements.private_key.value = ""; state.repoBusy = true; render();
     C.api("PUT", "/api/repo-storage/app", payload).then(function (result) {
       state.repoBusy = false; payload.private_key = "";
@@ -1732,7 +1732,10 @@
     if (action === "repo-check") { repoAction("POST", "/api/repo-storage/check", {}, "复检失败"); return; }
     if (action === "repo-bind") {
       var selected = state.repoSelected.split(":");
-      if (selected.length === 2) repoAction("PUT", "/api/repo-storage/repository", { installation_id: selected[0], repo_id: selected[1] }, "绑定失败");
+      if (selected.length === 2) repoAction("PUT", "/api/repo-storage/repository", {
+        installation_id: /^\d+$/.test(selected[0]) ? Number(selected[0]) : selected[0],
+        repo_id: /^\d+$/.test(selected[1]) ? Number(selected[1]) : selected[1]
+      }, "绑定失败");
       return;
     }
     if (action === "repo-unbind") {

@@ -12,7 +12,7 @@
   function repoGateHtml() {
     if (!repoGateBlocked()) return "";
     var shared = repoGateStatus === "shared_readonly";
-    return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : "MCP 与 Skills 数据存于 GitHub 仓库，请先完成安装与绑定") + (shared ? "" : ' <a href="/settings.html#repo-storage-panel">去设置</a>') + '</div>';
+    return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : 'MCP 与 Skills 数据存于 GitHub 仓库，请先完成安装与绑定 <a class="secondary button" href="/settings.html#repo-storage-panel">去设置</a>') + '</div>';
   }
   function applyRepoGate() {
     if (!repoGateBlocked()) return;
