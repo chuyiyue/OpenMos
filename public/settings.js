@@ -1263,6 +1263,32 @@
       (reconfigure ? button("取消", "repo-app-cancel", "ghost", state.repoBusy) : '') +
       '</div></form>';
   }
+  // 仓库下拉的三块数据都从 state.repoInstallations 出：分组（optgroup）、
+  // 每个安装下可绑定的私人仓库、以及空下拉时给用户看的说法。
+  //
+  // 关键约定：installation_id 是 /api/repo-storage/installations/refresh 返回的
+  // 安装 id，repository.repo_id 是仓库 id；绑定接口 PUT /api/repo-storage/repository
+  // 要的正是这两个。没有仓库的安装不渲染 optgroup —— 一个只有标签的 optgroup
+  // 在浏览器里就是一串没有选项的组标题，看起来像下拉坏了。
+  function repoInstallGroups() {
+    return state.repoInstallations.map(function (inst) {
+      var repos = inst.repositories || [];
+      if (!repos.length) return "";
+      return '<optgroup label="' + C.escapeHtml(inst.account || "GitHub") + '">' + repos.map(function (repo) {
+        return '<option value="' + C.escapeHtml(inst.installation_id + ":" + repo.repo_id) + '"' + (repo.private ? '' : ' disabled') + '>' + C.escapeHtml(repo.full_name) + (repo.private ? '' : ' · 公开仓库不可用') + '</option>';
+      }).join("") + '</optgroup>';
+    }).join("");
+  }
+  function repoPrivateRepoCount() {
+    return state.repoInstallations.reduce(function (n, inst) {
+      return n + (inst.repositories || []).filter(function (repo) { return repo.private; }).length;
+    }, 0);
+  }
+  function repoEmptyHint() {
+    if (!state.repoInstallations.length) return '尚未安装到任何账号 · 先点「安装」把 App 装到要用的账号，回来再点「刷新」';
+    if (!repoPrivateRepoCount()) return '当前安装下没有可绑定的私人仓库 · 到 GitHub 该 App 的安装设置里把它授权到具体的私人仓库，再点「刷新」';
+    return '';
+  }
   function repoStoragePanel() {
     var s = state.repoStatus;
     var html = '<section class="panel stack" id="repo-storage-panel" aria-labelledby="repo-storage-title"><div class="section-head"><h3 id="repo-storage-title">GitHub 仓库存储</h3>';
@@ -1290,7 +1316,8 @@
       if (state.repoAppEdit) html += repoAppForm(true);
       else html += '<div class="row-actions">' + button("重新配置", "repo-app-edit", "secondary", state.repoBusy) + '</div>';
       html += '<div class="actions"><a class="button secondary' + (s.install_url ? '' : ' disabled') + '"' + (s.install_url ? ' href="' + C.escapeHtml(s.install_url) + '" target="_blank" rel="noopener"' : ' aria-disabled="true" title="安装地址暂不可用"') + '>安装</a><button type="button" class="secondary" data-action="repo-refresh-installs"' + (state.repoBusy ? ' disabled' : '') + '>刷新</button><button type="button" class="secondary" data-action="repo-check"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="请先绑定仓库"' : '') + '>复检</button><button type="button" class="danger" data-action="repo-unbind"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="当前没有绑定仓库"' : '') + '>解绑</button></div>';
-      html += '<label>仓库<select data-repo-select><option value="">选择私人仓库</option>' + state.repoInstallations.map(function (inst) { return '<optgroup label="' + C.escapeHtml(inst.account || "GitHub") + '">' + (inst.repositories || []).map(function (repo) { return '<option value="' + C.escapeHtml(inst.installation_id + ":" + repo.repo_id) + '"' + (repo.private ? '' : ' disabled') + '>' + C.escapeHtml(repo.full_name) + (repo.private ? '' : ' · 公开仓库不可用') + '</option>'; }).join("") + '</optgroup>'; }).join("") + '</select></label><button type="button" data-action="repo-bind"' + (!state.repoSelected || state.repoBusy ? ' disabled' : '') + '>绑定</button>';
+      html += '<label>仓库<select data-repo-select><option value="">选择私人仓库</option>' + repoInstallGroups() + '</select></label><button type="button" data-action="repo-bind"' + (!state.repoSelected || state.repoBusy ? ' disabled' : '') + '>绑定</button>';
+      if (!repoPrivateRepoCount()) html += '<p class="subtle" role="status">' + repoEmptyHint() + '</p>';
     }
     html += '<div class="stack"><h4>迁移与读取</h4>' + REPO_DOMAINS.map(function (domain) {
       var ready = repoReady(); var result = state.repoResults[domain[0]];
@@ -1312,7 +1339,15 @@
     C.api("POST", "/api/repo-storage/installations/refresh", {}).then(function (result) {
       state.repoBusy = false;
       if (result.status >= 400) toast(repoErrorText(result, "刷新安装失败"));
-      else { state.repoInstallations = result.data.installations || []; toast("安装已刷新"); }
+      else {
+        state.repoInstallations = result.data.installations || [];
+        // 后端安装接口一成功就落「安装已刷新」，但成功不等于有仓库可选：
+        // 没装到任何账号、装了却没授权仓库、或列仓库失败时，下拉都会是空的。
+        // 把这三种情况分开说，用户才知道下一步该点「安装」还是去 GitHub 改授权。
+        var groups = state.repoInstallations.length;
+        var repos = state.repoInstallations.reduce(function (n, inst) { return n + (inst.repositories || []).length; }, 0);
+        toast(groups && repos ? "安装已刷新 · " + repos + " 个私人仓库可选" : groups ? "安装已刷新 · 但没有任何可绑定的私人仓库" : "已刷新 · 尚未安装到任何账号");
+      }
       render();
     }).catch(function () { state.repoBusy = false; toast("网络异常，请重试"); render(); });
   }

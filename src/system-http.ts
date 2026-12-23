@@ -45,20 +45,21 @@ export async function handleSystemRequest(
     return json({ ok: false, error: "方法不允许" }, 405, { allow: "GET" });
   }
   try {
-    const data = await buildSystemInfo(env.DB, Date.now());
+    const data = await buildSystemInfo(env, Date.now());
     return json({ ok: true, ...data });
   } catch {
     return json({ ok: false, error: "暂时无法读取系统信息" }, 503);
   }
 }
 
-async function buildSystemInfo(db: D1Database, now: number) {
+async function buildSystemInfo(env: Env, now: number) {
+  const db = env.DB;
   const stats = await buildOverviewStats(db, now);
   const cronState = await readCronState(db);
   const cronLastRun = cronState.last_run_at;
   return {
     version: APP_VERSION,
-    build_commit: BUILD_COMMIT,
+    build_commit: deployedCommit(env),
     runtime: "Cloudflare Workers + D1",
     database_name: DATABASE_NAME,
     domain: CUSTOM_DOMAIN,
@@ -98,6 +99,15 @@ async function countEvents(db: D1Database): Promise<number> {
   } catch {
     return 0;
   }
+}
+
+// 部署提交取运行时的 BUILD_ID（scripts/deploy.sh 用 git rev-parse --short HEAD
+// 注入），与 /api/version 读到的是同一个值，所以系统信息面板和前端构建轮询
+// 不会再各说各话。BUILD_COMMIT 只是源码常量，源码树被复制到别处后它不会自己
+// 移动，所以仅在没有 BUILD_ID 的本地/测试运行时兜底。
+function deployedCommit(env: Env) {
+  const build = env.BUILD_ID?.trim();
+  return build || BUILD_COMMIT;
 }
 
 // Called by the scheduled handler in index.ts after each sweep. Writing

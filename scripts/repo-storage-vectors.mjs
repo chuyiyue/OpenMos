@@ -185,5 +185,57 @@ await ok("app save rejects a bad id or a bad key in Chinese", async () => {
   }
 });
 
-console.log("repo-storage vectors: "+pass+" passed, "+(18-pass)+" failed");
-if(pass!==18)process.exitCode=1;
+// 安装列表的形状是「仓库下拉为空」的直接来源：前端只认
+// installation_id + repositories[].repo_id，所以这里对着假的 GitHub 响应
+// 断言这两样一定在，并且 installation_id 就是 GitHub 给的安装 id（不是
+// 安装内部的另一个数字）。
+await ok("installation refresh returns the repo dropdown's fields", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    assert.match(u, /\/app\/installations/);
+    return new Response(JSON.stringify([
+      {
+        id: 7654321,
+        account: { login: "chuyiyue" },
+        repositories_url: "https://api.github.com/installation/repositories",
+        // GitHub 真实响应里的干扰字段：前端不该依赖它们。
+        target_type: "User",
+        app_slug: "openmos-config-sync",
+      },
+    ]), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  let body;
+  try {
+    const res = await handleRepoStorage(new Request(baseUrl + "/api/repo-storage/installations/refresh", { method: "POST" }), env, "/api/repo-storage/installations/refresh", "admin");
+    assert.equal(res.status, 200);
+    body = await res.json();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(body.ok, true);
+  assert.equal(body.installations.length, 1);
+  const inst = body.installations[0];
+  assert.equal(inst.installation_id, 7654321);
+  assert.equal(inst.account, "chuyiyue");
+  assert.equal(Array.isArray(inst.repositories), true);
+});
+
+await ok("installation refresh never invents a repository list", async () => {
+  // 拿到安装之后还得再问一次 /installation/repositories 才知道装了哪些仓库。
+  // 这次刷新没有那个往返，所以 repositories 必须是空数组而不是 undefined ——
+  // undefined 会让前端把整个安装静默跳过，只剩一个空下拉。
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify([{ id: 42, account: { login: "someone" }, repositories_url: "https://api.github.com/x" }]), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const res = await handleRepoStorage(new Request(baseUrl + "/api/repo-storage/installations/refresh", { method: "POST" }), env, "/api/repo-storage/installations/refresh", "admin");
+    const inst = (await res.json()).installations[0];
+    assert.deepEqual(inst.repositories, []);
+    assert.equal(JSON.stringify(inst).includes("private"), false);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+console.log("repo-storage vectors: "+pass+" passed, "+(20-pass)+" failed");
+if(pass!==20)process.exitCode=1;
