@@ -19,7 +19,7 @@ export class CloudMailError extends Error {
 }
 
 // 429 的等待窗口原样尊重上游（秒数或 HTTP 日期），缺省按 60 秒冷却。
-function retryAtOf(response: Response): number {
+export function retryAtOf(response: Response): number {
   const raw = response.headers.get("retry-after")?.trim();
   const now = Date.now();
   if (!raw) return now + 60_000;

@@ -42,6 +42,9 @@ export interface AgendaFetchOptions {
   trustedDomains?: string[] | null;
   // 429 / 5xx / 网络错误的重试（默认开启）。关掉的调用方自己决定重试口径。
   retry?: boolean;
+  // Callers that classify HTTP failures themselves can inspect the original response.
+  returnHttpErrors?: boolean;
+  validateTarget?: (url: URL) => void;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -157,6 +160,7 @@ export async function agendaFetchRaw(url: URL, init: RequestInit, options: Agend
       await sleep(backoffDelay(attempt));
       continue;
     }
+    if (options.returnHttpErrors) return response;
     if (response.status === 429) {
       if (attempt >= maxAttempts) {
         throw new AgendaError(429, "rate_limited", "对方限流，已按 Retry-After 重试仍被拒绝");
@@ -194,10 +198,12 @@ export async function agendaFetchSafe(
 ): Promise<{ response: Response; finalUrl: URL }> {
   let url = assertSafeHttpsUrl(rawUrl, options.trustedDomains);
   for (let hop = 0; hop <= AGENDA_MAX_REDIRECTS; hop += 1) {
+    options.validateTarget?.(url);
     const response = await agendaFetchRaw(url, { ...init, redirect: "manual" }, options);
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
       if (!location) return { response, finalUrl: url };
+      await response.body?.cancel().catch(() => undefined);
       if (hop === AGENDA_MAX_REDIRECTS) {
         throw new AgendaError(502, "ssrf", "重定向次数超出上限");
       }

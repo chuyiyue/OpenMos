@@ -1,16 +1,7 @@
-// 保险库「验证码」（TOTP 两步验证）条目：存储、判重、取码，以及 otpauth://
-// 链接的解析与生成。导入解析（阶段 3）与导出生成（阶段 4）也收在本文件，
-// 路由层只负责会话/跨站检查、请求体上限与操作日志。
+// 保险库本地验证码的存储格式、密码学运算与历史格式处理。
 //
-// 机密口径与条目密码一致：secret_enc 是 VAULT_KEY 信封的 AES-GCM 密文
-// （sealSecret / openSecret 复用 vault.ts），列表只回公开字段与当前码。
-// 密钥明文只有三条出路：/api/vault/reveal（kind=totp）、重验管理员密码的
-// 导出接口，以及阶段 6 的 MCP 取码（vault_2fa_get_code）；前两条写
-// vault_access_log（action 'reveal' / 'export'），MCP 取码写同口径的
-// action 'reveal' 并把 actor 记成调用 Agent 的名字。
-//
-// MCP 面只开放「列出允许 AI 读取的条目」和「取当前码」，永不返回密钥；
-// ai_read=0 的条目在列表里看不到，取码按「不存在」处理。
+// Auth 接管后，面板只读取遗留条目的公开字段和当前码。历史导入、导出
+// 以及本地 Agent 取码逻辑不由面板或 MCP 路由调用，保留其回归向量。
 //
 // 判重只看 secret_hash：归一化密钥（base32 大写、无空格/横线/填充）的
 // SHA-256 十六进制。它不可逆推明文，也不进备份包，只用于「同一条密钥
@@ -475,9 +466,10 @@ export interface TotpCodeEntry {
 
 // 当前码 + 下一个码 + 剩余秒数。remaining 按服务端时间算，前端只做倒计时
 // 递减即可（每 30 秒一轮的页面不必自己猜时钟）。
-export async function listTotpCodes(db: D1Database, env: Env, now: number): Promise<TotpCodeEntry[]> {
+export async function listTotpCodes(db: D1Database, env: Env, now: number, id: string | null = null): Promise<TotpCodeEntry[]> {
   assertVaultKey(env);
-  const rows = await listTotpEntries(db);
+  const row = id ? await getTotpEntry(db, id) : null;
+  const rows = id ? (row ? [row] : []) : await listTotpEntries(db);
   const nowSeconds = Math.floor(now / 1000);
   const entries: TotpCodeEntry[] = [];
   for (const row of rows) {

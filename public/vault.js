@@ -416,7 +416,7 @@
           : C.addBar({ addLabel: "添加条目", addAction: "add-secret", groupAction: "add-vgroup" })
         : activeTab === "gateway"
           ? C.addBar({ addLabel: "添加网关", addAction: "add-gateway", groupAction: "add-vgroup" })
-          : '<button type=\"button\" class=\"secondary\" data-totp-act=\"scan\" data-totp-add-btn>扫码添加</button><button type=\"button\" class=\"secondary\" data-totp-act=\"io\" data-totp-add-btn>导入导出</button><button type=\"button\" class=\"add-button\" data-totp-act=\"add\" data-totp-add-btn>手动添加</button>') +
+          : '<button type="button" class="secondary" data-auth-settings>设置</button>') +
       "</div></div>";
     // 保险库页签内部顶部一层子层切换：条目 / 外部指引，指引容器就挂在指引子层里
     var vaultPanel =

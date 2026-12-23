@@ -1236,3 +1236,24 @@ article.mcp-project-card .card-actions {
   .api-connection { grid-template-columns: 4.5rem 4.25rem minmax(0, 1fr) 3.25rem 32px; }
   .api-connection .cm-more { width: 32px; min-width: 32px; }
 }
+
+.vault-auth-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.vault-auth-filters label {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.vault-auth-filters input,
+.vault-auth-filters select,
+.vault-auth-settings input,
+.vault-auth-settings textarea { width: 100%; }
+.vault-auth-settings textarea { overflow-wrap: anywhere; }
+[data-auth-status] { margin-bottom: 12px; }
+[data-legacy] { margin-top: 16px; }
+[data-legacy] .callout { margin-bottom: 12px; }
+[data-totp-root] .totp-card { overflow-wrap: anywhere; min-width: 0; }

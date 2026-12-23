@@ -132,7 +132,7 @@ import {
   updateGateway,
 } from "./vault";
 import type { GatewayRow, VaultEntryRow } from "./vault";
-import { getTotpCodeForAgent, listTotpForAgent } from "./vault-totp";
+import { codeFromAuth, listAuth, VaultAuthError } from "./vault-auth";
 import { GuideError, listGuideForAgent } from "./vault-guide";
 import { callAgendaMcpTool } from "./agenda/mcp-tools";
 
@@ -1084,15 +1084,18 @@ const TOOLS = [
   },
   {
     name: "vault_2fa_list",
-    description: "列出保险库中允许 AI 读取的验证码条目（id、服务名、账号、位数、周期、分组），不含密钥与验证码",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    description: "列出 Auth 授权的验证码条目，不含密钥与验证码。每个数据源最多返回 limit 条，结果截断时可用 query 搜索",
+    inputSchema: { type: "object", properties: {
+      query: { type: "string" }, source_id: { type: "string" }, tag: { type: "string" },
+      limit: { type: "integer", minimum: 1, maximum: 100 },
+    }, additionalProperties: false },
   },
   {
     name: "vault_2fa_get_code",
     description: "按 id 取一条验证码条目的当前码与剩余秒数，只返回验证码，不返回密钥。取码前先写一条访问记录。只在当前任务确实需要登录时调用，不要把验证码写入记忆、日志或文件",
     inputSchema: {
       type: "object",
-      properties: { id: { type: "string", description: "验证码条目 id" } },
+      properties: { id: { type: "string", description: "验证码条目 id" }, source_id: { type: "string" } },
       required: ["id"],
       additionalProperties: false,
     },
@@ -1310,7 +1313,7 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
     try {
       return await callVaultTotpTool(env, id, name, record as Record<string, unknown>, auth.agentName);
     } catch (error) {
-      if (error instanceof VaultError) return toolResult(id, error.message, true);
+      if (error instanceof VaultAuthError) return toolResult(id, error.message, true);
       throw error;
     }
   }
@@ -1737,17 +1740,10 @@ async function callVaultTotpTool(
   agentName: string,
 ): Promise<Response> {
   if (name === "vault_2fa_list") {
-    const entries = await listTotpForAgent(env.DB);
-    return toolResult(id, { entries });
+    return toolResult(id, await listAuth(env, args));
   }
   if (name === "vault_2fa_get_code") {
-    const now = Date.now();
-    const entryId = argString(args, "id") ?? "";
-    if (!entryId.trim()) return toolResult(id, "请提供 id", true);
-    const code = await getTotpCodeForAgent(env.DB, env, entryId.trim(), agentName, now);
-    // ai_read=0 与真的不存在同一口径，不暴露条目是否被关闭。
-    if (!code) return toolResult(id, "验证码条目不存在", true);
-    return toolResult(id, code);
+    return toolResult(id, await codeFromAuth(env, args, agentName));
   }
   return toolResult(id, "未知工具", true);
 }
