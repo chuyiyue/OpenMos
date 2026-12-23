@@ -890,17 +890,11 @@ img, svg, video, canvas { max-width: 100%; }
   font-size: 12px;
 }
 .totp-icon-tile .totp-letter { width: 20px; height: 20px; font-size: 12px; }
-/* 手机上验证码卡一格 308px：验证码降到 22px。取码输出区在窄屏由固定 7rem
-   改为按内容自适应，空态只剩一个状态徽标时不留大片空白。 */
+/* 手机上验证码卡一格 308px：验证码字号降到 22px。取码输出区的窄屏规则
+   见本文件下面 .totp-output 基础声明之后（那里才压得住 7rem）。 */
 @media (max-width: 639px) {
   .totp-toolbar { flex-wrap: nowrap; }
   .totp-code { font-size: 22px; }
-  [data-totp-root] .totp-output {
-    block-size: auto;
-    min-block-size: 3.25rem;
-    max-block-size: 7rem;
-    overflow-y: auto;
-  }
 }
 
 /* 保险库「验证码」批2：扫码与导入导出 */
@@ -1380,6 +1374,17 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
   border-radius: var(--r-sm);
   background: var(--bg-sunken);
   font-size: var(--fs-sm);
+}
+/* 手机上验证码卡一格 308px：取码输出区由固定 7rem 改为按内容自适应，
+   空态只剩一个状态徽标时不留大片空白，出码后最多 7rem 再内部滚动。
+   放在基础规则之后，否则被上面的 block-size: 7rem 盖掉。 */
+@media (max-width: 639px) {
+  [data-totp-root] .totp-output {
+    block-size: auto;
+    min-block-size: 3.25rem;
+    max-block-size: 7rem;
+    overflow-y: auto;
+  }
 }
 [data-totp-root] .totp-output .totp-code {
   cursor: auto;
