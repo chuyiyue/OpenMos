@@ -9,6 +9,7 @@
 // count degrades to null so the frontend hides the card.
 
 import { json } from "./http";
+import { repoListEntities } from "./repo-storage";
 import type { D1Database, Env, WaitCtx } from "./env";
 import { isTargetId, readBackupSchedule, readPublicTargets, targetLabel } from "./backup";
 import { deniedToolName } from "./registry";
@@ -45,19 +46,19 @@ export async function handleOverviewRequest(
     return json({ ok: false, error: "方法不允许" }, 405, { allow: "GET" });
   }
   try {
-    const data = await buildOverview(env.DB, Date.now());
+    const data = await buildOverview(env, Date.now());
     return json({ ok: true, ...data });
   } catch {
     return json({ ok: false, error: "暂时无法读取总览数据" }, 503);
   }
 }
 
-async function buildOverview(db: D1Database, now: number) {
-  const agentNames = await loadAgentNames(db);
+async function buildOverview(env: Env, now: number) {
+  const agentNames = await loadAgentNames(env.DB);
   const [stats, activity, alerts] = await Promise.all([
-    buildOverviewStats(db, now),
-    buildActivity(db, agentNames),
-    buildAlerts(db, now),
+    overviewStatsFor(env, env.DB, now),
+    buildActivity(env.DB, agentNames),
+    buildAlerts(env.DB, now),
   ]);
   return { stats, activity, alerts, generated_at: now };
 }
@@ -107,9 +108,35 @@ function actorLabel(actor: string, agentNames: Map<string, string>): string {
 }
 // ---- stats -----------------------------------------------------------------
 
+// 四域切读后，D1 的 memories/souls/mcp_servers 都是空表，直接 COUNT 会数出 0。
+// 所以每个受影响的计数先问仓库：repoListEntities 返回 null（cutover 关）就
+// 走原来的 SQL，返回行数组（cutover 开）就按行统计，口径与旧 SQL 对齐
+// （memories 只数未删除的活记忆，mcp_servers 按 status 分组）。
+//
+// 对外的 buildOverviewStats(db, now) 签名保持不变：src/system-http.ts 与既有
+// 向量脚本都按这个签名调用。只有拿到 env 的调用方（overview 路由本身）才走
+// overviewStatsFor(env)，才能问仓库；只有 db 的调用方取 repoRows = null，
+// 即纯 D1 口径 —— 与切读关闭时的行为完全一致。
 export async function buildOverviewStats(db: D1Database, now: number) {
+  return overviewStatsFor(null, db, now);
+}
+
+async function overviewStatsFor(env: Env | null, db: D1Database, now: number) {
+  const [repoMemories, repoSouls, repoMcp] = env === null
+    ? [null, null, null]
+    : await Promise.all([
+        repoListEntities(env, "memory"),
+        repoListEntities(env, "soul"),
+        repoListEntities(env, "mcp"),
+      ]);
   const agentGroups = await groupCounts(db, "agents", "status");
-  const serverGroups = await groupCounts(db, "mcp_servers", "status");
+  const serverGroups = repoMcp === null
+    ? await groupCounts(db, "mcp_servers", "status")
+    : repoMcp.reduce((map, row) => {
+        const key = String(row.status ?? "active");
+        map.set(key, (map.get(key) ?? 0) + 1);
+        return map;
+      }, new Map<string, number>());
   const machineKinds = await groupCounts(db, "machines", "kind");
   const machineStatuses = await groupCounts(db, "machines", "status");
   const sum = (map: Map<string, number>) => [...map.values()].reduce((a, b) => a + b, 0);
@@ -126,8 +153,10 @@ export async function buildOverviewStats(db: D1Database, now: number) {
       active: serverGroups.get("active") ?? 0,
       disabled: serverGroups.get("disabled") ?? 0,
     },
-    memories: await countWhere(db, "SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL"),
-    souls: await countWhere(db, "SELECT COUNT(*) AS n FROM souls"),
+    memories: repoMemories === null
+      ? await countWhere(db, "SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL")
+      : repoMemories.filter((row) => row.deleted_at == null).length,
+    souls: repoSouls === null ? await countWhere(db, "SELECT COUNT(*) AS n FROM souls") : repoSouls.length,
     // P0-D：任务/日历统计改走 agenda 聚合缓存（旧 tasks/events 表保留，不再
     // 作为首页统计口径；历史数据在「历史数据」只读区查看与导出）。
     tasks: {
