@@ -1263,10 +1263,30 @@ article.mcp-project-card .card-actions {
 }
 @media (max-width: 639px) {
   [data-panel="api"] .panel { padding: 12px; }
-  .api-connection { grid-template-columns: 5.25rem 4.25rem minmax(0, 1fr) 3.75rem 38px; gap: 4px; padding: 0 6px; }
+}
+
+/* 390 及以下：五列并排时名称列只剩 84px（「一个名字很长的内部 API」只剩三
+   个字），平台/渠道/时间三列同时被压到省略号。窄屏改成两行布局：第一行是
+   状态点 + 名称 + 更多按钮，第二行是平台 · 渠道 · 最后活动，名称拿满整行
+   宽度，纵向留出两行的行高。DOM 顺序不变，只重排网格位置。 */
+@media (max-width: 639px) {
+  .api-connection {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name more" "meta more";
+    row-gap: 2px;
+  }
+  .api-connection-name { grid-area: name; }
+  .api-connection > span:not(.api-connection-name) { min-width: 0; max-width: 40%; }
+  .api-connection > span:nth-of-type(1) { grid-area: meta; justify-self: start; }
+  .api-connection > span:nth-of-type(2) {
+    grid-area: meta;
+    justify-self: center;
+    max-width: 30%;
+  }
+  .api-connection time { grid-area: meta; justify-self: end; }
+  .api-connection .cm-more { grid-area: more; align-self: center; }
 }
 @media (max-width: 359px) {
-  .api-connection { grid-template-columns: 4.5rem 4.25rem minmax(0, 1fr) 3.25rem 32px; }
   .api-connection .cm-more { width: 32px; min-width: 32px; }
 }
 
@@ -1348,3 +1368,35 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ---- B 线：Agents / 云计算资源（含向导与 MiSub 代理）/ MCP 注册表 ----
+   本节只服务这三张页面里由本线脚本渲染的节点。共享层（tokens/base/
+   shell/components）的规则不在这里重写；共享层本身的问题记在交付报告
+   的「跨线需求」。 */
+
+/* 同排卡片等高：共享层的 .card-grid 是 align-items: start + 自然高度，
+   MCP 注册表里「日程与待办聚合服务」这类长标题在窄屏折成两行，同排卡片
+   就出现 25px 高差，底部按钮跟着参差。这里让每行的轨道等高、卡片撑满轨道
+   （.card-actions 已有 margin-top: auto），标题一行还是三行，同排卡片高度
+   与按钮基线都对齐。 */
+.ai-card-grid { grid-auto-rows: 1fr; }
+.ai-card-grid > article.record { height: 100%; }
+
+/* 服务器卡片头的地域旗帜：与状态徽标同级，不参与压缩，不跟标题抢宽度。 */
+.record .flag-big {
+  flex: none;
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* 云主机 / 边缘计算卡片的事实行：值可能是一整条域名或账号 ID，
+   允许在任意位置换行，长串不撑破卡片。 */
+article.node-card .card-meta dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* MCP 注册表卡片的端点与配置行：等宽长串在卡片上省略，完整值进管理弹窗
+   的复制行整段展示。 */
+.mcp-project-card .record-info { min-width: 0; }
+.mcp-project-card .mono { overflow-wrap: anywhere; }
