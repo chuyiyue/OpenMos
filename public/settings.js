@@ -1234,6 +1234,40 @@
     else if (value && typeof value === "object") Object.keys(value).forEach(function (key) { if (value[key]) out[aliases[key] || key] = true; });
     return out;
   }
+  // 安装与仓库列表只在「刷新」时从 GitHub 取一次，取到后就留在 state 里：
+  // 面板重绘、切换分区、重新进入设置页都不该把下拉清空。任何一项安装读不到
+  // 仓库时保留安装分组，并在分组下方说明原因。
+  function repoInstallationsOf(data) {
+    var list = data && Array.isArray(data.installations) ? data.installations : [];
+    return list.map(function (inst) {
+      return {
+        installation_id: String(inst.installation_id),
+        account: inst.account || "GitHub",
+        list_error: typeof inst.list_error === "string" ? inst.list_error : "",
+        repositories: (Array.isArray(inst.repositories) ? inst.repositories : []).filter(function (repo) { return repo && repo.repo_id != null && repo.full_name; })
+      };
+    });
+  }
+  function repoPrivateCount() {
+    var total = 0;
+    state.repoInstallations.forEach(function (inst) { total += inst.repositories.filter(function (repo) { return repo.private; }).length; });
+    return total;
+  }
+  function repoOptionsHtml() {
+    return state.repoInstallations.map(function (inst) {
+      // 一个仓库都没读到的安装不留下空分组；原因单独占一行，不和仓库选项混在一起。
+      if (!inst.repositories.length) return inst.list_error ? '<option value="" disabled>' + C.escapeHtml(inst.list_error) + '</option>' : '';
+      var rows = inst.repositories.map(function (repo) {
+        return '<option value="' + C.escapeHtml(inst.installation_id + ":" + repo.repo_id) + '"' + (repo.private ? '' : ' disabled') + '>' + C.escapeHtml(repo.full_name) + (repo.private ? '' : ' · 公开仓库不可用') + '</option>';
+      }).join("");
+      return '<optgroup label="' + C.escapeHtml(inst.account || "GitHub") + '">' + rows + '</optgroup>';
+    }).join("");
+  }
+  function repoPickerHint() {
+    if (!state.repoInstallations.length) return '还没有读到安装。装好应用后点上面的「刷新」拉取仓库列表';
+    if (!repoPrivateCount()) return '应用已安装，但读到的仓库里没有私人仓库。仓库存储只支持私人仓库，请把仓库设为私人或调整应用授权后再点「刷新」';
+    return "";
+  }
   function loadRepoStatus(silent) {
     if (!silent) { state.repoError = ""; render(); }
     return C.api("GET", "/api/repo-storage/status").then(function (result) {
@@ -1290,7 +1324,9 @@
       if (state.repoAppEdit) html += repoAppForm(true);
       else html += '<div class="row-actions">' + button("重新配置", "repo-app-edit", "secondary", state.repoBusy) + '</div>';
       html += '<div class="actions"><a class="button secondary' + (s.install_url ? '' : ' disabled') + '"' + (s.install_url ? ' href="' + C.escapeHtml(s.install_url) + '" target="_blank" rel="noopener"' : ' aria-disabled="true" title="安装地址暂不可用"') + '>安装</a><button type="button" class="secondary" data-action="repo-refresh-installs"' + (state.repoBusy ? ' disabled' : '') + '>刷新</button><button type="button" class="secondary" data-action="repo-check"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="请先绑定仓库"' : '') + '>复检</button><button type="button" class="danger" data-action="repo-unbind"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="当前没有绑定仓库"' : '') + '>解绑</button></div>';
-      html += '<label>仓库<select data-repo-select><option value="">选择私人仓库</option>' + state.repoInstallations.map(function (inst) { return '<optgroup label="' + C.escapeHtml(inst.account || "GitHub") + '">' + (inst.repositories || []).map(function (repo) { return '<option value="' + C.escapeHtml(inst.installation_id + ":" + repo.repo_id) + '"' + (repo.private ? '' : ' disabled') + '>' + C.escapeHtml(repo.full_name) + (repo.private ? '' : ' · 公开仓库不可用') + '</option>'; }).join("") + '</optgroup>'; }).join("") + '</select></label><button type="button" data-action="repo-bind"' + (!state.repoSelected || state.repoBusy ? ' disabled' : '') + '>绑定</button>';
+      html += '<label>仓库<select data-repo-select><option value="">选择私人仓库</option>' + repoOptionsHtml() + '</select></label><button type="button" data-action="repo-bind"' + (!state.repoSelected || state.repoBusy ? ' disabled' : '') + '>绑定</button>';
+      var pickerHint = repoPickerHint();
+      if (pickerHint) html += '<p class="subtle field-hint">' + C.escapeHtml(pickerHint) + '</p>';
     }
     html += '<div class="stack"><h4>迁移与读取</h4>' + REPO_DOMAINS.map(function (domain) {
       var ready = repoReady(); var result = state.repoResults[domain[0]];
@@ -1311,8 +1347,12 @@
     state.repoBusy = true; render();
     C.api("POST", "/api/repo-storage/installations/refresh", {}).then(function (result) {
       state.repoBusy = false;
-      if (result.status >= 400) toast(repoErrorText(result, "刷新安装失败"));
-      else { state.repoInstallations = result.data.installations || []; toast("安装已刷新"); }
+      if (!result.status || result.status >= 400 || (result.data && result.data.ok === false)) { toast(repoErrorText(result, "刷新安装失败")); render(); return; }
+      state.repoInstallations = repoInstallationsOf(result.data);
+      state.repoSelected = "";
+      if (!state.repoInstallations.length) toast("应用还没有安装到任何账号，请先点「安装」");
+      else if (!repoPrivateCount()) toast("读到安装，但没有私人仓库可用");
+      else toast("已刷新，共 " + repoPrivateCount() + " 个私人仓库");
       render();
     }).catch(function () { state.repoBusy = false; toast("网络异常，请重试"); render(); });
   }
@@ -1711,7 +1751,7 @@
     page.addEventListener("click", onClick);
     page.addEventListener("submit", onSubmit);
     page.addEventListener("change", onAvatarFileChange);
-    page.addEventListener("change", function (event) { if (event.target.matches("[data-repo-select]")) { state.repoSelected = event.target.value; event.target.closest("#repo-storage-panel").querySelector('[data-action="repo-bind"]').disabled = !state.repoSelected || state.repoBusy; } });
+    page.addEventListener("change", function (event) { if (event.target.matches("[data-repo-select]")) { state.repoSelected = event.target.value; var bind = event.target.closest("#repo-storage-panel").querySelector('[data-action="repo-bind"]'); if (bind) bind.disabled = !state.repoSelected || state.repoBusy; } });
   }
 
   function onInput(event) {

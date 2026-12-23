@@ -22,8 +22,8 @@ export async function resolve(specifier, context, next) {
 }
 `),
 );
-let pass=0;
-const ok=async(name,fn)=>{try{await fn();pass++;}catch(e){console.error("FAIL",name,e);process.exitCode=1;}};
+let pass=0,total=0;
+const ok=async(name,fn)=>{total++;try{await fn();pass++;}catch(e){console.error("FAIL",name,e);process.exitCode=1;}};
 const safeId=id=>id.toLowerCase().replace(/[^a-z0-9._-]+/g,"-").replace(/^-+|-+$/g,"")||"id";
 const secret=v=>/-----BEGIN [A-Z ]*(?:PRIVATE KEY|OPENSSH PRIVATE KEY)-----|\b(?:ghp_|github_pat_|sk-)[A-Za-z0-9_-]{12,}|(?:password|secret|token|private_key)\s*["']?\s*[:=]\s*["']?[^\s,}"']{3,}/i.test(typeof v==="string"?v:JSON.stringify(v));
 const b64=b=>Buffer.from(b).toString("base64url");
@@ -185,5 +185,227 @@ await ok("app save rejects a bad id or a bad key in Chinese", async () => {
   }
 });
 
-console.log("repo-storage vectors: "+pass+" passed, "+(18-pass)+" failed");
-if(pass!==18)process.exitCode=1;
+// ---------------------------------------------------------------------------
+// 刷新安装后仓库下拉为空。列表必须来自 installation token 调用的
+// GET /installation/repositories；/app/installations 只有安装描述，从来不
+// 带仓库列表。全部用假响应，不连真实 GitHub。
+
+const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const installRow = (id, account) => ({ id, account: { login: account }, repositories_url: "https://api.github.com/installation/repositories" });
+const repoRow = (id, fullName, isPrivate) => ({ id, full_name: fullName, private: isPrivate, default_branch: "main", owner: { login: fullName.split("/")[0] } });
+const expiresAt = () => new Date(Date.now() + 3600e3).toISOString();
+
+// 假 GitHub：按声明顺序匹配 URL 正则，可再按 method 限定；记录每次调用。
+const realFetch = globalThis.fetch;
+const withGitHub = async (routes, run) => {
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url);
+    const method = String(init.method || "GET").toUpperCase();
+    const headers = init.headers || {};
+    calls.push({ url: target, method, auth: headers.authorization || "", body: init.body || null });
+    for (const route of routes) {
+      if (!route.pattern.test(target)) continue;
+      if (route.method && route.method !== method) continue;
+      return "reply" in route ? route.reply(target, init) : jsonResponse(route.json, route.status ?? 200);
+    }
+    return jsonResponse({ message: "Not Found" }, 404);
+  };
+  try { return await run(calls); } finally { globalThis.fetch = realFetch; }
+};
+
+// 三个端点的最简路由；仓库列表响应可换。
+const ghRoutes = ({ installations = [installRow(1, "chuyiyue")], repos = { total_count: 0, repositories: [] }, reposReply } = {}) => [
+  { pattern: /\/app\/installations\?per_page=100$/, method: "GET", json: installations },
+  { pattern: /\/app\/installations\/\d+\/access_tokens$/, method: "POST", json: { token: "ghs_fake_installation_token", expires_at: expiresAt() } },
+  { pattern: /\/installation\/repositories\?/, method: "GET", ...(reposReply ? { reply: reposReply } : { json: repos }) },
+];
+const refresh = () => handleRepoStorage(new Request(baseUrl + "/api/repo-storage/installations/refresh", { method: "POST" }), env, "/api/repo-storage/installations/refresh", "admin");
+const refreshBody = async () => { const res = await refresh(); return { status: res.status, body: await res.json() }; };
+
+await ok("刷新时只装一个私人仓库的安装必须返回该仓库", async () => {
+  await withGitHub(ghRoutes({ installations: [installRow(196641092, "chuyiyue")], repos: { total_count: 1, repository_selection: "all", repositories: [repoRow(901, "chuyiyue/openmos-config", true)] } }), async (calls) => {
+    const { status, body } = await refreshBody();
+    assert.equal(status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.installations.length, 1);
+    const inst = body.installations[0];
+    assert.equal(inst.installation_id, "196641092");
+    assert.equal(inst.account, "chuyiyue");
+    assert.equal(inst.repositories.length, 1, "安装下必须带出那个私人仓库");
+    assert.deepEqual(inst.repositories[0], { repo_id: 901, full_name: "chuyiyue/openmos-config", private: true, default_branch: "main", owner: "chuyiyue" });
+    // 端点核对：安装列表用 App JWT，仓库列表用 installation token。
+    const list = calls.find((c) => c.url.includes("/app/installations?"));
+    assert.equal(list.auth.startsWith("Bearer ey"), true);
+    const tokenCall = calls.find((c) => c.url.includes("/app/installations/196641092/access_tokens"));
+    assert.equal(tokenCall.method, "POST");
+    assert.equal(tokenCall.body, "{}", "列仓库的令牌不能带 repository_ids，否则只授权一个仓库");
+    const reposCall = calls.find((c) => c.url.includes("/installation/repositories"));
+    assert.match(reposCall.url, /^https:\/\/api\.github\.com\/installation\/repositories\?per_page=100&page=1$/);
+    assert.equal(reposCall.method, "GET");
+    assert.equal(reposCall.auth, "Bearer ghs_fake_installation_token");
+  });
+});
+
+await ok("安装的仓库一个都不少，公开仓库也进列表由前端禁用", async () => {
+  await withGitHub(ghRoutes({ repos: { total_count: 3, repositories: [repoRow(1, "chuyiyue/a", true), repoRow(2, "chuyiyue/b", true), repoRow(3, "chuyiyue/c", false)] } }), async () => {
+    const repos = (await refreshBody()).body.installations[0].repositories;
+    assert.deepEqual(repos.map((r) => r.full_name), ["chuyiyue/a", "chuyiyue/b", "chuyiyue/c"]);
+    assert.deepEqual(repos.map((r) => r.private), [true, true, false]);
+  });
+});
+
+await ok("仓库超过一页时按 total_count 连续取完", async () => {
+  const pages = { 1: [repoRow(1, "chuyiyue/a", true), repoRow(2, "chuyiyue/b", true)], 2: [repoRow(3, "chuyiyue/c", true)] };
+  await withGitHub(ghRoutes({ reposReply: (url) => jsonResponse({ total_count: 3, repositories: pages[new URL(url).searchParams.get("page")] ?? [] }) }), async (calls) => {
+    const repos = (await refreshBody()).body.installations[0].repositories;
+    assert.deepEqual(repos.map((r) => r.repo_id), [1, 2, 3]);
+    assert.equal(calls.filter((c) => c.url.includes("/installation/repositories")).length, 2);
+  });
+});
+
+await ok("total_count 为 0 时返回空列表而不是报错，也不再多翻页", async () => {
+  await withGitHub(ghRoutes({ repos: { total_count: 0, repository_selection: "all", repositories: [] } }), async (calls) => {
+    const { status, body } = await refreshBody();
+    assert.equal(status, 200);
+    assert.equal(body.installations[0].repositories.length, 0);
+    assert.equal(body.installations[0].list_error, undefined);
+    assert.equal(calls.filter((c) => c.url.includes("/installation/repositories")).length, 1);
+  });
+});
+
+await ok("解析层级：只认 repositories[] 里的字段，安装描述自带的仓库不算", async () => {
+  const decoy = { ...installRow(13, "chuyiyue"), repository_selection: "selected", repositories: [repoRow(99, "chuyiyue/decoy", true)] };
+  await withGitHub(ghRoutes({ installations: [decoy], repos: { total_count: 1, repositories: [repoRow(21, "chuyiyue/real", true)] } }), async () => {
+    const repos = (await refreshBody()).body.installations[0].repositories;
+    assert.equal(repos.length, 1);
+    assert.equal(repos[0].repo_id, 21);
+    assert.equal(repos[0].full_name, "chuyiyue/real");
+    assert.equal(Object.keys(repos[0]).sort().join(","), "default_branch,full_name,owner,private,repo_id");
+  });
+});
+
+await ok("缺字段的仓库行被丢弃，不产生半条选项", async () => {
+  await withGitHub(ghRoutes({ repos: { total_count: 4, repositories: [repoRow(1, "chuyiyue/ok", true), { id: 2, private: true }, null, { full_name: "chuyiyue/no-id", private: true }] } }), async () => {
+    const repos = (await refreshBody()).body.installations[0].repositories;
+    assert.deepEqual(repos.map((r) => r.repo_id), [1]);
+  });
+});
+
+await ok("private 只认布尔 true，缺失或字符串都不当作私人仓库", async () => {
+  await withGitHub(ghRoutes({ repos: { total_count: 2, repositories: [{ id: 1, full_name: "chuyiyue/x" }, { id: 2, full_name: "chuyiyue/y", private: "true" }] } }), async () => {
+    const repos = (await refreshBody()).body.installations[0].repositories;
+    assert.deepEqual(repos.map((r) => r.private), [false, false]);
+  });
+});
+
+await ok("没有安装时返回空数组，状态不被改成已安装", async () => {
+  sqlite.prepare("UPDATE repo_storage_config SET status='app_configured' WHERE id=1").run();
+  await withGitHub(ghRoutes({ installations: [] }), async () => {
+    const { body } = await refreshBody();
+    assert.deepEqual(body.installations, []);
+    assert.equal(configRow().status, "app_configured");
+  });
+});
+
+await ok("读某个安装的仓库失败时安装仍在，原因是中文", async () => {
+  await withGitHub(ghRoutes({ installations: [installRow(16, "chuyiyue")], reposReply: () => jsonResponse({ message: "Bad credentials" }, 401) }), async () => {
+    const { status, body } = await refreshBody();
+    assert.equal(status, 200);
+    const inst = body.installations[0];
+    assert.equal(inst.installation_id, "16");
+    assert.equal(inst.repositories.length, 0);
+    assert.match(inst.list_error, /[\u4e00-\u9fa5]/);
+    assert.equal(/Bad credentials|Bearer|ghs_/.test(inst.list_error), false);
+  });
+});
+
+await ok("安装列表本身失败时返回中文提示，不回吐 GitHub 原文", async () => {
+  await withGitHub([{ pattern: /\/app\/installations\?/, method: "GET", reply: () => jsonResponse({ message: "A JSON web token could not be decoded" }, 401) }], async () => {
+    const { status, body } = await refreshBody();
+    assert.equal(status, 502);
+    assert.match(body.error, /[\u4e00-\u9fa5]/);
+    assert.equal(/JSON web token|401|Bearer/.test(body.error), false);
+  });
+});
+
+await ok("绑定的缺参和复检的未绑定提示都是中文", async () => {
+  const missing = await handleRepoStorage(put("/api/repo-storage/repository", { installation_id: 1 }), env, "/api/repo-storage/repository", "admin");
+  assert.equal(missing.status, 400);
+  assert.match((await missing.json()).error, /[\u4e00-\u9fa5]/);
+  sqlite.prepare("UPDATE repo_storage_config SET status='app_configured' WHERE id=1").run();
+  const unbound = await handleRepoStorage(new Request(baseUrl + "/api/repo-storage/check", { method: "POST" }), env, "/api/repo-storage/check", "admin");
+  assert.equal(unbound.status, 409);
+  assert.match((await unbound.json()).error, /[\u4e00-\u9fa5]/);
+});
+
+// 前端：下拉只渲染读到的东西，空列表要有说明，不能留下空分组。
+const settingsJs = readFileSync(new URL("../public/settings.js", import.meta.url), "utf8");
+const pick = (name) => {
+  const start = settingsJs.indexOf("function " + name + "(");
+  assert.notEqual(start, -1, name + " 必须还在 settings.js 里");
+  let depth = 0;
+  for (let i = start; i < settingsJs.length; i++) {
+    if (settingsJs[i] === "{") depth++;
+    else if (settingsJs[i] === "}" && --depth === 0) return settingsJs.slice(start, i + 1);
+  }
+  throw new Error(name + " 边界不完整");
+};
+const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// 把 settings.js 里的纯函数原样搬出来跑：测的是同一份实现，不重写一份。
+const ui = () => {
+  const state = { repoInstallations: [] };
+  const fn = new Function("C", "state", ["repoInstallationsOf", "repoPrivateCount", "repoOptionsHtml", "repoPickerHint"].map(pick).join("\n") +
+    "; return { repoInstallationsOf, repoPrivateCount, repoOptionsHtml, repoPickerHint };");
+  const api = fn({ escapeHtml }, state);
+  return Object.assign(api, {
+    set(data) { state.repoInstallations = api.repoInstallationsOf(data); return api; },
+    setRaw(list) { state.repoInstallations = list; return api; },
+  });
+};
+
+await ok("前端把刷新结果按安装分组，只装一个私人仓库时下拉里有它", async () => {
+  const U = ui().set({ installations: [{ installation_id: 196641092, account: "chuyiyue", repositories: [{ repo_id: 901, full_name: "chuyiyue/openmos-config", private: true }] }] });
+  const html = U.repoOptionsHtml();
+  assert.match(html, /<optgroup label="chuyiyue">/);
+  assert.match(html, /<option value="196641092:901">chuyiyue\/openmos-config<\/option>/);
+  assert.equal(U.repoPrivateCount(), 1);
+});
+
+await ok("前端不渲染空分组，公开仓库只在选项上禁用", async () => {
+  const U = ui().set({ installations: [
+    { installation_id: 1, account: "empty", repositories: [] },
+    { installation_id: 2, account: "mixed", repositories: [{ repo_id: 10, full_name: "a/pub", private: false }, { repo_id: 11, full_name: "a/priv", private: true }] },
+  ] });
+  const html = U.repoOptionsHtml();
+  assert.equal(html.includes('label="empty"'), false, "没有仓库的安装不该留下空分组");
+  assert.equal(html.includes('label="mixed"'), true);
+  assert.match(html, /<option value="2:10" disabled>a\/pub · 公开仓库不可用<\/option>/);
+  assert.match(html, /<option value="2:11">a\/priv<\/option>/);
+  assert.equal(U.repoPrivateCount(), 1);
+});
+
+await ok("前端读不到仓库时分组保留，并把原因写在分组下方", async () => {
+  const U = ui().set({ installations: [{ installation_id: 3, account: "broken", repositories: [], list_error: "无法读取该安装下的仓库" }] });
+  const html = U.repoOptionsHtml();
+  assert.equal(/<optgroup label="broken">/.test(html), false, "没有可选项就不留分组");
+  assert.match(html, /<option value="" disabled>无法读取该安装下的仓库<\/option>/);
+  assert.match(U.repoPickerHint(), /刷新/);
+});
+
+await ok("前端空列表与无私人仓库都有说明，不静默", async () => {
+  assert.match(ui().repoPickerHint(), /刷新/);
+  assert.match(ui().setRaw([{ installation_id: "1", account: "x", list_error: "", repositories: [{ repo_id: 1, full_name: "a/b", private: false }] }]).repoPickerHint(), /私人仓库/);
+  assert.equal(ui().setRaw([{ installation_id: "1", account: "x", list_error: "", repositories: [{ repo_id: 1, full_name: "a/b", private: true }] }]).repoPickerHint(), "");
+});
+
+await ok("前端刷新失败不看漏 4xx，成功也不再只提示「已刷新」", async () => {
+  const fn = pick("refreshRepoInstallations");
+  assert.match(fn, /result\.status >= 400/, "4xx 必须走失败分支");
+  assert.equal(/toast\("安装已刷新"\)/.test(fn), false, "空列表不能提示成已刷新");
+  assert.match(fn, /repoInstallationsOf/);
+  assert.match(fn, /state\.repoSelected = ""/);
+});
+
+console.log("repo-storage vectors: " + pass + " passed, " + (total - pass) + " failed");
+if (pass !== total) process.exitCode = 1;
