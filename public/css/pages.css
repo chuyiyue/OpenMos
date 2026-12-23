@@ -521,6 +521,23 @@ img, svg, video, canvas { max-width: 100%; }
 .page-head .add-bar .add-button { flex: none; width: auto; }
 .page-head-actions .add-button { flex: 0 1 auto; width: auto; }
 
+/* 平板图标轨（640–1023）：内容区只剩 704px 上下，页签轨和动作组都不收缩时，
+   云计算资源页的四个页签 + 三个按钮合起来宽 664px、页头又是一个不换行的
+   flex 行，结果是页签轨被挤到轨道左边（实测 768 下左缘 -24px）。这一档让
+   动作组可以收缩，按钮文字单行裁掉；页签轨此时仍拿得到自己的宽度。 */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .page-head { min-width: 0; }
+  .page-head-actions { min-width: 0; flex: 0 1 auto; }
+  .page-head .add-button,
+  .page-head .add-group-button,
+  .page-head-actions .secondary {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 @media (max-width: 639px) {
   .page-head { flex-direction: column; align-items: stretch; gap: 0; }
   .page-head-actions { margin-left: 0; margin-top: 12px; flex-wrap: nowrap; }
