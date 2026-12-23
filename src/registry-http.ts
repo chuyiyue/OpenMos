@@ -1,3 +1,4 @@
+import { repoWriteGate } from "./repo-storage";
 // Admin REST for the registry. The caller has already checked the session.
 
 import { handleCloudMailAdmin } from "./cloudmail/admin";
@@ -49,6 +50,7 @@ async function findGroup(env: Env, id: string): Promise<{ scope: string; name: s
 }
 
 export async function handleRegistryRequest(request: Request, env: Env, ctx: WaitCtx, path: string): Promise<Response | null> {
+  if (request.method.toUpperCase() !== "GET" && (path.startsWith("/api/mcp-servers") || path.startsWith("/api/agents"))) { const gate = await repoWriteGate(env); if (gate) return gate; }
   if (path === "/api/cloudmail" || path.startsWith("/api/cloudmail/")) return handleCloudMailAdmin(request, env, path);
   if (path === "/api/mcp-servers") return mcpCollection(request, env, ctx);
   const refresh = /^\/api\/mcp-servers\/([A-Za-z0-9_-]+)\/refresh-snapshot$/.exec(path);

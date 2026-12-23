@@ -1,3 +1,4 @@
+import { repoWriteGate } from "./repo-storage";
 // Panel REST for the memory board. Routes sit behind the admin session gate
 // (the caller in index.ts has already authenticated); mutations additionally
 // pass the cross-site check here, same as calendar-http.
@@ -35,6 +36,7 @@ export async function handleMemoryRequest(request: Request, env: Env, ctx: WaitC
     return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   }
   try {
+    if (request.method.toUpperCase() !== "GET") { const gate = await repoWriteGate(env); if (gate) return gate; }
     if (path === "/api/memory") return await memories(request, env, ctx);
     // 具体路径必须排在 /api/memory/:id 通配之前，否则 ingest、groups、
     // tag-untagged、proposals 会被当成记忆 id 吃掉。
