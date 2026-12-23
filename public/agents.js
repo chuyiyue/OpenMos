@@ -208,6 +208,7 @@
     } else {
       body = C.groupedSections({
         cardGrid: true,
+        equalRows: true,
         groups: state.groups,
         items: state.agents,
         groupOf: function (agent) {
@@ -997,6 +998,7 @@
       '<div class="stack">' +
       C.groupedSections({
         cardGrid: true,
+        equalRows: true,
         groups: state.apps.groups,
         items: allApps(),
         groupOf: function (item) {
