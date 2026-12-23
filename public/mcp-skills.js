@@ -454,7 +454,6 @@
   function groupedHtml(scope, groups, items, renderItem, emptyText) {
     return C.groupedSections({
       cardGrid: scope !== "api",
-      equalRows: scope !== "api",
       groups: groups,
       items: items,
       groupOf: function (item) {

@@ -134,14 +134,6 @@
    把提案内容吃掉；这里让提案卡按内容撑开，同一行的卡片仍由 card-grid 拉平。 */
 .prop-card .record-info { flex: 1 1 auto; }
 
-/* 任务卡片同一行高度不一致（176 vs 228）：共享层给卡片列设了 align-items:
-   start，卡内是纵向 flex，正文区不吸收剩余空间，于是短卡只按自己的内容
-   高度收尾。任务页只有这一份卡片列表，这里让卡片拉伸到行高、正文区吃掉
-   剩余空间，同一行的操作按钮因此落在同一条基线上。 */
-.list.card-grid { align-items: stretch; }
-.list.card-grid > * { align-self: stretch; }
-.list.card-grid > .record .record-info { flex: 1 1 auto; }
-
 button.copy-btn {
   min-height: 32px;
   padding: 0 10px;
@@ -1453,15 +1445,11 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 /* ---- B 线：Agents / 云计算资源（含向导与 MiSub 代理）/ MCP 注册表 ----
    本节只服务这三张页面里由本线脚本渲染的节点。共享层（tokens/base/
    shell/components）的规则不在这里重写；共享层本身的问题记在交付报告
-   的「跨线需求」。 */
+   的「跨线需求」。
 
-/* 同排卡片等高：共享层的 .card-grid 是 align-items: start + 自然高度，
-   MCP 注册表里「日程与待办聚合服务」这类长标题在窄屏折成两行，同排卡片
-   就出现 25px 高差，底部按钮跟着参差。这里让每行的轨道等高、卡片撑满轨道
-   （.card-actions 已有 margin-top: auto），标题一行还是三行，同排卡片高度
-   与按钮基线都对齐。 */
-.ai-card-grid { grid-auto-rows: 1fr; }
-.ai-card-grid > article.record { height: 100%; }
+   同排卡片等高不在这里：共享层 .card-grid 的 grid-auto-rows: 1fr +
+   article.record height: 100% 已覆盖本线全部网格（Agents 分组卡、云主机 /
+   边缘 / MiSub 三类卡、MCP 注册表卡），本线不再另加类或重复声明。 */
 
 /* 服务器卡片头的地域旗帜：与状态徽标同级，不参与压缩，不跟标题抢宽度。 */
 .record .flag-big {

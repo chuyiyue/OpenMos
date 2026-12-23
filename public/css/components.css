@@ -636,9 +636,11 @@ dialog.side-panel[open] { animation: side-panel-in 0.22s ease; }
    auto-fill floor of 400px per card: two columns only appear once each
    card can keep a readable ~400px (with the 64px rail sidebar that is
    roughly from a 950px viewport up), otherwise it falls back to one
-   column instead of squeezing. Cards keep their natural height
-   (align-items: start); nothing inside the card is stretched. */
-.card-grid { align-items: start; }
+   column instead of squeezing. Every track in a row takes the tallest
+   card's height (the equal-height block below), so items stretch to it;
+   cards keep their own content flow and the action row is pinned to the
+   bottom. */
+.card-grid { align-items: stretch; }
 .card-grid > * { min-width: 0; }
 
 @media (min-width: 640px) and (max-width: 1023px) {

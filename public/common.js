@@ -169,7 +169,7 @@
     groups.forEach(function (group) {
       var members = buckets[group.id];
       var body = members.length
-        ? (options.cardGrid ? function (h) { return cardList(h, options.equalRows); } : list)(members.map(options.renderItem).join(""))
+        ? (options.cardGrid ? cardList : list)(members.map(options.renderItem).join(""))
         : emptyState("还没有成员", options.emptyGroupText || "添加时选择这个分组即可归入");
       html += section(
         group.name,
@@ -180,7 +180,7 @@
     });
     if (loose.length || !groups.length) {
       var looseBody = loose.length
-        ? (options.cardGrid ? function (h) { return cardList(h, options.equalRows); } : list)(loose.map(options.renderItem).join(""))
+        ? (options.cardGrid ? cardList : list)(loose.map(options.renderItem).join(""))
         : emptyState(options.emptyTitle || "暂无内容", options.emptyText || "");
       html += looseBody;
     }
@@ -2227,10 +2227,10 @@
 
   // Card lists render as a responsive grid (two columns on desktop, one
   // on mobile); row lists keep the plain .list. See .card-grid in
-  // components.css for the breakpoints and .ai-card-grid in pages.css for
-  // the equal-height rows the Agents / machines / MCP pages opt into.
-  function cardList(html, equalRows) {
-    return list(html, "card-grid" + (equalRows ? " ai-card-grid" : ""));
+  // components.css for the breakpoints and the equal-height row rules —
+  // they live in the shared layer, so every page gets them without opting in.
+  function cardList(html) {
+    return list(html, "card-grid");
   }
 
   function stat(label, value, hint) {
