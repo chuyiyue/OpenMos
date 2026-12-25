@@ -415,7 +415,7 @@
         ? vaultSub === "guide"
           ? ""
           : C.addBar({ addLabel: "添加条目", addAction: "add-secret", groupAction: "add-vgroup" })
-        : '<button type="button" class="secondary" data-auth-settings>设置</button>') +
+        : '<a class="button secondary" href="/settings.html?scope=system#connections-auth">连接配置</a>') +
       "</div></div>";
     // 保险库页签内部顶部一层子层切换：条目 / 外部指引，指引容器就挂在指引子层里
     var vaultPanel =

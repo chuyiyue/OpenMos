@@ -110,12 +110,12 @@ const VAULT_KEY = Buffer.from(keyBytes).toString("base64url");
 const env = { DB: db, VAULT_KEY };
 
 const { sha256Hex, SESSION_COOKIE } = await import("../src/auth.ts");
-// 添加数据源对话框的 provider 取值集合：从 public/agenda.js 解析，不依赖具体
+// 添加数据源对话框的 provider 取值集合：从 public/agenda/config.js 解析（连接配置），不依赖具体
 // 控件形态。三种形态都认——
 //   1. 原生下拉的 <option value="ics"> 字面量；
 //   2. 分段 / 按钮上的 data-provider="ics" 字面量；
 //   3. 分段控件用的取值表（SOURCE_TYPES = [["ics", "ICS 订阅"], …]）。
-// 第 3 种是现在 agenda.js 的样子：标签在表里，按钮由表渲染，所以只扫属性
+// 第 3 种是现在 agenda/config.js 的样子：标签在表里，按钮由表渲染，所以只扫属性
 // 会漏掉除默认值以外的取值。
 const PROVIDER_VALUES = ["ics", "google", "microsoft", "caldav", "todoist", "ticktick", "dida365"];
 function providerValues(source) {
@@ -390,7 +390,7 @@ const workCollection = one("SELECT * FROM agenda_collections WHERE remote_id = '
 
 // --------------------------------------------------------------------------- 6. UI 源码：TickTick 入口与文案口径
 {
-  const agendaJs = readFileSync(new URL("../public/agenda.js", import.meta.url), "utf8");
+  const agendaJs = readFileSync(new URL("../public/agenda/config.js", import.meta.url), "utf8");
   const sourcesJs = readFileSync(new URL("../public/agenda/sources.js", import.meta.url), "utf8");
   // 类型选择是分段控件，改成解析 provider 取值集合后逐个断言存在。
   const dialogProviders = providerValues(agendaJs);

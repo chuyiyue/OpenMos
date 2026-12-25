@@ -29,7 +29,7 @@
       esc(hint) + '" data-cm-hint="' + esc(hint) + '">i</span></span>';
   }
 
-  async function settings(trigger) {
+  async function settings(trigger, onChanged) {
     trigger.disabled = true;
     trigger.textContent = "加载中…";
     try {
@@ -86,6 +86,7 @@
           token.value = token.value.trim();
           config = { configured: true, endpoint: address.value, token: token.value };
           if (currentRoot && currentRoot.isConnected) loadPanel(currentRoot);
+          if (onChanged) onChanged();
           return "连接已保存，可测试 Auth";
         });
       });
@@ -113,6 +114,7 @@
           config = { configured: false };
           address.value = token.value = "";
           if (currentRoot && currentRoot.isConnected) loadPanel(currentRoot);
+          if (onChanged) onChanged();
           return "连接已断开";
         });
       });
@@ -282,6 +284,8 @@
   }
 
   window.HiveVaultTotp = {
+    // 连接配置页的 Auth 设置入口，弹窗与原来保险库页的一致。
+    openSettings: function (trigger, onChanged) { settings(trigger, onChanged); },
     afterRender: function (active) {
       if (!active) {
         currentRoot = null;
@@ -289,7 +293,8 @@
       }
       var root = document.querySelector("[data-totp-root]");
       if (!root || root === currentRoot) return;
-      document.querySelector("[data-auth-settings]").addEventListener("click", function (event) {
+      var settingsButton = document.querySelector("[data-auth-settings]");
+      if (settingsButton) settingsButton.addEventListener("click", function (event) {
         settings(event.currentTarget);
       });
       // Other vault sections render as their data arrives. Preserve the active

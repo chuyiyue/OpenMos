@@ -307,7 +307,7 @@ run("INSERT INTO agenda_feeds (id, label, token_hash, mode, collections_json, in
   expect("旧日历读接口仍可用（兼容层）", readEvents.status, 200);
 
   // 前端源码核查：聚合页与全站页面脚本不存在任何原生新建调用。
-  const agendaScripts = ["api.js", "overview.js", "calendar.js", "todos.js", "reminders.js", "sources.js", "history.js"].map(
+  const agendaScripts = ["api.js", "overview.js", "calendar.js", "todos.js", "reminders.js", "sources.js", "history.js", "config.js"].map(
     (name) => readFileSync(new URL(`../public/agenda/${name}`, import.meta.url), "utf8"),
   );
   agendaScripts.push(readFileSync(new URL("../public/agenda.js", import.meta.url), "utf8"));

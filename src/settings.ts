@@ -87,9 +87,9 @@ export function isCronIntervalOption(value: unknown): boolean {
 
 export function cronIntervalLabel(hours: number): string {
   if (hours === 0) return "关闭";
-  if (hours === 1) return "每小时";
-  if (hours === 24) return "每天";
-  return `每 ${hours} 小时`;
+  if (hours === 1) return "1h";
+  if (hours === 24) return "24h";
+  return `${hours}h`;
 }
 
 export function cronIntervalMs(hours: number): number {

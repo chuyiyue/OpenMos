@@ -610,7 +610,7 @@
     var spaceAbove = rect.top - gap;
     var spaceBelow = window.innerHeight - rect.bottom - gap;
     var top;
-    // 侧栏账号在底部，列表优先向上展开，头像行留在菜单底边。
+    // 侧栏账号在底部，列表优先向上展开。
     if (height <= spaceAbove || spaceAbove >= spaceBelow) {
       if (height > spaceAbove) {
         menu.style.maxHeight = Math.max(160, spaceAbove) + "px";
@@ -621,13 +621,8 @@
     } else {
       top = rect.bottom + gap;
     }
-    var menuAvatar = menu.querySelector(".account-menu-name .account-avatar");
-    var avatarOffset = 0;
-    if (menuAvatar) {
-      avatarOffset = menuAvatar.getBoundingClientRect().left - menu.getBoundingClientRect().left;
-    }
     var width = menu.offsetWidth;
-    var left = avatarRect.left - avatarOffset;
+    var left = avatarRect.left - 12;
     if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
     if (left < 0) left = 0;
     menu.style.left = Math.round(left) + "px";
@@ -643,7 +638,7 @@
     path.setAttribute("d", "M4 12.5l5 5L20 6.5");
     path.setAttribute("fill", "none");
     path.setAttribute("stroke", "currentColor");
-    path.setAttribute("stroke-width", "2");
+    path.setAttribute("stroke-width", "1.8");
     path.setAttribute("stroke-linecap", "round");
     path.setAttribute("stroke-linejoin", "round");
     svg.append(path);
@@ -695,47 +690,16 @@
     button.setAttribute("aria-label", label);
   }
 
-  function copyAccountAvatar(target) {
-    if (!target) return;
-    var source = document.querySelector(".sidebar-footer .account-avatar");
-    if (!source) {
-      target.textContent = "管";
-      return;
-    }
-    target.replaceChildren();
-    Array.prototype.forEach.call(source.childNodes, function (node) {
-      target.append(node.cloneNode(true));
-    });
-    if (!target.childNodes.length) target.textContent = source.textContent || "管";
-  }
-
-  function accountIdentity(name) {
-    var shown = String(name || "").trim() || "管理员";
-    var row = document.createElement("div");
-    row.className = "account-menu-name";
-    var avatar = document.createElement("span");
-    avatar.className = "account-avatar";
-    avatar.setAttribute("aria-hidden", "true");
-    copyAccountAvatar(avatar);
-    var text = document.createElement("span");
-    text.className = "account-menu-name-text";
-    text.textContent = shown;
-    row.append(avatar, text);
-    return row;
-  }
-
   function openAccountMenu(anchor) {
     if (accountMenu && accountMenu.anchor === anchor) {
       closeAccountMenu(false);
       return;
     }
     closeAccountMenu(false);
-    var nameEl = document.querySelector(".account-name");
-    var name = nameEl && nameEl.textContent ? nameEl.textContent.trim() : "管理员";
     var menu = document.createElement("div");
     menu.className = "account-menu";
     menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", "个人信息");
+    menu.setAttribute("aria-label", "账号菜单");
     menu.tabIndex = -1;
     var body = document.createElement("div");
     body.className = "account-menu-body";
@@ -784,8 +748,7 @@
     exitGroup.setAttribute("aria-label", "退出");
     exitGroup.append(logout);
     body.append(settingsGroup, menuSeparator(), appearance, menuSeparator(), exitGroup);
-    // 头像+名字贴在列表底部，菜单像从侧栏头像向上展开。
-    menu.append(body, menuSeparator(), accountIdentity(name));
+    menu.append(body);
     document.body.append(menu);
     anchor.setAttribute("aria-expanded", "true");
     var state = { el: menu, anchor: anchor };
@@ -847,10 +810,7 @@
     var nameEl = document.querySelector(".account-name");
     var avatar = document.querySelector(".sidebar-footer .account-avatar");
     var accountBtn = document.querySelector(".account-btn");
-    var menuText = document.querySelector(".account-menu-name-text");
-    var menuAvatar = document.querySelector(".account-menu-name .account-avatar");
     if (nameEl) nameEl.textContent = username;
-    if (menuText) menuText.textContent = username;
     if (avatar) {
       var common = window.HiveCommon;
       if (me && common && typeof common.paintAccountAvatar === "function") {
@@ -859,7 +819,6 @@
         avatar.textContent = initialOf(username);
       }
     }
-    copyAccountAvatar(menuAvatar);
     applyAccountLabel(accountBtn, username);
     document.querySelectorAll(".account-logout").forEach(function (node) { node.remove(); });
   }

@@ -597,22 +597,22 @@ const SEED = {
   "/api/agenda/sources": () => ({
     ok: true,
     sources: [
-      { collection_id: "col_gcal", collection_name: "Google 日历", account_label: "royechuyi@gmail.com", color: "#CC785C", enabled: true },
-      { collection_id: "col_dida", collection_name: "滴答清单 · 工作", account_label: "work", color: "#5E7F3B", enabled: true },
-      { collection_id: "col_outlook", collection_name: "Outlook 日历 " + LONG_ZH.slice(0, 10), account_label: LONG_EMAIL, color: "#4F6D8A", enabled: true },
+      { collection_id: "col_gcal", collection_name: "Google 日历", account_id: "acc_gcal", account_label: "royechuyi@gmail.com", kind: "calendar", status: "ok", color: "#CC785C", enabled: true, visible: true, reminder_enabled: true, last_synced_at: NOW - HOUR },
+      { collection_id: "col_dida", collection_name: "滴答清单 · 工作", account_id: "acc_dida", account_label: "work", kind: "todo", status: "ok", color: "#5E7F3B", enabled: true, visible: true, reminder_enabled: false, last_synced_at: NOW - 2 * HOUR },
+      { collection_id: "col_outlook", collection_name: "Outlook 日历 " + LONG_ZH.slice(0, 10), account_id: "acc_outlook", account_label: LONG_EMAIL, kind: "calendar", status: "error", color: "#4F6D8A", enabled: true, visible: false, reminder_enabled: true, last_synced_at: 0 },
     ],
   }),
   "/api/agenda/accounts": () => ({
     ok: true,
     accounts: [
-      { id: "acc_gcal", kind: "google", label: "royechuyi@gmail.com", enabled: 1, status: "ok" },
-      { id: "acc_dida", kind: "dida365", label: "work", enabled: 1, status: "ok" },
-      { id: "acc_outlook", kind: "outlook", label: LONG_EMAIL, enabled: 0, status: "error" },
+      { id: "acc_gcal", provider: "google", label: "royechuyi@gmail.com", enabled: 1, auth_status: "ok", collection_count: 1, remote_account_id: "royechuyi@gmail.com" },
+      { id: "acc_dida", provider: "dida365", label: "work", enabled: 1, auth_status: "ok", collection_count: 1, remote_account_id: "work" },
+      { id: "acc_outlook", provider: "microsoft", label: LONG_EMAIL, enabled: 0, auth_status: "reauth", collection_count: 1, remote_account_id: LONG_EMAIL },
     ],
   }),
   "/api/agenda/settings": () => ({
     ok: true,
-    settings: { default_tz: "Asia/Shanghai", default_reminder_minutes: 10, week_start: 1 },
+    settings: { display_timezone: "Asia/Shanghai", default_local_time: "09:00" },
   }),
   "/api/agenda/pins": () => ({
     ok: true,
@@ -690,17 +690,19 @@ const SEED = {
     ok: true,
     rules: Array.from({ length: 4 }, (_, i) => ({
       id: "rule_" + i,
-      scope: ["global", "source", "item", "global"][i],
-      minutes_before: [10, 30, 60, 1440][i],
+      scope_kind: ["global", "collection", "item", "global"][i],
+      scope_id: [null, "col_gcal", "evt_1", null][i],
+      offset_minutes: [10, 30, 60, 1440][i],
+      local_time: null,
+      timezone: "Asia/Shanghai",
+      channels_json: "[]",
       enabled: i === 3 ? 0 : 1,
-      channel_id: "chan_" + (i % 2),
-      label: ["默认提前 10 分钟", "日历来源提前 30 分钟", LONG_ZH.slice(0, 10), "隔天提醒"][i],
     })),
     channels: [
-      { id: "chan_0", kind: "webhook", label: "企业微信机器人", enabled: 1, target: LONG_URL },
-      { id: "chan_1", kind: "email", label: LONG_EMAIL, enabled: 0, target: LONG_EMAIL },
+      { id: "chan_0", kind: "webhook", enabled: 1, created_at: NOW - 3 * DAY },
+      { id: "chan_1", kind: "webhook", enabled: 0, created_at: NOW - 5 * DAY },
     ],
-    jobs: Array.from({ length: 3 }, (_, i) => ({ id: "job_" + i, at: NOW + i * HOUR, status: "queued" })),
+    jobs: Array.from({ length: 3 }, (_, i) => ({ id: "job_" + i, updated_at: NOW - i * HOUR, status: "queued", attempts: i + 1 })),
   }),
   "/api/agenda/legacy": () => ({ ok: true, legacy: { calendars: 3, events: 128, tasks: 46 } }),
   "/api/agenda/legacy/events": () => ({
@@ -771,7 +773,7 @@ const SEED = {
   }),
   "/api/vault/totp": () => ({
     ok: true,
-    items: Array.from({ length: 9 }, (_, i) => ({
+    entries: Array.from({ length: 9 }, (_, i) => ({
       id: "totp_" + i,
       issuer: ["GitHub", "Cloudflare", LONG_NOSPACE, "阿里云", "AWS", "Notion", "Stripe", "自建 Gitea", "Vercel"][i],
       account: ["chuyiyue", LONG_EMAIL, "ops", "root", "backup", "notion-owner", "finance", "admin", "royechuyi"][i],
@@ -783,6 +785,18 @@ const SEED = {
     codes: {},
   }),
   "/api/vault/totp/codes": () => ({ ok: true, codes: [] }),
+  "/api/vault/auth/entries": () => ({
+    ok: true,
+    sources: [{ sourceId: "src_1", name: "auth.oonn.me", type: "kv", mode: "mirror" }],
+    tags: [{ sourceId: "src_1", tag: "工作" }, { sourceId: "src_1", tag: "重要" }],
+    entries: Array.from({ length: 6 }, (_, i) => ({
+      id: "auth_" + i, source_id: "src_1", type: "totp",
+      issuer: ["GitHub", "Cloudflare", "阿里云", "AWS", "Notion", "Stripe"][i],
+      account: ["chuyiyue", LONG_EMAIL, "root", "backup", "notion-owner", "finance"][i],
+      tags: i % 3 === 0 ? ["工作"] : [],
+    })),
+    total: 6,
+  }),
   "/api/account/profile": () => ({
     ok: true,
     profile_username: "royechuyi",
@@ -822,15 +836,15 @@ const SEED = {
   }),
   "/api/backup": () => ({
     ok: true,
-    schedule: { enabled: true, target: "github", interval_hours: 24, next_due_at: NOW + 9 * HOUR },
-    last_run_at: NOW - 15 * HOUR,
-    last_result: "ok",
-    targets: {
-      github: { enabled: true, owner: "chuyiyue", repo: "openmos-backup", branch: "main", path_prefix: "data/snapshots", visibility: "private", last_run_at: NOW - 15 * HOUR },
-      webdav: { enabled: false, base_url: LONG_URL, username: LONG_EMAIL, remote_dir: "openmos/" + LONG_NOSPACE },
+    backup: {
+      schedule: { auto_enabled: true, target: "github", last_summary: { at: NOW - 15 * HOUR, trigger: "scheduled", target: "github", ok: true, files: 128, bytes: 5242880, duration_ms: 3200 }, last_success_at: NOW - 15 * HOUR },
+      targets: {
+        github: { enabled: true, owner: "chuyiyue", repo: "openmos-backup", branch: "main", path_prefix: "data/snapshots", visibility: "private", has_token: true },
+        webdav: { enabled: false, base_url: LONG_URL, username: LONG_EMAIL, remote_dir: "openmos/" + LONG_NOSPACE, has_password: false },
+      },
+      interval_hours: 24,
+      next_due_at: NOW + 9 * HOUR,
     },
-    interval_hours: 24,
-    next_due_at: NOW + 9 * HOUR,
   }),
   "/api/v1/auth/config": () => ({ ok: true, github_enabled: true }),
   "/api/agenda/p0d/flag": () => ({ ok: true, enabled: true }),
@@ -880,6 +894,13 @@ function seedFor(pathname, url) {
   if (handler) return { status: 200, text: JSON.stringify(handler(url)) };
   if (/^\/api\/(vault\/)?reveal$|reveal-tokens$|rotate$/.test(pathname)) {
     return { status: 200, text: JSON.stringify({ ok: true, reveal: { value: LONG_TOKEN, kind: "token" }, token: LONG_TOKEN }) };
+  }
+  if (/^\/api\/agenda\/oauth-apps\//.test(pathname)) {
+    const provider = pathname.split("/").pop();
+    return { status: 200, text: JSON.stringify({ ok: true, app: provider === "dida365" ? { provider, client_id: "dida-client-id", secret_configured: true, tenant: null } : null }) };
+  }
+  if (pathname === "/api/vault/auth/settings") {
+    return { status: 200, text: JSON.stringify({ ok: true, configured: true, endpoint: "auth.oonn.me" }) };
   }
   if (/^\/api\/soul\/[^/]+\/versions/.test(pathname)) {
     return { status: 200, text: JSON.stringify({ ok: true, versions: [], soul: { id: pathname.split("/")[3], agent_name: "编排 Agent", version: 12, content: LONG_ZH } }) };
@@ -995,7 +1016,9 @@ const PAGES = [
   { name: "vault-totp", path: "/vault.html#totp" },
   { name: "gateway", path: "/gateway.html" },
   { name: "settings", path: "/settings.html" },
-  { name: "settings-features", path: "/settings.html#features-panel" },
+  { name: "settings-features", path: "/settings.html?scope=system#features-panel" },
+  { name: "settings-connections", path: "/settings.html?scope=system#connections-panel" },
+  { name: "gateway-channels", path: "/gateway.html#channels" },
   { name: "tasks-calendar", path: "/tasks-calendar.html" },
   { name: "tasks-tab", path: "/tasks-calendar.html#tasks" },
   { name: "calendar-tab", path: "/tasks-calendar.html#calendar" },

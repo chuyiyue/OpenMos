@@ -133,7 +133,8 @@
     var toolbar = '<div class="usage-toolbar">' + select + refresh +
       '<span class="subtle" data-usage-updated>' + C.escapeHtml(updatedText()) + "</span></div>";
     return C.section("模型用量", sourceText(), '<div class="stack">' + toolbar +
-      '<div data-usage-body aria-live="polite">' + usageBody() + "</div></div>");
+      '<div data-usage-body aria-live="polite">' + usageBody() + "</div></div>",
+      '<a class="button secondary" href="/settings.html?scope=system#connections-tokens">连接配置</a>');
   }
 
   function paint() {

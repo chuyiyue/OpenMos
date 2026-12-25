@@ -786,7 +786,7 @@ button.account-btn {
   cursor: pointer;
 }
 
-.theme-cycle .icon { width: 18px; height: 18px; }
+.theme-cycle .icon { width: 20px; height: 20px; }
 
 .theme-cycle:hover,
 .theme-cycle:focus-visible { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
@@ -823,33 +823,6 @@ button.account-btn {
   height: 1px;
   margin: 8px 10px;
   background: var(--border);
-}
-
-.account-menu-name {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  margin: 0 2px 2px;
-  /* 左内边距收成 4px，菜单贴在视口左缘时头像仍能和侧栏头像左缘对齐。 */
-  padding: 10px 6px 6px 4px;
-  font-size: var(--fs-md);
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--text);
-}
-
-.account-menu-name .account-avatar {
-  width: 36px;
-  height: 36px;
-}
-
-.account-menu-name-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .account-menu-label {

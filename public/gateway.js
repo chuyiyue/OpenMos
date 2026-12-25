@@ -1,4 +1,5 @@
-/* 模型网关。打开板块先看到用量统计，渠道是同一页的另一个标签。
+/* 模型网关。打开板块先看到用量统计，渠道是同一页的另一个标签，只展示；
+   渠道连接配置在系统设置 · 连接配置（本文件以配置模式挂载到设置页），
    密钥在渠道弹窗里经受审计的 reveal 读取，全量明文并可复制。 */
 (function () {
   var C = window.HiveCommon;
@@ -9,6 +10,9 @@
   // 替换密钥保存成功后清掉，下次打开再取新值。
   var gatewayKeyCache = {};
   var channelsRequested = false;
+  // 设置页加载本文件时只暴露渠道配置挂载点，不接管整页。
+  var configMode = /\/settings\.html$/.test(location.pathname);
+  var configHost = null;
 
   function tabFromHash() {
     var hash = location.hash;
@@ -26,10 +30,10 @@
       } else {
         loadErrors.groups = (result.data && result.data.error) || "分组加载失败";
       }
-      render();
+      paint();
     }).catch(function () {
       loadErrors.groups = "分组加载失败";
-      render();
+      paint();
     });
   }
 
@@ -41,10 +45,10 @@
       } else {
         loadErrors.gateways = (result.data && result.data.error) || "网关加载失败";
       }
-      render();
+      paint();
     }).catch(function () {
       loadErrors.gateways = "网关加载失败";
-      render();
+      paint();
     });
   }
 
@@ -114,7 +118,7 @@
       facts: [
         ["端点", C.escapeHtml(item.base_url || "未填写")],
       ],
-      manage: "gateway:" + item.id,
+      manage: configMode ? "gateway:" + item.id : null,
     });
   }
 
@@ -122,7 +126,7 @@
     if (loadErrors.gateways) return C.emptyState("加载失败", loadErrors.gateways);
     if (loadErrors.groups && !GROUPS) return C.emptyState("加载失败", loadErrors.groups);
     if (!GATEWAYS || !GROUPS) return C.emptyState("正在加载", "马上就好");
-    if (!GATEWAYS.length && !GROUPS.length) return C.emptyState("还没有网关", "点上方「添加网关」接入第一个模型网关");
+    if (!GATEWAYS.length && !GROUPS.length) return C.emptyState("还没有网关", configMode ? "点上方「添加网关」接入第一个模型网关" : "在连接配置里添加网关后会出现在这里");
     return C.groupedSections({
       groups: GROUPS,
       items: GATEWAYS,
@@ -174,10 +178,7 @@
       "</div>" +
       (usageOn
         ? ""
-        : '<div class="page-head-actions"><div class="add-bar">' +
-          '<button type="button" class="secondary add-group-button" data-action="add-vgroup">分组管理</button>' +
-          '<button type="button" class="add-button" data-action="add-gateway">添加网关</button>' +
-          "</div></div>") +
+        : '<div class="page-head-actions"><a class="button secondary" href="/settings.html?scope=system#connections-gateway">连接配置</a></div>') +
       "</div>";
     C.mount(
       C.layout(
@@ -190,6 +191,30 @@
           "</div></div>"
       )
     );
+  }
+
+  function paint() {
+    if (configMode) {
+      if (configHost && configHost.isConnected) {
+        configHost.innerHTML =
+          '<div class="add-bar"><button type="button" class="secondary add-group-button" data-action="add-vgroup">分组管理</button>' +
+          '<button type="button" class="add-button" data-action="add-gateway">添加网关</button></div>' +
+          gatewaysGroupedBody();
+      }
+      return;
+    }
+    render();
+  }
+
+  function mountConfig(host) {
+    if (!host) return;
+    configHost = host;
+    if (!host.dataset.gatewayConfigBound) {
+      host.dataset.gatewayConfigBound = "1";
+      host.addEventListener("click", handleClick);
+    }
+    paint();
+    ensureChannels();
   }
 
   function ensureChannels() {
@@ -333,7 +358,7 @@
   }
 
   var page = document.getElementById("page");
-  page.addEventListener("click", handleClick);
+  if (!configMode && page) page.addEventListener("click", handleClick);
 
   function handleClick(event) {
     var target = event.target;
@@ -369,16 +394,19 @@
     }
   }
 
-  window.addEventListener("hashchange", function () {
-    var next = tabFromHash();
-    if (next === activeTab) return;
-    activeTab = next;
+  if (configMode) {
+    window.OpenMosGatewayChannels = { mount: mountConfig };
+  } else {
+    window.addEventListener("hashchange", function () {
+      var next = tabFromHash();
+      if (next === activeTab) return;
+      activeTab = next;
+      render();
+      if (activeTab === "usage" && window.OpenMosUsage) window.OpenMosUsage.ensure();
+      else ensureChannels();
+    });
     render();
     if (activeTab === "usage" && window.OpenMosUsage) window.OpenMosUsage.ensure();
     else ensureChannels();
-  });
-
-  render();
-  if (activeTab === "usage" && window.OpenMosUsage) window.OpenMosUsage.ensure();
-  else ensureChannels();
+  }
 })();

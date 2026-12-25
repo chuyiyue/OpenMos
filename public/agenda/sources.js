@@ -1,5 +1,5 @@
-// 数据源设置（二级页签）：账户、授权、日历/清单选择、颜色、同步状态、
-// 订阅输出与提醒默认值。账户管理沿用 P0-B 的 /api/agenda/accounts 接口。
+// 数据源连接配置视图（系统设置 · 连接配置）：账户、授权、日历/清单选择、
+// 订阅输出与提醒默认值；日程页数据源页签只读展示同一批数据。
 /* eslint-disable */
 (function () {
   var C = window.HiveCommon;
@@ -165,6 +165,56 @@
     );
   }
 
+
+  function displayAccountCard(account) {
+    return C.record({
+      icon: "plug",
+      title: account.label,
+      status: account.enabled ? "enabled" : "paused",
+      pillHtml: C.escapeHtml(PROVIDER_LABELS[account.provider] || account.provider),
+      statusHtml: authPill(account.auth_status),
+      facts: [
+        ["集合", account.collection_count + " 个"],
+        ["远端身份", C.escapeHtml(account.remote_account_id || "")],
+      ],
+    });
+  }
+
+  function displayCollectionCard(source) {
+    return C.record({
+      icon: source.kind === "todo" ? "tasks" : "calendar",
+      title: source.collection_name,
+      statusHtml: A.statusIndicator(source.status),
+      pillHtml: '<span class="agenda-dot" aria-hidden="true" style="background:' + C.escapeHtml(source.color) + '"></span>',
+      facts: [
+        ["账户", C.escapeHtml(source.account_label)],
+        ["类型", source.kind === "todo" ? "清单" : "日历"],
+        ["最后同步", source.last_synced_at ? C.escapeHtml(C.formatMinute(source.last_synced_at) || "未知") : "从未"],
+      ],
+    });
+  }
+
+  // 日程页只展示：配置统一在系统设置 · 连接配置。
+  function renderDisplay() {
+    var link = '<a class="button secondary" href="/settings.html?scope=system#connections-agenda">连接配置</a>';
+    if (!state.loaded.sources) {
+      return '<div class="stack">' + C.section("数据源", "", C.emptyState("正在读取", "稍等片刻"), link) + "</div>";
+    }
+    var accounts = state.accounts.length
+      ? C.list(state.accounts.map(displayAccountCard).join(""))
+      : C.emptyState("还没有接入账户", "在连接配置里添加数据源后，同步会自动开始");
+    var collections = state.sources.length
+      ? C.list(state.sources.map(displayCollectionCard).join(""))
+      : C.emptyState("还没有集合", "授权或添加订阅并完成发现后会出现在这里");
+    return (
+      '<div class="stack">' +
+      C.section("账户", state.accounts.length ? state.accounts.length + " 个" : "", accounts, link) +
+      C.section("日历与清单", state.sources.length ? state.sources.length + " 个" : "", collections) +
+      "</div>"
+    );
+  }
+
   window.AgendaViews = window.AgendaViews || {};
   window.AgendaViews.sources = render;
+  window.AgendaViews.sourcesDisplay = renderDisplay;
 })();
