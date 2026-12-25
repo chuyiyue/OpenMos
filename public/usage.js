@@ -1,4 +1,5 @@
-/* 用量统计页。数字格式在 usage-format.js。数据仍是 GET /api/vault/gateway-usage。 */
+/* 用量统计视图。数字格式在 usage-format.js。数据仍是 GET /api/vault/gateway-usage。
+   由模型网关页挂进默认标签，不自己独占一页。 */
 (function () {
   var C = window.HiveCommon;
   var F = window.OpenMosUsageFormat;
@@ -53,11 +54,7 @@
   function paint() {
     var page = document.getElementById("page");
     if (!page) return;
-    if (!page.querySelector("[data-usage-body]")) {
-      C.mount(usageSection());
-      return;
-    }
-    var hint = page.querySelector(".section-head .subtle");
+    var hint = page.querySelector("[data-panel='usage'] .section-head .subtle") || page.querySelector(".section-head .subtle");
     if (hint) hint.textContent = sourceText();
     var node = page.querySelector("[data-usage-body]");
     if (node) node.innerHTML = usageBody();
@@ -82,6 +79,11 @@
     }
   }
 
+  function ensure() {
+    if (usagePending || usageResult !== undefined) return;
+    loadUsage();
+  }
+
   var page = document.getElementById("page");
   if (page) {
     page.addEventListener("change", function (event) {
@@ -92,5 +94,9 @@
       loadUsage();
     });
   }
-  loadUsage();
+
+  window.OpenMosUsage = {
+    sectionHtml: usageSection,
+    ensure: ensure,
+  };
 })();

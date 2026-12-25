@@ -16,6 +16,37 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
     U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+/* Titles use a 400-only face. The 200–800 range above stays for body serif.
+   While a wide weight range is still downloading, fallback matching can pick
+   a heavier face than the 400 the heading asked for. A single 400 avoids that. */
+@font-face {
+  font-family: "Newsreader Title";
+  src: url("/fonts/newsreader-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* Regular local serif for the swap period. unicode-range matches Newsreader,
+   so Latin never falls through to Noto Serif CJK (its Latin glyphs look bold).
+   size-adjust maps Nimbus Roman / Times cap-height 66.2% onto Newsreader's 67%. */
+@font-face {
+  font-family: "Newsreader Title Fallback";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT"),
+    local("Liberation Serif"), local("LiberationSerif"),
+    local("Nimbus Roman"), local("NimbusRoman-Regular"),
+    local("Tinos"), local("Georgia"),
+    local("DejaVu Serif"), local("DejaVuSerif");
+  font-weight: 400;
+  font-style: normal;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  size-adjust: 101.21%;
+  ascent-override: 72.62%;
+  descent-override: 26.18%;
+  line-gap-override: 0%;
+}
 @font-face {
   font-family: "Noto Serif SC";
   src: url("/fonts/noto-serif-sc-400.woff2") format("woff2");
@@ -36,6 +67,23 @@
   size-adjust: 88%;
   /* size-adjust scales the override values too: 83.52% x 88% = 73.5% of the
      parent em, matching Newsreader's hhea ascent/descent. */
+  ascent-override: 83.52%;
+  descent-override: 30.11%;
+  line-gap-override: 0%;
+}
+/* Same metrics on the installed CJK serif, so the swap period is already
+   weight 400 and the same size. Without this, font-display: swap paints
+   full-size Noto Serif CJK first and the heading looks bold until the file
+   arrives. Songti / SimSun share the face only as a last local(); the
+   overrides were measured on Noto Serif CJK, which has the same em box. */
+@font-face {
+  font-family: "Noto Serif SC Title Fallback";
+  src: local("Noto Serif CJK SC"), local("NotoSerifCJKsc-Regular"),
+    local("Source Han Serif SC"), local("Source Han Serif CN"),
+    local("Songti SC"), local("STSong"), local("SimSun");
+  font-weight: 400;
+  font-style: normal;
+  size-adjust: 88%;
   ascent-override: 83.52%;
   descent-override: 30.11%;
   line-gap-override: 0%;
@@ -182,9 +230,8 @@
     "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
   --font-serif: "Twemoji Country Flags", "Newsreader", "Noto Serif SC", "Songti SC",
     "Source Han Serif SC", "Noto Serif CJK SC", "STSong", Georgia, "Times New Roman", serif;
-  --font-serif-title: "Twemoji Country Flags", "Newsreader", "Noto Serif SC Title",
-    "Noto Serif SC", "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", "STSong",
-    Georgia, "Times New Roman", serif;
+  --font-serif-title: "Twemoji Country Flags", "Newsreader Title", "Newsreader Title Fallback",
+    "Noto Serif SC Title", "Noto Serif SC Title Fallback", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
   --fs-xs: 0.75rem;
   --fs-sm: 0.8125rem;

@@ -1,3 +1,12 @@
+// 标题字体尽早开始下，缩短 swap 之前那段回退字体的时间。
+// 必须写在解析阶段：同步脚本里的 document.write 会插进当前 head。
+if (document.readyState === "loading") {
+  document.write(
+    '<link rel="preload" href="/fonts/newsreader-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>' +
+    '<link rel="preload" href="/fonts/noto-serif-sc-400.woff2" as="font" type="font/woff2" crossorigin>'
+  );
+}
+
 // 首屏前定主题，避免样式表加载后再跳色。
 // 现行键 openmos-theme：light / dark / system。
 // 旧键 hivemos-theme，以及 auto / os 这类「跟随系统」旧值，迁到现行键。

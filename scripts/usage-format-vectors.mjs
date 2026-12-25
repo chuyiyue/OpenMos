@@ -129,11 +129,22 @@ has("用量页走共享汇总", usageJs, "F.renderUsageFigures");
 has("用量页走共享明细", usageJs, "F.renderUsageRow");
 lacks("用量页不另写 Token 格式", usageJs, "function formatUsageTokens");
 
+const gatewayHtml = readFileSync(new URL("../public/gateway.html", import.meta.url), "utf8");
+has("网关页加载共享格式", gatewayHtml, 'src="/usage-format.js"');
+has("网关页加载用量脚本", gatewayHtml, 'src="/usage.js"');
+has("网关页加载渠道脚本", gatewayHtml, 'src="/gateway.js"');
+
+const gatewayJs = readFileSync(new URL("../public/gateway.js", import.meta.url), "utf8");
+has("默认标签是用量统计", gatewayJs, "用量统计");
+has("渠道是另一个标签", gatewayJs, "渠道");
+lacks("用量统计后面不加句号", gatewayJs, "用量统计。");
+lacks("网关页不再链到独立用量页", gatewayJs, 'href="/usage.html"');
+
 const usageHtml = readFileSync(new URL("../public/usage.html", import.meta.url), "utf8");
-has("用量页加载共享格式", usageHtml, 'src="/usage-format.js"');
-has("用量页加载页面脚本", usageHtml, 'src="/usage.js"');
-has("页面标题是用量统计", usageHtml, "用量统计");
+has("旧用量页标题仍是用量统计", usageHtml, "用量统计");
 lacks("标题末尾不加句号", usageHtml, "用量统计。");
+has("旧用量页跳到网关默认视图", usageHtml, 'location.replace("/gateway.html")');
+lacks("旧用量页不再挂第二套脚本", usageHtml, 'src="/usage.js"');
 
 if (fail) {
   console.error("\n" + fail + " failed, " + pass + " passed");
