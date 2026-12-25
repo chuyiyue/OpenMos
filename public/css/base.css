@@ -30,6 +30,7 @@ h3 {
 h1, h2, .empty-title, .modal-title, .brand-name, .auth-title {
   font-family: var(--font-serif-title);
   font-weight: 400;
+  font-synthesis: none;
   line-height: var(--lh-tight);
   letter-spacing: -0.02em;
 }

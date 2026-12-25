@@ -1,4 +1,5 @@
-/* 模型网关渠道。密钥在弹窗里经受审计的 reveal 读取，全量明文并可复制。用量不在本页。 */
+/* 模型网关。打开板块先看到用量统计，渠道是同一页的另一个标签。
+   密钥在渠道弹窗里经受审计的 reveal 读取，全量明文并可复制。 */
 (function () {
   var C = window.HiveCommon;
   var GROUPS = null;
@@ -7,6 +8,15 @@
   // 同一页里同一条渠道只 reveal 一次，避免重开弹窗再写一条访问记录。
   // 替换密钥保存成功后清掉，下次打开再取新值。
   var gatewayKeyCache = {};
+  var channelsRequested = false;
+
+  function tabFromHash() {
+    var hash = location.hash;
+    if (hash === "#channels" || hash === "#gateway") return "channels";
+    return "usage";
+  }
+
+  var activeTab = tabFromHash();
 
   function loadGroups() {
     return C.api("GET", "/api/vault/groups").then(function (result) {
@@ -151,13 +161,51 @@
   }
 
   function render() {
+    var usageOn = activeTab === "usage";
+    var usage = window.OpenMosUsage;
     var head =
-      '<div class="page-head"><div class="page-head-actions"><div class="add-bar">' +
-      '<a class="button secondary" href="/usage.html">用量统计</a>' +
-      '<button type="button" class="secondary add-group-button" data-action="add-vgroup">分组管理</button>' +
-      '<button type="button" class="add-button" data-action="add-gateway">添加网关</button>' +
-      "</div></div></div>";
-    C.mount(C.layout(head + '<div class="stack">' + gatewaysGroupedBody() + "</div>"));
+      '<div class="page-head"><div class="page-tabs" role="tablist" aria-label="模型网关">' +
+      '<button class="page-tab" type="button" role="tab" data-tab="usage" aria-selected="' +
+      (usageOn ? "true" : "false") +
+      '">用量统计</button>' +
+      '<button class="page-tab" type="button" role="tab" data-tab="channels" aria-selected="' +
+      (usageOn ? "false" : "true") +
+      '">渠道</button>' +
+      "</div>" +
+      (usageOn
+        ? ""
+        : '<div class="page-head-actions"><div class="add-bar">' +
+          '<button type="button" class="secondary add-group-button" data-action="add-vgroup">分组管理</button>' +
+          '<button type="button" class="add-button" data-action="add-gateway">添加网关</button>' +
+          "</div></div>") +
+      "</div>";
+    C.mount(
+      C.layout(
+        head +
+          '<div data-panel="usage"' + (usageOn ? "" : " hidden") + ">" +
+          (usage ? usage.sectionHtml() : "") +
+          "</div>" +
+          '<div data-panel="channels"' + (usageOn ? " hidden" : "") + '><div class="stack">' +
+          gatewaysGroupedBody() +
+          "</div></div>"
+      )
+    );
+  }
+
+  function ensureChannels() {
+    if (channelsRequested) return;
+    channelsRequested = true;
+    loadGroups();
+    loadGateways();
+  }
+
+  function showTab(name) {
+    if (name !== "usage" && name !== "channels") return;
+    activeTab = name;
+    history.replaceState(null, "", name === "channels" ? "#channels" : "#usage");
+    render();
+    if (activeTab === "usage" && window.OpenMosUsage) window.OpenMosUsage.ensure();
+    else ensureChannels();
   }
 
   function submitForm(ctrl, request, onOk) {
@@ -291,6 +339,11 @@
     var target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest("[data-copy]")) return;
+    var tab = target.closest(".page-tab");
+    if (tab) {
+      showTab(tab.getAttribute("data-tab"));
+      return;
+    }
     var keyRetry = target.closest("[data-gateway-key-retry]");
     if (keyRetry) {
       var retryId = keyRetry.getAttribute("data-gateway-key-retry") || "";
@@ -316,7 +369,16 @@
     }
   }
 
+  window.addEventListener("hashchange", function () {
+    var next = tabFromHash();
+    if (next === activeTab) return;
+    activeTab = next;
+    render();
+    if (activeTab === "usage" && window.OpenMosUsage) window.OpenMosUsage.ensure();
+    else ensureChannels();
+  });
+
   render();
-  loadGroups();
-  loadGateways();
+  if (activeTab === "usage" && window.OpenMosUsage) window.OpenMosUsage.ensure();
+  else ensureChannels();
 })();

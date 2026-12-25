@@ -1727,7 +1727,7 @@
 
   function onSettingsHash() {
     if (hashId(location.hash) === "gateway-panel") {
-      location.replace("/gateway.html");
+      location.replace("/gateway.html#gateway");
       return;
     }
     lastScrolledHash = "";
@@ -2630,7 +2630,7 @@
   });
 
   if (hashId(location.hash) === "gateway-panel") {
-    location.replace("/gateway.html");
+    location.replace("/gateway.html#gateway");
   } else {
     window.addEventListener("hashchange", onSettingsHash);
     applySettingsTab(panelIdFromHash(location.hash), true);

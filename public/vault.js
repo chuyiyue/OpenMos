@@ -1,11 +1,11 @@
 /* 保险库条目。凭据在本页弹窗里经受审计的 reveal 读取。模型网关在 gateway.html。 */
 (function () {
   if (location.hash === "#gateway") {
-    location.replace("/gateway.html");
+    location.replace("/gateway.html#gateway");
     return;
   }
   window.addEventListener("hashchange", function () {
-    if (location.hash === "#gateway") location.replace("/gateway.html");
+    if (location.hash === "#gateway") location.replace("/gateway.html#gateway");
   });
   var C = window.HiveCommon;
   var activeTab = location.hash === "#totp" ? "totp" : "vault";
@@ -16,8 +16,8 @@
   var GROUPS = null;
   var loadErrors = {};
   // 用量格式化与渲染函数仍留在本文件：scripts/usage-format-vectors.mjs 从
-  // usage-format 标记之间抽取，并要求全文仍有那两处调用。保险库页和模型网关页
-  // 都不渲染用量区，用量页由 usage.html 负责。
+  // usage-format 标记之间抽取，并要求全文仍有那两处调用。保险库页不渲染用量区。
+  // 用量在模型网关页，打开板块默认就是这一视图。
   var usagePeriod = "all";
   var usageResult;
   var usagePending = false;
