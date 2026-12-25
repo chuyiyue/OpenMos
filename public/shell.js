@@ -638,15 +638,36 @@
     return svg;
   }
 
+  // 菜单图标只引用 icons.svg 里已有的 symbol，不另画路径。
+  // 精灵没有人形符号：个人设置用改资料的 icon-edit，系统设置用设置页同款 icon-settings。
+  var THEME_MENU_ICONS = { light: "icon-sun", dark: "icon-moon", system: "icon-monitor" };
+
+  function menuLead(iconId, label) {
+    var lead = document.createElement("span");
+    lead.className = "account-menu-lead";
+    var icon = svgIcon(iconId);
+    icon.classList.add("account-menu-glyph");
+    var text = document.createElement("span");
+    text.className = "account-menu-text";
+    text.textContent = label;
+    lead.append(icon, text);
+    return lead;
+  }
+
+  function menuSeparator() {
+    var sep = document.createElement("div");
+    sep.className = "account-menu-sep";
+    sep.setAttribute("role", "separator");
+    return sep;
+  }
+
   function themeOption(value, label) {
     var button = document.createElement("button");
     button.type = "button";
     button.className = "account-menu-item";
     button.setAttribute("role", "menuitemradio");
     button.setAttribute("data-theme-option", value);
-    var text = document.createElement("span");
-    text.textContent = label;
-    button.append(text, checkIcon());
+    button.append(menuLead(THEME_MENU_ICONS[value] || "icon-monitor", label), checkIcon());
     button.addEventListener("click", function () {
       applyTheme(value, true);
     });
@@ -713,24 +734,30 @@
     personal.className = "account-menu-item";
     personal.href = "/settings.html";
     personal.setAttribute("role", "menuitem");
-    personal.textContent = "个人设置";
+    personal.append(menuLead("icon-edit", "个人设置"));
     var system = document.createElement("a");
     system.className = "account-menu-item";
     system.href = "/settings.html";
     system.setAttribute("role", "menuitem");
-    system.textContent = "系统设置";
+    system.append(menuLead("icon-settings", "系统设置"));
+    var settingsGroup = document.createElement("div");
+    settingsGroup.className = "account-menu-group";
+    settingsGroup.setAttribute("role", "group");
+    settingsGroup.setAttribute("aria-label", "设置");
+    settingsGroup.append(personal, system);
     var label = document.createElement("div");
     label.className = "account-menu-label";
     label.textContent = "外观";
-    var group = document.createElement("div");
-    group.setAttribute("role", "group");
-    group.setAttribute("aria-label", "外观");
-    group.append(themeOption("light", "浅色"), themeOption("dark", "深色"), themeOption("system", "跟随系统"));
+    var appearance = document.createElement("div");
+    appearance.className = "account-menu-group account-menu-appearance";
+    appearance.setAttribute("role", "group");
+    appearance.setAttribute("aria-label", "外观");
+    appearance.append(label, themeOption("light", "浅色"), themeOption("dark", "深色"), themeOption("system", "跟随系统"));
     var logout = document.createElement("button");
     logout.type = "button";
     logout.className = "account-menu-item danger";
     logout.setAttribute("role", "menuitem");
-    logout.textContent = "退出登录";
+    logout.append(menuLead("icon-log-out", "退出登录"));
     logout.addEventListener("click", function () {
       if (logout.disabled) return;
       logout.disabled = true;
@@ -741,15 +768,18 @@
       }
       common.logout().catch(function () {
         logout.disabled = false;
-        logout.textContent = "退出失败，请重试";
+        var text = logout.querySelector(".account-menu-text");
+        if (text) text.textContent = "退出失败，请重试";
       });
     });
-    var sep = document.createElement("div");
-    sep.className = "account-menu-sep";
-    sep.setAttribute("role", "separator");
-    body.append(personal, system, label, group, logout);
+    var exitGroup = document.createElement("div");
+    exitGroup.className = "account-menu-group";
+    exitGroup.setAttribute("role", "group");
+    exitGroup.setAttribute("aria-label", "退出");
+    exitGroup.append(logout);
+    body.append(settingsGroup, menuSeparator(), appearance, menuSeparator(), exitGroup);
     // 头像+名字贴在列表底部，菜单像从侧栏头像向上展开。
-    menu.append(body, sep, accountIdentity(name));
+    menu.append(body, menuSeparator(), accountIdentity(name));
     document.body.append(menu);
     anchor.setAttribute("aria-expanded", "true");
     var state = { el: menu, anchor: anchor };
