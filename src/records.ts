@@ -10,11 +10,10 @@
 //                    (fetchConfigForAgent / getSkillForAgent) and by the
 //                    permission-denied path (server_id prefixed "denied:");
 //                    no panel writer exists, so rows are kept as-is
-//   calendar_audit   日历          — the actor column discriminates:
-//   task_audit       任务            panel writes actor 'user', MCP writes
-//   memory_audit     记忆            the agent id, calendar mirror sync
-//   soul_audit       Soul            writes 'mirror-sync'; only rows whose
-//                    actor is an agent id are kept
+//   memory_audit     记忆            — the actor column discriminates:
+//   soul_audit       Soul            panel writes actor 'user', MCP writes
+//                                    the agent id; only rows whose actor
+//                                    is an agent id are kept
 //   machines_audit   云计算资源    — has an explicit source column
 //                    ('panel' | 'mcp'); only 'mcp' rows are kept
 //
@@ -52,9 +51,6 @@ export interface RecordModule {
 
 export const RECORD_MODULES: RecordModule[] = [
   { key: "mcp", label: "MCP 与 Skills" },
-  // 旧「任务与日历」已下线；这两项只读历史审计表，保留供查旧记录。
-  { key: "calendar", label: "日历（旧）" },
-  { key: "tasks", label: "任务（旧）" },
   { key: "memory", label: "记忆" },
   { key: "soul", label: "Soul" },
   { key: "machines", label: "云计算资源" },
@@ -100,7 +96,6 @@ async function loadAgentNames(db: D1Database): Promise<Map<string, string>> {
 
 function actorInfo(actor: string, agentNames: Map<string, string>): { label: string; actorId: string | null } {
   if (actor === "user") return { label: "管理员", actorId: null };
-  if (actor === "mirror-sync") return { label: "镜像同步", actorId: null };
   const name = agentNames.get(actor);
   if (name) return { label: name, actorId: actor };
   if (actor.startsWith("agt_")) return { label: "已删除的 Agent", actorId: actor };
@@ -174,89 +169,6 @@ const mcpRecords: Fetcher = async (db, _agentNames, agentId, need) => {
         target,
         target_id: row.server_id,
         text: isSkill ? `取用了 Skill「${target}」的内容` : `取用了「${target}」的配置`,
-      };
-    }),
-  };
-};
-
-const calendarRecords: Fetcher = async (db, agentNames, agentId, need) => {
-  const where = agentId ? "WHERE au.actor = ?" : "WHERE substr(au.actor, 1, 4) = 'agt_'";
-  const binds: Array<string | number> = agentId ? [agentId, need] : [need];
-  const { rows, ok } = await allRows<{
-    id: string; at: number; actor: string; action: string; event_id: string | null; calendar_id: string | null;
-    diff_json: string | null; event_title: string | null; calendar_name: string | null;
-  }>(
-    db,
-    `SELECT au.id, au.created_at AS at, au.actor, au.action, au.event_id, au.calendar_id, au.diff_json,
-            e.title AS event_title, c.name AS calendar_name
-     FROM calendar_audit au
-     LEFT JOIN events e ON e.id = au.event_id
-     LEFT JOIN calendars c ON c.id = au.calendar_id
-     ${where}
-     ORDER BY au.created_at DESC LIMIT ?`,
-    binds,
-  );
-  const verbs: Record<string, string> = { create: "新建了日程", update: "修改了日程", delete: "删除了日程" };
-  const labels: Record<string, string> = { create: "新建日程", update: "修改日程", delete: "删除日程" };
-  return {
-    ok,
-    rows: rows.map((row) => {
-      const info = actorInfo(row.actor, agentNames);
-      const target = row.event_title ?? diffTitle(row.diff_json) ?? row.calendar_name;
-      return {
-        ...base("calendar"),
-        id: `calendar:${row.id}`,
-        at: row.at,
-        actor: info.label,
-        actor_id: info.actorId,
-        action: row.action,
-        action_label: labels[row.action] ?? "操作日程",
-        target,
-        target_id: row.event_id ?? row.calendar_id,
-        text: `${verbs[row.action] ?? "操作了日程"}${quoted(target)}`,
-      };
-    }),
-  };
-};
-
-const taskRecords: Fetcher = async (db, agentNames, agentId, need) => {
-  const where = agentId ? "WHERE au.actor = ?" : "WHERE substr(au.actor, 1, 4) = 'agt_'";
-  const binds: Array<string | number> = agentId ? [agentId, need] : [need];
-  const { rows, ok } = await allRows<{
-    id: string; at: number; actor: string; action: string; task_id: string | null;
-    task_title: string | null; diff_json: string | null;
-  }>(
-    db,
-    `SELECT au.id, au.created_at AS at, au.actor, au.action, au.task_id,
-            t.title AS task_title, au.diff_json
-     FROM task_audit au
-     LEFT JOIN tasks t ON t.id = au.task_id
-     ${where}
-     ORDER BY au.created_at DESC LIMIT ?`,
-    binds,
-  );
-  const verbs: Record<string, string> = {
-    create: "新建了任务", update: "更新了任务", delete: "删除了任务", complete: "完成了任务", list: "查看了任务列表",
-  };
-  const labels: Record<string, string> = {
-    create: "新建任务", update: "更新任务", delete: "删除任务", complete: "完成任务", list: "查看列表",
-  };
-  return {
-    ok,
-    rows: rows.map((row) => {
-      const info = actorInfo(row.actor, agentNames);
-      const target = row.action === "list" ? null : row.task_title ?? diffTitle(row.diff_json);
-      return {
-        ...base("tasks"),
-        id: `tasks:${row.id}`,
-        at: row.at,
-        actor: info.label,
-        actor_id: info.actorId,
-        action: row.action,
-        action_label: labels[row.action] ?? "操作任务",
-        target,
-        target_id: row.task_id,
-        text: `${verbs[row.action] ?? "操作了任务"}${quoted(target)}`,
       };
     }),
   };
@@ -392,8 +304,6 @@ const machineRecords: Fetcher = async (db, agentNames, agentId, need) => {
 
 const FETCHERS: Record<string, Fetcher> = {
   mcp: mcpRecords,
-  calendar: calendarRecords,
-  tasks: taskRecords,
   memory: memoryRecords,
   soul: soulRecords,
   machines: machineRecords,
@@ -415,10 +325,6 @@ async function countRows(db: D1Database, sql: string, binds: Array<string | numb
 const COUNTERS: Record<string, (db: D1Database, agentId: string | null) => Promise<number>> = {
   mcp: (db, agentId) =>
     countRows(db, `SELECT COUNT(*) AS n FROM mcp_fetch_audit f${agentId ? " WHERE f.agent_id = ?" : ""}`, agentId ? [agentId] : []),
-  calendar: (db, agentId) =>
-    countRows(db, `SELECT COUNT(*) AS n FROM calendar_audit au WHERE ${agentId ? "au.actor = ?" : "substr(au.actor, 1, 4) = 'agt_'"}`, agentId ? [agentId] : []),
-  tasks: (db, agentId) =>
-    countRows(db, `SELECT COUNT(*) AS n FROM task_audit au WHERE ${agentId ? "au.actor = ?" : "substr(au.actor, 1, 4) = 'agt_'"}`, agentId ? [agentId] : []),
   memory: (db, agentId) =>
     countRows(db, `SELECT COUNT(*) AS n FROM memory_audit WHERE ${agentId ? "actor = ?" : "substr(actor, 1, 4) = 'agt_'"}`, agentId ? [agentId] : []),
   soul: (db, agentId) =>

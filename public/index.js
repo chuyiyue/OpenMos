@@ -358,8 +358,6 @@
     chips: [
       ["all", "全部"],
       ["mcp", "MCP 与 Skills"],
-      ["calendar", "日历（旧）"],
-      ["tasks", "任务（旧）"],
       ["memory", "记忆"],
       ["soul", "Soul"],
       ["machines", "云计算资源"],
