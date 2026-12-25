@@ -95,7 +95,6 @@
   }
 
   var ALERT_TONES = {
-    calendar_sync: { tone: "danger", icon: "calendar", href: "agenda.html#sources" },
     backup_failed: { tone: "danger", icon: "settings", href: "/settings.html" },
     task_overdue: { tone: "warn", icon: "tasks", href: "agenda.html#todos" },
     backup_never: { tone: "warn", icon: "settings", href: "/settings.html" },
@@ -359,8 +358,8 @@
     chips: [
       ["all", "全部"],
       ["mcp", "MCP 与 Skills"],
-      ["calendar", "日历"],
-      ["tasks", "任务"],
+      ["calendar", "日历（旧）"],
+      ["tasks", "任务（旧）"],
       ["memory", "记忆"],
       ["soul", "Soul"],
       ["machines", "云计算资源"],
@@ -388,7 +387,7 @@
       ["mcp-skills", "MCP 与 Skills"],
       ["machines", "云计算资源"],
       ["memory-soul", "记忆与 Soul"],
-      ["tasks-calendar", "日程与待办"],
+      ["agenda", "日程与待办"],
       ["vault", "保险库"],
       ["settings", "设置"],
       ["groups", "分组"],

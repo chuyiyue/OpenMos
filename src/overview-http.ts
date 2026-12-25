@@ -157,8 +157,7 @@ async function overviewStatsFor(env: Env | null, db: D1Database, now: number) {
       ? await countWhere(db, "SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL")
       : repoMemories.filter((row) => row.deleted_at == null).length,
     souls: repoSouls === null ? await countWhere(db, "SELECT COUNT(*) AS n FROM souls") : repoSouls.length,
-    // P0-D：任务/日历统计改走 agenda 聚合缓存（旧 tasks/events 表保留，不再
-    // 作为首页统计口径；历史数据在「历史数据」只读区查看与导出）。
+    // 任务/日历统计走 agenda 聚合缓存（旧系统已下线，旧表保留待确认删除）。
     tasks: {
       total: await countWhere(db, "SELECT COUNT(*) AS n FROM agenda_todos WHERE deleted_at IS NULL"),
       open: await countWhere(db, "SELECT COUNT(*) AS n FROM agenda_todos WHERE deleted_at IS NULL AND status = 'needs_action'"),
@@ -251,7 +250,7 @@ async function calendarActivity(db: D1Database, agentNames: Map<string, string>)
   return rows.map((row) => ({
     at: row.at,
     module: "calendar",
-    module_label: "日历",
+    module_label: "日历（旧）",
     actor: actorLabel(row.actor, agentNames),
     text: `${verbs[row.action] ?? "操作了日程"}${quoted(row.event_title)}`,
   }));
@@ -277,7 +276,7 @@ async function taskActivity(db: D1Database, agentNames: Map<string, string>): Pr
     return {
       at: row.at,
       module: "tasks",
-      module_label: "任务",
+      module_label: "任务（旧）",
       actor: actorLabel(row.actor, agentNames),
       text: `${verbs[row.action] ?? "操作了任务"}${quoted(title)}`,
     };
@@ -359,15 +358,6 @@ async function machineActivity(db: D1Database, agentNames: Map<string, string>):
 async function buildAlerts(db: D1Database, now: number): Promise<AlertItem[]> {
   const alerts: AlertItem[] = [];
 
-  const brokenMirrors = await allRows<{ name: string; sync_error: string | null; last_sync_at: number | null }>(
-    db,
-    "SELECT name, sync_error, last_sync_at FROM calendars WHERE kind = 'mirror' AND sync_status = 'error' ORDER BY last_sync_at ASC",
-  );
-  for (const cal of brokenMirrors) {
-    const reason = cal.sync_error ? `：${cal.sync_error.slice(0, 80)}` : "";
-    alerts.push({ kind: "calendar_sync", text: `镜像日历「${cal.name}」同步失败${reason}`, at: cal.last_sync_at });
-  }
-
   const disabledAgents = await allRows<{ name: string }>(
     db,
     "SELECT name FROM agents WHERE status = 'disabled' ORDER BY name ASC",
@@ -376,7 +366,7 @@ async function buildAlerts(db: D1Database, now: number): Promise<AlertItem[]> {
     alerts.push({ kind: "agent_disabled", text: `Agent「${agent.name}」已停用`, at: null });
   }
 
-  // P0-D：逾期提醒改走 agenda 聚合的待办（旧 tasks 表已退役写入，不再产生新数据）。
+  // 逾期提醒走 agenda 聚合的待办。
   const overdueTodos = await allRows<{ title: string; due_at: number | null; due_date: string | null }>(
     db,
     "SELECT title, due_at, due_date FROM agenda_todos WHERE deleted_at IS NULL AND status = 'needs_action' AND COALESCE(due_at, 0) > 0 AND due_at < ? ORDER BY due_at ASC LIMIT 5",

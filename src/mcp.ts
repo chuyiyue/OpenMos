@@ -47,17 +47,6 @@ import {
 import type { SoulDiff, SoulRow, SoulSections } from "./soul";
 import { listBasicOps, logOp } from "./oplog";
 import {
-  CalError,
-  calendarPublic,
-  eventPublic,
-  getEvent,
-  instancePublic,
-  listCalendars,
-  listInstances,
-  parseIsoInstant,
-  searchEvents,
-} from "./calendar";
-import {
   DEFAULT_SCOPE,
   MemError,
   deleteMemory,
@@ -72,14 +61,6 @@ import {
 } from "./memory";
 import type { MemoryRow } from "./memory";
 import type { SkillRow } from "./extras";
-import {
-  TaskError,
-  agentName,
-  deleteTask,
-  getTask,
-  listTasksForAgent,
-  taskPublic,
-} from "./tasks";
 
 import {
   createMachine,
@@ -392,71 +373,6 @@ const TOOLS = [
     name: "agenda_list_reminders",
     description: "列出提醒规则（全局默认、数据源级、单事项级）。只有全局规则与已授权数据源的规则可见，不含渠道地址",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  },
-  // ---- 旧任务与日历（只读历史） ----
-  {
-    name: "tasks_list",
-    description: "【旧本地任务，legacy】列出旧本地任务（面板与 Agent 之间传递的工作项），可按状态或分配对象过滤。状态为 queued（排队）、active（进行中）、done（已完成）。id 语义不变；聚合待办请改用 agenda_list_todos",
-    inputSchema: {
-      type: "object",
-      properties: {
-        status: { type: "string", description: "只看指定状态：queued、active 或 done" },
-        assignee: { type: "string", description: "只看分配给这个对象（名字）的任务" },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "tasks_get",
-    description: "【旧本地任务，legacy】按 task_id 取一条旧本地任务的完整信息：公共字段外还带 AI 状态（ai_status）与 AI 摘要（ai_summary）。id 语义不变；聚合待办请改用 agenda_list_todos",
-    inputSchema: {
-      type: "object",
-      properties: { task_id: { type: "string", description: "任务 id" } },
-      required: ["task_id"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "calendar_list_calendars",
-    description: "【旧本地日历，legacy】列出旧本地日历，含类型、颜色、是否只读与同步状态。数据不会静默迁移，id 语义不变；聚合数据请改用 agenda_list_sources",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  },
-  {
-    name: "calendar_list_events",
-    description: "【旧本地日程，legacy】按时间段查旧本地日程，重复日程已按规则展开。时间用带时区的 ISO 8601。数据不会静默迁移，id 语义不变；聚合数据请改用 agenda_list",
-    inputSchema: {
-      type: "object",
-      properties: {
-        from: { type: "string", description: "起始时间（ISO 8601），缺省为现在" },
-        to: { type: "string", description: "结束时间（ISO 8601），缺省为一个月后" },
-        calendar_id: { type: "string", description: "只看指定日历，缺省为全部" },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "calendar_get_event",
-    description: "【旧本地日程，legacy】按 event_id 取一条旧本地日程的完整信息。id 语义不变；聚合事项请改用 agenda_get_item",
-    inputSchema: {
-      type: "object",
-      properties: { event_id: { type: "string", description: "日程 id" } },
-      required: ["event_id"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "calendar_search",
-    description: "【旧本地日程，legacy】按关键词搜旧本地日程（标题、地点、描述），返回时间段内的实例。id 语义不变；聚合数据请改用 agenda_search",
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: { type: "string", description: "关键词" },
-        from: { type: "string", description: "起始时间（ISO 8601），缺省为一个月前" },
-        to: { type: "string", description: "结束时间（ISO 8601），缺省为十三个月后" },
-      },
-      required: ["query"],
-      additionalProperties: false,
-    },
   },
   // ---- MCP 与 Skills 注册表 ----
   {
@@ -1293,22 +1209,6 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
     const result = await callAgendaMcpTool(env, name, record as Record<string, unknown>, auth.agentId, Date.now());
     if (!result.ok) return toolResult(id, result.error, true);
     return toolResult(id, result.payload);
-  }
-  if (name.startsWith("calendar_")) {
-    try {
-      return await callCalendarTool(env, id, name, record as Record<string, unknown>, auth.agentId, auth.oauth);
-    } catch (error) {
-      if (error instanceof CalError) return toolResult(id, error.message, true);
-      throw error;
-    }
-  }
-  if (name.startsWith("tasks_")) {
-    try {
-      return await callTasksTool(env, id, name, record as Record<string, unknown>, auth.agentId, auth.oauth);
-    } catch (error) {
-      if (error instanceof TaskError) return toolResult(id, error.message, true);
-      throw error;
-    }
   }
   return toolResult(id, "未知工具", true);
 }
@@ -2630,37 +2530,6 @@ async function callSoulTool(
   return toolResult(id, "未知工具", true);
 }
 
-async function callCalendarTool(env: Env, id: unknown, name: string, args: Record<string, unknown>, agentId: string): Promise<Response> {
-  const now = Date.now();
-  if (name === "calendar_list_calendars") {
-    const calendars = await listCalendars(env.DB);
-    return toolResult(id, { calendars: calendars.map(calendarPublic) });
-  }
-  if (name === "calendar_list_events") {
-    const fromMs = parseIsoInstant(args.from) ?? now;
-    const toMs = parseIsoInstant(args.to) ?? now + 31 * 24 * 60 * 60 * 1000;
-    const calendarId = argString(args, "calendar_id");
-    const instances = await listInstances(env.DB, { fromMs, toMs, calendarIds: calendarId ? [calendarId] : null });
-    return toolResult(id, { instances: instances.map(instancePublic) });
-  }
-  if (name === "calendar_get_event") {
-    const eventId = argString(args, "event_id");
-    if (!eventId) return toolResult(id, "请提供 event_id", true);
-    const row = await getEvent(env.DB, eventId);
-    if (!row || row.deleted_at != null) return toolResult(id, "日程不存在或已删除", true);
-    return toolResult(id, { event: eventPublic(row) });
-  }
-  if (name === "calendar_search") {
-    const query = argString(args, "query");
-    if (!query || !query.trim()) return toolResult(id, "请提供 query", true);
-    const fromMs = parseIsoInstant(args.from) ?? now - 30 * 24 * 60 * 60 * 1000;
-    const toMs = parseIsoInstant(args.to) ?? now + 395 * 24 * 60 * 60 * 1000;
-    const instances = await searchEvents(env.DB, query.trim(), { fromMs, toMs });
-    return toolResult(id, { instances: instances.map(instancePublic) });
-  }
-  return toolResult(id, "未知工具", true);
-}
-
 function parseSince(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) return Math.floor(value);
   if (typeof value === "string" && value.trim()) {
@@ -2730,10 +2599,16 @@ function memoryPageResult(id: unknown, rows: MemoryRow[], page: MemoryPage): Res
   });
 }
 
+// Agent 显示名查表（记忆审计通道用；原在已下线的旧 tasks 模块里）。
+async function lookupAgentName(db: Env["DB"], agentId: string): Promise<string | null> {
+  const row = await prepare(db, "SELECT name FROM agents WHERE id = ?", [agentId]).first<{ name: string }>();
+  return row?.name ?? null;
+}
+
 async function callMemoryTool(env: Env, ctx: WaitCtx, id: unknown, name: string, args: Record<string, unknown>, agentId: string, _oauth: boolean, agentLabel: string): Promise<Response> {
   const now = Date.now();
   // MCP 写入的记忆默认归属调用 Agent（agent_name 列），面板写入为全局。
-  const channel = { actor: agentId, source: "mcp", auditReads: true, agentName: (await agentName(env.DB, agentId)) ?? null };
+  const channel = { actor: agentId, source: "mcp", auditReads: true, agentName: await lookupAgentName(env.DB, agentId) };
   // 切读开时同一个记忆域整组走仓库：列表 / 搜索 / 读取按仓库行拼装，
   // 写入落仓库并回读，绝不回写 D1（旧行已删，不许复活）。cutover 关时
   // repoRowsOrNull 返回 null，下面的 D1 老路一字不改。
@@ -2851,26 +2726,6 @@ async function callMemoryTool(env: Env, ctx: WaitCtx, id: unknown, name: string,
   }
   return toolResult(id, "未知工具", true);
 }
-async function callTasksTool(env: Env, id: unknown, name: string, args: Record<string, unknown>, agentId: string): Promise<Response> {
-  const now = Date.now();
-  if (name === "tasks_get") {
-    const taskId = argString(args, "task_id");
-    if (!taskId) return toolResult(id, "请提供 task_id", true);
-    const row = await getTask(env.DB, taskId);
-    if (!row) return toolResult(id, "任务不存在", true);
-    // tasks_get 是 tasks_list 之外的完整读：taskPublic 之外多带 AI 状态与
-    // AI 摘要（任务被 AI 处理过才有值），其余字段同 taskPublic。
-    return toolResult(id, { task: { ...taskPublic(row), ai_status: row.ai_status, ai_summary: row.ai_summary } });
-  }
-  if (name === "tasks_list") {
-    const status = argString(args, "status");
-    const assignee = argString(args, "assignee");
-    const tasks = await listTasksForAgent(env.DB, { status: status ?? null, assignee: assignee ?? null }, agentId, now);
-    return toolResult(id, { tasks: tasks.map(taskPublic) });
-  }
-  return toolResult(id, "未知工具", true);
-}
-
 async function callVaultTotpTool(
   env: Env,
   id: unknown,

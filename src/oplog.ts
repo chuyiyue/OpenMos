@@ -19,7 +19,7 @@ export const OPLOG_BOARDS = [
   { key: "mcp-skills", label: "MCP 与 Skills", modules: ["MCP", "Skills", "API"] },
   { key: "machines", label: "云计算资源", modules: ["云主机", "网络节点"] },
   { key: "memory-soul", label: "记忆与 Soul", modules: ["记忆", "Soul"] },
-  { key: "tasks-calendar", label: "日程与待办", modules: ["任务", "日历", "日程与待办"] },
+  { key: "agenda", label: "日程与待办", modules: ["日程与待办", "任务", "日历"] },
   { key: "vault", label: "保险库", modules: ["保险库"] },
   { key: "settings", label: "设置", modules: ["设置", "账号"] },
   { key: "groups", label: "分组", modules: ["分组"] },
@@ -30,6 +30,7 @@ export function oplogBoardModules(key: string): string[] | null {
   return board ? [...board.modules] : null;
 }
 
+// 「任务」「日历」是旧系统下线前的历史日志模块名，保留以便筛选旧日志。
 export const OPLOG_MODULES = [
   "Agent",
   "MCP",

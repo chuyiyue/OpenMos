@@ -283,91 +283,7 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
     add(`${dir}/${n}.md`, String(row["content"] ?? ""));
   }
 
-  // ---- 任务 ---------------------------------------------------------------
-  const tasks = await rows(
-    db,
-    "SELECT id, title, note, status, assignee, from_label, source, ai_status, ai_summary, created_at, updated_at, completed_at FROM tasks ORDER BY id ASC",
-  );
-  for (const row of tasks) {
-    entity("tasks", `tasks/${segment(row["id"], "task")}.json`, row, [
-      "id",
-      "title",
-      "note",
-      "status",
-      "assignee",
-      "from_label",
-      "source",
-      "ai_status",
-      "ai_summary",
-      "created_at",
-      "updated_at",
-      "completed_at",
-    ]);
-  }
-
-  // ---- 日历（含事件；订阅令牌只存哈希，不导出） ---------------------------
-  const calendars = await rows(
-    db,
-    "SELECT id, name, color, kind, source_url, source_etag, source_last_modified, last_sync_at, sync_status, sync_error, sync_fail_count, timezone, ctag, is_default, created_by, created_at, updated_at FROM calendars ORDER BY id ASC",
-  );
-  for (const row of calendars) {
-    entity("calendars", `calendar/calendars/${segment(row["id"], "calendar")}.json`, row, [
-      "id",
-      "name",
-      "color",
-      "kind",
-      "source_url",
-      "source_etag",
-      "source_last_modified",
-      "last_sync_at",
-      "sync_status",
-      "sync_error",
-      "sync_fail_count",
-      "timezone",
-      "ctag",
-      "is_default",
-      "created_by",
-      "created_at",
-      "updated_at",
-    ]);
-  }
-
-  const events = await rows(
-    db,
-    "SELECT id, calendar_id, uid, title, description, location, starts_at, ends_at, tzid, all_day, rrule, exdates, rdates, recurrence_of, recurrence_id, status, etag, source, created_by, external_id, content_hash, tags_json, ai_status, related_json, created_at, updated_at FROM events WHERE deleted_at IS NULL ORDER BY id ASC",
-  );
-  for (const row of events) {
-    entity("events", `calendar/events/${segment(row["id"], "event")}.json`, row, [
-      "id",
-      "calendar_id",
-      "uid",
-      "title",
-      "description",
-      "location",
-      "starts_at",
-      "ends_at",
-      "tzid",
-      "all_day",
-      "rrule",
-      "exdates",
-      "rdates",
-      "recurrence_of",
-      "recurrence_id",
-      "status",
-      "etag",
-      "source",
-      "created_by",
-      "external_id",
-      "content_hash",
-      "tags_json",
-      "ai_status",
-      "related_json",
-      "created_at",
-      "updated_at",
-    ]);
-  }
-
-  // ---- 日程与待办聚合（P0-D 起纳入备份范围） ---------------------------------
+  // ---- 日程与待办聚合 ---------------------------------
   // 口径与上文一致：credential_ref / target_ref / client_secret_ref 是 enc1:
   // 密文原样导出；agenda_feeds.token_hash 是不可逆哈希不导出；
   // agenda_oauth_tokens / agenda_oauth_states 整表不导出（OAuth token、
@@ -820,9 +736,6 @@ export function backupSummary(counts: Record<string, number>): string {
     ["apis", "API"],
     ["memories", "记忆"],
     ["souls", "Soul"],
-    ["tasks", "任务"],
-    ["calendars", "日历"],
-    ["events", "日程"],
     ["agenda_accounts", "聚合账户"],
     ["agenda_collections", "聚合集合"],
     ["agenda_events", "聚合日程"],

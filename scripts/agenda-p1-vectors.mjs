@@ -18,7 +18,7 @@
 //   7. Todoist：官方 Sync API sync_token 全量→增量；item_deleted 删除传播；
 //      跨项目条目过滤；webhook 不存在也不假装。
 //   8. 防循环：OpenMos 聚合订阅（/agenda/feed/:token.ics、/cal/:token.ics）
-//      不能登记为 ICS 输入或 CalDAV 服务器地址；旧镜像迁移同样跳过。
+//      不能登记为 ICS 输入或 CalDAV 服务器地址。
 //   9. HTTP 面与 UI 源码：providers/accounts/authorize 端点行为；数据源设置
 //      新增 CalDAV/Todoist 入口；文案句尾无句号；TOTP data-1p-ignore 未动。
 //
@@ -144,7 +144,6 @@ const { todoistProvider } = await import("../src/agenda/providers/todoist.ts");
 const { createAccount, verifyAccountCredentials, isAggregateFeedUrl } = await import("../src/agenda/accounts.ts");
 const { syncCollection } = await import("../src/agenda/sync.ts");
 const { handleAgendaRequest } = await import("../src/agenda/agenda-http.ts");
-const { migrateLegacyAgenda } = await import("../src/agenda/migrate.ts");
 
 let checks = 0;
 let failures = 0;
@@ -546,15 +545,6 @@ const todoistCollection = one("SELECT * FROM agenda_collections WHERE account_id
   }
   expect("聚合 feed 不能登记为 CalDAV 服务器", loopDav != null, true);
 
-  // 旧镜像迁移同样跳过指向自身输出的订阅。
-  run(
-    "INSERT INTO calendars (id, name, color, kind, source_url, timezone, created_at, updated_at) VALUES ('cal_loop', '循环镜像', '#CC785C', 'mirror', 'https://mos.example/agenda/feed/loop1.ics', 'Asia/Shanghai', ?, ?)",
-    [T0, T0],
-  );
-  const report = await migrateLegacyAgenda(env, T0);
-  expect("旧镜像指向聚合 feed 被跳过不迁移", [report.migrated, report.skipped], [0, 1]);
-  expect("跳过写标记防复活", one("SELECT value_json FROM agenda_meta WHERE key = 'legacy_mirror:cal_loop'").value_json, '"skipped_loop"');
-  expect("没有创建循环账户", one("SELECT COUNT(*) AS n FROM agenda_accounts WHERE provider = 'ics' AND remote_account_id LIKE '%cal_loop'").n, 0);
 }
 
 // --------------------------------------------------------------------------- 11. HTTP 面

@@ -88,12 +88,12 @@ async function buildSystemInfo(env: Env, now: number) {
   };
 }
 
-// buildOverviewStats counts only the next 7 days of events; the settings
-// panel wants the all-time total, so it gets its own tolerant count.
+// buildOverviewStats counts only the next 7 days of agenda events; the
+// settings panel wants the all-time total, so it gets its own tolerant count.
 async function countEvents(db: D1Database): Promise<number> {
   try {
     const row = await db
-      .prepare("SELECT COUNT(*) AS n FROM events WHERE deleted_at IS NULL")
+      .prepare("SELECT COUNT(*) AS n FROM agenda_events WHERE deleted_at IS NULL")
       .first<{ n: number }>();
     return row && typeof row.n === "number" ? row.n : 0;
   } catch {

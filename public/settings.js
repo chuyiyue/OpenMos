@@ -112,7 +112,6 @@
 
   var CRON_TASKS = [
     ["snapshots", "MCP 快照刷新"],
-    ["mirrors", "旧日历镜像同步"],
     ["agenda", "日程聚合与提醒"],
     ["connections", "连接同步与保活"],
     ["backup", "自动备份"],

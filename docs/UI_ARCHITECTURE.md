@@ -352,7 +352,6 @@ GET /api/health
 | `GET /api/memories` | `memory.js` | `id` `title` `scope` `source` `updated` `excerpt` |
 | `GET /api/souls` | `soul.js` | `id` `agent` `version` `status` `updated` |
 | `GET /api/skills` | `skills.js` | `id` `name` `version` `source` `used` `status` |
-| `GET /api/tasks` | `tasks.js` | `id` `title` `from` `to` `status` `updated` |
 | `GET /api/mcp` | `mcp.js` 与设置里的服务列表 | `id` `name` `transport` `tools` `status` `endpoint` |
 | `GET /api/vault/entries` | `vault.js` | `id` `name` `url` `username` `has_password` `note` `group_id` `updated_at`。响应里禁止出现密码明文 |
 | `GET /api/vault/gateways` | `gateway.js` | `id` `name` `base_url` `status` `group_id` `has_key` `updated_at`。响应里禁止出现密钥明文 |
@@ -395,8 +394,8 @@ GET /api/health
 
 ## 10. 日历与日程聚合
 
-- 定位：日程与待办聚合中枢。页面是 `/agenda.html`（概览 / 日历 / 待办 / 数据源 / 历史数据五个页签），MCP 侧是 `agenda_*` 只读工具；`/tasks-calendar.html` 与 `/calendar.html` 是跳转桩，保留旧书签可达
-- 数据模型：聚合读模型的表为 `agenda_*`（账户、集合、镜像条目、订阅源、提醒规则、通知渠道、倒数日）；旧本地 `tasks` / `events` / `calendars` 表保留为只读「历史数据」并支持导出
+- 定位：日程与待办聚合中枢。页面是 `/agenda.html`（概览 / 日历 / 待办 / 数据源四个页签），MCP 侧是 `agenda_*` 只读工具；旧「任务与日历」页面与 API 已下线
+- 数据模型：聚合读模型的表为 `agenda_*`（账户、集合、镜像条目、订阅源、提醒规则、通知渠道、倒数日）；旧本地 `tasks` / `events` / `calendars` 表保留未删，等确认后决定是否删表
 - 写入口径：新建/修改一律回到原服务（Google Calendar/Tasks、Outlook、TickTick、CalDAV、ICS 等），聚合后只读展示，不在面板内改写外部数据
 - 提醒：通知渠道 + 提醒规则，由每小时定时任务扫描投递，投递记录在 `agenda_notifications`
 - AI 预留：导入去重、事件自动打标、冲突提示、每日简报摘要，产出均为提案、人工确认后生效

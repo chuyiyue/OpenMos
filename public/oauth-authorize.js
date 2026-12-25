@@ -19,8 +19,6 @@
     api: "API 注册表",
     memory: "记忆",
     soul: "Soul",
-    tasks: "任务",
-    calendar: "日历",
     vault: "保险库",
     machines: "云计算资源",
   };
