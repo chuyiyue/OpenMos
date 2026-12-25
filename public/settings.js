@@ -202,9 +202,8 @@
       }
     }
     if (accountBtn) {
-      var title = name + " · 设置";
-      accountBtn.title = title;
-      accountBtn.setAttribute("aria-label", title);
+      accountBtn.title = name;
+      accountBtn.setAttribute("aria-label", "个人信息");
     }
   }
 

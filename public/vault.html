@@ -28,13 +28,21 @@
           <div id="sidebar-agents" class="device-list"></div>
         </div>
         <div class="sidebar-footer">
-          <a class="account-btn" href="/settings.html" title="设置" aria-label="设置">
+          <button type="button" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="个人信息">
             <span class="account-avatar" aria-hidden="true">管</span>
             <span class="account-name btn-label">管理员</span>
-          </a>
-          <a class="account-logout ghost" href="/login.html" title="登录" aria-label="前往登录">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-log-out"/></svg>
-          </a>
+          </button>
+          <div class="theme-switch" role="group" aria-label="外观">
+            <button type="button" class="theme-seg" data-theme-choice="light" aria-label="浅色" title="浅色">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-sun"/></svg>
+            </button>
+            <button type="button" class="theme-seg" data-theme-choice="dark" aria-label="深色" title="深色">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-moon"/></svg>
+            </button>
+            <button type="button" class="theme-seg" data-theme-choice="system" aria-label="跟随系统" title="跟随系统">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-monitor"/></svg>
+            </button>
+          </div>
         </div>
         <script src="/registry.js"></script>
         <script src="/sidebar-boot.js"></script>
@@ -45,12 +53,7 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-menu"/></svg>
           </button>
           <h1 class="topbar-title">保险库</h1>
-          <div class="topbar-actions">
-            <button class="ghost icon-btn" type="button" data-theme-toggle aria-label="主题：跟随系统">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-sun"/></svg>
-              <span class="btn-label sr-only">主题：跟随系统</span>
-            </button>
-          </div>
+          <div class="topbar-tabs" data-topbar-tabs></div>
         </header>
         <div class="page" id="page"></div>
       </div>

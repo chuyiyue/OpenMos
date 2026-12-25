@@ -68,10 +68,9 @@
   function markAccount() {
     var button = document.querySelector(".account-btn");
     if (!button) return;
-    var on = canonicalPath(location.pathname) === "/settings";
-    button.classList.toggle("active", on);
-    if (on) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
+    // 底部是个人信息菜单，不再是「设置」链接，不要标成当前页。
+    button.classList.remove("active");
+    button.removeAttribute("aria-current");
   }
 
   function readCollapsed() {

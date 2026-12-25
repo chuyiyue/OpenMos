@@ -393,8 +393,6 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   clip: rect(0, 0, 0, 0);
 }
 
-.topbar .icon-btn[data-theme-toggle] { color: var(--text-2); }
-
 .topbar .icon-btn { background: transparent; border: 0; }
 
 .topbar .icon-btn:hover { background: var(--surface-hover); }
@@ -409,10 +407,39 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 
 .topbar {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
 }
 
-.topbar-title { flex: none; }
+.topbar-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.topbar-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.topbar-tabs:empty { display: none; }
+
+.topbar-tabs .page-tabs {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  flex-wrap: wrap;
+}
+
+.topbar-tabs .page-tab {
+  flex: 0 0 auto;
+  min-width: max-content;
+  white-space: nowrap;
+}
 
 @media (min-width: 640px) {
   :root { --topbar-height: 0px; }
@@ -719,7 +746,168 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   pointer-events: auto;
 }
 
-/* Expanded sidebar: the collapse button (top) and the logout button
-   (bottom) share one column — same 32px box, same right edge. */
+/* Expanded sidebar: the collapse button (top) keeps a 32px box on the right. */
 .sidebar-collapse { width: 32px; height: 32px; }
 :root:not([data-sidebar="collapsed"]) .sidebar-footer { padding-right: 4px; }
+
+button.account-btn {
+  border: 0;
+  background: transparent;
+  color: var(--sidebar-text);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.account-btn[aria-expanded="true"] { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
+
+.page-head.is-collapsed { display: none; }
+
+.main.has-page-tabs .page { padding-top: 12px; }
+.main.has-page-tabs .page-head { margin-bottom: 10px; }
+
+.theme-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--bg-sunken);
+  border-radius: 10px;
+}
+
+.theme-switch .theme-seg {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sidebar-text-muted);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.theme-switch .theme-seg .icon { width: 16px; height: 16px; }
+
+.theme-switch .theme-seg:hover,
+.theme-switch .theme-seg:focus-visible { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
+
+.theme-switch .theme-seg:active { background: var(--sidebar-active-bg); }
+
+:root[data-theme="light"] .theme-seg[data-theme-choice="light"],
+:root[data-theme="dark"] .theme-seg[data-theme-choice="dark"],
+:root[data-theme="system"] .theme-seg[data-theme-choice="system"] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+:root[data-theme="light"] .theme-seg[data-theme-choice="light"]:hover,
+:root[data-theme="dark"] .theme-seg[data-theme-choice="dark"]:hover,
+:root[data-theme="system"] .theme-seg[data-theme-choice="system"]:hover,
+:root[data-theme="light"] .theme-seg[data-theme-choice="light"]:active,
+:root[data-theme="dark"] .theme-seg[data-theme-choice="dark"]:active,
+:root[data-theme="system"] .theme-seg[data-theme-choice="system"]:active {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.account-menu {
+  position: fixed;
+  z-index: 90;
+  width: min(240px, calc(100vw - 16px));
+  padding: 6px;
+  display: grid;
+  gap: 2px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-3);
+}
+
+.account-menu-name {
+  padding: 8px 12px 4px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu-label {
+  padding: 8px 12px 2px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.account-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+a.account-menu-item,
+a.account-menu-item:hover,
+a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
+
+.account-menu-item:hover,
+.account-menu-item:focus-visible { background: var(--surface-hover); }
+
+.account-menu-item:active { background: var(--bg-sunken); }
+
+.account-menu-item.danger { color: var(--danger-text); background: transparent; border: 0; }
+
+.account-menu-item.danger:hover,
+.account-menu-item.danger:focus-visible,
+.account-menu-item.danger:active { background: var(--danger-soft); color: var(--danger-text); }
+
+.account-menu-item[aria-checked="true"] { font-weight: 600; }
+
+.account-menu-item[aria-checked="false"] .account-menu-check { visibility: hidden; }
+
+.account-menu-check { width: 16px; height: 16px; flex: none; color: var(--text); }
+
+:root[data-sidebar="collapsed"] .theme-switch { flex-direction: column; }
+
+@media (min-width: 640px) {
+  .main.has-page-tabs .topbar { padding-bottom: 10px; }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .sidebar-footer { flex-direction: column; align-items: center; gap: 8px; }
+  .theme-switch { flex-direction: column; }
+  .account-btn[aria-expanded="true"] .btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+}
+
+@media (max-width: 639px) {
+  .main.has-page-tabs .topbar { row-gap: 6px; padding-bottom: 8px; }
+  .main.has-page-tabs .page { padding-top: 8px; }
+  :root[data-sidebar="collapsed"] .sidebar-footer {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+  }
+  :root[data-sidebar="collapsed"] .theme-switch { flex-direction: row; }
+}

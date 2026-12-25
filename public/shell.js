@@ -6,17 +6,6 @@
 (function () {
   var THEME_KEY = "openmos-theme";
   var SIDEBAR_KEY = "openmos-sidebar";
-  var THEME_CYCLE = ["system", "light", "dark"];
-  var THEME_LABEL = {
-    system: "主题：跟随系统",
-    light: "主题：浅色",
-    dark: "主题：深色",
-  };
-  var THEME_ICON = {
-    system: "icon-monitor",
-    light: "icon-sun",
-    dark: "icon-moon",
-  };
 
   // Pin 栏数据由服务端组装（GET /api/sidebar/agents）：固定在前、最近
   // 活动填充其后，这里只负责渲染。拉不到时整区隐藏，不挡其他功能。
@@ -340,10 +329,8 @@
   function markAccount() {
     var button = document.querySelector(".account-btn");
     if (!button) return;
-    var on = canonicalPath(location.pathname) === "/settings";
-    button.classList.toggle("active", on);
-    if (on) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
+    button.classList.remove("active");
+    button.removeAttribute("aria-current");
   }
 
   function alignDrawer() {
@@ -399,8 +386,15 @@
     });
   }
 
+  function normalizeTheme(theme) {
+    var text = String(theme || "").trim().toLowerCase();
+    if (text === "light" || text === "dark" || text === "system") return text;
+    if (text === "auto" || text === "os" || text === "follow" || text === "default") return "system";
+    return "light";
+  }
+
   function applyTheme(theme, persist) {
-    var next = THEME_CYCLE.indexOf(theme) === -1 ? "system" : theme;
+    var next = normalizeTheme(theme);
     document.documentElement.setAttribute("data-theme", next);
     if (persist) {
       try {
@@ -409,29 +403,348 @@
         // 无存储时只在这次浏览里换主题
       }
     }
-    var button = document.querySelector("[data-theme-toggle]");
-    if (!button) return;
-    var label = THEME_LABEL[next];
-    button.setAttribute("aria-label", label);
-    button.setAttribute("title", label);
-    var text = button.querySelector(".btn-label");
-    if (text) text.textContent = label;
-    var use = button.querySelector("use");
-    if (use) {
-      var ref = iconRef(THEME_ICON[next]);
-      use.setAttribute("href", ref);
-      use.setAttributeNS("http://www.w3.org/1999/xlink", "href", ref);
+    var nodes = document.querySelectorAll("[data-theme-choice]");
+    Array.prototype.forEach.call(nodes, function (node) {
+      var on = node.getAttribute("data-theme-choice") === next;
+      node.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    var options = document.querySelectorAll("[data-theme-option]");
+    Array.prototype.forEach.call(options, function (node) {
+      var on = node.getAttribute("data-theme-option") === next;
+      node.setAttribute("aria-checked", on ? "true" : "false");
+    });
+  }
+
+  function bindSystemScheme() {
+    if (!window.matchMedia) return;
+    var query = window.matchMedia("(prefers-color-scheme: dark)");
+    function paint() {
+      document.documentElement.setAttribute("data-os-scheme", query.matches ? "dark" : "light");
     }
+    paint();
+    if (typeof query.addEventListener === "function") query.addEventListener("change", paint);
+    else if (typeof query.addListener === "function") query.addListener(paint);
   }
 
   function bindTheme() {
-    var button = document.querySelector("[data-theme-toggle]");
-    applyTheme(document.documentElement.getAttribute("data-theme") || "system", false);
-    if (!button) return;
+    document.querySelectorAll(".topbar [data-theme-toggle]").forEach(function (button) {
+      var actions = button.closest(".topbar-actions");
+      if (actions) actions.remove();
+      else button.remove();
+    });
+    applyTheme(document.documentElement.getAttribute("data-theme") || "light", false);
+    if (document.documentElement.dataset.themeBound === "1") return;
+    document.documentElement.dataset.themeBound = "1";
+    document.addEventListener("click", function (event) {
+      var target = event.target;
+      if (!(target instanceof Element)) return;
+      var choice = target.closest("[data-theme-choice]");
+      if (!choice) return;
+      applyTheme(choice.getAttribute("data-theme-choice"), true);
+    });
+    bindSystemScheme();
+  }
+
+  // 一级标签留在各页脚本里，点击却绑在 #page 上。挪到顶栏后要把同一次点击
+  // 送回原处，页面自己的处理才会跑到。对话框和二级标签不挪。
+  function isPrimaryTabs(node) {
+    if (!node || !node.classList || !node.classList.contains("page-tabs")) return false;
+    if (node.classList.contains("guide-subtabs") || node.classList.contains("auth-tabs") || node.classList.contains("manage-tabs")) return false;
+    var page = document.getElementById("page");
+    if (!page || !page.contains(node)) return false;
+    if (node.closest(".settings-body, .settings-section, dialog, .modal, .inline-panel")) return false;
+    if (node.id === "settings-tabs") return true;
+    var parent = node.parentElement;
+    if (!parent) return false;
+    if (parent.classList.contains("page-head")) return true;
+    if (parent === page) return true;
+    return false;
+  }
+
+  function tabSlot() {
+    var slot = document.querySelector("[data-topbar-tabs]");
+    if (slot) return slot;
+    var topbar = document.querySelector(".topbar");
+    if (!topbar) return null;
+    slot = document.createElement("div");
+    slot.className = "topbar-tabs";
+    slot.setAttribute("data-topbar-tabs", "");
+    topbar.append(slot);
+    return slot;
+  }
+
+  function collapseHead(tabs) {
+    var anchor = tabs && tabs.__openmosAnchor;
+    var head = anchor && anchor.parentElement;
+    if (!head || !head.classList || !head.classList.contains("page-head")) return;
+    var visible = false;
+    for (var i = 0; i < head.children.length; i++) {
+      if (!head.children[i].hidden) {
+        visible = true;
+        break;
+      }
+    }
+    head.classList.toggle("is-collapsed", !visible);
+  }
+
+  function syncTabPresence() {
+    var main = document.querySelector(".main");
+    var slot = document.querySelector("[data-topbar-tabs]");
+    if (!main) return;
+    main.classList.toggle("has-page-tabs", !!(slot && slot.querySelector(".page-tabs")));
+  }
+
+  function hoistTabs(tabs) {
+    var slot = tabSlot();
+    if (!slot) return;
+    if (tabs.parentElement === slot) {
+      collapseHead(tabs);
+      return;
+    }
+    var anchor = tabs.__openmosAnchor;
+    if (!anchor || !anchor.isConnected) {
+      anchor = document.createComment("primary-tabs");
+      tabs.__openmosAnchor = anchor;
+      if (tabs.parentNode) tabs.parentNode.insertBefore(anchor, tabs);
+    }
+    slot.appendChild(tabs);
+    collapseHead(tabs);
+  }
+
+  function restorePrimaryTabs(tabs) {
+    var anchor = tabs.__openmosAnchor;
+    if (!anchor || !anchor.parentNode) return false;
+    var head = anchor.parentElement;
+    if (head && head.classList) head.classList.remove("is-collapsed");
+    anchor.parentNode.insertBefore(tabs, anchor);
+    return true;
+  }
+
+  function placePrimaryTabs() {
+    var slot = tabSlot();
+    var page = document.getElementById("page");
+    if (!slot || !page) return;
+    Array.prototype.forEach.call(slot.querySelectorAll(".page-tabs"), function (tabs) {
+      var anchor = tabs.__openmosAnchor;
+      if (!anchor || !anchor.isConnected) tabs.remove();
+    });
+    var nodes = page.querySelectorAll(".page-tabs");
+    for (var i = 0; i < nodes.length; i++) {
+      if (!isPrimaryTabs(nodes[i])) continue;
+      hoistTabs(nodes[i]);
+      break;
+    }
+    syncTabPresence();
+  }
+
+  function bindPrimaryTabs() {
+    var page = document.getElementById("page");
+    if (page && window.MutationObserver) {
+      var observer = new MutationObserver(function () {
+        placePrimaryTabs();
+      });
+      observer.observe(page, { childList: true, subtree: true });
+    }
+    placePrimaryTabs();
+    document.addEventListener("click", function (event) {
+      if (event.__openmosTabBridge) return;
+      var target = event.target;
+      if (!(target instanceof Element)) return;
+      var tab = target.closest(".page-tab");
+      if (!tab) return;
+      var tabs = tab.closest(".page-tabs");
+      if (!tabs || !tabs.closest("[data-topbar-tabs]")) return;
+      if (!restorePrimaryTabs(tabs)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      var bridged = new MouseEvent("click", { bubbles: true, cancelable: true, view: window });
+      bridged.__openmosTabBridge = true;
+      try {
+        tab.dispatchEvent(bridged);
+      } finally {
+        placePrimaryTabs();
+      }
+    }, true);
+  }
+
+  var accountMenu = null;
+
+  function closeAccountMenu(restoreFocus) {
+    if (!accountMenu) return false;
+    var state = accountMenu;
+    accountMenu = null;
+    document.removeEventListener("mousedown", state.onDocDown, true);
+    document.removeEventListener("keydown", state.onKey, true);
+    window.removeEventListener("resize", state.onPlace);
+    document.removeEventListener("scroll", state.onClose, true);
+    if (state.anchor) {
+      state.anchor.setAttribute("aria-expanded", "false");
+      if (restoreFocus && state.anchor.focus) state.anchor.focus();
+    }
+    if (state.el) state.el.remove();
+    return true;
+  }
+
+  function placeAccountMenu() {
+    if (!accountMenu) return;
+    var menu = accountMenu.el;
+    var rect = accountMenu.anchor.getBoundingClientRect();
+    menu.style.maxHeight = "";
+    menu.style.overflowY = "";
+    var width = menu.offsetWidth;
+    var height = menu.offsetHeight;
+    var left = rect.left;
+    if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
+    if (left < 8) left = 8;
+    var gap = 8;
+    var spaceAbove = rect.top - gap;
+    var spaceBelow = window.innerHeight - rect.bottom - gap;
+    var top;
+    if (height <= spaceAbove) {
+      top = rect.top - height - gap;
+    } else if (height <= spaceBelow) {
+      top = rect.bottom + gap;
+    } else {
+      var maxH = Math.max(160, spaceAbove);
+      menu.style.maxHeight = maxH + "px";
+      menu.style.overflowY = "auto";
+      height = menu.offsetHeight;
+      top = Math.max(8, rect.top - height - gap);
+    }
+    menu.style.left = Math.round(left) + "px";
+    menu.style.top = Math.round(top) + "px";
+  }
+
+  function checkIcon() {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "icon account-menu-check");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M4 12.5l5 5L20 6.5");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "2");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.append(path);
+    return svg;
+  }
+
+  function themeOption(value, label) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "account-menu-item";
+    button.setAttribute("role", "menuitemradio");
+    button.setAttribute("data-theme-option", value);
+    var text = document.createElement("span");
+    text.textContent = label;
+    button.append(text, checkIcon());
     button.addEventListener("click", function () {
-      var now = document.documentElement.getAttribute("data-theme") || "system";
-      var index = THEME_CYCLE.indexOf(now);
-      applyTheme(THEME_CYCLE[(index + 1) % THEME_CYCLE.length], true);
+      applyTheme(value, true);
+    });
+    return button;
+  }
+
+  function openAccountMenu(anchor) {
+    if (accountMenu && accountMenu.anchor === anchor) {
+      closeAccountMenu(false);
+      return;
+    }
+    closeAccountMenu(false);
+    var nameEl = document.querySelector(".account-name");
+    var name = nameEl && nameEl.textContent ? nameEl.textContent.trim() : "管理员";
+    var menu = document.createElement("div");
+    menu.className = "account-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "个人信息");
+    menu.tabIndex = -1;
+    var heading = document.createElement("div");
+    heading.className = "account-menu-name";
+    heading.textContent = name || "管理员";
+    var personal = document.createElement("a");
+    personal.className = "account-menu-item";
+    personal.href = "/settings.html";
+    personal.setAttribute("role", "menuitem");
+    personal.textContent = "个人设置";
+    var system = document.createElement("a");
+    system.className = "account-menu-item";
+    system.href = "/settings.html";
+    system.setAttribute("role", "menuitem");
+    system.textContent = "系统设置";
+    var label = document.createElement("div");
+    label.className = "account-menu-label";
+    label.textContent = "外观";
+    var group = document.createElement("div");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", "外观");
+    group.append(themeOption("light", "浅色"), themeOption("dark", "深色"), themeOption("system", "跟随系统"));
+    var logout = document.createElement("button");
+    logout.type = "button";
+    logout.className = "account-menu-item danger";
+    logout.setAttribute("role", "menuitem");
+    logout.textContent = "退出登录";
+    logout.addEventListener("click", function () {
+      if (logout.disabled) return;
+      logout.disabled = true;
+      var common = window.HiveCommon;
+      if (!common || typeof common.logout !== "function") {
+        location.assign("/login.html");
+        return;
+      }
+      common.logout().catch(function () {
+        logout.disabled = false;
+        logout.textContent = "退出失败，请重试";
+      });
+    });
+    menu.append(heading, personal, system, label, group, logout);
+    document.body.append(menu);
+    anchor.setAttribute("aria-expanded", "true");
+    var state = { el: menu, anchor: anchor };
+    state.onClose = function () { closeAccountMenu(false); };
+    state.onPlace = function () { placeAccountMenu(); };
+    state.onDocDown = function (event) {
+      var target = event.target;
+      if (!(target instanceof Element)) return;
+      if (menu.contains(target) || anchor.contains(target)) return;
+      closeAccountMenu(false);
+    };
+    state.onKey = function (event) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeAccountMenu(true);
+    };
+    accountMenu = state;
+    document.addEventListener("mousedown", state.onDocDown, true);
+    document.addEventListener("keydown", state.onKey, true);
+    window.addEventListener("resize", state.onPlace);
+    document.addEventListener("scroll", state.onClose, true);
+    applyTheme(document.documentElement.getAttribute("data-theme") || "light", false);
+    placeAccountMenu();
+    if (menu.focus) menu.focus({ preventScroll: true });
+  }
+
+  function bindAccountMenu() {
+    document.querySelectorAll(".account-logout").forEach(function (node) { node.remove(); });
+    var anchor = document.querySelector(".account-btn");
+    if (!anchor || anchor.dataset.menuBound === "1") return;
+    anchor.dataset.menuBound = "1";
+    if (anchor.tagName !== "BUTTON") {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = anchor.className;
+      button.innerHTML = anchor.innerHTML;
+      button.dataset.menuBound = "1";
+      anchor.replaceWith(button);
+      anchor = button;
+    }
+    anchor.setAttribute("aria-haspopup", "menu");
+    anchor.setAttribute("aria-expanded", "false");
+    anchor.setAttribute("aria-label", "个人信息");
+    anchor.addEventListener("click", function (event) {
+      event.preventDefault();
+      openAccountMenu(anchor);
     });
   }
 
@@ -445,8 +758,9 @@
     var nameEl = document.querySelector(".account-name");
     var avatar = document.querySelector(".account-avatar");
     var accountBtn = document.querySelector(".account-btn");
-    var action = document.querySelector(".account-logout");
+    var menuName = document.querySelector(".account-menu-name");
     if (nameEl) nameEl.textContent = username;
+    if (menuName) menuName.textContent = username;
     if (avatar) {
       var common = window.HiveCommon;
       if (me && common && typeof common.paintAccountAvatar === "function") {
@@ -456,32 +770,10 @@
       }
     }
     if (accountBtn) {
-      var title = username + " · 设置";
-      accountBtn.title = title;
-      accountBtn.setAttribute("aria-label", title);
+      accountBtn.title = username;
+      accountBtn.setAttribute("aria-label", "个人信息");
     }
-    if (!action || action.tagName === "BUTTON") return;
-    var button = document.createElement("button");
-    button.type = "button";
-    button.className = "account-logout ghost";
-    button.title = "退出登录";
-    button.setAttribute("aria-label", "退出登录");
-    var icon = action.querySelector("svg");
-    if (icon) button.append(icon.cloneNode(true));
-    button.addEventListener("click", function () {
-      if (button.disabled) return;
-      button.disabled = true;
-      var common = window.HiveCommon;
-      if (!common || typeof common.logout !== "function") {
-        location.assign("/login.html");
-        return;
-      }
-      common.logout().catch(function () {
-        button.disabled = false;
-        button.title = "退出失败，请重试";
-      });
-    });
-    action.replaceWith(button);
+    document.querySelectorAll(".account-logout").forEach(function (node) { node.remove(); });
   }
 
   function paintAccount() {
@@ -514,5 +806,7 @@
   loadSidebarAgents();
   bindDrawer();
   bindTheme();
+  bindAccountMenu();
+  bindPrimaryTabs();
   paintAccount();
 })();

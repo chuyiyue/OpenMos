@@ -963,7 +963,7 @@ article.node-card .card-meta {
 }
 
 /* 外部指引子层（vault-guide.js）：子页签沿 page-tabs 视觉，手机端等分全宽 */
-.guide-subtabs { margin-bottom: 16px; }
+.guide-subtabs { margin-top: 0; margin-bottom: 8px; }
 .guide-tab { flex: 0 0 auto; min-height: 34px; appearance: none; background: transparent; border: 0; border-radius: calc(var(--r-md) - 3px); color: var(--text-2); font: inherit; padding: 6px 16px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .guide-tab:active { transform: none; background: var(--surface-hover); }
 .guide-tab:focus { outline: none; box-shadow: none; }
