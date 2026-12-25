@@ -54,6 +54,10 @@
     cronInterval: 6,
     savedCronInterval: 6,
     savedPinLimit: 5,
+    tokensCiUserInput: "chuyiyue",
+    savedTokensCiUser: "chuyiyue",
+    cronTaskHours: {},
+    savedCronTaskHours: {},
     featuresError: "",
     backup: null,
     backupError: "",
@@ -98,6 +102,15 @@
     { hours: 6, label: "每 6 小时" },
     { hours: 12, label: "每 12 小时" },
     { hours: 24, label: "每天" },
+  ];
+
+  var CRON_TASKS = [
+    ["snapshots", "MCP 快照刷新"],
+    ["mirrors", "旧日历镜像同步"],
+    ["agenda", "日程聚合与提醒"],
+    ["connections", "连接同步与保活"],
+    ["backup", "自动备份"],
+    ["memory", "记忆后台整理"],
   ];
 
   function cronIntervalLabel(hours) {
@@ -674,7 +687,11 @@
     if (state.featuresPending) return false;
     // 按文本比对：非法或空值也算「有改动」，这样保存按钮可点、提交时给出校验提示
     var raw = String(state.pinLimitInput).trim();
-    return state.cronInterval !== state.savedCronInterval || raw !== String(state.savedPinLimit);
+    if (state.cronInterval !== state.savedCronInterval || raw !== String(state.savedPinLimit)) return true;
+    if (String(state.tokensCiUserInput).trim() !== state.savedTokensCiUser) return true;
+    return CRON_TASKS.some(function (task) {
+      return Number(state.cronTaskHours[task[0]] ?? -1) !== Number(state.savedCronTaskHours[task[0]] ?? -1);
+    });
   }
 
   function paintFeatureState() {
@@ -712,7 +729,7 @@
       '<form id="features-form" class="stack" novalidate>' +
       '<div class="feature-cols">' +
       '<div class="stack feature-item"><h3>定时任务频率</h3>' +
-      '<p class="subtle">系统每小时检查一次，未到间隔不执行</p>' +
+      '<p class="subtle">全局默认值兼总开关，系统每小时检查一次，未到间隔不执行</p>' +
       cronSegment() +
       "</div>" +
       '<div class="stack feature-item"><h3>侧边栏自动展示上限</h3>' +
@@ -722,6 +739,25 @@
       '" /></label>' +
       "</div>" +
       "</div>" +
+      '<div class="stack feature-item"><h3>逐任务间隔</h3>' +
+      '<p class="subtle">上面的频率是默认值兼总开关，关闭后全部停；每项可单独改。仓库复检每天一次、MiSub 按连接各自设置，不在这里</p>' +
+      '<div class="cron-task-rows">' +
+      CRON_TASKS.map(function (task) {
+        var value = Number(state.cronTaskHours[task[0]] ?? -1);
+        var options = [{ hours: -1, label: "跟随全局" }].concat(CRON_INTERVAL_OPTIONS);
+        return '<div class="cron-task-row"><span>' + C.escapeHtml(task[1]) + "</span>" +
+          '<select data-cron-task="' + task[0] + '" aria-label="' + C.escapeHtml(task[1]) + '间隔">' +
+          options.map(function (option) {
+            return '<option value="' + option.hours + '"' + (value === option.hours ? " selected" : "") + ">" +
+              C.escapeHtml(option.label) + "</option>";
+          }).join("") + "</select></div>";
+      }).join("") +
+      "</div></div>" +
+      '<div class="stack feature-item"><h3>模型用量账号</h3>' +
+      '<p class="subtle">tokens.ci 上的用户名，用量统计按这个账号拉取</p>' +
+      '<label>账号<input data-field="tokensCiUserInput" name="tokensCiUserInput" type="text" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" value="' +
+      C.escapeHtml(state.tokensCiUserInput) +
+      '" /></label></div>' +
       fieldError("features-error", state.featuresError, "callout danger") +
       '<div class="row-actions"><button type="submit"' +
       (!dirty || state.busy ? " disabled" : "") +
@@ -755,11 +791,21 @@
       render();
       return;
     }
+    var tokensUser = String(fieldValue("tokensCiUserInput")).trim();
+    state.tokensCiUserInput = tokensUser;
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(tokensUser)) {
+      state.featuresError = "模型用量账号只能包含字母、数字、点、下划线和连字符";
+      state.focus = '[data-field="tokensCiUserInput"]';
+      render();
+      return;
+    }
     state.busy = true;
     render();
     C.api("PATCH", "/api/settings", {
       sidebar_pin_limit: limit,
       cron_interval_hours: state.cronInterval,
+      tokens_ci_user: tokensUser,
+      cron_task_hours: state.cronTaskHours,
     }).then(function (result) {
       state.busy = false;
       if (loggedOut(result)) return;
@@ -772,6 +818,14 @@
       state.pinLimitInput = String(saved.sidebar_pin_limit);
       state.savedCronInterval = Number(saved.cron_interval_hours);
       state.cronInterval = state.savedCronInterval;
+      if (saved.tokens_ci_user) {
+        state.savedTokensCiUser = String(saved.tokens_ci_user);
+        state.tokensCiUserInput = state.savedTokensCiUser;
+      }
+      if (saved.cron_task_hours) {
+        state.savedCronTaskHours = Object.assign({}, saved.cron_task_hours);
+        state.cronTaskHours = Object.assign({}, saved.cron_task_hours);
+      }
       state.featuresError = "";
       render();
       // 系统信息里的「定时任务」行按新间隔重算，否则刚存完还显示旧频率
@@ -1829,6 +1883,13 @@
     page.addEventListener("click", onClick);
     page.addEventListener("submit", onSubmit);
     page.addEventListener("change", onAvatarFileChange);
+    page.addEventListener("change", function (event) {
+      var taskSelect = event.target.closest ? event.target.closest("[data-cron-task]") : null;
+      if (taskSelect) {
+        state.cronTaskHours[taskSelect.getAttribute("data-cron-task")] = Number(taskSelect.value);
+        paintFeatureState();
+      }
+    });
     page.addEventListener("change", function (event) { if (event.target.matches("[data-repo-select]")) { state.repoSelected = event.target.value; var bind = event.target.closest("#repo-storage-panel").querySelector('[data-action="repo-bind"]'); if (bind) bind.disabled = !state.repoSelected || state.repoBusy; } });
   }
 
@@ -1849,7 +1910,7 @@
     }
     if (field === "totpCode" || field === "totpPassword") clearNote("totp-error", "totpError");
     if (field === "bindPassword") clearNote("github-error", "githubError");
-    if (field === "pinLimitInput") {
+    if (field === "pinLimitInput" || field === "tokensCiUserInput") {
       clearNote("features-error", "featuresError");
       paintFeatureState();
     }
@@ -2628,6 +2689,14 @@
         state.pinLimitInput = String(savedSettings.sidebar_pin_limit);
         state.savedCronInterval = Number(savedSettings.cron_interval_hours);
         state.cronInterval = state.savedCronInterval;
+        if (savedSettings.tokens_ci_user) {
+          state.savedTokensCiUser = String(savedSettings.tokens_ci_user);
+          state.tokensCiUserInput = state.savedTokensCiUser;
+        }
+        if (savedSettings.cron_task_hours) {
+          state.savedCronTaskHours = Object.assign({}, savedSettings.cron_task_hours);
+          state.cronTaskHours = Object.assign({}, savedSettings.cron_task_hours);
+        }
       }
       // 功能设置读不到不拦整页：面板回退到默认值，而保存按钮只有在真改过
       // （与默认值不同）时才会亮，不会把默认值误写回去。

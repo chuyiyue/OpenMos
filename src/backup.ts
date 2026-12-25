@@ -23,7 +23,7 @@ import {
 import type { WebdavConfig } from "./backup-webdav";
 import { zipStore } from "./backup-zip";
 import { logOp } from "./oplog";
-import { cronIntervalMs, getCronIntervalHours } from "./settings";
+import { cronIntervalMs, getEffectiveCronTaskHours } from "./settings";
 import { vaultKeyOf } from "./crypto";
 
 export type TargetId = "github" | "webdav";
@@ -544,16 +544,17 @@ export async function writeBackupSchedule(db: D1Database, body: Record<string, u
   return readBackupSchedule(db);
 }
 
-// 门控：上次成功时间 + 功能设置里的定时任务频率（默认 6 小时）到期才跑。
+// 门控：上次成功时间 + 自动备份自己的间隔（缺省跟随全局，默认 6 小时）到期才跑。
+// 间隔为 0（该项关闭或全局总开关关闭）时永不到期。
 export async function backupDue(
   db: D1Database,
   schedule: BackupSchedule,
   now: number,
 ): Promise<{ due: boolean; interval_hours: number; elapsed_ms: number | null }> {
-  const hours = await getCronIntervalHours(db);
+  const hours = await getEffectiveCronTaskHours(db, "backup");
   const last = schedule.last_success_at;
   const elapsed = last === null ? null : now - last;
-  const due = last === null || elapsed === null || elapsed >= cronIntervalMs(hours);
+  const due = hours > 0 && (last === null || elapsed === null || elapsed >= cronIntervalMs(hours));
   return { due, interval_hours: hours, elapsed_ms: elapsed };
 }
 

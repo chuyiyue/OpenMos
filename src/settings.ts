@@ -22,8 +22,29 @@ export const SIDEBAR_PIN_LIMIT_MAX = 20;
 export const CRON_INTERVAL_HOURS_DEFAULT = 6;
 export const CRON_INTERVAL_OPTIONS = [0, 1, 3, 6, 12, 24] as const;
 
+// tokens.ci 用量账号：系统设置里可填，缺省 chuyiyue。不按管理员 GitHub
+// 用户名推导，也不写死在用量代码里。
+export const TOKENS_CI_USER_DEFAULT = "chuyiyue";
+export const TOKENS_CI_USER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+// 定时任务逐项间隔。全局 cron_interval_hours 是默认值兼总开关（0 = 全停）；
+// 每项可单独设 -1 跟随全局，或 0 关闭该项，或具体小时数。
+export const CRON_TASKS = [
+  { key: "snapshots", label: "MCP 快照刷新" },
+  { key: "mirrors", label: "旧日历镜像同步" },
+  { key: "agenda", label: "日程聚合与提醒" },
+  { key: "connections", label: "连接同步与保活" },
+  { key: "backup", label: "自动备份" },
+  { key: "memory", label: "记忆后台整理" },
+] as const;
+export type CronTaskKey = (typeof CRON_TASKS)[number]["key"];
+export const CRON_TASK_FOLLOW = -1;
+
 const SIDEBAR_PIN_LIMIT_KEY = "sidebar_pin_limit";
 const CRON_INTERVAL_HOURS_KEY = "cron_interval_hours";
+const TOKENS_CI_USER_KEY = "tokens_ci_user";
+const cronTaskIntervalKey = (key: CronTaskKey) => `cron_task_${key}_hours`;
+const cronTaskLastRunKey = (key: CronTaskKey) => `cron_task_${key}_last_run_at`;
 export const CRON_LAST_RUN_KEY = "cron_last_run_at";
 function toInteger(value: unknown): number | null {
   if (typeof value === "number") return Number.isInteger(value) ? value : null;
@@ -114,15 +135,100 @@ export async function setCronIntervalHours(db: D1Database, value: unknown): Prom
   return hours;
 }
 
+export function normalizeTokensCiUser(value: unknown): string {
+  const raw = typeof value === "string" ? value.trim() : "";
+  return raw && TOKENS_CI_USER_PATTERN.test(raw) ? raw : TOKENS_CI_USER_DEFAULT;
+}
+
+export function isTokensCiUser(value: unknown): boolean {
+  return typeof value === "string" && TOKENS_CI_USER_PATTERN.test(value.trim());
+}
+
+export async function getTokensCiUser(db: D1Database): Promise<string> {
+  return normalizeTokensCiUser(await readMetaValue(db, TOKENS_CI_USER_KEY));
+}
+
+export async function setTokensCiUser(db: D1Database, value: unknown): Promise<string> {
+  const user = normalizeTokensCiUser(value);
+  await writeMetaValue(db, TOKENS_CI_USER_KEY, user);
+  return user;
+}
+
+// -1 跟随全局；其余须是全局同款选项（含 0 关闭该项）。
+export function normalizeCronTaskInterval(value: unknown): number {
+  const parsed = toInteger(value);
+  if (parsed === CRON_TASK_FOLLOW) return CRON_TASK_FOLLOW;
+  if (parsed === null || !(CRON_INTERVAL_OPTIONS as readonly number[]).includes(parsed)) {
+    return CRON_TASK_FOLLOW;
+  }
+  return parsed;
+}
+
+export function isCronTaskInterval(value: unknown): boolean {
+  const parsed = toInteger(value);
+  return parsed === CRON_TASK_FOLLOW ||
+    (parsed !== null && (CRON_INTERVAL_OPTIONS as readonly number[]).includes(parsed));
+}
+
+export async function getCronTaskIntervals(db: D1Database): Promise<Record<CronTaskKey, number>> {
+  const out = {} as Record<CronTaskKey, number>;
+  for (const task of CRON_TASKS) {
+    out[task.key] = normalizeCronTaskInterval(await readMetaValue(db, cronTaskIntervalKey(task.key)));
+  }
+  return out;
+}
+
+export async function setCronTaskInterval(db: D1Database, key: CronTaskKey, value: unknown): Promise<number> {
+  const hours = normalizeCronTaskInterval(value);
+  await writeMetaValue(db, cronTaskIntervalKey(key), String(hours));
+  return hours;
+}
+
+// 单项有效间隔：全局 0 是总开关全停；跟随取全局；否则取该项自己的。
+export function effectiveCronTaskHours(globalHours: number, taskHours: number): number {
+  if (globalHours <= 0) return 0;
+  return taskHours === CRON_TASK_FOLLOW ? globalHours : taskHours;
+}
+
+export async function getEffectiveCronTaskHours(db: D1Database, key: CronTaskKey): Promise<number> {
+  const globalHours = await getCronIntervalHours(db);
+  const taskHours = normalizeCronTaskInterval(await readMetaValue(db, cronTaskIntervalKey(key)));
+  return effectiveCronTaskHours(globalHours, taskHours);
+}
+
+export async function cronTaskDue(db: D1Database, key: CronTaskKey, now: number): Promise<boolean> {
+  const globalHours = await getCronIntervalHours(db);
+  const taskHours = normalizeCronTaskInterval(await readMetaValue(db, cronTaskIntervalKey(key)));
+  const hours = effectiveCronTaskHours(globalHours, taskHours);
+  if (hours <= 0) return false;
+  const raw = await readMetaValue(db, cronTaskLastRunKey(key));
+  const last = raw === null ? null : Number(raw);
+  if (last === null || !Number.isFinite(last) || last <= 0) {
+    // 首次：回退全局上次运行时间，避免升级后六项同时齐发一轮。
+    const globalLast = await readCronLastRun(db);
+    if (globalLast === null) return true;
+    return now - globalLast >= cronIntervalMs(hours);
+  }
+  return now - last >= cronIntervalMs(hours);
+}
+
+export async function recordCronTaskRun(db: D1Database, key: CronTaskKey, now: number): Promise<void> {
+  await writeMetaValue(db, cronTaskLastRunKey(key), String(now));
+}
+
 export interface SystemSettings {
   sidebar_pin_limit: number;
   cron_interval_hours: number;
+  tokens_ci_user: string;
+  cron_task_hours: Record<CronTaskKey, number>;
 }
 
 export async function readSystemSettings(db: D1Database): Promise<SystemSettings> {
   return {
     sidebar_pin_limit: await getSidebarPinLimit(db),
     cron_interval_hours: await getCronIntervalHours(db),
+    tokens_ci_user: await getTokensCiUser(db),
+    cron_task_hours: await getCronTaskIntervals(db),
   };
 }
 
@@ -145,10 +251,3 @@ export async function readCronState(db: D1Database): Promise<CronState> {
   };
 }
 
-// First run (no stamp) counts as due, so a fresh deployment sweeps right away.
-export async function cronSweepDue(db: D1Database, now: number): Promise<boolean> {
-  const state = await readCronState(db);
-  if (state.interval_hours <= 0) return false;
-  if (state.last_run_at === null) return true;
-  return now - state.last_run_at >= cronIntervalMs(state.interval_hours);
-}

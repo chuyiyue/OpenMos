@@ -30,7 +30,7 @@ import {
   writeBackupSchedule,
 } from "./backup";
 import type { BackupRunResult, TargetId } from "./backup";
-import { cronIntervalMs, getCronIntervalHours } from "./settings";
+import { cronIntervalMs, getEffectiveCronTaskHours } from "./settings";
 import { logOp, panelActor } from "./oplog";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -76,7 +76,7 @@ async function readState(env: Env): Promise<Response> {
     const [targets, schedule, intervalHours] = await Promise.all([
       readPublicTargets(env.DB),
       readBackupSchedule(env.DB),
-      getCronIntervalHours(env.DB),
+      getEffectiveCronTaskHours(env.DB, "backup"),
     ]);
     const gate = await backupDue(env.DB, schedule, Date.now());
     return json({
@@ -120,7 +120,7 @@ async function updateSettings(request: Request, env: Env): Promise<Response> {
         text: changes.join("，"),
       });
     }
-    const intervalHours = await getCronIntervalHours(env.DB);
+    const intervalHours = await getEffectiveCronTaskHours(env.DB, "backup");
     return json({
       ok: true,
       schedule: saved,

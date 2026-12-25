@@ -746,14 +746,28 @@ const SEED = {
   }),
   "/api/vault/gateway-usage": () => ({
     ok: true,
-    username: "royechuyi",
-    stats: { requests: 184320, tokens_in: 12800000, tokens_out: 3200000, cost: 42.5 },
-    daily: Array.from({ length: 14 }, (_, i) => ({ date: "2026-12-" + String(i + 10).padStart(2, "0"), requests: 8000 + i * 640 })),
-    models: [
-      { model: "claude-sonnet-4.5-with-an-extremely-long-identifier-for-testing", requests: 120000, tokens: 9400000 },
-      { model: "gpt-5.1-mini", requests: 42000, tokens: 1800000 },
-      { model: "mistral-large-3", requests: 12320, tokens: 900000 },
-    ],
+    username: "chuyiyue",
+    period: "all",
+    fetched_at: new Date(NOW).toISOString(),
+    stats: { stale: false, data: {
+      dateRange: { start: "2026-11-18", end: "2026-12-25" },
+      updatedAt: new Date(NOW).toISOString(),
+      stats: { totalTokens: 3477974969, totalCost: 1023.1344, inputTokens: 88513233,
+        outputTokens: 41200000, cacheReadTokens: 3200000000, cacheWriteTokens: 120000000,
+        reasoningTokens: 28000000, activeDays: 37 },
+    } },
+    daily: { stale: false, data: { dateRange: null, updatedAt: null,
+      rows: Array.from({ length: 21 }, (_, i) => ({
+        label: "2026-12-" + String(i + 5).padStart(2, "0"),
+        tokens: 40000000 + ((i * 37) % 9) * 18000000, cost: 12 + i,
+      })) } },
+    models: { stale: false, data: { dateRange: null, updatedAt: null, rows: [
+      { label: "claude-sonnet-4.5", tokens: 1800000000, cost: 520.5 },
+      { label: "gpt-5.1", tokens: 900000000, cost: 310.25 },
+      { label: "mistral-large-3", tokens: 420000000, cost: 98.4 },
+      { label: "glm-5.3", tokens: 210000000, cost: 41.2 },
+      { label: "deepseek-v4-flash", tokens: 90000000, cost: 12.8 },
+    ] } },
   }),
   "/api/vault/totp": () => ({
     ok: true,
@@ -804,7 +818,7 @@ const SEED = {
   }),
   "/api/settings": () => ({
     ok: true,
-    settings: { cron_interval_hours: 6, sidebar_pin_limit: 8 },
+    settings: { cron_interval_hours: 6, sidebar_pin_limit: 8, tokens_ci_user: "chuyiyue", cron_task_hours: { snapshots: -1, mirrors: 12, agenda: 1, connections: -1, backup: 24, memory: 0 } },
   }),
   "/api/backup": () => ({
     ok: true,
@@ -981,6 +995,7 @@ const PAGES = [
   { name: "vault-totp", path: "/vault.html#totp" },
   { name: "gateway", path: "/gateway.html" },
   { name: "settings", path: "/settings.html" },
+  { name: "settings-features", path: "/settings.html#features-panel" },
   { name: "tasks-calendar", path: "/tasks-calendar.html" },
   { name: "tasks-tab", path: "/tasks-calendar.html#tasks" },
   { name: "calendar-tab", path: "/tasks-calendar.html#calendar" },

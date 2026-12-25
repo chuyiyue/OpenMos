@@ -8,16 +8,17 @@
 // （只有缓存过期后的下一次面板请求会再拉一次）。拉不到就给上次数据并标
 // stale，或者给空态；绝不编造数字。
 //
-// 账号名走 Worker 变量 TOKENS_CI_USER 覆盖，缺省 chuyiyue——
-// 与 ADMIN_USERNAME 同一写法，面板之外不需要改动代码。
+// 账号名在系统设置（功能设置）里填，缺省 chuyiyue；不按管理员
+// GitHub 用户名推导。手动刷新带 refresh=1 绕过 60 秒缓存，但服务端
+// 两次真拉取至少间隔 10 秒，防连点打爆 tokens.ci。
 
 import { readBoundedBytes } from "./agenda/http";
 import type { Env } from "./env";
 import { json, methodNotAllowed } from "./http";
+import { getTokensCiUser } from "./settings";
 
-const DEFAULT_USERNAME = "chuyiyue";
-const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const CACHE_MS = 60_000;
+const FORCE_MIN_GAP_MS = 10_000;
 const TIMEOUT_MS = 4_000;
 const MAX_RESPONSE_BYTES = 256 * 1024;
 // 周期只有三种，每种的三个小节各一条缓存；上限防键泄漏时无界增长。
@@ -34,7 +35,7 @@ type Snapshot = {
   rows?: { label: string; tokens: number; cost: number }[];
 };
 type Result = { data: Snapshot | null; stale: boolean };
-type CacheEntry = Result & { expiresAt: number; pending?: Promise<Result> };
+type CacheEntry = Result & { expiresAt: number; lastFetchAt: number; pending?: Promise<Result> };
 const cache = new Map<string, CacheEntry>();
 
 function record(value: unknown): Record<string, unknown> {
@@ -74,6 +75,7 @@ function parseUsage(payload: unknown, section: Section): Snapshot {
 
 async function refresh(url: string, section: Section, entry: CacheEntry): Promise<Result> {
   entry.expiresAt = Date.now() + CACHE_MS;
+  entry.lastFetchAt = Date.now();
   try {
     const response = await fetch(url, {
       headers: { accept: "application/json" },
@@ -114,16 +116,19 @@ function sectionUrl(base: string, section: Section, period: Period): string {
   return period === "all" ? base : base + "/stats?period=" + period;
 }
 
-async function snapshot(base: string, section: Section, period: Period): Promise<Result> {
+async function snapshot(base: string, section: Section, period: Period, force = false): Promise<Result> {
   const url = sectionUrl(base, section, period);
   let entry = cache.get(url);
   if (!entry) {
     if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
-    entry = { data: null, stale: false, expiresAt: 0 };
+    entry = { data: null, stale: false, expiresAt: 0, lastFetchAt: 0 };
     cache.set(url, entry);
   }
   if (entry.pending) return entry.pending;
-  if (Date.now() < entry.expiresAt) return { data: entry.data, stale: entry.stale };
+  const now = Date.now();
+  const fresh = now < entry.expiresAt;
+  const forceAllowed = force && now - entry.lastFetchAt >= FORCE_MIN_GAP_MS;
+  if (fresh && !forceAllowed) return { data: entry.data, stale: entry.stale };
   const pending = refresh(url, section, entry);
   entry.pending = pending;
   try {
@@ -144,23 +149,20 @@ export function expireUsageCacheForTests(): void {
   for (const entry of cache.values()) entry.expiresAt = 0;
 }
 
-function usageUsername(env: Env): string {
-  const raw = typeof env.TOKENS_CI_USER === "string" ? env.TOKENS_CI_USER.trim() : "";
-  return raw && USERNAME_PATTERN.test(raw) ? raw : DEFAULT_USERNAME;
-}
-
 export async function handleGatewayUsage(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() !== "GET") return methodNotAllowed("GET");
-  const period = new URL(request.url).searchParams.get("period") ?? "all";
+  const params = new URL(request.url).searchParams;
+  const period = params.get("period") ?? "all";
   if (period !== "week" && period !== "month" && period !== "all") {
     return json({ ok: false, error: "用量周期不正确" }, 400);
   }
-  const username = usageUsername(env);
+  const force = params.get("refresh") === "1";
+  const username = await getTokensCiUser(env.DB);
   const base = "https://tokens.ci/api/v1/users/" + encodeURIComponent(username);
   const [stats, daily, models] = await Promise.all([
-    snapshot(base, "stats", period),
-    snapshot(base, "daily", period),
-    snapshot(base, "models", period),
+    snapshot(base, "stats", period, force),
+    snapshot(base, "daily", period, force),
+    snapshot(base, "models", period, force),
   ]);
-  return json({ ok: true, username, period, stats, daily, models });
+  return json({ ok: true, username, period, stats, daily, models, fetched_at: new Date().toISOString() });
 }

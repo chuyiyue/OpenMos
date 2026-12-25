@@ -1426,3 +1426,35 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
    的复制行整段展示。 */
 .mcp-project-card .record-info { min-width: 0; }
 .mcp-project-card .mono { overflow-wrap: anywhere; }
+
+/* 模型用量：构成条 / 每日柱状 / 模型排行，颜色只用既有 token */
+.usage-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; }
+.usage-toolbar .subtle { margin: 0 0 10px; }
+.usage-block h3 { margin: 0 0 10px; }
+.usage-bar { display: flex; height: 18px; border-radius: 9px; overflow: hidden; background: var(--surface-muted, var(--accent-soft)); }
+.usage-seg { display: block; height: 100%; min-width: 2px; }
+.usage-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 6px 20px; margin-top: 10px; }
+.usage-legend-row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+.usage-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.usage-legend-label { color: var(--text-2); }
+.usage-legend-value { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
+.usage-legend-pct { color: var(--text-3); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+.usage-chart { display: flex; align-items: stretch; gap: 3px; height: 140px; }
+.usage-col { flex: 1 1 0; display: flex; align-items: end; min-width: 0; }
+.usage-col-fill { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--accent); opacity: .82; }
+.usage-col:hover .usage-col-fill { opacity: 1; }
+.usage-chart-axis { display: flex; justify-content: space-between; margin-top: 6px; color: var(--text-3); font-size: var(--fs-sm); }
+.usage-rank { display: grid; gap: 8px; }
+.usage-rank-row { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto; align-items: center; gap: 12px; font-size: var(--fs-sm); }
+.usage-rank-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usage-rank-track { height: 12px; border-radius: 6px; background: var(--accent-soft); overflow: hidden; }
+.usage-rank-fill { display: block; height: 100%; border-radius: 6px; background: var(--accent); }
+.usage-rank-value { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+@media (max-width: 640px) {
+  .usage-rank-row { grid-template-columns: minmax(0, 130px) minmax(0, 1fr) auto; gap: 8px; }
+  .usage-chart { height: 110px; gap: 2px; }
+}
+/* 功能设置逐任务间隔行 */
+.cron-task-rows { display: grid; gap: 8px; }
+.cron-task-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.cron-task-row select { flex: none; }

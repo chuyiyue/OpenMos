@@ -43,7 +43,6 @@ export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
   memory_get: { domain: "memory", op: "read" },
   soul_list: { domain: "soul", op: "read" },
   soul_get: { domain: "soul", op: "read" },
-  soul_diff: { domain: "soul", op: "read" },
   logs_list: { agentOnly: true },
   tasks_list: { domain: "tasks", op: "read" },
   calendar_list_calendars: { domain: "calendar", op: "read" },
@@ -105,12 +104,6 @@ export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
   memory_delete: { domain: "memory", op: "write" },
   soul_update: { domain: "soul", op: "write" },
   soul_patch: { domain: "soul", op: "write" },
-  tasks_create: { domain: "tasks", op: "write" },
-  tasks_update: { domain: "tasks", op: "write" },
-  tasks_complete: { domain: "tasks", op: "write" },
-  calendar_create_event: { domain: "calendar", op: "write" },
-  calendar_update_event: { domain: "calendar", op: "write" },
-  calendar_delete_event: { domain: "calendar", op: "write" },
   machines_report: { domain: "machines", op: "write" },
   machines_create: { domain: "machines", op: "write" },
   machines_update: { domain: "machines", op: "write" },
@@ -211,7 +204,7 @@ export function toolAccessError(
   const requested = args.agent_name;
   const targetsOther =
     typeof requested === "string" && requested.trim() !== "" && requested.trim() !== agentName;
-  if ((name === "soul_get" || name === "soul_diff") && targetsOther) {
+  if (name === "soul_get" && targetsOther) {
     if (!hasAdvanced(perms, "soul_other", "read")) {
       return "只能读自己的 Soul；要读其他 Agent 的 Soul，需要「操作其他 Soul」的读取权限";
     }

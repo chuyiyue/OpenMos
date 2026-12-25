@@ -9,7 +9,7 @@
 //   · 缓存：同一 URL 60 秒内只出站一次；并发请求共用同一个 pending
 //   · 失败降级：拿到过数据后失败 → stale=true 且保留上次数据；从没拿到 → data=null
 //   · 出站纪律：4 秒超时 AbortSignal、redirect:error、响应上限、非 200 不解析
-//   · 账号名：TOKENS_CI_USER 覆盖；非法值回退 chuyiyue
+//   · 账号名：系统设置 tokens_ci_user；非法值回退 chuyiyue
 //   · 周期参数校验：非法 period 400
 //   · 网关公开视图只带 has_key，不带任何密钥片段
 //
@@ -120,8 +120,25 @@ function routePlans(plans) {
   };
 }
 
-function get(path, env = {}) {
-  return usage.handleGatewayUsage(new Request("https://panel.test" + path), env);
+function fakeDb(meta = {}) {
+  return {
+    prepare(sql) {
+      return {
+        bind(key) {
+          return {
+            async first() {
+              return Object.prototype.hasOwnProperty.call(meta, key) ? { value: meta[key] } : null;
+            },
+            async run() { return {}; },
+          };
+        },
+      };
+    },
+  };
+}
+
+function get(path, meta = {}) {
+  return usage.handleGatewayUsage(new Request("https://panel.test" + path), { DB: fakeDb(meta) });
 }
 
 // ---- 1. 解析与周期映射 -----------------------------------------------------
@@ -352,9 +369,9 @@ function get(path, env = {}) {
     ["/models", okJson(MODELS)],
     ["", okJson(STATS)],
   ]);
-  const res = await get("/api/vault/gateway-usage?period=all", { TOKENS_CI_USER: "someone-else" });
+  const res = await get("/api/vault/gateway-usage?period=all", { tokens_ci_user: "someone-else" });
   const body = await res.json();
-  eq("TOKENS_CI_USER 生效", body.username, "someone-else");
+  eq("系统设置账号生效", body.username, "someone-else");
   eq("出站路径用配置的账号", calls.some((c) => c.url.includes("/users/someone-else")), true);
 }
 
@@ -365,7 +382,7 @@ function get(path, env = {}) {
     ["/models", okJson(MODELS)],
     ["", okJson(STATS)],
   ]);
-  const res = await get("/api/vault/gateway-usage?period=all", { TOKENS_CI_USER: "../evil path" });
+  const res = await get("/api/vault/gateway-usage?period=all", { tokens_ci_user: "../evil path" });
   const body = await res.json();
   eq("非法账号名回退默认", body.username, "chuyiyue");
   eq("非法账号名不进 URL", calls.every((c) => !c.url.includes("evil")), true);

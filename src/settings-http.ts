@@ -12,14 +12,20 @@ import type { Env } from "./env";
 import { logOp, panelActor } from "./oplog";
 import {
   CRON_INTERVAL_OPTIONS,
+  CRON_TASKS,
   SIDEBAR_PIN_LIMIT_MAX,
   SIDEBAR_PIN_LIMIT_MIN,
   cronIntervalLabel,
   isCronIntervalOption,
+  isCronTaskInterval,
   isSidebarPinLimit,
+  isTokensCiUser,
   readSystemSettings,
   setCronIntervalHours,
+  setCronTaskInterval,
   setSidebarPinLimit,
+  setTokensCiUser,
+  type CronTaskKey,
 } from "./settings";
 
 const MAX_BODY_BYTES = 8 * 1024;
@@ -56,11 +62,24 @@ async function updateSettings(request: Request, env: Env): Promise<Response> {
     if (parsed.sidebarPinLimit !== undefined) {
       saved.sidebar_pin_limit = await setSidebarPinLimit(env.DB, parsed.sidebarPinLimit);
     }
+    if (parsed.tokensCiUser !== undefined) {
+      saved.tokens_ci_user = await setTokensCiUser(env.DB, parsed.tokensCiUser);
+    }
+    if (parsed.cronTaskHours !== undefined) {
+      for (const task of CRON_TASKS) {
+        const value = parsed.cronTaskHours[task.key];
+        if (value !== undefined) {
+          saved.cron_task_hours[task.key] = await setCronTaskInterval(env.DB, task.key, value);
+        }
+      }
+    }
     const changed: string[] = [];
     if (parsed.cronIntervalHours !== undefined) {
       changed.push(`把定时任务频率改为${cronIntervalLabel(saved.cron_interval_hours)}`);
     }
     if (parsed.sidebarPinLimit !== undefined) changed.push(`把侧边栏自动展示上限改为 ${saved.sidebar_pin_limit}`);
+    if (parsed.tokensCiUser !== undefined) changed.push(`把模型用量账号改为 ${saved.tokens_ci_user}`);
+    if (parsed.cronTaskHours !== undefined) changed.push("修改了定时任务逐项间隔");
     if (changed.length > 0) {
       await logOp(env.DB, {
         actor,
@@ -81,10 +100,20 @@ async function updateSettings(request: Request, env: Env): Promise<Response> {
 // other, but at least one must be present.
 function readSettingsPatch(
   value: unknown,
-): { cronIntervalHours?: number; sidebarPinLimit?: number } | { error: string } {
+): {
+  cronIntervalHours?: number;
+  sidebarPinLimit?: number;
+  tokensCiUser?: string;
+  cronTaskHours?: Partial<Record<CronTaskKey, number>>;
+} | { error: string } {
   if (!value || typeof value !== "object" || Array.isArray(value)) return { error: "请求格式不正确" };
   const record = value as Record<string, unknown>;
-  const result: { cronIntervalHours?: number; sidebarPinLimit?: number } = {};
+  const result: {
+    cronIntervalHours?: number;
+    sidebarPinLimit?: number;
+    tokensCiUser?: string;
+    cronTaskHours?: Partial<Record<CronTaskKey, number>>;
+  } = {};
   let seen = false;
   if (Object.prototype.hasOwnProperty.call(record, "cron_interval_hours")) {
     if (!isCronIntervalOption(record.cron_interval_hours)) {
@@ -98,6 +127,27 @@ function readSettingsPatch(
       return { error: `侧边栏自动展示上限需要 ${SIDEBAR_PIN_LIMIT_MIN} 到 ${SIDEBAR_PIN_LIMIT_MAX} 之间的整数` };
     }
     result.sidebarPinLimit = Number(record.sidebar_pin_limit);
+    seen = true;
+  }
+  if (Object.prototype.hasOwnProperty.call(record, "tokens_ci_user")) {
+    if (!isTokensCiUser(record.tokens_ci_user)) {
+      return { error: "模型用量账号只能包含字母、数字、点、下划线和连字符" };
+    }
+    result.tokensCiUser = String(record.tokens_ci_user).trim();
+    seen = true;
+  }
+  if (Object.prototype.hasOwnProperty.call(record, "cron_task_hours")) {
+    const raw = record.cron_task_hours;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: "定时任务间隔格式不正确" };
+    const hours: Partial<Record<CronTaskKey, number>> = {};
+    for (const task of CRON_TASKS) {
+      if (!Object.prototype.hasOwnProperty.call(raw, task.key)) continue;
+      const value = (raw as Record<string, unknown>)[task.key];
+      if (!isCronTaskInterval(value)) return { error: `「${task.label}」的间隔不正确` };
+      hours[task.key] = Number(value);
+    }
+    if (Object.keys(hours).length === 0) return { error: "没有要保存的定时任务间隔" };
+    result.cronTaskHours = hours;
     seen = true;
   }
   if (!seen) return { error: "没有要保存的设置" };

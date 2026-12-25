@@ -45,7 +45,12 @@
   padding: 0;
 }
 
-.brand-name { font-size: var(--fs-lg); }
+.brand-name {
+  font-family: "Maple Mono Brand", "JetBrains Mono", ui-monospace, monospace;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: 0;
+}
 
 .mark {
   width: 32px;

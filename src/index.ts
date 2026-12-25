@@ -46,7 +46,7 @@ import { handleSettingsRequest } from "./settings-http";
 import { handleMisubRequest } from "./misub-http";
 import { handleBackupRequest } from "./backup-http";
 import { maybeRunScheduledBackup } from "./backup";
-import { cronSweepDue } from "./settings";
+import { cronTaskDue, recordCronTaskRun, type CronTaskKey } from "./settings";
 import { runMisubSweep } from "./misub-store";
 import { handleVaultRequest } from "./vault-http";
 import { handleVaultGuideRequest } from "./vault-guide-http";
@@ -227,7 +227,7 @@ export default {
     // MiSub auto-pull follows each connection's own setting only. An unset
     // interval is off (0): that connection makes no automatic outbound call,
     // not even a list request. Manual refresh and pull-on-save are separate
-    // and are not affected. This call stays outside cronSweepDue because the
+    // and are not affected. This call stays outside the per-task gate because the
     // 功能设置 interval does not decide MiSub; a connection that is off still
     // spends nothing. Budget remains SWEEP_SUBREQUEST_BUDGET per invocation
     // (oldest first).
@@ -236,23 +236,34 @@ export default {
     } catch {
       // Failures are recorded per row; the old node lists stay in D1.
     }
-    try {
-      if (!(await cronSweepDue(env.DB, now))) return;
-    } catch {
-      // Unreadable state means "run": a broken settings row must never stop
-      // the sweep. The sweep still stamps the run below.
-    }
-    try {
-      await refreshActiveSnapshots(env, ctx);
-    } catch {
-      // The next cron retries. A failed sweep must not throw out of the handler.
-    }
-    try {
-      await syncDueMirrors(env.DB, Date.now());
-    } catch {
-      // Mirror sources retry on the next sweep; failures keep the old data.
-    }
-    try {
+    // 逐项间隔（功能设置）：全局频率是默认值兼总开关，每项可单独设
+    // 跟随全局/关闭/具体间隔；到期才跑，跑完（成败都）打自己的时间戳，
+    // 失败等下一间隔，不在同一轮重试。读不到设置时按到期处理，坏行
+    // 不能停掉全部任务。
+    let anyRan = false;
+    const runTask = async (key: CronTaskKey, fn: () => Promise<void>): Promise<void> => {
+      let due = true;
+      try {
+        due = await cronTaskDue(env.DB, key, now);
+      } catch {
+        due = true;
+      }
+      if (!due) return;
+      anyRan = true;
+      try {
+        await fn();
+      } catch {
+        // 单项失败不阻塞其它任务；下一间隔再试。
+      }
+      try {
+        await recordCronTaskRun(env.DB, key, now);
+      } catch {
+        // 时间戳尽力而为，写失败不让 handler 抛错。
+      }
+    };
+    await runTask("snapshots", () => refreshActiveSnapshots(env, ctx));
+    await runTask("mirrors", () => syncDueMirrors(env.DB, Date.now()));
+    await runTask("agenda", async () => {
       // 日程与待办聚合线（P0-A/P0-C）：旧镜像订阅幂等映射为 agenda 账户/集合
       //（只读旧表，不搬迁数据，第一轮聚合同步自行拉全量）；聚合同步走独立
       // 租约与 next_sync_at 节奏，与上面的旧镜像并行到 P0-B/C 切换时下线。
@@ -266,30 +277,24 @@ export default {
         // 同步先重算任务，扫描再发送，天然按新版本执行。
         await sweepDueReminderJobs(env, Date.now());
       }
-    } catch {
-      // 聚合迁移/同步/提醒失败留给下一轮 cron；缓存与任务状态不受影响。
-    }
-    try {
+    });
+    await runTask("connections", async () => {
       await syncAllConnections(env.DB, vaultKeyOf(env), Date.now());
       await runKeepaliveSweep(env.DB, vaultKeyOf(env), Date.now());
-    } catch {
-      // Connection sync and keepalive retry on the next sweep.
-    }
+    });
+    // 自动备份不走 runTask 时间戳：它按上次成功时间 + 自己的间隔判到期
+    // （backupDue），这里每小时只做一次廉价检查，避免双重门控把备份推迟。
     try {
-      // 自动备份：开关打开、已选目标，且距上次成功备份达到功能设置里的
-      // 定时任务间隔时才真正执行。成功会更新 backup_last_success_at，
-      // 失败由 runBackup 写入一条系统日志（模块「设置」）。
       await maybeRunScheduledBackup(env, Date.now());
     } catch {
       // 备份失败不阻塞本轮其它任务；下一次定时任务按门控重试。
     }
-    try {
+    await runTask("memory", async () => {
       // 记忆后台整理：补全 pending 拆分/打标、向量回填（每批 ≤50）、扫提案。
       // 只产出提案，绝不自动落库改动；与其它 sweep 共用这里的频率门控。
       await runMemoryMaintenance(env, Date.now());
-    } catch {
-      // 记忆后台任务单项失败由模块内部吞掉；这里再兜一层，不影响其它 sweep。
-    }
+    });
+    if (!anyRan) return;
     try {
       // Evidence stamp for the settings page: cron status there is read
       // from this marker, never from the declared trigger config. It is also

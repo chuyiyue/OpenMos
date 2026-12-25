@@ -1,3 +1,15 @@
+/* Maple Mono (SIL OFL 1.1, license in /fonts/maple-mono-OFL.txt), subset to
+   the OpenMos wordmark glyphs only (~3 KB). Sidebar brand only; fallback is
+   the bundled JetBrains Mono so the swap period keeps a mono shape. */
+@font-face {
+  font-family: "Maple Mono Brand";
+  src: url("/fonts/maple-mono-brand.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+004D, U+0065, U+006E, U+006F, U+0070, U+0073;
+}
+
 @font-face {
   font-family: "Twemoji Country Flags";
   src: url("/fonts/TwemojiCountryFlags.woff2") format("woff2");
