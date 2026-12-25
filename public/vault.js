@@ -1,4 +1,4 @@
-/* 保险库条目及模型网关。凭据通过受审计的设置面板读取。 */
+/* 保险库条目及模型网关。凭据在本页弹窗里经受审计的 reveal 读取。 */
 (function () {
   var C = window.HiveCommon;
   var activeTab = location.hash === "#gateway" ? "gateway" : location.hash === "#totp" ? "totp" : "vault";
@@ -9,7 +9,9 @@
   var GROUPS = null;
   var GATEWAYS = null;
   var loadErrors = {};
-  // 网关密钥明文缓存：ok 后不再重复 reveal，避免每次重绘都多写一条访问记录。
+  // 网关密钥明文缓存：同一页里同一条网关只 reveal 一次，避免重开弹窗再写一条访问记录。
+  // 替换密钥保存成功后清掉，下次打开再取新值。
+  var gatewayKeyCache = {};
   var usagePeriod = "all";
   var usageResult;
   var usagePending = false;
@@ -506,26 +508,74 @@
     }
   }
 
+  function gatewayKeySlot(id) {
+    var slot = null;
+    document.querySelectorAll("[data-gateway-reveal]").forEach(function (node) {
+      if (node.getAttribute("data-gateway-reveal") === id) slot = node.querySelector("[data-gateway-key-value]");
+    });
+    return slot;
+  }
+
+  function paintGatewayKey(id) {
+    var slot = gatewayKeySlot(id);
+    if (!slot) return;
+    var entry = gatewayKeyCache[id];
+    if (!entry || entry.status === "loading") {
+      slot.innerHTML = '<p class="subtle">正在读取密钥…</p>';
+      return;
+    }
+    if (entry.status === "error") {
+      slot.innerHTML = '<div class="row-actions"><p class="field-error">读取失败</p><button type="button" class="secondary" data-gateway-key-retry="' +
+        C.escapeHtml(id) + '">重试</button></div>';
+      return;
+    }
+    slot.innerHTML = entry.value ? C.copyLine(entry.value, "复制密钥") : '<p class="subtle">未填写密钥</p>';
+  }
+
+  function ensureGatewayKey(id) {
+    var entry = gatewayKeyCache[id];
+    if (entry && (entry.status === "loading" || entry.status === "ok")) {
+      paintGatewayKey(id);
+      return;
+    }
+    gatewayKeyCache[id] = { status: "loading", value: "" };
+    paintGatewayKey(id);
+    C.api("POST", "/api/vault/reveal", { kind: "gateway", id: id }).then(function (result) {
+      var value = result.data && result.data.ok && result.data.reveal ? result.data.reveal.value : null;
+      gatewayKeyCache[id] = typeof value === "string" ? { status: "ok", value: value } : { status: "error", value: "" };
+      paintGatewayKey(id);
+    }).catch(function () {
+      gatewayKeyCache[id] = { status: "error", value: "" };
+      paintGatewayKey(id);
+    });
+  }
+
   function gatewayFields(item) {
     var v = item || { name: "", base_url: "", status: "paused" };
+    var reveal = "";
+    if (item && item.has_key) {
+      reveal =
+        C.credentialNotice() +
+        '<label>密钥<div data-gateway-reveal="' + C.escapeHtml(item.id) + '"><div data-gateway-key-value><p class="subtle">正在读取密钥…</p></div></div></label>';
+    }
+    var keyLabel = item && item.has_key ? "替换密钥" : "密钥";
+    var keyPlaceholder = item && item.has_key ? ' placeholder="留空保留当前密钥"' : "";
     return (
       "<label>名称<input name=\"name\" maxlength=\"60\" value=\"" + C.escapeHtml(v.name) + "\" /></label>" +
       "<label>端点<input name=\"base\" maxlength=\"300\" value=\"" + C.escapeHtml(v.base_url) + "\" /></label>" +
       "<label>状态<select name=\"status\"><option value=\"active\"" + (v.status === "active" ? " selected" : "") +
       ">启用</option><option value=\"paused\"" + (v.status !== "active" ? " selected" : "") + ">暂停</option></select></label>" +
       "<label>分组" + C.groupSelect("group_id", GROUPS || [], v.group_id || "") + "</label>" +
-      "<label>" + (item ? "替换密钥" : "密钥") +
-      "<input name=\"key\" data-secret-input maxlength=\"200\" placeholder=\"" + (item ? "留空保留当前密钥" : "") + "\" /></label>" +
-      // 密钥不再在这个弹窗里展示：完整明文只在设置页的「模型网关密钥」分区，
-      // 这里只负责新建与替换（Roye 2026-12-23 口径）。
-      (item && item.has_key ? '<p class="subtle field-hint">已保存密钥，可在设置页的「模型网关密钥」里查看完整值并复制</p>' : "")
+      reveal +
+      "<label>" + keyLabel +
+      "<input name=\"key\" data-secret-input maxlength=\"200\" autocomplete=\"off\"" + keyPlaceholder + " /></label>"
     );
   }
 
   function openGatewayDialog(item) {
     var editing = !!item;
     var ctrl = C.openFormDialog({
-      title: editing ? "网关设置" : "添加网关",
+      title: editing ? (item.name || "模型网关") : "添加网关",
       bodyHtml: (editing ? C.manageInfoHead({ icon: "gateway", title: item.name, sub: "模型网关" }) : "") + gatewayFields(item),
       actionsLeftHtml: editing ? '<button type="button" class="danger" data-confirm-delete data-delete-effect="保存的凭据会随此记录删除" data-vact="delete" data-kind="gateway" data-id="' +
         C.escapeHtml(item.id) + '">删除</button>' : "",
@@ -546,13 +596,15 @@
           ctrl,
           editing ? C.api("PATCH", "/api/vault/gateways/" + encodeURIComponent(item.id), payload) : C.api("POST", "/api/vault/gateways", payload),
           function () {
-            C.toast(editing ? "网关设置已保存" : "网关已添加");
+            if (editing && key.trim()) delete gatewayKeyCache[item.id];
+            C.toast(editing ? "模型网关已保存" : "网关已添加");
             loadGateways();
           }
         );
       },
     });
     wireManage(ctrl);
+    if (editing && item.has_key) ensureGatewayKey(item.id);
   }
 
   function deleteVaultItem(kind, item) {
@@ -579,6 +631,13 @@
     var target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest("[data-copy]")) return;
+    var keyRetry = target.closest("[data-gateway-key-retry]");
+    if (keyRetry) {
+      var retryId = keyRetry.getAttribute("data-gateway-key-retry") || "";
+      delete gatewayKeyCache[retryId];
+      ensureGatewayKey(retryId);
+      return;
+    }
     var showSecret = target.closest("[data-entry-show]");
     if (showSecret) {
       showEntrySecret(showSecret.getAttribute("data-entry-show"));

@@ -52,7 +52,7 @@
 | `/mcp-skills.html` | `mcp-skills.js` | MCP / Skills / API | 注册表卡片、管理弹窗内页签 `.manage-tabs`（概览/快照/设置） |
 | `/agenda.html` | `agenda.js` | 概览 / 日历 / 待办 / 数据源 / 历史数据 | 日历是**月视图网格**（`.cal-grid/.cal-cell/.cal-event`）+ 当日列表（`C.record`）+ 订阅链接；没有周/日视图 |
 | `/vault.html` | `vault.js`、`vault-totp.js`、`vault-guide.js` | 保险库 / 验证码 / 模型网关（保险库页内另有子层：条目、外部指引 `.guide-*` 等） | 凭据 reveal + 点击复制（`.copy-text`、`data-secret-input`、`.secret-field/.secret-eye`）；TOTP 卡 `.totp-*` |
-| `/settings.html` | `settings.js` | 无页签；页内锚点导航 `.settings-nav` + `.settings-section.panel` | 管理员账号、会话管理、功能设置、同步与备份、系统信息 |
+| `/settings.html` | `settings.js` | 管理员账号 / 会话管理 / 功能设置 / 同步与备份 / 系统信息（`.page-tabs`，`data-tab` 为分区 id） | 一次只显示当前分区；深链仍用分区 id |
 | `/login`（`login.html`） | `login.js` | — | `body.auth-body` > `main.auth-card`；账号密码 + 可选 GitHub 登录 `.auth-github` + TOTP 步骤 `#totp-form` |
 | `/404.html` | — | — | `auth-body/auth-card` 复用 |
 | OAuth 授权页（无静态文件） | `oauth-authorize.js` | — | **服务端渲染**：`src/oauth-http.ts` 的 `pageShell()` 输出带内联 `<style>` 的 HTML（`.oauth-wrap/.oauth-card/.oauth-matrix`），引 `/style.css` 与 `/theme-boot.js` |
@@ -680,8 +680,8 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 | **记忆与 Soul `/memory-soul.html`**（`memory-soul.js`） | 页签 记忆 / Soul。**最该“像书页”的页面**：记忆卡摘要衬线 17px（§8.15）；管理弹窗“内容”段 `.prose`；待确认提案卡 `.prop-card`（批准/拒绝现为两个 `.secondary`，保持）；Soul 卡为叶子卡 + 版本历史。编辑框保持 sans |
 | **MCP 与 Skills `/mcp-skills.html`**（`mcp-skills.js`） | 页签 MCP / Skills / API。注册表卡；MCP 管理弹窗 `.manage-tabs`（概览 / 快照 / 设置）；接入地址 `.copy-text` 等宽 |
 | **日程与待办 `/agenda.html`**（`agenda.js`） | 页签 概览 / 日历 / 待办 / 数据源 / 历史数据。任务：叶子卡 + `.status-indicator`（`queued/active/done`）。日历：月视图 §8.14、当日列表、订阅链接 `.copy-line`（令牌类链接含明文，按 §8.12） |
-| **保险库 `/vault.html`**（`vault.js`、`vault-totp.js`、`vault-guide.js`） | 页签 保险库 / 验证码 / 模型网关。条目 `.entry-row .session-row`（羊皮纸行，整行可点开管理弹窗，`row-chev` 箭头保持）；明文凭据按 §8.12；“外部指引”子层（`.guide-subtabs`、`.guide-line`、`.guide-full`）按阅读正文衬线；验证码页签 `.totp-*`（§8.12）；模型网关页签展示完整密钥（`copy-text` 单行省略）。顶部可放一条一次性 `.callout.info` 说明“明文显示 + 访问记录” |
-| **设置 `/settings.html`**（`settings.js`） | 无页签；`.settings`（`.settings-nav` 左侧锚点 + `.settings-body` 右侧分区）。分区 `.settings-section.panel`：管理员账号 / 会话管理 / 功能设置 / 同步与备份 / 系统信息；`.settings-nav a.is-active` 用凹槽底 + 墨字 600，`:target` 高亮用 `--border-strong` 边，不再陶土。会话 `.session-row.is-current`（`pages.css:630`，现为陶土边 + `--accent-soft`）→ `--bg-sunken` 底 + `--text` 1px 边 + 文字“当前会话”徽标。备份凭据（reveal+预填）按 §8.12。表单两列 `.feature-cols/.account-cols` 保持 |
+| **保险库 `/vault.html`**（`vault.js`、`vault-totp.js`、`vault-guide.js`） | 页签 保险库 / 验证码 / 模型网关。条目 `.entry-row .session-row`（羊皮纸行，整行可点开管理弹窗，`row-chev` 箭头保持）；明文凭据按 §8.12；“外部指引”子层（`.guide-subtabs`、`.guide-line`、`.guide-full`）按阅读正文衬线；验证码页签 `.totp-*`（§8.12）；模型网关卡片不出现密钥，弹窗里用 `.copy-line` 全量展示并可复制。顶部可放一条一次性 `.callout.info` 说明“明文显示 + 访问记录” |
+| **设置 `/settings.html`**（`settings.js`） | 顶部 `.page-tabs`（与其它页同一组件），一次一个分区：管理员账号 / 会话管理 / 功能设置 / 同步与备份 / 系统信息。选中态沿用 `.page-tab[aria-selected=true]`（页面底 + 墨字 600）。窄屏标签横滑、不挤压。会话 `.session-row.is-current` 用 `--bg-sunken` 底 + `--text` 边 + 文字“当前会话”徽标。备份凭据（reveal+预填）按 §8.12。表单两列 `.feature-cols/.account-cols` 保持 |
 | **OAuth 授权页**（`src/oauth-http.ts` `pageShell()` + `public/oauth-authorize.js`） | 服务端内联样式；改法见 §13 阶段 5：把内联 `<style>` 里的硬编码边框/圆角换成 token（`border:1px solid var(--border); border-radius:var(--r-lg); background:var(--surface)`，输入框 `var(--field-bg)` + `var(--field-border)`，`.oauth-foot button` 沿用全局按钮：**“允许”主按钮，“拒绝”`.secondary`**），标题 `h1` 用全局衬线。权限矩阵 `.oauth-matrix` 对齐 `.perm-mgrid` 的视觉 |
 | 跳转桩（`memory.html` 等 7 个） | 不改 |
 

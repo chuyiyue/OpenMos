@@ -1,7 +1,7 @@
-/* 管理员账号、两步验证、会话管理、功能设置、系统信息。
-   版式照 SMSinBox /users：页内设置导航 + 分区面板。数据来自 /api/account/*、
-   /api/settings 与 /api/system/info；定时任务频率与侧边栏自动展示上限都在
-   /api/settings 这一处读写 */
+/* 管理员账号、两步验证、会话管理、功能设置、同步与备份、系统信息。
+   分区用顶部页签切换，深链锚点仍是各分区 id。数据来自 /api/account/*、
+   /api/settings、/api/backup 与 /api/system/info；定时任务频率与侧边栏自动展示上限都在
+   /api/settings 这一处读写。网关密钥在保险库模型网关弹窗里，不在这一页。 */
 (function () {
   var C = window.HiveCommon;
   var state = {
@@ -83,12 +83,6 @@
       github: { loading: false, loaded: false },
       webdav: { loading: false, loaded: false },
     },
-    // 模型网关密钥：列表 + 每个网关 reveal 回来的明文。明文只在管理员已
-    // 登录的这条设置分区里存在，页签列表与卡片都不带。
-    gateways: null,
-    gatewaysPending: true,
-    gatewaysError: "",
-    gatewayKeys: {},
     busy: false,
     focus: "",
     focusSelect: false,
@@ -611,101 +605,6 @@
     if (state.systemError) return "读取失败";
     if (!state.system) return "读取中…";
     return render(state.system);
-  }
-
-  // 模型网关密钥：Roye 2026-12-23 口径——密钥就是给人复制的，这里全量明文
-  // 展示 + 一键复制。只有管理员已登录的设置分区能看到，网关页签的列表与
-  // 卡片只带名称、端点、状态。取明文走 /api/vault/reveal，每次先写访问记录。
-  function gatewayKeyValue(gateway) {
-    if (!gateway.has_key) return '<p class="subtle">未填写密钥</p>';
-    var entry = state.gatewayKeys[gateway.id];
-    if (!entry) {
-      ensureGatewayKey(gateway.id);
-      return '<p class="subtle" data-gateway-key-status="' + C.escapeHtml(gateway.id) + '">正在读取密钥…</p>';
-    }
-    if (entry.status === "loading") {
-      return '<p class="subtle" data-gateway-key-status="' + C.escapeHtml(gateway.id) + '">正在读取密钥…</p>';
-    }
-    if (entry.status === "error") {
-      return '<div class="row-actions"><p class="field-error">读取失败</p>' +
-        '<button type="button" class="secondary" data-gateway-key-retry="' + C.escapeHtml(gateway.id) + '">重试</button></div>';
-    }
-    if (!entry.value) return '<p class="subtle">未填写密钥</p>';
-    return C.copyLine(entry.value, "复制密钥");
-  }
-
-  function gatewayPanel() {
-    if (state.gatewaysPending) return '<p class="subtle">正在加载模型网关…</p>';
-    if (state.gatewaysError) {
-      return '<div class="row-actions"><p class="field-error">' + C.escapeHtml(state.gatewaysError) + "</p>" +
-        '<button type="button" class="secondary" data-gateway-key-reload>重新加载</button></div>';
-    }
-    if (!state.gateways || !state.gateways.length) {
-      return C.emptyState("还没有网关", "在保险库的模型网关页签里添加网关后，密钥会出现在这里");
-    }
-    return (
-      C.credentialNotice() +
-      '<div class="stack">' +
-      state.gateways.map(function (gateway) {
-        var facts = [
-          ["端点", gateway.base_url ? C.escapeHtml(gateway.base_url) : "未填写"],
-          ["状态", gateway.status === "active" ? "启用" : "暂停"],
-          ["密钥", gatewayKeyValue(gateway)],
-        ];
-        return C.record({
-          id: "gateway-key-" + gateway.id,
-          icon: "gateway",
-          title: gateway.name,
-          status: gateway.status,
-          facts: facts,
-        });
-      }).join("") +
-      "</div>"
-    );
-  }
-
-  function paintGatewayPanel() {
-    var section = document.getElementById("gateway-panel");
-    if (!section) return;
-    var slot = section.querySelector(".settings-section-content");
-    if (slot) slot.innerHTML = gatewayPanel();
-  }
-
-  function ensureGatewayKey(id) {
-    var entry = state.gatewayKeys[id];
-    if (entry && (entry.status === "loading" || entry.status === "ok")) return;
-    state.gatewayKeys[id] = { status: "loading", value: "" };
-    C.api("POST", "/api/vault/reveal", { kind: "gateway", id: id }).then(function (result) {
-      if (loggedOut(result)) return;
-      var value = result.data && result.data.ok && result.data.reveal ? result.data.reveal.value : null;
-      state.gatewayKeys[id] = typeof value === "string"
-        ? { status: "ok", value: value }
-        : { status: "error", value: "" };
-      paintGatewayPanel();
-    }).catch(function () {
-      state.gatewayKeys[id] = { status: "error", value: "" };
-      paintGatewayPanel();
-    });
-  }
-
-  function loadGateways() {
-    C.api("GET", "/api/vault/gateways").then(function (result) {
-      if (loggedOut(result)) return;
-      state.gatewaysPending = false;
-      if (result.data && result.data.ok && Array.isArray(result.data.gateways)) {
-        state.gateways = result.data.gateways;
-        state.gatewaysError = "";
-      } else {
-        state.gateways = null;
-        state.gatewaysError = (result.data && result.data.error) || "暂时无法读取模型网关";
-      }
-      render();
-    }).catch(function () {
-      state.gatewaysPending = false;
-      state.gateways = null;
-      state.gatewaysError = "暂时无法读取模型网关";
-      render();
-    });
   }
 
   function systemPanel() {
@@ -1734,70 +1633,124 @@
     });
   }
 
-  var settingsNav = document.querySelector(".settings-nav");
-  var settingsLinks = Array.from(settingsNav.querySelectorAll("a"));
-  var settingsSections = settingsLinks.map(function (link) {
-    return document.getElementById(link.hash.slice(1));
+  var SETTINGS_TABS = ["account-panel", "sessions-panel", "features-panel", "backup-panel", "system-panel"];
+  // 分区内部锚点：先选中所在标签，再滚到那个节点。
+  var SETTINGS_HASH_PARENT = { "repo-storage-panel": "backup-panel" };
+  var settingsSections = SETTINGS_TABS.map(function (id) {
+    return document.getElementById(id);
   });
-  var navFrame = 0;
+  var lastScrolledHash = "";
+  var pinToken = 0;
+  if (history.scrollRestoration) history.scrollRestoration = "manual";
 
-  function updateSettingsNav() {
-    navFrame = 0;
-    var offset = parseFloat(getComputedStyle(settingsSections[0]).scrollMarginTop);
-    var activeIndex = 0;
-    settingsSections.forEach(function (section, index) {
-      if (section.getBoundingClientRect().top <= offset + 1) activeIndex = index;
-    });
-    // The last section can never cross the offset line when the page
-    // ends before it reaches the top: pin it once scrolled to bottom.
-    var doc = document.documentElement;
-    if (
-      window.scrollY > 0 &&
-      doc.scrollHeight > window.innerHeight + 1 &&
-      window.scrollY + window.innerHeight >= doc.scrollHeight - 1
-    ) {
-      activeIndex = settingsSections.length - 1;
-    }
-    settingsLinks.forEach(function (link, index) {
-      var isActive = index === activeIndex;
-      link.classList.toggle("is-active", isActive);
-      if (isActive) link.setAttribute("aria-current", "location");
-      else link.removeAttribute("aria-current");
-    });
-
-    // Keep the current link visible without scrolling the page on mobile.
-    if (settingsNav.scrollWidth > settingsNav.clientWidth) {
-      var navRect = settingsNav.getBoundingClientRect();
-      var linkRect = settingsLinks[activeIndex].getBoundingClientRect();
-      if (linkRect.left < navRect.left) settingsNav.scrollLeft += linkRect.left - navRect.left;
-      else if (linkRect.right > navRect.right) settingsNav.scrollLeft += linkRect.right - navRect.right;
-    }
+  // 分区锚点会让浏览器在 load 之后把分区滚到顶，顶部标签跟着被顶出画面。
+  // 分区深链只选中标签并回到页顶；分区内部的锚点仍滚到那个节点。
+  function pinSettingsTop() {
+    var id = hashId(location.hash);
+    if (id && SETTINGS_TABS.indexOf(id) === -1) return;
+    window.scrollTo(0, 0);
   }
 
-  function scheduleSettingsNav() {
-    if (!navFrame) navFrame = window.requestAnimationFrame(updateSettingsNav);
+  // 浏览器的锚点滚动晚于脚本，短时反复钉回页顶，盖过那一次滚动。
+  function holdSettingsTop() {
+    var token = (pinToken += 1);
+    var started = Date.now();
+    function beat() {
+      if (token !== pinToken) return;
+      pinSettingsTop();
+      if (Date.now() - started < 800) window.requestAnimationFrame(beat);
+    }
+    beat();
+  }
+
+  function hashId(hash) {
+    var raw = String(hash || "").replace(/^#/, "");
+    if (!raw) return "";
+    try { return decodeURIComponent(raw); } catch (error) { return raw; }
+  }
+
+  function panelIdFromHash(hash) {
+    var id = hashId(hash);
+    if (!id) return "account-panel";
+    if (id === "gateway-panel") return "";
+    if (SETTINGS_TABS.indexOf(id) >= 0) return id;
+    if (SETTINGS_HASH_PARENT[id]) return SETTINGS_HASH_PARENT[id];
+    var node = document.getElementById(id);
+    if (node && node.closest) {
+      var section = node.closest(".settings-section");
+      if (section && SETTINGS_TABS.indexOf(section.id) >= 0) return section.id;
+    }
+    return "account-panel";
+  }
+
+  function revealSettingsTab(tab) {
+    var nav = document.getElementById("settings-tabs");
+    if (!nav || !tab || typeof nav.getBoundingClientRect !== "function") return;
+    if (nav.scrollWidth <= nav.clientWidth + 1) return;
+    var navRect = nav.getBoundingClientRect();
+    var tabRect = tab.getBoundingClientRect();
+    if (tabRect.left < navRect.left) nav.scrollLeft += tabRect.left - navRect.left - 8;
+    else if (tabRect.right > navRect.right) nav.scrollLeft += tabRect.right - navRect.right + 8;
+  }
+
+  function applySettingsTab(panelId, scrollTab) {
+    var tabs = document.querySelectorAll("#settings-tabs .page-tab");
+    var activeTab = null;
+    Array.prototype.forEach.call(tabs, function (tab) {
+      var on = tab.getAttribute("data-tab") === panelId;
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      if (on) activeTab = tab;
+    });
+    settingsSections.forEach(function (section) {
+      if (!section) return;
+      if (section.id === panelId) section.removeAttribute("hidden");
+      else section.setAttribute("hidden", "");
+    });
+    if (scrollTab) revealSettingsTab(activeTab);
+  }
+
+  function scrollDeepLink() {
+    var hash = location.hash;
+    if (!hash || hash === lastScrolledHash) return;
+    var id = hashId(hash);
+    if (!id || SETTINGS_TABS.indexOf(id) >= 0) {
+      lastScrolledHash = hash;
+      pinSettingsTop();
+      return;
+    }
+    var node = document.getElementById(id);
+    if (!node || typeof node.scrollIntoView !== "function") return;
+    lastScrolledHash = hash;
+    window.setTimeout(function () {
+      node.scrollIntoView({ block: "start" });
+    }, 0);
+  }
+
+  function onSettingsHash() {
+    if (hashId(location.hash) === "gateway-panel") {
+      location.replace("/vault.html#gateway");
+      return;
+    }
+    lastScrolledHash = "";
+    applySettingsTab(panelIdFromHash(location.hash), true);
+    scrollDeepLink();
+    var landed = hashId(location.hash);
+    if (!landed || SETTINGS_TABS.indexOf(landed) >= 0) holdSettingsTop();
   }
 
   function render() {
     var active = document.activeElement;
     var activeField = active && active.getAttribute ? active.getAttribute("data-field") : "";
     var selectionStart = active && typeof active.selectionStart === "number" ? active.selectionStart : null;
-    var anchor = settingsSections.find(function (section) {
-      return "#" + section.id === location.hash;
+    var panelId = panelIdFromHash(location.hash) || "account-panel";
+    [accountPanel, sessionsPanel, featuresPanel, backupPanel, systemPanel].forEach(function (renderPanel, index) {
+      var section = settingsSections[index];
+      if (!section) return;
+      var slot = section.querySelector(".settings-section-content");
+      if (slot) slot.innerHTML = renderPanel();
     });
-    var keepAnchor = anchor &&
-      Math.abs(anchor.getBoundingClientRect().top - parseFloat(getComputedStyle(anchor).scrollMarginTop)) <= 1;
-    [accountPanel, sessionsPanel, featuresPanel, backupPanel, gatewayPanel, systemPanel].forEach(function (renderPanel, index) {
-      settingsSections[index].querySelector(".settings-section-content").innerHTML = renderPanel();
-    });
-    if (location.hash === "#repo-storage-panel") {
-      window.setTimeout(function () {
-        var repoCard = document.getElementById("repo-storage-panel");
-        if (repoCard) repoCard.scrollIntoView({ block: "start" });
-      }, 0);
-    }
-    if (keepAnchor) anchor.scrollIntoView();
-    scheduleSettingsNav();
+    applySettingsTab(panelId, false);
+    scrollDeepLink();
     bind();
     paintAvatarBits();
     var focusSelector = state.focus;
@@ -1878,18 +1831,15 @@
     var target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest(".confirm-panel") || target.closest("[data-copy]")) return;
-    var keyRetry = target.closest("[data-gateway-key-retry]");
-    if (keyRetry) {
-      delete state.gatewayKeys[keyRetry.getAttribute("data-gateway-key-retry")];
-      ensureGatewayKey(keyRetry.getAttribute("data-gateway-key-retry"));
-      paintGatewayPanel();
-      return;
-    }
-    if (target.closest("[data-gateway-key-reload]")) {
-      state.gatewaysPending = true;
-      state.gatewayKeys = {};
-      paintGatewayPanel();
-      loadGateways();
+    var settingsTab = target.closest("#settings-tabs [data-tab]");
+    if (settingsTab) {
+      var tabId = settingsTab.getAttribute("data-tab") || "";
+      if (SETTINGS_TABS.indexOf(tabId) >= 0) {
+        if (location.hash !== "#" + tabId) history.replaceState(null, "", "#" + tabId);
+        lastScrolledHash = "#" + tabId;
+        applySettingsTab(tabId, true);
+        pinSettingsTop();
+      }
       return;
     }
     var control = target.closest("[data-action]");
@@ -2664,16 +2614,12 @@
     state.sessionsPending = true;
     state.featuresPending = true;
     state.backupPending = true;
-    state.gatewaysPending = true;
-    state.gatewaysError = "";
-    state.gatewayKeys = {};
     render();
     loadSystem();
     loadAccount(token);
     loadSessions(token);
     loadFeatures(token);
     loadBackup(token);
-    loadGateways();
     loadRepoStatus(true).catch(function () {});
   }
 
@@ -2684,10 +2630,14 @@
     event.returnValue = "";
   });
 
-  window.addEventListener("scroll", scheduleSettingsNav, { passive: true });
-  window.addEventListener("resize", scheduleSettingsNav);
-  window.addEventListener("hashchange", scheduleSettingsNav);
-
-  C.mount();
-  load();
+  if (hashId(location.hash) === "gateway-panel") {
+    location.replace("/vault.html#gateway");
+  } else {
+    window.addEventListener("hashchange", onSettingsHash);
+    applySettingsTab(panelIdFromHash(location.hash), true);
+    holdSettingsTop();
+    window.addEventListener("load", holdSettingsTop);
+    C.mount();
+    load();
+  }
 })();

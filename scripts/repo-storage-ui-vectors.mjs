@@ -76,8 +76,8 @@ function node(id) {
   };
 }
 
-// 六个设置分区 + 各自的内容容器，顺序与 settings.html 的 .settings-nav 一致。
-const SECTION_IDS = ["account-panel", "sessions-panel", "features-panel", "backup-panel", "gateway-panel", "system-panel"];
+// 五个设置分区 + 各自的内容容器，顺序与 settings.html 的顶部标签一致。
+const SECTION_IDS = ["account-panel", "sessions-panel", "features-panel", "backup-panel", "system-panel"];
 const contents = SECTION_IDS.map(() => node());
 const sections = SECTION_IDS.map((id, index) => {
   const section = node(id);
@@ -101,8 +101,7 @@ const byId = {
   "sessions-panel": sections[1],
   "features-panel": sections[2],
   "backup-panel": sections[3],
-  "gateway-panel": sections[4],
-  "system-panel": sections[5],
+  "system-panel": sections[4],
 };
 
 // C 只实现插件点得到的那几件事：escapeHtml、facts、按钮文案。

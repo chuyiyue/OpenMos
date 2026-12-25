@@ -115,8 +115,10 @@
 
 /* 密钥这类没有空格的长串要在凭据卡上整段读完、可复制（产品决定明文展示，
    不截断）。dd 的换行口径已在共享层；这里只管复制行自己的盒宽与断点。 */
-.card-meta dd .copy-line { max-width: 100%; }
-.card-meta dd .copy-line code {
+.card-meta dd .copy-line,
+.modal-body .copy-line { max-width: 100%; }
+.card-meta dd .copy-line code,
+.modal-body .copy-line code {
   display: block;
   max-width: 100%;
   white-space: normal;
@@ -549,44 +551,33 @@ img, svg, video, canvas { max-width: 100%; }
 
 .setting-item-desc, .setting-item-arrow { display: none; }
 
-/* System management: settings-center layout (left anchors, right config). */
+/* 设置页：顶部页签（共用 .page-tabs）+ 当前分区。窄屏标签横滑，不把字挤进按钮。 */
 .settings {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
+  min-width: 0;
 }
 
-.settings-nav {
-  position: sticky;
-  top: calc(var(--topbar-height) + 16px);
-  display: grid;
-  gap: 2px;
-  padding: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-1);
+.settings > .page-tabs {
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  margin-bottom: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
 
-.settings-nav a {
-  display: flex;
-  align-items: center;
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: var(--r-sm);
-  color: var(--text-2);
-  text-decoration: none;
-  font-size: var(--fs-sm);
-}
+.settings > .page-tabs::-webkit-scrollbar { display: none; height: 0; }
 
-.settings-nav a:hover { background: var(--surface-hover); color: var(--text); }
-
-.settings-nav a.is-active,
-.settings-nav a[aria-current="true"] {
-  background: var(--bg-sunken);
-  color: var(--text);
-  font-weight: 600;
+.settings > .page-tabs > .page-tab {
+  flex: 0 0 auto;
+  min-width: max-content;
+  padding-left: 16px;
+  padding-right: 16px;
 }
 
 .settings-body {
@@ -602,30 +593,10 @@ img, svg, video, canvas { max-width: 100%; }
   scroll-margin-bottom: 24px;
 }
 
+.settings-section[hidden] { display: none; }
+
 .settings-section:target {
   border-color: var(--border-strong);
-}
-
-/* Mobile: nav becomes a horizontal scrollable anchor row at the top
-   of the content (not sticky, no drawer). Placed after the base
-   .settings-nav rules so it wins at equal specificity. */
-@media (max-width: 639px) {
-  .settings { grid-template-columns: 1fr; }
-  .settings-nav {
-    position: static;
-    display: flex;
-    gap: 4px;
-    padding: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .settings-nav::-webkit-scrollbar {
-    display: none;
-  }
-  .settings-nav a {
-    flex: 0 0 auto;
-    white-space: nowrap;
-  }
 }
 
 /* 功能设置：两项并排一行（对应 SMSinBox /users 的 feature 区），窄屏落成
@@ -650,11 +621,6 @@ img, svg, video, canvas { max-width: 100%; }
     border-top: 1px solid var(--border);
     padding-top: 16px;
   }
-}
-
-@media (min-width: 640px) and (max-width: 1023px) {
-
-  .settings { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 }
 
 /* 移动端统计卡一行两个 */
