@@ -88,6 +88,26 @@
     );
   }
 
+  // List-page toolbar search: sits in the page-head row, left of the
+  // right-aligned actions, so search and buttons share one row on both
+  // desktop and mobile. dataAttr is the page's own hook (e.g.
+  // data-project-search); extraClass keeps page-specific styling hooks.
+  function pageSearch(options) {
+    options = options || {};
+    var label = options.label || options.placeholder || "搜索";
+    return (
+      '<input type="search" class="page-head-search' +
+      (options.extraClass ? " " + escapeHtml(options.extraClass) : "") +
+      '"' +
+      (options.dataAttr ? " " + escapeHtml(options.dataAttr) : "") +
+      (options.headTab ? ' data-head-search="' + escapeHtml(options.headTab) + '"' : "") +
+      (options.hidden ? " hidden" : "") +
+      ' aria-label="' + escapeHtml(label) +
+      '" placeholder="' + escapeHtml(options.placeholder || label) +
+      '" autocomplete="off" value="' + escapeHtml(options.value || "") + '">'
+    );
+  }
+
   // Group picker used by create/edit dialogs: blank value means ungrouped.
   // Toast bubbles, SMSinBox style: stacked bottom-right, auto-dismiss,
   // click to dismiss sooner. When a native dialog is open the bubble is
@@ -3666,6 +3686,7 @@
     iconSvg: iconSvg,
     agentAvatarHtml: agentAvatarHtml,
     addBar: addBar,
+    pageSearch: pageSearch,
     groupSelect: groupSelect,
     toast: toast,
     groupedSections: groupedSections,

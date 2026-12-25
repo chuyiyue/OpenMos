@@ -366,7 +366,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
     align-items: center;
     width: min(1080px, calc(100% - 64px));
     margin: 0 auto;
-    padding: 11.5px 0 20.5px;
+    padding: 11.5px 0 14px;
   }
 
   .topbar-title {
@@ -436,15 +436,16 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 .page {
   width: min(1080px, calc(100% - 64px));
   margin: 0 auto;
-  padding: 24px 0 56px;
+  padding: 16px 0 56px;
 }
 
 .page-head {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
 }
 
 #search-toggle, #menu-toggle { display: none; }
@@ -684,7 +685,7 @@ button.account-btn {
 
 .page-head.is-collapsed { display: none; }
 
-.main.has-page-tabs .page { padding-top: 12px; }
+.main.has-page-tabs .page { padding-top: 8px; }
 .main.has-page-tabs .page-head { margin-bottom: 10px; }
 
 .theme-cycle {
