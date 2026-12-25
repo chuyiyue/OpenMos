@@ -733,6 +733,54 @@
     return parts.length ? parts.join(" · ") : "无权限";
   }
 
+  // Permission tag cloud: one badge per granted domain, name only; the
+  // read/write state is carried by color, the full text ("MCP · 读写") is
+  // the hover/focus bubble. Domains with no grant are omitted; an agent
+  // with no grants at all shows a muted "无权限" chip.
+  function permEntriesOf(agent) {
+    var perms = normalizePerms(agent ? agent.permissions : null);
+    var out = [];
+    PERM_MATRIX.forEach(function (entry) {
+      var cell = perms[entry[0]];
+      if (cell.read && cell.write) out.push({ name: entry[1], state: "rw", label: "读写" });
+      else if (cell.read) out.push({ name: entry[1], state: "r", label: "只读" });
+      else if (cell.write) out.push({ name: entry[1], state: "w", label: "只写" });
+    });
+    return out;
+  }
+
+  function permTagsHtml(agent) {
+    var entries = permEntriesOf(agent);
+    if (!entries.length) {
+      return '<span class="perm-cloud perm-cloud-empty" data-perm-cloud><span class="perm-empty">无权限</span></span>';
+    }
+    var badges = entries
+      .map(function (item) {
+        var tip = item.name + " · " + item.label;
+        return (
+          '<span class="perm-badge is-' +
+          item.state +
+          '" tabindex="0" role="img" data-perm-tip="' +
+          escapeHtml(tip) +
+          '" aria-label="' +
+          escapeHtml(tip) +
+          '">' +
+          escapeHtml(item.name) +
+          "</span>"
+        );
+      })
+      .join("");
+    return (
+      '<span class="perm-cloud" data-perm-cloud>' +
+      badges +
+      '<span class="perm-legend" aria-hidden="true">' +
+      '<span class="perm-legend-item"><span class="perm-legend-dot is-rw"></span>读写</span>' +
+      '<span class="perm-legend-item"><span class="perm-legend-dot is-r"></span>只读</span>' +
+      '<span class="perm-legend-item"><span class="perm-legend-dot is-w"></span>只写</span>' +
+      "</span></span>"
+    );
+  }
+
   function permMatrixHtml(agent, forAgent) {
     var perms = normalizePerms(agent ? agent.permissions : null);
     var rows = PERM_MATRIX.filter(function (entry) {
@@ -895,7 +943,7 @@
       "<div data-mpanel=\"overview\"" + (initialTab === "overview" ? "" : " hidden") + ">" +
       "<dl class=\"kv\">" +
       "<div><dt>权限</dt><dd><span data-perm-summary>" +
-      (partial ? "读取中" : escapeHtml(permTextOf(agent))) +
+      (partial ? "读取中" : permTagsHtml(agent)) +
       "</span></dd></div>" +
       "<div><dt>上次调用</dt><dd>" +
       escapeHtml(formatMinute(agent.last_seen_at) || "还没有调用") +
@@ -1212,7 +1260,7 @@
 
     function updatePermSummary() {
       var els = permEls();
-      if (els.summary && agent) els.summary.textContent = permTextOf(agent);
+      if (els.summary && agent) els.summary.innerHTML = permTagsHtml(agent);
     }
 
     function setPermCell(domain, op, on) {
@@ -1283,16 +1331,6 @@
       if (promptOpen) return Promise.resolve("stay");
       promptOpen = true;
       return new Promise(function (resolve) {
-        var dialog = document.createElement("dialog");
-        dialog.className = "modal size-sm unsaved-dialog";
-        dialog.setAttribute("aria-label", "权限未保存");
-        var card = document.createElement("div");
-        card.className = "modal-card";
-        var heading = document.createElement("h2");
-        heading.className = "modal-title";
-        heading.textContent = "权限未保存";
-        var text = document.createElement("p");
-        text.textContent = "权限改动还没有保存，离开前要保存吗？";
         var actions = document.createElement("div");
         actions.className = "unsaved-actions";
         var saveBtn = document.createElement("button");
@@ -1307,16 +1345,40 @@
         discardBtn.className = "danger";
         discardBtn.textContent = "不保存";
         actions.append(saveBtn, stayBtn, discardBtn);
-        card.append(heading, text, actions);
-        dialog.append(card);
-        document.body.append(dialog);
+        var host = topOpenDialog();
+        var panel = host
+          ? openInlinePanel(host, {
+              title: "权限未保存",
+              bodyHtml: "<p>权限改动还没有保存，离开前要保存吗？</p>",
+              footer: actions,
+            })
+          : null;
+        var dialog = null;
+        if (!panel) {
+          dialog = document.createElement("dialog");
+          dialog.className = "modal size-sm unsaved-dialog";
+          dialog.setAttribute("aria-label", "权限未保存");
+          var card = document.createElement("div");
+          card.className = "modal-card";
+          var heading = document.createElement("h2");
+          heading.className = "modal-title";
+          heading.textContent = "权限未保存";
+          var text = document.createElement("p");
+          text.textContent = "权限改动还没有保存，离开前要保存吗？";
+          card.append(heading, text, actions);
+          dialog.append(card);
+          document.body.append(dialog);
+        }
         var done = false;
         function finish(value) {
           if (done) return;
           done = true;
           promptOpen = false;
-          if (dialog.open) dialog.close();
-          dialog.remove();
+          if (panel) panel.close();
+          if (dialog) {
+            if (dialog.open) dialog.close();
+            dialog.remove();
+          }
           resolve(value);
         }
         saveBtn.addEventListener("click", function () {
@@ -1333,14 +1395,16 @@
         stayBtn.addEventListener("click", function () {
           finish("stay");
         });
-        dialog.addEventListener("cancel", function (event) {
-          // 强弹窗：Esc 不关，只能点按钮做选择
-          event.preventDefault();
-        });
-        dialog.addEventListener("close", function () {
-          finish("stay");
-        });
-        dialog.showModal();
+        if (dialog) {
+          dialog.addEventListener("cancel", function (event) {
+            // 强弹窗：Esc 不关，只能点按钮做选择
+            event.preventDefault();
+          });
+          dialog.addEventListener("close", function () {
+            finish("stay");
+          });
+          dialog.showModal();
+        }
         saveBtn.focus();
       });
     }
@@ -2488,6 +2552,8 @@
   // Inline confirm. Pages must use this instead of window.confirm.
   function askConfirm(options, legacyOptions) {
     options = legacyOptions || options;
+    var host = topOpenDialog();
+    if (host) return askConfirmInline(host, options);
     if (closeConfirm) closeConfirm(false);
     return new Promise(function (resolve) {
       var dialog = document.createElement("dialog");
@@ -2554,6 +2620,178 @@
     });
   }
 
+  function topOpenDialog() {
+    var dialogs = document.querySelectorAll("dialog[open]");
+    return dialogs.length ? dialogs[dialogs.length - 1] : null;
+  }
+
+  // Inline sub-view inside an already-open dialog. Used to flatten
+  // dialog-in-dialog stacks: sub-actions (rename, move group, confirm,
+  // unsaved prompt) switch the current dialog's view instead of opening
+  // another <dialog> on top. The panel has no shadow and covers the card.
+  function openInlinePanel(dialog, options) {
+    var card = dialog.querySelector(".modal-card") || dialog;
+    var panel = document.createElement("div");
+    panel.className = "inline-view";
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", options.title || "");
+    var heading = document.createElement("h2");
+    heading.className = "modal-title";
+    heading.textContent = options.title || "";
+    var body = document.createElement("div");
+    body.className = options.bodyClass || "modal-body";
+    body.innerHTML = options.bodyHtml || "";
+    hardenInputs(body);
+    panel.append(heading, body);
+    if (options.footer) panel.append(options.footer);
+    card.append(panel);
+    return {
+      panel: panel,
+      body: body,
+      close: function () {
+        panel.remove();
+      },
+    };
+  }
+
+  function askConfirmInline(host, options) {
+    if (closeConfirm) closeConfirm(false);
+    return new Promise(function (resolve) {
+      var actions = document.createElement("div");
+      actions.className = "modal-actions";
+      var cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "secondary";
+      cancel.textContent = options.cancelLabel || "取消";
+      var confirm = document.createElement("button");
+      confirm.type = "button";
+      confirm.className = options.danger ? "danger" : "";
+      confirm.textContent = options.confirmLabel || "确认";
+      actions.append(cancel, confirm);
+      var panel = openInlinePanel(host, {
+        title: options.title || "确认",
+        bodyHtml: "<p>" + escapeHtml(options.text || "") + "</p>",
+        footer: actions,
+      });
+      var done = false;
+      function finish(value) {
+        if (done) return;
+        done = true;
+        if (closeConfirm === finish) closeConfirm = null;
+        panel.close();
+        resolve(value);
+      }
+      closeConfirm = finish;
+      cancel.addEventListener("click", function () { finish(false); });
+      confirm.addEventListener("click", function () {
+        confirm.disabled = true;
+        cancel.disabled = true;
+        confirm.textContent = "处理中…";
+        var action = { finish: function () { finish(true); }, request: null };
+        confirmingAction = action;
+        try {
+          if (options.onConfirm) {
+            var result = options.onConfirm();
+            if (result && !action.request) action.request = Promise.resolve(result).finally(action.finish);
+          } else {
+            finish(true);
+          }
+        } finally {
+          queueMicrotask(function () {
+            if (confirmingAction === action) confirmingAction = null;
+            if (!action.request) finish(true);
+          });
+        }
+      });
+      cancel.focus();
+    });
+  }
+
+  function openInlineForm(host, options) {
+    if (currentFormDialog) currentFormDialog.close();
+    var panel = openInlinePanel(host, {
+      title: options.title || "",
+      bodyHtml: "",
+      bodyClass: "modal-body form-grid",
+    });
+    var form = document.createElement("form");
+    form.className = "modal-form";
+    form.setAttribute("novalidate", "");
+    var body = panel.body;
+    body.innerHTML = options.bodyHtml || "";
+    hardenInputs(body);
+    var error = document.createElement("p");
+    error.className = "field-error modal-error";
+    error.hidden = true;
+    var actions = document.createElement("div");
+    actions.className = "modal-actions";
+    if (options.actionsLeftHtml) {
+      var actionsLeft = document.createElement("div");
+      actionsLeft.className = "modal-actions-left";
+      actionsLeft.innerHTML = options.actionsLeftHtml;
+      actions.append(actionsLeft);
+    }
+    var cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "secondary";
+    cancel.textContent = options.cancelLabel || "取消";
+    var submit = document.createElement("button");
+    submit.type = "submit";
+    submit.textContent = options.submitLabel || "保存";
+    actions.append(cancel, submit);
+    form.append(body, error, actions);
+    panel.panel.append(form);
+    var submitLabel = submit.textContent;
+    var ctrl = {
+      dialog: host,
+      form: form,
+      close: function () {
+        if (currentFormDialog === ctrl) currentFormDialog = null;
+        panel.close();
+        if (typeof options.onClose === "function") options.onClose();
+      },
+      setError: function (message) {
+        if (message) {
+          error.textContent = message;
+          error.hidden = false;
+        } else {
+          error.textContent = "";
+          error.hidden = true;
+        }
+      },
+      setBusy: function (busy) {
+        submit.disabled = !!busy;
+        cancel.disabled = !!busy;
+        submit.textContent = busy ? "处理中…" : submitLabel;
+      },
+      setBody: function (html) {
+        body.innerHTML = html;
+        hardenInputs(body);
+      },
+      showResult: function (html, closeLabel) {
+        body.innerHTML = html;
+        hardenInputs(body);
+        error.hidden = true;
+        submit.hidden = true;
+        cancel.disabled = false;
+        cancel.textContent = closeLabel || "完成";
+        cancel.focus();
+      },
+    };
+    currentFormDialog = ctrl;
+    cancel.addEventListener("click", function () {
+      ctrl.close();
+    });
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      ctrl.setError("");
+      if (typeof options.onSubmit === "function") options.onSubmit(ctrl);
+    });
+    var first = form.querySelector("input, textarea, select");
+    if (first) first.focus();
+    return ctrl;
+  }
+
   var currentFormDialog = null;
 
   // Shared form dialog built on <dialog>. The element lives on <body>,
@@ -2568,6 +2806,8 @@
   // ctrl.close() dismisses it.
   function openFormDialog(options) {
     options = options || {};
+    var host = topOpenDialog();
+    if (host) return openInlineForm(host, options);
     if (currentFormDialog) currentFormDialog.close();
     var dialog = document.createElement("dialog");
     dialog.className =
@@ -2669,6 +2909,31 @@
     return ctrl;
   }
 
+
+  // Permission badge bubble: hover/focus is CSS; a tap toggles the bubble
+  // explicitly on touch devices. Capture phase keeps the tap from opening
+  // the surrounding card's management dialog.
+  document.addEventListener(
+    "click",
+    function (event) {
+      var target = event.target instanceof Element ? event.target.closest(".perm-badge") : null;
+      if (!target) return;
+      event.stopPropagation();
+      event.preventDefault();
+      document.querySelectorAll(".perm-badge.is-tip-open").forEach(function (el) {
+        if (el !== target) el.classList.remove("is-tip-open");
+      });
+      target.classList.toggle("is-tip-open");
+    },
+    true,
+  );
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    var target = event.target instanceof Element ? event.target.closest(".perm-badge") : null;
+    if (!target) return;
+    event.preventDefault();
+    target.classList.toggle("is-tip-open");
+  });
 
   // Route keyboard activation of focusable record and copy targets through click.
   document.addEventListener("keydown", function (event) {
@@ -2790,6 +3055,29 @@
     csOpenWrap = null;
   }
 
+  function csPositionList(wrap) {
+    var list = wrap.querySelector(".cs-list");
+    var btn = wrap.querySelector(".cs-btn");
+    if (!list || !btn) return;
+    var rect = btn.getBoundingClientRect();
+    var gap = 6;
+    var margin = 8;
+    var width = Math.min(Math.max(rect.width, 160), window.innerWidth - margin * 2);
+    var left = Math.min(Math.max(rect.left, margin), window.innerWidth - width - margin);
+    var spaceBelow = window.innerHeight - rect.bottom - gap - margin;
+    var spaceAbove = rect.top - gap - margin;
+    var openUp = spaceBelow < 180 && spaceAbove > spaceBelow;
+    var maxHeight = Math.max(120, Math.min(260, openUp ? spaceAbove : spaceBelow));
+    list.style.position = "fixed";
+    list.style.left = left + "px";
+    list.style.width = width + "px";
+    list.style.minWidth = "0";
+    list.style.maxWidth = "none";
+    list.style.maxHeight = maxHeight + "px";
+    list.style.top = openUp ? "auto" : rect.bottom + gap + "px";
+    list.style.bottom = openUp ? window.innerHeight - rect.top + gap + "px" : "auto";
+  }
+
   function csOpenList(wrap) {
     if (csOpenWrap === wrap) return;
     csCloseList();
@@ -2799,6 +3087,7 @@
     if (list) list.hidden = false;
     if (btn) btn.setAttribute("aria-expanded", "true");
     csOpenWrap = wrap;
+    csPositionList(wrap);
   }
 
   function enhanceSelect(select) {
@@ -2866,6 +3155,18 @@
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape") csCloseList();
     });
+    window.addEventListener("resize", function () {
+      if (csOpenWrap) csPositionList(csOpenWrap);
+    });
+    document.addEventListener(
+      "scroll",
+      function (event) {
+        if (!csOpenWrap) return;
+        if (event.target instanceof Element && csOpenWrap.contains(event.target)) return;
+        csPositionList(csOpenWrap);
+      },
+      true,
+    );
     var observer = new MutationObserver(function (mutations) {
       mutations.forEach(function (mutation) {
         Array.prototype.forEach.call(mutation.addedNodes, function (node) {
@@ -3246,6 +3547,7 @@
     wireManageTabs: wireManageTabs,
     mcpEndpoint: mcpEndpoint,
     permSummaryOf: permTextOf,
+    permTagsOf: permTagsHtml,
     normalizePerms: normalizePerms,
     permMatrixHtml: permMatrixHtml,
     permClone: clonePerms,
