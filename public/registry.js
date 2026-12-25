@@ -35,5 +35,5 @@ window.OPENMOS_WIDGETS = Object.freeze([
   Object.freeze({ id: "todos", label: "待办" }),
   Object.freeze({ id: "events7d", label: "近 7 天日程" }),
   Object.freeze({ id: "tokens", label: "Token 用量" }),
-  Object.freeze({ id: "pulse", label: "活跃点阵图", size: "large" }),
+  Object.freeze({ id: "pulse", label: "活跃点阵", size: "large" }),
 ]);
