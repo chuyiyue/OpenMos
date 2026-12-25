@@ -534,10 +534,66 @@ const SEED = {
       auth_note: "Authorization: Bearer " + LONG_TOKEN.slice(0, 40),
       status: i === 2 ? "disabled" : "active",
       note: LONG_ZH.slice(0, 30),
-      group_id: null,
+      group_id: i < 2 ? "grp_mcp_official" : null,
       created_at: NOW - i * DAY,
     })),
   }),
+  // API 页签的 CloudMail 分组。相对时间按请求时刻算，截图里能稳定读到「2 天前」。
+  "/api/cloudmail": () => {
+    const now = Date.now();
+    return {
+      ok: true,
+      connections: [
+        {
+          id: "cm_edge",
+          name: "EdgeMail",
+          base: "https://edge.mail.internal/api",
+          email: "edge@example.com",
+          enabled: 1,
+          version: 3,
+          max_rate: 30,
+          max_concurrent: 2,
+          accounts: [],
+          created_at: now - 6 * DAY,
+          last_activity_at: now - 2 * DAY,
+        },
+        {
+          id: "cm_warp",
+          name: "WarpMail",
+          base: "https://warp.mail.internal/api",
+          email: "warp@example.com",
+          enabled: 1,
+          version: 2,
+          max_rate: 30,
+          max_concurrent: 2,
+          accounts: [],
+          created_at: now - 5 * DAY,
+          last_activity_at: now - 2 * DAY,
+        },
+        {
+          id: "cm_long",
+          name: "内部邮路 · " + LONG_ZH.slice(0, 28),
+          base: "https://" + LONG_DOMAIN + "/api",
+          email: LONG_EMAIL,
+          enabled: 0,
+          version: 1,
+          max_rate: 10,
+          max_concurrent: 1,
+          accounts: [],
+          created_at: now - 4 * DAY,
+          last_activity_at: now - 3 * HOUR,
+        },
+      ],
+      grants: [],
+      links: [],
+      apps: [],
+      agents: [
+        { id: "agt_1", name: "编排 Agent" },
+        { id: "agt_2", name: "值守 Agent" },
+      ],
+      permissionClasses: [],
+    };
+  },
   "/api/agenda/sources": () => ({
     ok: true,
     sources: [

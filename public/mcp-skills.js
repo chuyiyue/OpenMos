@@ -452,10 +452,15 @@
   }
 
   function groupedHtml(scope, groups, items, renderItem, emptyText) {
+    var list = items || [];
+    var groupList = groups || [];
+    // 登记表完全为空时不再画「暂无内容」。API 页签下面还有 CloudMail 分组，
+    // 有连接时那一行空状态会叠在真内容上面；整页真的空，由 CloudMail 分区自己说。
+    if (scope === "api" && !list.length && !groupList.length) return "";
     return C.groupedSections({
-      cardGrid: scope !== "api",
-      groups: groups,
-      items: items,
+      cardGrid: true,
+      groups: groupList,
+      items: list,
       groupOf: function (item) {
         return item.group_id || null;
       },
@@ -637,7 +642,7 @@
       '<div class="page-head-actions" data-head-actions="api"' +
       (activeTab === "api" ? "" : " hidden") +
       ">" +
-      C.addBar({ addLabel: "添加", addAction: "local-add", groupAction: "add-group" }) +
+      C.addBar({ addLabel: "添加 API", addAction: "local-add", groupAction: "add-group" }) +
       "</div></div>";
     C.mount(
       C.layout(

@@ -235,10 +235,10 @@
   }
 
   function rowsHtml() {
-    if (state.loading) return C.emptyState("正在读取连接", "");
+    if (state.loading) return C.emptyState("正在读取", "");
     if (state.loadError) return '<p class="callout danger" role="alert">' + C.escapeHtml(state.loadError) + "</p>";
     if (!state.rows.length) return C.emptyState("还没有连接", "");
-    return '<div class="cm-rows">' + state.rows.map(rowCard).join("") + "</div>";
+    return C.cardList(state.rows.map(rowCard).join(""));
   }
 
   function testConnection(id) {

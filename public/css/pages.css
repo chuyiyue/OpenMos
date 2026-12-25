@@ -1278,8 +1278,16 @@ article.mcp-project-card .card-actions {
   white-space: nowrap;
 }
 .api-connection time { color: var(--text-2); }
-.api-connection .cm-dot { position: relative; }
-.api-connection .cm-dot::after {
+/* 状态点和菜单跟名称首行对齐。单行时三者仍在同一中线；名称换行后
+   圆点和菜单留在首行，不再掉到整段标题的垂直中点。 */
+.api-card .record-head { align-items: flex-start; }
+.api-card .record-name { padding-top: 7px; }
+.api-card .cm-dot { margin-top: 15px; }
+.api-card .record-corner { align-self: flex-start; }
+.api-connection .cm-dot,
+.api-card .cm-dot { position: relative; }
+.api-connection .cm-dot::after,
+.api-card .cm-dot::after {
   content: attr(data-label);
   position: absolute;
   top: calc(100% + 5px);
@@ -1293,8 +1301,9 @@ article.mcp-project-card .card-actions {
   white-space: nowrap;
   z-index: 1;
 }
-.api-connection .cm-dot:is(:hover, :focus-visible)::after { display: block; }
-.cm-more:is(:active, [aria-expanded="true"]) { background: var(--bg-sunken); }
+.api-connection .cm-dot:is(:hover, :focus-visible)::after,
+.api-card .cm-dot:is(:hover, :focus-visible)::after { display: block; }
+button.cm-more:is(:active, [aria-expanded="true"]) { background-color: var(--bg-sunken); }
 @media (min-width: 640px) and (max-width: 900px) {
   .api-connection { grid-template-columns: 8rem 5rem minmax(0, 1fr) 5rem 38px; }
 }

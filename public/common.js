@@ -927,21 +927,47 @@
   // after Esc. Calling openMenu again with the same anchor closes it.
   var currentMenu = null;
 
+  function activityAge(time) {
+    if (!time) return "无记录";
+    var minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
+    if (minutes < 1) return "刚刚";
+    if (minutes < 60) return minutes + " 分钟前";
+    if (minutes < 1440) return Math.floor(minutes / 60) + " 小时前";
+    return Math.floor(minutes / 1440) + " 天前";
+  }
+
+  // API 页签条目（登记接口与 CloudMail 连接）走和其他页同一张 record 卡片，
+  // 再由调用方放进 card-grid。菜单按钮仍是原来的 data 属性，动作不改。
   function apiConnectionRow(row) {
     var time = Number(row.lastActivityAt);
-    var minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
-    var age = !time ? "无记录" : minutes < 1 ? "刚刚" :
-      minutes < 60 ? minutes + " 分钟前" :
-      minutes < 1440 ? Math.floor(minutes / 60) + " 小时前" : Math.floor(minutes / 1440) + " 天前";
-    return '<article class="api-connection">' +
-      '<div class="api-connection-name"><span class="cm-dot" tabindex="0" role="img" aria-label="' +
-      escapeHtml(row.status) + '" data-label="' + escapeHtml(row.status) + '" data-status="' + escapeHtml(row.tone) +
-      '"></span><strong title="' + escapeHtml(row.name) + '">' + escapeHtml(row.name) + '</strong></div>' +
-      '<span>' + escapeHtml(row.platform) + '</span><span title="' + escapeHtml(row.channel) + '">' +
-      escapeHtml(row.channel) + '</span><time title="' + escapeHtml(time ? formatMinute(time) : age) + '">' +
-      escapeHtml(age) + '</time><button type="button" class="ghost cm-more" ' + row.menuAttr +
-      '="' + escapeHtml(row.id) + '" aria-haspopup="menu" aria-label="' + escapeHtml(row.name + " 操作") +
-      '"><span aria-hidden="true">⋯</span></button></article>';
+    var age = activityAge(time);
+    var dot =
+      '<span class="cm-dot" tabindex="0" role="img" aria-label="' +
+      escapeHtml(row.status) +
+      '" data-label="' +
+      escapeHtml(row.status) +
+      '" data-status="' +
+      escapeHtml(row.tone) +
+      '"></span>';
+    var menu =
+      '<button type="button" class="ghost cm-more" ' +
+      row.menuAttr +
+      '="' +
+      escapeHtml(row.id) +
+      '" aria-haspopup="menu" aria-label="' +
+      escapeHtml((row.name || "") + " 操作") +
+      '"><span aria-hidden="true">⋯</span></button>';
+    return record({
+      className: "api-card",
+      iconHtml: dot,
+      title: row.name || "",
+      corner: menu,
+      facts: [
+        ["平台", escapeHtml(row.platform || "—")],
+        ["类型", escapeHtml(row.channel || "—")],
+        ["最后活动", '<time title="' + escapeHtml(time ? formatMinute(time) : age) + '">' + escapeHtml(age) + "</time>"],
+      ],
+    });
   }
 
   function closeMenu() {
