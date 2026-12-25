@@ -521,6 +521,13 @@ img, svg, video, canvas { max-width: 100%; }
   .page-head-actions .secondary {
     min-height: 44px;
   }
+  .page-head .add-bar > a.button.secondary {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
   .page-head > .page-head-actions .add-button { flex: 1 1 0; }
   /* Mobile: add buttons show just 添加 — the current tab already says what. */
   button.add-button { font-size: 0; }

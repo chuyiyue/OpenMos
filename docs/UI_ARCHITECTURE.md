@@ -201,15 +201,21 @@
 
 ### 4.9 保险库 `/vault.html`
 
-- 页签：保险库 / 验证码 / 模型网关。条目与模型网关共用一套分组池。
+- 页签：保险库 / 验证码。旧深链 `#gateway` 跳到 `/gateway.html`。
 - 条目卡片只显示名称；密码在管理弹窗里经 `/api/vault/reveal` 取回后全量明文展示，点击复制，写入访问记录。
-- 模型网关卡片只显示名称、端点、状态。点开卡片后的弹窗标题用渠道名，密钥一行经 `/api/vault/reveal`（`kind: gateway`）全量明文展示，并用复制行一键复制；卡片与列表不出现密钥。替换密钥的输入留空表示不修改。
-- 模型用量来自 tokens.ci，由 Worker 服务端拉取并缓存后展示。
 - 「回收站」空态。
+
+### 4.9.1 模型网关 `/gateway.html`
+
+侧栏独立板块，紧挨保险库，图标用 `icon-gateway`。
+
+- 渠道卡片只显示名称、端点、状态。点开卡片后的弹窗标题用渠道名，密钥一行经 `/api/vault/reveal`（`kind: gateway`）全量明文展示，并用复制行一键复制；卡片与列表不出现密钥。替换密钥的输入留空表示不修改。
+- 页头有「用量统计」，链到 `/usage.html`。本页不渲染用量区。
+- 分组仍用保险库那套分组接口。
 
 ### 4.10 设置 `/settings.html`
 
-五个分区，顶部标签栏（与其它页的 `.page-tabs` / `.page-tab` 相同），一次只显示当前分区。深链 `#account-panel`、`#sessions-panel`、`#features-panel`、`#backup-panel`、`#system-panel` 打开对应标签并同步 hash。`#repo-storage-panel` 落在同步与备份并滚到仓库存储。旧的设置页网关锚点改去保险库 `#gateway`。
+五个分区，顶部标签栏（与其它页的 `.page-tabs` / `.page-tab` 相同），一次只显示当前分区。深链 `#account-panel`、`#sessions-panel`、`#features-panel`、`#backup-panel`、`#system-panel` 打开对应标签并同步 hash。`#repo-storage-panel` 落在同步与备份并滚到仓库存储。旧的设置页网关锚点 `#gateway-panel` 跳到 `/gateway.html`。
 
 - **管理员账号**：用户名、改密码、GitHub 登录绑定、两步验证。
 - **会话管理**：当前会话与历史会话，按最近活动排序。
@@ -217,7 +223,7 @@
 - **同步与备份**：GitHub / WebDAV 目标，凭据经 reveal 预填明文并可编辑。
 - **系统信息**：版本、数据库、定时任务与记忆向量状态。
 
-网关密钥不在设置页，在保险库模型网关弹窗里。
+网关密钥不在设置页，在模型网关页的渠道弹窗里。
 
 ### 4.11 登录 `/login.html`
 
@@ -349,9 +355,9 @@ GET /api/health
 | `GET /api/tasks` | `tasks.js` | `id` `title` `from` `to` `status` `updated` |
 | `GET /api/mcp` | `mcp.js` 与设置里的服务列表 | `id` `name` `transport` `tools` `status` `endpoint` |
 | `GET /api/vault/entries` | `vault.js` | `id` `name` `url` `username` `has_password` `note` `group_id` `updated_at`。响应里禁止出现密码明文 |
-| `GET /api/vault/gateways` | `vault.js` | `id` `name` `base_url` `status` `group_id` `has_key` `updated_at`。响应里禁止出现密钥明文 |
-| `POST /api/vault/reveal` | `vault.js` | `kind`（`entry` / `gateway` / `totp`）+ `id`，返回完整明文；先写 `vault_access_log` 与 oplog 再解密 |
-| `GET /api/vault/gateway-usage` | `vault.js` | `username`、`stats`、`daily`、`models`，来自 tokens.ci 的服务端缓存 |
+| `GET /api/vault/gateways` | `gateway.js` | `id` `name` `base_url` `status` `group_id` `has_key` `updated_at`。响应里禁止出现密钥明文 |
+| `POST /api/vault/reveal` | `vault.js`、`gateway.js` | `kind`（`entry` / `gateway` / `totp`）+ `id`，返回完整明文；先写 `vault_access_log` 与 oplog 再解密 |
+| `GET /api/vault/gateway-usage` | 用量页（`usage.js`，本线不渲染） | `username`、`stats`、`daily`、`models`，来自 tokens.ci 的服务端缓存。格式化函数仍在 `vault.js`，页面不调用 |
 | `GET /api/settings` | `settings.js` | `cron_interval_hours`、`sidebar_pin_limit` 等功能设置项 |
 | `POST /api/auth/login` | `login.js` | 见第 11 节。成功 `{ "ok": true }` 并写 Cookie |
 | `POST /api/auth/logout` | `shell.js` | 删除当前会话并清 Cookie |

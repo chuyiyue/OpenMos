@@ -1,7 +1,7 @@
 /* 管理员账号、两步验证、会话管理、功能设置、同步与备份、系统信息。
    分区用顶部页签切换，深链锚点仍是各分区 id。数据来自 /api/account/*、
    /api/settings、/api/backup 与 /api/system/info；定时任务频率与侧边栏自动展示上限都在
-   /api/settings 这一处读写。网关密钥在保险库模型网关弹窗里，不在这一页。 */
+   /api/settings 这一处读写。网关密钥在模型网关页的渠道弹窗里，不在这一页。 */
 (function () {
   var C = window.HiveCommon;
   var state = {
@@ -1728,7 +1728,7 @@
 
   function onSettingsHash() {
     if (hashId(location.hash) === "gateway-panel") {
-      location.replace("/vault.html#gateway");
+      location.replace("/gateway.html");
       return;
     }
     lastScrolledHash = "";
@@ -2631,7 +2631,7 @@
   });
 
   if (hashId(location.hash) === "gateway-panel") {
-    location.replace("/vault.html#gateway");
+    location.replace("/gateway.html");
   } else {
     window.addEventListener("hashchange", onSettingsHash);
     applySettingsTab(panelIdFromHash(location.hash), true);

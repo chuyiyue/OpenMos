@@ -979,7 +979,7 @@ const PAGES = [
   { name: "agenda-history", path: "/agenda.html#history" },
   { name: "vault", path: "/vault.html" },
   { name: "vault-totp", path: "/vault.html#totp" },
-  { name: "vault-gateway", path: "/vault.html#gateway" },
+  { name: "gateway", path: "/gateway.html" },
   { name: "settings", path: "/settings.html" },
   { name: "tasks-calendar", path: "/tasks-calendar.html" },
   { name: "tasks-tab", path: "/tasks-calendar.html#tasks" },
