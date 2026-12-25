@@ -732,12 +732,12 @@
     body.className = "account-menu-body";
     var personal = document.createElement("a");
     personal.className = "account-menu-item";
-    personal.href = "/settings.html";
+    personal.href = "/settings.html?scope=personal#account-panel";
     personal.setAttribute("role", "menuitem");
     personal.append(menuLead("icon-edit", "个人设置"));
     var system = document.createElement("a");
     system.className = "account-menu-item";
-    system.href = "/settings.html";
+    system.href = "/settings.html?scope=system#features-panel";
     system.setAttribute("role", "menuitem");
     system.append(menuLead("icon-settings", "系统设置"));
     var settingsGroup = document.createElement("div");

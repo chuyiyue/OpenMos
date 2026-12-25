@@ -1113,9 +1113,15 @@
         backupStatusBlock() +
         "</div>" +
         backupTargets() +
-        backupAutoPanel() +
-        repoStoragePanel()
+        backupAutoPanel()
     );
+  }
+
+  // 仓库存储是记忆/Soul/Skill/MCP 端点的在线数据源，面板直接读写仓库；
+  // 备份是把整库导出一份副本到 GitHub 仓库或 WebDAV，两者不是一回事，
+  // 所以单开分区，不再和备份挤在同一页。
+  function repoPanel() {
+    return '<p class="subtle">记忆、Soul、Skill 与 MCP 端点直接读写绑定的私人仓库，改动即提交；这是在线存储，不是备份副本</p>' + repoStoragePanel();
   }
 
   var REPO_STATUS = {
@@ -1235,7 +1241,8 @@
       var repos = inst.repositories || [];
       if (!repos.length) return inst.list_error ? '<option value="" disabled>' + C.escapeHtml(inst.list_error) + '</option>' : '';
       var rows = repos.map(function (repo) {
-        return '<option value="' + C.escapeHtml(inst.installation_id + ":" + repo.repo_id) + '"' + (repo.private ? '' : ' disabled') + '>' + C.escapeHtml(repo.full_name) + (repo.private ? '' : ' · 公开仓库不可用') + '</option>';
+        var value = inst.installation_id + ":" + repo.repo_id;
+        return '<option value="' + C.escapeHtml(value) + '"' + (repo.private ? '' : ' disabled') + (state.repoSelected === value ? ' selected' : '') + '>' + C.escapeHtml(repo.full_name) + (repo.private ? '' : ' · 公开仓库不可用') + '</option>';
       }).join("");
       return '<optgroup label="' + C.escapeHtml(inst.account || "GitHub") + '">' + rows + '</optgroup>';
     }).join("");
@@ -1250,6 +1257,11 @@
     return C.api("GET", "/api/repo-storage/status").then(function (result) {
       if (result.status >= 400 || !result.data || result.data.status == null) throw new Error("读取仓库存储状态失败");
       state.repoStatus = result.data;
+      if (result.data.installation_id && result.data.repo_id) {
+        state.repoSelected = String(result.data.installation_id) + ":" + String(result.data.repo_id);
+      } else if (!result.data.repo_full_name) {
+        state.repoSelected = "";
+      }
       state.repoError = "";
       state.repoCutover = normalizeCutover(result.data.cutover_domains);
       render();
@@ -1301,7 +1313,11 @@
       if (state.repoAppEdit) html += repoAppForm(true);
       else html += '<div class="row-actions">' + button("重新配置", "repo-app-edit", "secondary", state.repoBusy) + '</div>';
       html += '<div class="actions"><a class="button secondary' + (s.install_url ? '' : ' disabled') + '"' + (s.install_url ? ' href="' + C.escapeHtml(s.install_url) + '" target="_blank" rel="noopener"' : ' aria-disabled="true" title="安装地址暂不可用"') + '>安装</a><button type="button" class="secondary" data-action="repo-refresh-installs"' + (state.repoBusy ? ' disabled' : '') + '>刷新</button><button type="button" class="secondary" data-action="repo-check"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="请先绑定仓库"' : '') + '>复检</button><button type="button" class="danger" data-action="repo-unbind"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="当前没有绑定仓库"' : '') + '>解绑</button></div>';
-      html += '<label>仓库<select data-repo-select><option value="">选择私人仓库</option>' + repoOptionsHtml() + '</select></label><button type="button" data-action="repo-bind"' + (!state.repoSelected || state.repoBusy ? ' disabled' : '') + '>绑定</button>';
+      var boundOption = "";
+      if (s.repo_full_name && state.repoSelected && !state.repoInstallations.length) {
+        boundOption = '<option value="' + C.escapeHtml(state.repoSelected) + '" selected>' + C.escapeHtml(s.repo_full_name) + '</option>';
+      }
+      html += '<label>仓库<select data-repo-select><option value="">选择私人仓库</option>' + boundOption + repoOptionsHtml() + '</select></label><button type="button" data-action="repo-bind"' + (!state.repoSelected || state.repoBusy ? ' disabled' : '') + '>绑定</button>';
       // 已绑定后这张卡说的是「现在绑的是哪个仓库、复检/解绑能用」，空清单提示属于
       // 还没绑定的状态；绑定后继续挂着它，会让人以为绑定没生效。
       var pickerHint = s.repo_full_name ? "" : repoPickerHint();
@@ -1331,7 +1347,7 @@
       state.repoBusy = false;
       if (!result.status || result.status >= 400 || (result.data && result.data.ok === false)) { toast(repoErrorText(result, "刷新安装失败")); render(); return; }
       state.repoInstallations = repoInstallationsOf(result.data);
-      state.repoSelected = "";
+      if (!(state.repoStatus && state.repoStatus.repo_full_name)) state.repoSelected = "";
       if (!state.repoInstallations.length) toast("应用还没有安装到任何账号，请先点「安装」");
       else if (!repoPrivateCount()) toast("读到安装，但没有私人仓库可用");
       else toast("已刷新，共 " + repoPrivateCount() + " 个私人仓库");
@@ -1637,9 +1653,33 @@
     });
   }
 
-  var SETTINGS_TABS = ["account-panel", "sessions-panel", "features-panel", "backup-panel", "system-panel"];
+  var SETTINGS_TABS = ["account-panel", "sessions-panel", "features-panel", "repo-panel", "backup-panel", "system-panel"];
+  // 个人设置只管当前登录者本人（账号、会话），系统设置管整个实例
+  // （功能、仓库存储、备份、系统信息），两个入口是两个页面，不再同页。
+  var SETTINGS_SCOPES = {
+    personal: { title: "个人设置", tabs: ["account-panel", "sessions-panel"] },
+    system: { title: "系统设置", tabs: ["features-panel", "repo-panel", "backup-panel", "system-panel"] }
+  };
+  function settingsScope() {
+    var q = new URLSearchParams(location.search).get("scope");
+    if (q === "personal" || q === "system") return q;
+    var id = hashId(location.hash);
+    var panel = SETTINGS_HASH_PARENT[id] || id;
+    if (SETTINGS_SCOPES.system.tabs.indexOf(panel) >= 0) return "system";
+    return "personal";
+  }
+  function applySettingsScope() {
+    var scope = SETTINGS_SCOPES[settingsScope()];
+    var title = document.getElementById("settings-title");
+    if (title) title.textContent = scope.title;
+    document.title = scope.title + " · OpenMos";
+    document.querySelectorAll("#settings-tabs .page-tab").forEach(function (tab) {
+      tab.hidden = scope.tabs.indexOf(tab.getAttribute("data-tab")) < 0;
+    });
+    return scope;
+  }
   // 分区内部锚点：先选中所在标签，再滚到那个节点。
-  var SETTINGS_HASH_PARENT = { "repo-storage-panel": "backup-panel" };
+  var SETTINGS_HASH_PARENT = { "repo-storage-panel": "repo-panel" };
   var settingsSections = SETTINGS_TABS.map(function (id) {
     return document.getElementById(id);
   });
@@ -1675,7 +1715,7 @@
 
   function panelIdFromHash(hash) {
     var id = hashId(hash);
-    if (!id) return "account-panel";
+    if (!id) return SETTINGS_SCOPES[settingsScope()].tabs[0];
     if (id === "gateway-panel") return "";
     if (SETTINGS_TABS.indexOf(id) >= 0) return id;
     if (SETTINGS_HASH_PARENT[id]) return SETTINGS_HASH_PARENT[id];
@@ -1684,7 +1724,7 @@
       var section = node.closest(".settings-section");
       if (section && SETTINGS_TABS.indexOf(section.id) >= 0) return section.id;
     }
-    return "account-panel";
+    return SETTINGS_SCOPES[settingsScope()].tabs[0];
   }
 
   function revealSettingsTab(tab) {
@@ -1746,8 +1786,10 @@
     var active = document.activeElement;
     var activeField = active && active.getAttribute ? active.getAttribute("data-field") : "";
     var selectionStart = active && typeof active.selectionStart === "number" ? active.selectionStart : null;
-    var panelId = panelIdFromHash(location.hash) || "account-panel";
-    [accountPanel, sessionsPanel, featuresPanel, backupPanel, systemPanel].forEach(function (renderPanel, index) {
+    applySettingsScope();
+    var panelId = panelIdFromHash(location.hash) || SETTINGS_SCOPES[settingsScope()].tabs[0];
+    if (SETTINGS_SCOPES[settingsScope()].tabs.indexOf(panelId) < 0) panelId = SETTINGS_SCOPES[settingsScope()].tabs[0];
+    [accountPanel, sessionsPanel, featuresPanel, repoPanel, backupPanel, systemPanel].forEach(function (renderPanel, index) {
       var section = settingsSections[index];
       if (!section) return;
       var slot = section.querySelector(".settings-section-content");

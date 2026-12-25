@@ -52,7 +52,7 @@
           <button id="menu-toggle" class="ghost icon-btn" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-menu"/></svg>
           </button>
-          <h1 class="topbar-title">设置</h1>
+          <h1 class="topbar-title" id="settings-title">设置</h1>
           <div class="topbar-tabs" data-topbar-tabs></div>
         </header>
         <div class="page" id="page">
@@ -61,7 +61,8 @@
               <button type="button" class="page-tab" role="tab" data-tab="account-panel" aria-selected="true">管理员账号</button>
               <button type="button" class="page-tab" role="tab" data-tab="sessions-panel" aria-selected="false">会话管理</button>
               <button type="button" class="page-tab" role="tab" data-tab="features-panel" aria-selected="false">功能设置</button>
-              <button type="button" class="page-tab" role="tab" data-tab="backup-panel" aria-selected="false">同步与备份</button>
+              <button type="button" class="page-tab" role="tab" data-tab="repo-panel" aria-selected="false">仓库存储</button>
+              <button type="button" class="page-tab" role="tab" data-tab="backup-panel" aria-selected="false">备份</button>
               <button type="button" class="page-tab" role="tab" data-tab="system-panel" aria-selected="false">系统信息</button>
             </div>
             <div class="settings-body">
@@ -77,8 +78,12 @@
                 <h2 id="features-panel-title">功能设置</h2>
                 <div class="stack settings-section-content"></div>
               </section>
+              <section id="repo-panel" class="settings-section panel stack" aria-labelledby="repo-panel-title" hidden>
+                <h2 id="repo-panel-title">仓库存储</h2>
+                <div class="stack settings-section-content"></div>
+              </section>
               <section id="backup-panel" class="settings-section panel stack" aria-labelledby="backup-panel-title" hidden>
-                <h2 id="backup-panel-title">同步与备份</h2>
+                <h2 id="backup-panel-title">备份</h2>
                 <div class="stack settings-section-content"></div>
               </section>
               <section id="system-panel" class="settings-section panel stack" aria-labelledby="system-panel-title" hidden>

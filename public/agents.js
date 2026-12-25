@@ -102,7 +102,7 @@
       status: active ? "enabled" : "disabled",
       corner: pinCorner(agent),
       facts: [
-        ["权限", C.escapeHtml(permText(agent))],
+        ["权限", C.permTagsOf(agent)],
         ["最近调用", C.escapeHtml(seen || "还没有调用")],
         ["调用次数", C.escapeHtml(String(agent.call_count || 0) + " 次")],
       ],
@@ -283,6 +283,7 @@
   function handleClick(event) {
       var target = event.target;
       if (!(target instanceof Element)) return;
+      if (target.closest(".perm-badge")) return;
       var tab = target.closest(".page-tab");
       if (tab) {
         activateTab(tab.getAttribute("data-tab"));
@@ -785,7 +786,7 @@
         ["来源", "OAuth"],
         ["客户端", C.escapeHtml(item.client_name || "未命名客户端")],
         ["最近使用", C.escapeHtml(item.last_used_at ? shortMinute(item.last_used_at) : "还没有使用")],
-        ["权限", C.escapeHtml(C.permSummaryOf({ permissions: item.permissions }))],
+        ["权限", C.permTagsOf({ permissions: item.permissions })],
       ],
       actions: "",
       manage: "app:" + item.id,

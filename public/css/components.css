@@ -1085,3 +1085,98 @@ article.record .card-actions { margin-top: auto; }
 .gm-confirm-slot .confirm-panel { margin-top: 8px; }
 .gm-foot { margin-top: 10px; }
 .gm-create { width: 100%; min-height: 38px; }
+
+/* Permission tag cloud: one badge per granted domain, name only; color
+   carries read/write state, the bubble carries the full text. */
+.perm-cloud { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%; }
+.perm-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: default;
+  outline: none;
+}
+.perm-badge.is-rw { background: var(--accent-soft); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.perm-badge.is-r { background: var(--info-soft); color: var(--info-text); border-color: color-mix(in srgb, var(--info) 35%, transparent); }
+.perm-badge.is-w { background: var(--warning-soft); color: var(--warning-text); border-color: color-mix(in srgb, var(--warning) 35%, transparent); }
+.perm-badge:focus-visible { box-shadow: 0 0 0 2px var(--focus-ring); }
+.perm-badge::after {
+  content: attr(data-perm-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+  background: var(--text);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+  z-index: 40;
+}
+.perm-badge:hover::after,
+.perm-badge:focus-visible::after,
+.perm-badge.is-tip-open::after { opacity: 1; visibility: visible; }
+.modal-card .perm-badge::after { bottom: auto; top: calc(100% + 6px); }
+.perm-legend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-3); font-size: 11px; font-weight: 400; }
+.perm-legend-item { display: inline-flex; align-items: center; gap: 4px; }
+.perm-legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.perm-legend-dot.is-rw { background: var(--accent); }
+.perm-legend-dot.is-r { background: var(--info); }
+.perm-legend-dot.is-w { background: var(--warning); }
+.perm-empty { color: var(--text-3); font-size: var(--fs-sm); }
+
+/* Inline sub-view inside an already-open dialog: flattens dialog-in-dialog
+   stacks into a view switch within the same dialog. No shadow. */
+.modal-card { position: relative; }
+.inline-view {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-raised);
+  border-radius: inherit;
+  padding: 24px;
+  overflow-y: auto;
+}
+.inline-view .modal-title { margin: 0 0 16px; font-size: var(--fs-lg); }
+.inline-view .modal-actions { margin-top: auto; padding-top: 16px; }
+.inline-view .modal-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.inline-view .modal-body { flex: 1 1 auto; min-height: 0; }
+@media (max-width: 639px) { .inline-view { padding: 16px; } }
+
+/* Custom select list is positioned fixed by JS so no dialog/card overflow
+   can clip it; keep it above dialog content. */
+.cs-wrap .cs-list { z-index: 130; }
+
+/* Card-in-card: no inner shadow anywhere (DESIGN.md: cards have zero
+   shadow). Overlays (dialog card, menus, popovers) keep their shadow. */
+.record .record,
+.record .card,
+.record .panel,
+.card .record,
+.card .card,
+.card .panel,
+.panel .record,
+.panel .card,
+.panel .panel,
+.modal-card .record,
+.modal-card .card,
+.modal-card .panel,
+.manage-info-card,
+.misub-sub-card { box-shadow: none; }
+.card-meta > div:has(> dd .perm-cloud) { grid-column: 1 / -1; }
