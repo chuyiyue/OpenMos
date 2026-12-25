@@ -304,14 +304,71 @@
     });
   }
 
-  var usageCounts = new Intl.NumberFormat("zh-CN");
-  var usageCost = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
   var USAGE_PERIOD_LABELS = { all: "全部", month: "近 30 天", week: "近 7 天" };
+
+  // usage-format:start
+  // 费用固定两位小数。Token 按百万计、一位小数。
+  // 大于 0 且不到 5 万时，一位小数会收成 0.0，改成 <0.1M。悬停标题是精确值。
+  var usageDays = new Intl.NumberFormat("zh-CN");
+  var usageMillions = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  var usageExactCount = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 20 });
+  var usageCost = new Intl.NumberFormat("en-US", {
+    style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
+  var usageExactCost = new Intl.NumberFormat("en-US", {
+    style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 8,
+  });
   var usageLabels = {
     totalTokens: "总 Token", totalCost: "估算费用（USD）", activeDays: "活跃天数",
     inputTokens: "输入 Token", outputTokens: "输出 Token", cacheReadTokens: "缓存读取 Token",
     cacheWriteTokens: "缓存写入 Token", reasoningTokens: "推理 Token",
   };
+
+  function formatUsageTokens(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return usageDays.format(value);
+    if (value > 0 && value < 5e4) return "<0.1M";
+    return usageMillions.format(value / 1e6) + "M";
+  }
+
+  function usageTitleAttr(title) {
+    return title ? ' title="' + C.escapeHtml(title) + '"' : "";
+  }
+
+  function usageStat(label, value, title) {
+    return '<article class="card stat"><p class="stat-label">' + C.escapeHtml(label) +
+      '</p><p class="stat-value"' + usageTitleAttr(title) + ">" + C.escapeHtml(value) + "</p></article>";
+  }
+
+  function usageFact(label, value, title) {
+    return "<div><dt>" + C.escapeHtml(label) + "</dt><dd" + usageTitleAttr(title) + ">" + C.escapeHtml(value) + "</dd></div>";
+  }
+
+  function usageFigure(field, value) {
+    if (field === "totalCost") return { text: usageCost.format(value), title: usageExactCost.format(value) };
+    if (field === "activeDays") return { text: usageDays.format(value), title: "" };
+    return { text: formatUsageTokens(value), title: usageExactCount.format(value) + " Token" };
+  }
+
+  function renderUsageFigures(stats) {
+    var cards = ["totalTokens", "totalCost", "activeDays"].map(function (field) {
+      var shown = usageFigure(field, stats[field]);
+      return usageStat(usageLabels[field], shown.text, shown.title);
+    }).join("");
+    var rows = ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "reasoningTokens"].map(function (field) {
+      var shown = usageFigure(field, stats[field]);
+      return usageFact(usageLabels[field], shown.text, shown.title);
+    }).join("");
+    return '<div class="stat-grid usage-stats">' + cards + '</div><dl class="kv">' + rows + "</dl>";
+  }
+
+  function renderUsageRow(row) {
+    return usageFact(
+      row.label,
+      formatUsageTokens(row.tokens) + " Token · " + usageCost.format(row.cost),
+      usageExactCount.format(row.tokens) + " Token · " + usageExactCost.format(row.cost)
+    );
+  }
+  // usage-format:end
 
   function usageMeta(snapshot) {
     var data = snapshot.data;
@@ -329,7 +386,7 @@
       return sortByTokens ? b.tokens - a.tokens : b.label.localeCompare(a.label);
     });
     return box + usageMeta(snapshot) + (rows.length ? '<dl class="kv">' + rows.map(function (row) {
-      return vaultFact(row.label, usageCounts.format(row.tokens) + " Token · " + usageCost.format(row.cost));
+      return renderUsageRow(row);
     }).join("") + "</dl>" : '<p class="subtle">该范围内暂无记录</p>') + "</details>";
   }
 
@@ -337,14 +394,7 @@
     if (usagePending || usageResult === undefined) return '<p class="subtle">正在加载用量</p>';
     if (!usageResult) return C.emptyState("暂时无法获取用量", "重新打开页面后可再试");
     var stats = usageResult.stats;
-    var body = stats.data ? usageMeta(stats) + '<div class="stat-grid">' +
-      ["totalTokens", "totalCost", "activeDays"].map(function (field) {
-        var value = stats.data.stats[field];
-        return C.stat(usageLabels[field], field === "totalCost" ? usageCost.format(value) : usageCounts.format(value));
-      }).join("") + '</div><dl class="kv">' +
-      ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "reasoningTokens"].map(function (field) {
-        return vaultFact(usageLabels[field], usageCounts.format(stats.data.stats[field]));
-      }).join("") + "</dl>" : C.emptyState("暂时无法获取汇总", "");
+    var body = stats.data ? usageMeta(stats) + renderUsageFigures(stats.data.stats) : C.emptyState("暂时无法获取汇总", "");
     // 每日用量跟随上面选的汇总周期（服务端按 period 取 daily），标题同口径。
     return '<div class="stack">' + body +
       usageRows("每日用量 · " + USAGE_PERIOD_LABELS[usageResult.period || "all"], usageResult.daily, false) +
