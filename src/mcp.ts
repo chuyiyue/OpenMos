@@ -668,7 +668,7 @@ const TOOLS = [
   },
   {
     name: "vault_list_gateways",
-    description: "列出保险库的模型网关（名称、地址、状态、分组），不含密钥明文",
+    description: "列出保险库的模型网关（名称、类型 kind：api 标准 API 渠道 / cli 命令行工具、账号、地址、状态、分组），不含密钥明文",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -690,6 +690,8 @@ const TOOLS = [
       type: "object",
       properties: {
         name: { type: "string", description: "名称，最长 60 字" },
+        kind: { type: "string", description: "类型：api 标准 API 中转渠道（缺省）或 cli 命令行工具" },
+        account: { type: "string", description: "账号（CLI 工具的登录账号，可空）" },
         base_url: { type: "string", description: "地址" },
         key: { type: "string", description: "密钥（密封保存）" },
         status: { type: "string", description: "状态：active 或 paused，缺省 paused" },
@@ -707,6 +709,8 @@ const TOOLS = [
       properties: {
         gateway_id: { type: "string", description: "网关 id" },
         name: { type: "string", description: "名称，最长 60 字" },
+        kind: { type: "string", description: "类型：api 标准 API 中转渠道或 cli 命令行工具" },
+        account: { type: "string", description: "账号（CLI 工具的登录账号，可空）" },
         base_url: { type: "string", description: "地址" },
         key: { type: "string", description: "新密钥（密封保存）；不给或空表示保留原密钥" },
         status: { type: "string", description: "状态：active 或 paused" },

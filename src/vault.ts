@@ -42,6 +42,10 @@ export interface VaultEntryRow {
 export interface GatewayRow {
   id: string;
   name: string;
+  // 'api' 标准 API 中转渠道 / 'cli' 命令行工具。旧库未跑 0096 时缺列，
+  // 读出来是 undefined，公开层一律按 'api' 报（存量本来就是渠道）。
+  kind?: string;
+  account?: string;
   base_url: string;
   key_enc: string;
   status: string;
@@ -322,10 +326,16 @@ export async function deleteEntry(db: D1Database, id: string): Promise<VaultEntr
 
 // ---- gateways -------------------------------------------------------------
 
+export function cleanGatewayKind(value: unknown, fallback: string): string {
+  return value === "cli" || value === "api" ? value : fallback;
+}
+
 export function gatewayPublic(row: GatewayRow): Record<string, unknown> {
   return {
     id: row.id,
     name: row.name,
+    kind: cleanGatewayKind(row.kind, "api"),
+    account: row.account ?? "",
     base_url: row.base_url,
     status: row.status,
     group_id: row.group_id ?? null,
@@ -357,6 +367,8 @@ export async function createGateway(db: D1Database, env: Env, body: Record<strin
   const row: GatewayRow = {
     id: newId("gw"),
     name,
+    kind: cleanGatewayKind(body["kind"], "api"),
+    account: optText(body, "account", USERNAME_MAX, "账号") ?? "",
     base_url: baseUrl,
     key_enc: await sealSecret(env, key),
     status: cleanStatus(body["status"], "paused"),
@@ -366,8 +378,8 @@ export async function createGateway(db: D1Database, env: Env, body: Record<strin
   };
   await prepare(
     db,
-    "INSERT INTO gateways (id, name, base_url, key_enc, status, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    [row.id, row.name, row.base_url, row.key_enc, row.status, row.group_id, row.created_at, row.updated_at],
+    "INSERT INTO gateways (id, name, kind, account, base_url, key_enc, status, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [row.id, row.name, row.kind, row.account, row.base_url, row.key_enc, row.status, row.group_id, row.created_at, row.updated_at],
   ).run();
   return row;
 }
@@ -382,6 +394,9 @@ export async function updateGateway(db: D1Database, env: Env, id: string, body: 
   }
   const baseUrl = optText(body, "base_url", URL_MAX, "地址");
   if (baseUrl !== undefined) row.base_url = baseUrl;
+  if (body["kind"] !== undefined) row.kind = cleanGatewayKind(body["kind"], cleanGatewayKind(row.kind, "api"));
+  const account = optText(body, "account", USERNAME_MAX, "账号");
+  if (account !== undefined) row.account = account;
   if (body["status"] !== undefined) row.status = cleanStatus(body["status"], row.status);
   const groupId = await optGroupId(db, body);
   if (groupId !== undefined) row.group_id = groupId;
@@ -393,8 +408,8 @@ export async function updateGateway(db: D1Database, env: Env, id: string, body: 
   row.updated_at = now;
   await prepare(
     db,
-    "UPDATE gateways SET name = ?, base_url = ?, key_enc = ?, status = ?, group_id = ?, updated_at = ? WHERE id = ?",
-    [row.name, row.base_url, row.key_enc, row.status, row.group_id, row.updated_at, row.id],
+    "UPDATE gateways SET name = ?, kind = ?, account = ?, base_url = ?, key_enc = ?, status = ?, group_id = ?, updated_at = ? WHERE id = ?",
+    [row.name, cleanGatewayKind(row.kind, "api"), row.account ?? "", row.base_url, row.key_enc, row.status, row.group_id, row.updated_at, row.id],
   ).run();
   return row;
 }

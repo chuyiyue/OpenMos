@@ -837,7 +837,7 @@
     "/agenda": "/agenda", "/agenda/calendar": "/agenda",
     "/agenda/todos": "/agenda", "/agenda/sources": "/agenda",
     "/vault": "/vault", "/vault/guide": "/vault", "/vault/totp": "/vault",
-    "/gateway": "/gateway", "/gateway/channels": "/gateway",
+    "/gateway": "/gateway", "/gateway/channels": "/gateway", "/gateway/cli": "/gateway",
     "/settings": "/settings",
     "/settings/personal/account": "/settings",
     "/settings/personal/sessions": "/settings",

@@ -84,7 +84,7 @@ input:focus, textarea:focus, select:focus {
 }
 
 .segment:hover { background: var(--surface-hover); color: var(--text); }
-.segment[aria-pressed="true"] { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: var(--shadow-1); }
+.segment[aria-pressed="true"] { background: var(--bg); color: var(--text); font-weight: 600; }
 
 .card, .panel {
   background: var(--surface);
@@ -206,12 +206,15 @@ input:focus, textarea:focus, select:focus {
 
 @keyframes breathe { 50% { opacity: 0.35; } }
 
-/* Full-width primary action above a list (the SMSinBox notify-page add
-   button, in OpenMos colors). Opens a form dialog; forms never sit inline
-   in the page body. */
+/* Primary add action: parked at the top right, width follows its label
+   like every other settings/action button site-wide — never stretched
+   across the row. Opens a form dialog; forms never sit inline in the
+   page body. */
 .add-button {
-  width: 100%;
+  width: fit-content;
+  flex: 0 0 auto;
   font-size: var(--fs-md);
+  white-space: nowrap;
 }
 
 /* Form dialog on the native <dialog> element, project styling only. */
@@ -277,9 +280,9 @@ dialog.modal::backdrop { background: var(--overlay); }
   .modal-card { padding: 16px; }
 }
 
-/* Top action row: primary add button grows, add-group sits beside it. */
-.add-bar { display: flex; gap: 10px; }
-.add-bar .add-button { flex: 1 1 auto; width: auto; }
+/* Top action row: buttons sit at the right, each as wide as its label. */
+.add-bar { display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+.add-bar .add-button { flex: 0 0 auto; width: fit-content; }
 .add-group-button {
   flex: none;
   min-height: 52px;
@@ -505,10 +508,11 @@ article.soul-version .ver-rename { flex: 1 0 100%; display: grid; gap: 8px; }
 article.soul-version .ver-rename .manage-actions { margin-top: 0; }
 .wp-tabs { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; padding: 3px; gap: 3px; margin-bottom: 16px; background: var(--bg-sunken); border-radius: var(--r-md); }
 .wp-tab { flex: 0 0 auto; min-height: 34px; appearance: none; background: transparent; border: 0; border-radius: calc(var(--r-md) - 3px); color: var(--text-2); font: inherit; padding: 6px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.wp-tab[aria-selected="true"] { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: var(--shadow-1); }
+.wp-tab[aria-selected="true"] { background: var(--bg); color: var(--text); font-weight: 600; }
 
 /* The info zone is the management entry: pointer cursor, inset focus
-   ring for keyboards, no hover wash or shadow inside cards. */
+   ring for keyboards, no hover wash or shadow inside cards. The
+   negative margins only keep the text alignment; they paint nothing. */
 .record-info[data-manage] {
   cursor: pointer;
   border-radius: var(--r-lg);
@@ -516,6 +520,9 @@ article.soul-version .ver-rename .manage-actions { margin-top: 0; }
   padding: 10px 12px 6px;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* Cards inside cards never cast a shadow of their own. */
+:is(.panel, .card, article.record) :is(.card, .panel, article.record) { box-shadow: none; }
 
 .record-info[data-manage]:focus-visible {
   outline: none;
@@ -1009,7 +1016,7 @@ article.record .card-actions { margin-top: auto; }
 }
 
 @media (max-width: 639px) {
-  .add-bar > button.add-button, .add-bar > button.add-group-button, .add-bar > button.secondary { flex: 1 1 0; min-width: 0; }
+  .add-bar > button.add-button, .add-bar > button.add-group-button, .add-bar > button.secondary { flex: 0 0 auto; width: fit-content; }
 }
 
 .section .tag-row { margin-bottom: 12px; }

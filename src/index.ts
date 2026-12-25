@@ -96,6 +96,7 @@ const PAGE_ASSETS: Record<string, string> = {
   "/vault/guide": "/vault",
   "/vault/totp": "/vault",
   "/gateway/channels": "/gateway",
+  "/gateway/cli": "/gateway",
   "/settings/personal/account": "/settings",
   "/settings/personal/sessions": "/settings",
   "/settings/system/features": "/settings",

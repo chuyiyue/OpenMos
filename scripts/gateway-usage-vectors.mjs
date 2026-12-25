@@ -391,7 +391,7 @@ function get(path, meta = {}) {
 // ---- 7. 网关公开视图不含密钥 ----------------------------------------------
 
 {
-  const { gatewayPublic } = await import("../src/vault.ts");
+  const { gatewayPublic, cleanGatewayKind } = await import("../src/vault.ts");
   const view = gatewayPublic({
     id: "gw_1",
     name: "Workers AI",
@@ -403,15 +403,23 @@ function get(path, meta = {}) {
     updated_at: 2,
   });
   eq("公开视图键集合", Object.keys(view).sort(), [
+    "account",
     "base_url",
     "created_at",
     "group_id",
     "has_key",
     "id",
+    "kind",
     "name",
     "status",
     "updated_at",
   ]);
+  // 存量行没有 kind（0096 之前）一律算渠道；只有显式 cli 才是 CLI。
+  eq("存量行默认渠道", view.kind, "api");
+  eq("存量行账号为空", view.account, "");
+  eq("cli 行保留", gatewayPublic({ ...view, kind: "cli", account: "a@b.c", key_enc: "x" }).kind, "cli");
+  eq("非法 kind 回退渠道", cleanGatewayKind("bogus", "api"), "api");
+  eq("非法 kind 更新时保留原值", cleanGatewayKind("bogus", "cli"), "cli");
   eq("公开视图只有 has_key", view.has_key, true);
   eq("公开视图不含密文", JSON.stringify(view).includes("enc1:"), false);
   eq("公开视图不含尾号字段", Object.keys(view).some((k) => k.includes("tail")), false);
