@@ -1,7 +1,10 @@
 /* mock: 记忆与 Soul 合并板块。记忆为占位摘要（接入后 GET /api/memories），Soul 走 /api/soul 真实接口，全量版本与历史都在服务端。记忆添加先在页内生效 */
 (function () {
   var C = window.HiveCommon;
-  var activeTab = location.hash === "#soul" ? "soul" : "memory";
+  var activeTab = location.pathname === "/memory-soul/soul" || location.hash === "#soul" ? "soul" : "memory";
+  if (location.hash === "#soul" || location.hash === "#memory") {
+    history.replaceState(null, "", activeTab === "soul" ? "/memory-soul/soul" : "/memory-soul");
+  }
   var repoGateStatus = null;
   var repoGateKnown = false;
   var repoGateTimer = 0;
@@ -10,7 +13,7 @@
   function repoGateHtml() {
     if (!repoGateBlocked()) return "";
     var shared = repoGateStatus === "shared_readonly";
-    return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : '记忆与 Soul 数据存于 GitHub 仓库，请先完成安装与绑定 <a class="secondary button" href="/settings.html?scope=system#connections-repo">去设置</a>') + '</div>';
+    return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : '记忆与 Soul 数据存于 GitHub 仓库，请先完成安装与绑定 <a class="secondary button" href="/settings/system/storage">去设置</a>') + '</div>';
   }
   function applyRepoGate() {
     if (!repoGateBlocked()) return;
@@ -1316,7 +1319,7 @@
     var tab = target.closest(".page-tab");
     if (tab) {
       activeTab = tab.getAttribute("data-tab");
-      history.replaceState(null, "", "#" + activeTab);
+      history.pushState(null, "", activeTab === "soul" ? "/memory-soul/soul" : "/memory-soul");
       render();
       return;
     }

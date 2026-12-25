@@ -1324,7 +1324,7 @@
         .then(function (result) {
           permSaving = false;
           if (result.status === 401) {
-            location.assign("/login.html");
+            location.assign("/login");
             return false;
           }
           if (!result.data || result.data.ok !== true) {
@@ -1454,7 +1454,7 @@
       return Promise.all([api("GET", "/api/agents"), api("GET", "/api/groups?scope=agent")])
         .then(function (results) {
           if (results[0].status === 401) {
-            location.assign("/login.html");
+            location.assign("/login");
             return;
           }
           var list = results[0].data && results[0].data.ok === true ? results[0].data.agents || [] : [];
@@ -1503,7 +1503,7 @@
         .then(function (result) {
           busy = false;
           if (result.status === 401) {
-            location.assign("/login.html");
+            location.assign("/login");
             return false;
           }
           if (!result.data || result.data.ok !== true) {
@@ -1907,7 +1907,7 @@
           .then(function (result) {
             pickerBusy = false;
             if (result.status === 401) {
-              location.assign("/login.html");
+              location.assign("/login");
               return;
             }
             if (!result.data || result.data.ok !== true) {
@@ -1972,7 +1972,7 @@
         showAvatarError("");
         var removeUpload = target.has_custom_avatar
           ? api("DELETE", "/api/agents/" + encodeURIComponent(target.id) + "/avatar").then(function (response) {
-              if (response.status === 401) location.assign("/login.html");
+              if (response.status === 401) location.assign("/login");
               if (response.status >= 400 || response.status === 0 || response.data.ok === false) {
                 throw new Error("没有恢复成功，请重试");
               }
@@ -1982,7 +1982,7 @@
         removeUpload
           .then(function (kept) {
             if (!kept) {
-              location.assign("/login.html");
+              location.assign("/login");
               return false;
             }
             return patch({ avatar_icon: null, avatar_url: null }, "已恢复默认头像");
@@ -2091,7 +2091,7 @@
           .then(function (result) {
             busy = false;
             if (result.status === 401) {
-              location.assign("/login.html");
+              location.assign("/login");
               return;
             }
             if (!result.data || result.data.ok !== true || !result.data.token) {
@@ -2129,7 +2129,7 @@
           .then(function (result) {
             busy = false;
             if (result.status === 401) {
-              location.assign("/login.html");
+              location.assign("/login");
               return;
             }
             if (!result.data || result.data.ok !== true) {
@@ -2160,7 +2160,7 @@
           .then(function (result) {
             busy = false;
             if (result.status === 401) {
-              location.assign("/login.html");
+              location.assign("/login");
               return;
             }
             if (!result.data || result.data.ok !== true) {
@@ -2194,7 +2194,7 @@
           .then(function (result) {
             busy = false;
             if (result.status === 401) {
-              location.assign("/login.html");
+              location.assign("/login");
               return;
             }
             if (!result.data || result.data.ok !== true) {
@@ -2269,7 +2269,7 @@
       api("GET", "/api/records?agent_id=" + encodeURIComponent(agentId) + "&limit=8")
         .then(function (result) {
           if (result.status === 401) {
-            location.assign("/login.html");
+            location.assign("/login");
             return;
           }
           var records =
@@ -2488,7 +2488,7 @@
       if (!response.ok && response.status !== 401) throw new Error("logout");
       sessionPromise = null;
       mePromise = null;
-      location.assign("/login.html");
+      location.assign("/login");
     });
   }
 

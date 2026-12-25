@@ -132,23 +132,6 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
     ]);
   }
 
-  const apps = await rows(
-    db,
-    "SELECT id, name, type, note, last_used_at, group_id, created_at, updated_at FROM apps ORDER BY id ASC",
-  );
-  for (const row of apps) {
-    entity("apps", `apps/${segment(row["id"], "app")}.json`, row, [
-      "id",
-      "name",
-      "type",
-      "note",
-      "last_used_at",
-      "group_id",
-      "created_at",
-      "updated_at",
-    ]);
-  }
-
   // ---- MCP / Skills / API 注册表 -------------------------------------------
   const servers = await rows(
     db,

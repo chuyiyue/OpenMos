@@ -1,16 +1,19 @@
-/* 保险库条目。凭据在本页弹窗里经受审计的 reveal 读取。模型网关在 gateway.html。 */
+/* 保险库条目。凭据在本页弹窗里经受审计的 reveal 读取。模型网关在 /gateway。 */
 (function () {
   if (location.hash === "#gateway") {
-    location.replace("/gateway.html#gateway");
+    location.replace("/gateway/channels");
     return;
   }
   window.addEventListener("hashchange", function () {
     if (location.hash === "#gateway") location.replace("/gateway.html#gateway");
   });
   var C = window.HiveCommon;
-  var activeTab = location.hash === "#totp" ? "totp" : "vault";
-  // 保险库页签内的子层：条目（默认）/ 外部指引；#guide 深链直达指引子层
-  var vaultSub = location.hash === "#guide" ? "guide" : "entries";
+  var activeTab = location.pathname === "/vault/totp" || location.hash === "#totp" ? "totp" : "vault";
+  // 保险库页签内的子层：条目（默认）/ 外部指引；/vault/guide 直达指引子层
+  var vaultSub = location.pathname === "/vault/guide" || location.hash === "#guide" ? "guide" : "entries";
+  if (location.hash === "#totp" || location.hash === "#guide" || location.hash === "#vault") {
+    history.replaceState(null, "", activeTab === "totp" ? "/vault/totp" : vaultSub === "guide" ? "/vault/guide" : "/vault");
+  }
 
   var ENTRIES = null;
   var GROUPS = null;
@@ -415,7 +418,7 @@
         ? vaultSub === "guide"
           ? ""
           : C.addBar({ addLabel: "添加条目", addAction: "add-secret", groupAction: "add-vgroup" })
-        : '<a class="button secondary" href="/settings.html?scope=system#connections-auth">连接配置</a>') +
+        : '<a class="button secondary" href="/settings/system/sources#auth">数据源</a>') +
       "</div></div>";
     // 保险库页签内部顶部一层子层切换：条目 / 外部指引，指引容器就挂在指引子层里
     var vaultPanel =
@@ -528,7 +531,7 @@
     var vsub = target.closest("[data-vault-sub]");
     if (vsub) {
       vaultSub = vsub.getAttribute("data-vault-sub") || "entries";
-      history.replaceState(null, "", vaultSub === "guide" ? "#guide" : "#vault");
+      history.pushState(null, "", vaultSub === "guide" ? "/vault/guide" : "/vault");
       render();
       return;
     }
@@ -537,7 +540,7 @@
       var nextTab = tab.getAttribute("data-tab");
       if (nextTab !== "vault" && nextTab !== "totp") return;
       activeTab = nextTab;
-      history.replaceState(null, "", "#" + (activeTab === "vault" && vaultSub === "guide" ? "guide" : activeTab));
+      history.pushState(null, "", activeTab === "totp" ? "/vault/totp" : vaultSub === "guide" ? "/vault/guide" : "/vault");
       render();
       return;
     }

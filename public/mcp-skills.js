@@ -12,7 +12,7 @@
   function repoGateHtml() {
     if (!repoGateBlocked()) return "";
     var shared = repoGateStatus === "shared_readonly";
-    return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : 'MCP 与 Skills 数据存于 GitHub 仓库，请先完成安装与绑定 <a class="secondary button" href="/settings.html?scope=system#connections-repo">去设置</a>') + '</div>';
+    return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : 'MCP 与 Skills 数据存于 GitHub 仓库，请先完成安装与绑定 <a class="secondary button" href="/settings/system/storage">去设置</a>') + '</div>';
   }
   function applyRepoGate() {
     if (!repoGateBlocked()) return;
@@ -396,7 +396,12 @@
     );
   }
 
-  var activeTab = location.hash === "#skills" ? "skills" : location.hash === "#api" ? "api" : "mcp";
+  var TAB_PATHS = { mcp: "/mcp-skills", skills: "/mcp-skills/skills", api: "/mcp-skills/api" };
+  var activeTab = location.pathname === "/mcp-skills/skills" || location.hash === "#skills" ? "skills"
+    : location.pathname === "/mcp-skills/api" || location.hash === "#api" ? "api" : "mcp";
+  if (location.hash === "#skills" || location.hash === "#api" || location.hash === "#mcp") {
+    history.replaceState(null, "", TAB_PATHS[activeTab]);
+  }
 
   // ---- 三个页签共用的列表骨架 ----
   // 操作区（C.addBar）、分组分区（C.groupedSections）、卡片（C.record）与
@@ -542,19 +547,19 @@
     });
   }
 
-  // CloudMail 连接配置在系统设置 · 连接配置，API 页签只展示状态。
+  // CloudMail 是系统功能（API 转 MCP），配置就在 API 页签原位编辑。
   function cloudmailHost() {
     return (
-      '<div class="stack" data-cloudmail-display id="cloudmail">' +
+      '<div class="stack" data-cloudmail id="cloudmail">' +
       (window.CloudMailSection ? "" : C.emptyState("CloudMail 接入区没有加载", "请刷新页面重试")) +
       "</div>"
     );
   }
 
   function paintCloudMail() {
-    var host = document.querySelector("[data-cloudmail-display]");
+    var host = document.querySelector("[data-cloudmail]");
     if (!host || !window.CloudMailSection) return;
-    window.CloudMailSection.renderDisplay(host);
+    window.CloudMailSection.render(host);
   }
 
   function apiHtml() {
@@ -584,7 +589,7 @@
       }
       paintCloudMail();
     }
-    history.replaceState(null, "", "#" + name);
+    history.pushState(null, "", TAB_PATHS[name] || "/mcp-skills");
   }
 
   function projectListHtml() {
@@ -688,7 +693,7 @@
     var target = event.target;
     if (!(target instanceof HTMLElement)) return;
     // CloudMail 分区的输入自己处理，别混进 MCP 表单草稿
-    if (target.closest("[data-cloudmail-display]")) return;
+    if (target.closest("[data-cloudmail]")) return;
     if (target.hasAttribute("data-project-search")) {
       state.query = target.value;
       document.querySelector("[data-project-list]").innerHTML = projectListHtml();
@@ -704,7 +709,7 @@
     var target = event.target;
     if (!(target instanceof Element)) return;
     // CloudMail 分区的按钮与菜单由 mcp-skills-cloudmail.js 自己派发
-    if (target.closest("[data-cloudmail-display]")) return;
+    if (target.closest("[data-cloudmail]")) return;
     var tab = target.closest(".page-tab[data-tab]");
     if (tab) {
       activateTab(tab.getAttribute("data-tab"));
@@ -847,7 +852,7 @@
 
   function authRedirect(status) {
     if (status !== 401) return false;
-    location.assign("/login.html?next=" + encodeURIComponent(location.pathname + location.search + location.hash));
+    location.assign("/login?next=" + encodeURIComponent(location.pathname + location.search + location.hash));
     return true;
   }
 

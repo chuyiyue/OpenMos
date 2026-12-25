@@ -1,13 +1,10 @@
-/* Agent 集群板块，两页签。Agents：按设备管理的方式组织，列表走
-   GET /api/agents + GET /api/groups?scope=agent，按分组分区展示；添加 Agent/
-   添加分组走弹窗，卡片高级操作（改名、移动分组、高级设置、轮换令牌、停用）
-   走卡片「管理Agent」下拉菜单（改名/分组/权限直达管理弹窗对应页签）。
-   应用：手动登记条目（/api/extras/apps）与 OAuth 授权创建的应用
-   （/api/oauth/apps，自带令牌与权限矩阵）同列表展示、卡片标出来源；
-   分组没有独立的后端
-   scope，仍是页内状态（group_id 不落库），其余与 Agents 页签共用同一套
-   操作区、分组分区与卡片。令牌除存摘要外另以 AES-GCM 密封保存，卡片
-   「复制密钥」走 reveal 端点（先写审计再回明文）；页面状态从不持有明文 */
+/* Agents 板块：按设备管理的方式组织，列表走 GET /api/agents +
+   GET /api/groups?scope=agent，按分组分区展示；添加 Agent/添加分组走
+   弹窗，卡片高级操作（改名、移动分组、高级设置、轮换令牌、停用）走
+   卡片「管理Agent」下拉菜单（改名/分组/权限直达管理弹窗对应页签）。
+   令牌除存摘要外另以 AES-GCM 密封保存，卡片「复制密钥」走 reveal
+   端点（先写审计再回明文）；页面状态从不持有明文。旧「应用」页签已
+   删除（与 Agents 重叠），#apps 深链落到本页默认视图。 */
 (function () {
   var C = window.HiveCommon;
 
@@ -19,16 +16,8 @@
     notice: "",
     noticeKind: "danger",
     busy: false,
-    activeTab: location.hash === "#apps" ? "apps" : "agents",
-    // 应用页签：手动条目走 /api/extras/apps、OAuth 应用走 /api/oauth/apps
-    // （loadAll 时一并拉取）；分组没有后端 scope 可用，仍是页内状态
-    apps: {
-      seq: 0,
-      groups: [],
-      items: [],
-      oauthItems: [],
-    },
   };
+  if (location.hash === "#apps") history.replaceState(null, "", "/agents");
 
   function kv(label, html) {
     return "<div><dt>" + C.escapeHtml(label) + "</dt><dd>" + html + "</dd></div>";
@@ -118,8 +107,7 @@
   }
 
   // 分组头不再放按钮：分组的排序/改名/删除/新建统一走页头「分组管理」
-  // 按钮打开的 C.openGroupManager 面板（Agents 页签管后端 scope=agent
-  // 分组池，应用页签管页内 state.apps.groups）。
+  // 按钮打开的 C.openGroupManager 面板（后端 scope=agent 分组池）。
   function memberCounts(items) {
     var counts = {};
     (items || []).forEach(function (item) {
@@ -175,30 +163,6 @@
     });
   }
 
-  function openAppGroupManager(btn) {
-    C.openGroupManager({
-      anchor: btn,
-      groups: state.apps.groups,
-      counts: memberCounts(allApps()),
-      onCreate: function () { openAppGroupDialog(null); },
-      onRename: function (group) { openAppGroupDialog(group); },
-      onDelete: function (group, slot) {
-        confirmDeleteGroupBySlot(group, slot, function () { deleteAppGroup(group); });
-      },
-      onReorder: function (ids) {
-        var byId = {};
-        state.apps.groups.forEach(function (g) { byId[g.id] = g; });
-        state.apps.groups = ids
-          .map(function (id) { return byId[id]; })
-          .filter(Boolean);
-        render();
-      },
-      onSettled: function () {
-        return { groups: state.apps.groups, counts: memberCounts(allApps()) };
-      },
-    });
-  }
-
   function render() {
     var body;
     if (state.loading) {
@@ -220,56 +184,13 @@
         emptyText: "点上方「添加 Agent」创建第一个",
       });
     }
-    var agentsPanel = '<div class="stack">' + noticeHtml() + body + "</div>";
     var head =
-      '<div class="page-head"><div class="page-tabs" role="tablist">' +
-      '<button class="page-tab" type="button" role="tab" data-tab="agents" aria-selected="' +
-      (state.activeTab === "agents" ? "true" : "false") +
-      '">Agents</button>' +
-      '<button class="page-tab" type="button" role="tab" data-tab="apps" aria-selected="' +
-      (state.activeTab === "apps" ? "true" : "false") +
-      '">应用</button>' +
-      "</div>" +
-      '<div class="page-head-actions" data-head-actions="agents"' +
-      (state.activeTab === "agents" ? "" : " hidden") +
-      ">" +
+      '<div class="page-head"><div></div>' +
+      '<div class="page-head-actions">' +
       C.addBar({ addLabel: "添加 Agent", addAction: "open-create", groupAction: "add-group" }) +
-      "</div>" +
-      '<div class="page-head-actions" data-head-actions="apps"' +
-      (state.activeTab === "apps" ? "" : " hidden") +
-      ">" +
-      C.addBar({ addLabel: "添加应用", addAction: "app-add", groupAction: "app-add-group" }) +
       "</div></div>";
-    C.mount(
-      C.layout(
-        head +
-          '<div data-panel="agents"' +
-          (state.activeTab === "agents" ? "" : " hidden") +
-          ">" +
-          agentsPanel +
-          "</div>" +
-          '<div data-panel="apps"' +
-          (state.activeTab === "apps" ? "" : " hidden") +
-          ">" +
-          appsHtml() +
-          "</div>",
-      ),
-    );
+    C.mount(C.layout(head + '<div class="stack">' + noticeHtml() + body + "</div>"));
     bind();
-  }
-
-  function activateTab(name) {
-    state.activeTab = name;
-    document.querySelectorAll(".page-tab").forEach(function (btn) {
-      btn.setAttribute("aria-selected", btn.getAttribute("data-tab") === name ? "true" : "false");
-    });
-    document.querySelectorAll("[data-panel]").forEach(function (panel) {
-      panel.hidden = panel.getAttribute("data-panel") !== name;
-    });
-    document.querySelectorAll("[data-head-actions]").forEach(function (el) {
-      el.hidden = el.getAttribute("data-head-actions") !== name;
-    });
-    history.replaceState(null, "", "#" + name);
   }
 
   var bound = false;
@@ -284,11 +205,6 @@
       var target = event.target;
       if (!(target instanceof Element)) return;
       if (target.closest(".perm-badge")) return;
-      var tab = target.closest(".page-tab");
-      if (tab) {
-        activateTab(tab.getAttribute("data-tab"));
-        return;
-      }
       var zone = target.closest("[data-manage]");
       if (zone && !target.closest("button, a, input, select, textarea")) {
         openManage(zone.getAttribute("data-manage"));
@@ -309,21 +225,12 @@
       else if (action === "pin") {
         var agent3 = findAgent(id);
         if (agent3) togglePin(agent3);
-      } else if (action === "app-add") openAppDialog(null);
-      else if (action === "app-add-group") openAppGroupManager(button);
-      else if (action === "app-edit") {
-        var app = findApp(id);
-        if (app) openAppDialog(app);
-      } else if (action === "app-delete") {
-        var app2 = findApp(id);
-        if (app2) deleteApp(app2);
-      }
-  }
+      }  }
 
 
   function authRedirect(status) {
     if (status !== 401) return false;
-    location.assign("/login.html?next=" + encodeURIComponent(location.pathname + location.search));
+    location.assign("/login?next=" + encodeURIComponent(location.pathname + location.search));
     return true;
   }
 
@@ -331,8 +238,6 @@
     return Promise.all([
       C.api("GET", "/api/agents"),
       C.api("GET", "/api/groups?scope=agent"),
-      C.api("GET", "/api/extras/apps"),
-      C.api("GET", "/api/oauth/apps"),
     ])
       .then(function (results) {
         if (authRedirect(results[0].status) || authRedirect(results[1].status)) return;
@@ -344,11 +249,6 @@
         }
         state.agents = results[0].data.agents || [];
         state.groups = results[1].data && results[1].data.ok === true ? results[1].data.groups || [] : [];
-        if (results[2].data && results[2].data.ok === true) {
-          state.apps.items = (results[2].data.apps || []).map(mapApp);
-        }
-        state.apps.oauthItems =
-          results[3].data && results[3].data.ok === true ? (results[3].data.apps || []).map(mapOAuthApp) : [];
         state.loadError = "";
         render();
       })
@@ -719,80 +619,6 @@
     C.openMenu(button, items);
   }
 
-  // ---- 应用页签（条目走后端，分组页内，与 Agents 页签同一套骨架） ----
-
-  function mapApp(row) {
-    return {
-      id: row.id,
-      source: "manual",
-      name: row.name,
-      type: row.type || "",
-      note: row.note || "",
-      last_used: row.last_used_at ? C.formatMinute(row.last_used_at) : "还没有使用",
-      group_id: row.group_id || null,
-    };
-  }
-
-  function mapOAuthApp(row) {
-    return {
-      id: row.id,
-      source: "oauth",
-      name: row.name,
-      client_name: row.client_name || "",
-      permissions: row.permissions || null,
-      created_at: row.created_at || 0,
-      last_used_at: row.last_used_at || 0,
-      group_id: null,
-    };
-  }
-
-  // 应用页签的统一列表：OAuth 应用在前、手动条目在后，同列表展示。
-  function allApps() {
-    return state.apps.oauthItems.concat(state.apps.items);
-  }
-
-  function findApp(id) {
-    return allApps().find(function (item) {
-      return item.id === id;
-    });
-  }
-
-  
-  function appCard(item) {
-    if (item.source === "oauth") return oauthAppCard(item);
-    var id = C.escapeHtml(item.id);
-    return C.record({
-      id: item.id,
-      icon: "layout",
-      title: item.name,
-      pill: item.type || "",
-      facts: [
-        ["最近使用", C.escapeHtml(item.last_used || "还没有使用")],
-        ["说明", C.escapeHtml(item.note || "无")],
-      ],
-      actions:
-        "<button type=\"button\" class=\"secondary\" data-action=\"app-edit\" data-id=\"" + id + "\">编辑</button>",
-      manage: "app:" + item.id,
-    });
-  }
-
-  function oauthAppCard(item) {
-    return C.record({
-      id: item.id,
-      icon: "layout",
-      title: item.name,
-      pill: "OAuth",
-      facts: [
-        ["来源", "OAuth"],
-        ["客户端", C.escapeHtml(item.client_name || "未命名客户端")],
-        ["最近使用", C.escapeHtml(item.last_used_at ? shortMinute(item.last_used_at) : "还没有使用")],
-        ["权限", C.permTagsOf({ permissions: item.permissions })],
-      ],
-      actions: "",
-      manage: "app:" + item.id,
-    });
-  }
-
   // ---- 管理弹窗（点卡片信息区打开；Agent 走 common 的共用构建） ----
 
   function openManage(key, tab) {
@@ -815,346 +641,7 @@
           loadAll();
         },
       });
-    } else if (kind === "app") {
-      var app = findApp(id);
-      if (!app) return;
-      if (app.source === "oauth") openOAuthAppManage(app);
-      else openAppManage(app);
     }
-  }
-
-  function openAppManage(item) {
-    var id = C.escapeHtml(item.id);
-    var ctrl = C.openManageDialog({
-      title: item.name,
-      bodyHtml:
-        "<dl class=\"kv\">" +
-        kv("类型", C.escapeHtml(item.type || "未注明类型")) +
-        kv("最近使用", C.escapeHtml(item.last_used || "还没有使用")) +
-        kv("说明", C.escapeHtml(item.note || "无")) +
-        "</dl>" +
-        "<div class=\"manage-actions\">" +
-        "<button type=\"button\" class=\"secondary\" data-action=\"app-edit\" data-id=\"" + id + "\">编辑</button>" +
-        "<button type=\"button\" class=\"danger\" data-confirm-delete data-action=\"app-delete\" data-id=\"" + id + "\">删除</button>" +
-        "</div>"
-    });
-    ctrl.dialog.addEventListener("click", handleClick);
-  }
-
-  // OAuth 应用的管理弹窗：权限矩阵（与 Agent 同一套矩阵组件，保存走
-  // PATCH /api/oauth/apps/:id，令牌实时按新权限校验）、查看令牌
-  // （审计先行）、删除应用（令牌立即全灭）。
-  function openOAuthAppManage(item) {
-    var savedPerms = C.normalizePerms(item.permissions);
-    var desired = C.permClone(savedPerms);
-    var busy = false;
-    var ctrl = C.openManageDialog({
-      title: item.name,
-      hideHead: true,
-      size: "lg",
-      bodyHtml:
-        C.manageInfoHead({ icon: "layout", title: item.name }) +
-        '<dl class="kv">' +
-        kv("来源", "OAuth") +
-        kv("客户端", C.escapeHtml(item.client_name || "未命名客户端")) +
-        kv("创建时间", C.escapeHtml(item.created_at ? shortMinute(item.created_at) : "未知")) +
-        kv("最近使用", C.escapeHtml(item.last_used_at ? shortMinute(item.last_used_at) : "还没有使用")) +
-        "</dl>" +
-        '<p class="manage-status" data-manage-status aria-live="polite"></p>' +
-        C.permMatrixHtml({ permissions: desired }) +
-        '<div class="manage-actions">' +
-        '<button type="button" class="secondary" data-oapp-reveal>查看令牌</button>' +
-        '<button type="button" class="danger" data-oapp-delete>删除应用</button>' +
-        "</div>" +
-        '<div data-oapp-tokens></div>',
-    });
-
-    function setStatus(message, isError) {
-      var el = ctrl.bodyEl.querySelector("[data-manage-status]");
-      if (!el) return;
-      el.textContent = message || "";
-      el.classList.toggle("is-error", !!isError);
-    }
-
-    function syncMatrix() {
-      ctrl.bodyEl.querySelectorAll("[data-perm-cell]").forEach(function (box) {
-        var cell = desired[box.getAttribute("data-perm-cell")];
-        box.checked = !!(cell && cell[box.getAttribute("data-perm-op")]);
-      });
-      ctrl.bodyEl.querySelectorAll("[data-perm-adv]").forEach(function (box) {
-        var cell = desired.advanced[box.getAttribute("data-perm-adv")];
-        box.checked = !!(cell && cell[box.getAttribute("data-perm-op")]);
-      });
-      var saveBtn = ctrl.bodyEl.querySelector("[data-perm-save]");
-      if (saveBtn) saveBtn.disabled = busy || C.permsEqual(desired, savedPerms);
-    }
-    syncMatrix();
-
-    ctrl.dialog.addEventListener("change", function (event) {
-      var target = event.target;
-      if (!(target instanceof Element)) return;
-      var domain = target.getAttribute("data-perm-cell");
-      var adv = target.getAttribute("data-perm-adv");
-      var op = target.getAttribute("data-perm-op");
-      if (domain && desired[domain]) desired[domain][op] = !!target.checked;
-      else if (adv && desired.advanced[adv]) desired.advanced[adv][op] = !!target.checked;
-      else return;
-      syncMatrix();
-    });
-
-    ctrl.dialog.addEventListener("click", function (event) {
-      var target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest("[data-perm-clear]")) {
-        desired = C.emptyPerms();
-        syncMatrix();
-        return;
-      }
-      if (target.closest("[data-perm-save]")) {
-        if (busy) return;
-        busy = true;
-        syncMatrix();
-        C.api("PATCH", "/api/oauth/apps/" + encodeURIComponent(item.id), { permissions: desired })
-          .then(function (result) {
-            busy = false;
-            if (!result.data || result.data.ok !== true) {
-              setStatus((result.data && result.data.error) || "保存失败，请重试", true);
-              syncMatrix();
-              return;
-            }
-            savedPerms = C.permClone(desired);
-            item.permissions = C.permClone(desired);
-            setStatus("权限已保存", false);
-            syncMatrix();
-            loadAll();
-          })
-          .catch(function () {
-            busy = false;
-            setStatus("网络异常，请重试", true);
-            syncMatrix();
-          });
-        return;
-      }
-      if (target.closest("[data-oapp-reveal]")) {
-        if (busy) return;
-        busy = true;
-        C.api("POST", "/api/oauth/apps/" + encodeURIComponent(item.id) + "/reveal-tokens")
-          .then(function (result) {
-            busy = false;
-            if (!result.data || result.data.ok !== true) {
-              setStatus((result.data && result.data.error) || "令牌暂时取不到", true);
-              return;
-            }
-            var slot = ctrl.bodyEl.querySelector("[data-oapp-tokens]");
-            if (!slot) return;
-            var html =
-              '<dl class="kv">' +
-              "<div><dt>访问令牌</dt><dd><span class=\"mono\">" +
-              C.escapeHtml(result.data.access_token) +
-              '</span> <button type="button" class="copy-btn" data-copy="' +
-              C.escapeHtml(result.data.access_token) +
-              '" data-label="复制">复制</button></dd></div>';
-            if (result.data.refresh_token) {
-              html +=
-                "<div><dt>刷新令牌</dt><dd><span class=\"mono\">" +
-                C.escapeHtml(result.data.refresh_token) +
-                '</span> <button type="button" class="copy-btn" data-copy="' +
-                C.escapeHtml(result.data.refresh_token) +
-                '" data-label="复制">复制</button></dd></div>';
-            }
-            slot.innerHTML = html + "</dl>";
-          })
-          .catch(function () {
-            busy = false;
-            setStatus("网络异常，请重试", true);
-          });
-        return;
-      }
-      if (target.closest("[data-oapp-delete]")) {
-        C.askConfirm({
-          title: "删除应用",
-          danger: true,
-          confirmLabel: "删除",
-          text: "确定要删除应用「" + item.name + "」吗？删除后它的令牌立即全部失效，外部客户端需要重新授权",
-          onConfirm: function () {
-            return C.api("DELETE", "/api/oauth/apps/" + encodeURIComponent(item.id)).then(function (result) {
-              if (!result.data || result.data.ok !== true) {
-                throw new Error((result.data && result.data.error) || "删除失败，请重试");
-              }
-              state.notice = "应用已删除";
-              state.noticeKind = "ok";
-              ctrl.close();
-              loadAll();
-            });
-          },
-        });
-      }
-    });
-  }
-
-
-  function appsHtml() {
-    return (
-      '<div class="stack">' +
-      C.groupedSections({
-        cardGrid: true,
-        groups: state.apps.groups,
-        items: allApps(),
-        groupOf: function (item) {
-          return item.group_id || null;
-        },
-        renderItem: appCard,
-        bareUngrouped: true,
-        emptyGroupText: "添加应用时选择这个分组即可归入",
-        emptyTitle: "还没有应用",
-        emptyText: "手动登记，或让外部 AI 客户端通过 OAuth 授权创建",
-      }) +
-      "</div>"
-    );
-  }
-
-  function openAppDialog(item) {
-    var editing = !!item;
-    C.openFormDialog({
-      title: editing ? "编辑应用" : "添加应用",
-      bodyHtml:
-        "<label>名称" +
-        '<input data-field="name" name="name" maxlength="64" autocomplete="off" value="' +
-        C.escapeHtml(editing ? item.name : "") +
-        '" /></label>' +
-        "<label>类型" +
-        '<input data-field="type" name="type" maxlength="40" autocomplete="off" placeholder="如：桌面客户端" value="' +
-        C.escapeHtml(editing ? item.type : "") +
-        '" /></label>' +
-        "<label>说明（可选）" +
-        '<textarea data-field="note" name="note" rows="2" maxlength="200">' +
-        C.escapeHtml(editing ? item.note : "") +
-        "</textarea></label>" +
-        "<label>分组" +
-        C.groupSelect("group_id", state.apps.groups, editing ? item.group_id || "" : "") +
-        "</label>",
-      submitLabel: editing ? "保存" : "添加应用",
-      onSubmit: function (ctrl) {
-        var read = function (name) {
-          var el = ctrl.form.querySelector('[data-field="' + name + '"]');
-          return el ? el.value.trim() : "";
-        };
-        var name = read("name");
-        if (!name) {
-          ctrl.setError("请填写名称");
-          return;
-        }
-        var type = read("type") || "未注明类型";
-        var note = read("note");
-        var groupId = read("group_id") || null;
-        ctrl.setBusy(true);
-        C.api(editing ? "PATCH" : "POST", editing ? "/api/extras/apps/" + encodeURIComponent(item.id) : "/api/extras/apps", {
-          name: name,
-          type: type,
-          note: note,
-        })
-          .then(function (result) {
-            if (authRedirect(result.status)) return;
-            if (!result.data || result.data.ok !== true || !result.data.app) {
-              ctrl.setBusy(false);
-              ctrl.setError((result.data && result.data.error) || "没有保存成功，请重试");
-              return;
-            }
-            var saved = mapApp(result.data.app);
-            saved.group_id = groupId;
-            if (editing) {
-              state.apps.items = state.apps.items.map(function (entry) {
-                return entry.id === saved.id ? saved : entry;
-              });
-            } else {
-              state.apps.items.unshift(saved);
-            }
-            state.notice = editing ? "已保存" : "已添加应用";
-            state.noticeKind = "ok";
-            ctrl.close();
-            render();
-          })
-          .catch(function () {
-            ctrl.setBusy(false);
-            ctrl.setError("网络异常，请重试");
-          });
-      },
-    });
-  }
-
-  function openAppGroupDialog(group) {
-    var editing = !!group;
-    C.openFormDialog({
-      title: editing ? "分组改名" : "添加分组",
-      bodyHtml:
-        "<label>分组名" +
-        '<input data-field="name" name="name" maxlength="64" autocomplete="off" value="' +
-        C.escapeHtml(editing ? group.name : "") +
-        '" /></label>',
-      submitLabel: editing ? "保存" : "添加分组",
-      onSubmit: function (ctrl) {
-        var input = ctrl.form.querySelector('[data-field="name"]');
-        var name = input ? input.value.trim() : "";
-        if (!name) {
-          ctrl.setError("请填写分组名");
-          return;
-        }
-        var dup = state.apps.groups.some(function (item) {
-          return item.name === name && (!editing || item.id !== group.id);
-        });
-        if (dup) {
-          ctrl.setError("这个分组名已存在");
-          return;
-        }
-        if (editing) group.name = name;
-        else state.apps.groups.push({ id: "grp_app_" + ++state.apps.seq, name: name });
-        state.notice = editing ? "已改名" : "已添加分组";
-        state.noticeKind = "ok";
-        ctrl.close();
-        render();
-      },
-    });
-  }
-
-  function deleteAppGroup(group) {
-    
-      state.apps.groups = state.apps.groups.filter(function (item) {
-        return item.id !== group.id;
-      });
-      state.apps.items.forEach(function (item) {
-        if (item.group_id === group.id) item.group_id = null;
-      });
-      state.notice = "已删除分组";
-      state.noticeKind = "ok";
-      render();
-    
-  }
-
-  function deleteApp(item) {
-    
-      C.api("DELETE", "/api/extras/apps/" + encodeURIComponent(item.id))
-        .then(function (result) {
-          if (authRedirect(result.status)) return;
-          if (!result.data || result.data.ok !== true) {
-            state.notice = (result.data && result.data.error) || "没有删除，请重试";
-            state.noticeKind = "danger";
-            render();
-            return;
-          }
-          state.apps.items = state.apps.items.filter(function (entry) {
-            return entry.id !== item.id;
-          });
-          state.notice = "已删除";
-          C.closeCurrentOverlay();
-          state.noticeKind = "ok";
-          render();
-        })
-        .catch(function () {
-          state.notice = "网络异常，请重试";
-          state.noticeKind = "danger";
-          render();
-        });
-    
   }
 
   render();

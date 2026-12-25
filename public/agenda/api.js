@@ -34,7 +34,7 @@
   function api(method, url, body) {
     return C.api(method, url, body).then(function (res) {
       if (res.status === 401) {
-        location.assign("/login.html?next=" + encodeURIComponent(location.pathname));
+        location.assign("/login?next=" + encodeURIComponent(location.pathname));
         return { status: 401, data: {} };
       }
       return res;

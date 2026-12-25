@@ -46,8 +46,8 @@ const GITHUB_REBIND_TTL_MS = 10 * 60 * 1000;
 const LOGIN_STATE = "/login?error=github_state";
 const LOGIN_EXCHANGE = "/login?error=github_exchange";
 const LOGIN_FORBIDDEN = "/login?error=github_forbidden";
-const SETTINGS_BOUND = "/settings.html?github=bound";
-const SETTINGS_ERROR = "/settings.html?github=error";
+const SETTINGS_BOUND = "/settings/personal/account?github=bound";
+const SETTINGS_ERROR = "/settings/personal/account?github=error";
 
 const JSON_BODY_BYTES = 8 * 1024;
 

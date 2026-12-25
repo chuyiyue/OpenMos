@@ -64,7 +64,6 @@ const LOGIN_BODY_BYTES = 8 * 1024;
 
 // Paths login.html actually loads, plus the stylesheets imported by /style.css.
 const PUBLIC_ASSETS = new Set([
-  "/login.html",
   "/login",
   "/logo-mark.png",
   "/style.css",
@@ -79,12 +78,79 @@ const PUBLIC_ASSETS = new Set([
 
 const UNCONFIGURED = "管理员尚未同步，请先完成部署";
 
+// ---- URL 规范路径 -----------------------------------------------------------
+// 页面一律无 .html；页签是子路径（如 /agenda/todos），设置是
+// /settings/<personal|system>/<分区>。子路径由这里映射回页面文件伺服，
+// 页面脚本按 pathname 选页签。旧 .html 与旧跳转桩在 canonicalRedirect
+// 里 301 到规范路径；带 hash 的旧深链服务端看不到，由页面脚本映射。
+const PAGE_ASSETS: Record<string, string> = {
+  "/calls": "/",
+  "/logs": "/",
+  "/machines/hosts": "/machines",
+  "/machines/edge": "/machines",
+  "/machines/proxy": "/machines",
+  "/memory-soul/soul": "/memory-soul",
+  "/mcp-skills/skills": "/mcp-skills",
+  "/mcp-skills/api": "/mcp-skills",
+  "/agenda/calendar": "/agenda",
+  "/agenda/todos": "/agenda",
+  "/agenda/sources": "/agenda",
+  "/vault/guide": "/vault",
+  "/vault/totp": "/vault",
+  "/gateway/channels": "/gateway",
+  "/settings/personal/account": "/settings",
+  "/settings/personal/sessions": "/settings",
+  "/settings/system/features": "/settings",
+  "/settings/system/sources": "/settings",
+  "/settings/system/storage": "/settings",
+  "/settings/system/backup": "/settings",
+  "/settings/system/info": "/settings",
+};
+
+const LEGACY_REDIRECTS: Record<string, string> = {
+  "/index": "/",
+  "/memory": "/memory-soul",
+  "/soul": "/memory-soul/soul",
+  "/skills": "/mcp-skills/skills",
+  "/usage": "/gateway",
+  "/tasks": "/agenda/todos",
+  "/calendar": "/agenda/calendar",
+  "/settings/personal": "/settings/personal/account",
+  "/settings/system": "/settings/system/features",
+};
+
+function canonicalRedirect(request: Request, url: URL, path: string): Response | null {
+  const method = request.method.toUpperCase();
+  if (method !== "GET" && method !== "HEAD") return null;
+  let target: string | null = null;
+  if (path.endsWith(".html")) {
+    target = path === "/index.html" ? "/" : path.slice(0, -5) || "/";
+    // 旧跳转桩的 .html 形式先落到桩路径，再由下一跳进规范路径。
+    if (LEGACY_REDIRECTS[target]) target = LEGACY_REDIRECTS[target];
+  } else if (LEGACY_REDIRECTS[path]) {
+    target = LEGACY_REDIRECTS[path];
+  } else if (path === "/mcp") {
+    // POST /mcp 是 MCP 端点；GET 是人打开的，送去 MCP 与 Skills 页。
+    target = "/mcp-skills";
+  } else if (path === "/settings" && !url.searchParams.has("scope") && !url.searchParams.has("github")) {
+    target = "/settings/personal/account";
+  }
+  if (!target) return null;
+  const location = target + (target.includes("#") ? "" : url.search);
+  return new Response(null, {
+    status: 301,
+    headers: { location, "cache-control": "no-store" },
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx?: WaitCtx): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     const wait = ctx ?? { waitUntil(promise: Promise<unknown>) { promise.catch(() => undefined); } };
     try {
+      const canonical = canonicalRedirect(request, url, path);
+      if (canonical) return canonical;
       if (isPublicAsset(path)) return env.ASSETS.fetch(request);
       if (path === "/api/health") return json({ ok: true, service: "openmos" });
       const version = handleVersionRequest(request, env, path);
@@ -185,6 +251,12 @@ export default {
         if (agenda) return agenda;
       }
       if (path === "/api" || path.startsWith("/api/")) return json({ ok: false, error: "未找到" }, 404);
+      const pageAsset = PAGE_ASSETS[path];
+      if (pageAsset) {
+        const assetUrl = new URL(request.url);
+        assetUrl.pathname = pageAsset;
+        return env.ASSETS.fetch(new Request(assetUrl, request));
+      }
       return env.ASSETS.fetch(request);
     } catch {
       return json({ ok: false, error: "服务器错误" }, 500);

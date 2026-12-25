@@ -176,7 +176,7 @@
       item.className = "device-item";
       var link = document.createElement("a");
       link.className = "device-link";
-      link.href = "/agents.html#" + encodeURIComponent(agent.id);
+      link.href = "/agents#" + encodeURIComponent(agent.id);
       link.title = fullSeenText(agent.last_seen_at);
       if (activeHash === "#" + agent.id) link.classList.add("is-active");
       var dot = document.createElement("span");
@@ -705,12 +705,12 @@
     body.className = "account-menu-body";
     var personal = document.createElement("a");
     personal.className = "account-menu-item";
-    personal.href = "/settings.html?scope=personal#account-panel";
+    personal.href = "/settings/personal/account";
     personal.setAttribute("role", "menuitem");
     personal.append(menuLead("icon-edit", "个人设置"));
     var system = document.createElement("a");
     system.className = "account-menu-item";
-    system.href = "/settings.html?scope=system#features-panel";
+    system.href = "/settings/system/features";
     system.setAttribute("role", "menuitem");
     system.append(menuLead("icon-settings", "系统设置"));
     var settingsGroup = document.createElement("div");
@@ -733,7 +733,7 @@
       logout.disabled = true;
       var common = window.HiveCommon;
       if (!common || typeof common.logout !== "function") {
-        location.assign("/login.html");
+        location.assign("/login");
         return;
       }
       common.logout().catch(function () {

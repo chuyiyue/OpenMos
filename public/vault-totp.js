@@ -284,7 +284,7 @@
   }
 
   window.HiveVaultTotp = {
-    // 连接配置页的 Auth 设置入口，弹窗与原来保险库页的一致。
+    // 数据源页的 Auth 设置入口，弹窗与原来保险库页的一致。
     openSettings: function (trigger, onChanged) { settings(trigger, onChanged); },
     afterRender: function (active) {
       if (!active) {
