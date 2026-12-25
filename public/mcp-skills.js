@@ -135,8 +135,8 @@
 
   function snapshotMeta(server) {
     var map = {
-      ok: ["ok", "探活成功"],
-      failed: ["danger", "探活失败"],
+      ok: ["ok", "检测成功"],
+      failed: ["danger", "检测失败"],
       manual: ["warn", "手填"],
       none: ["idle", "尚无快照"],
     };
@@ -262,7 +262,7 @@
           .join("") +
         "</ul>" +
         copyBlock(JSON.stringify(server.snapshot, null, 2), "复制快照")
-      : C.emptyState("还没有工具快照", "http 与 sse 可以用卡片上的刷新快照探活，stdio 请用手填快照");
+      : C.emptyState("还没有工具快照", "http 与 sse 点卡片上的「刷新快照」检测，stdio 请手动填写");
     var audits = state.audit.filter(function (item) {
       return item.server_id === server.id;
     });
@@ -322,7 +322,7 @@
         kv("AI 打标", aiMap[server.ai_status] || "未打标") +
         kv("快照状态", pill(meta[0], meta[1])) +
         snapshotTimeHtml(server) +
-        (server.snapshot_error ? kv("探活失败原因", C.escapeHtml(server.snapshot_error)) : "") +
+        (server.snapshot_error ? kv("检测失败原因", C.escapeHtml(server.snapshot_error)) : "") +
         "</dl>" +
         "<h3>标签</h3>" + tagsHtml(server.tags) +
         "<h3>简介</h3>" +
@@ -822,7 +822,7 @@
     var ctrl = C.openFormDialog({
       title: "手填快照",
       bodyHtml:
-        '<p class="subtle field-hint">stdio 不能自动探活</p>' +
+        '<p class="subtle field-hint">stdio 不能自动检测</p>' +
         '<textarea data-field="snapshotText" rows="8">' +
         C.escapeHtml(state.snapshotText) +
         "</textarea>",

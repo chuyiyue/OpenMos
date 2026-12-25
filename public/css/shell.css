@@ -976,8 +976,9 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 :root[data-sidebar="collapsed"] .sidebar-page[data-sidebar-page-panel="agents"] { display: none; }
 :root[data-sidebar="collapsed"] .sidebar-page[data-sidebar-page-panel="overview"] { display: flex; }
 
-/* 大卡片：占满一页 4 格。活跃点阵图 7 行 × 24 列，色阶陶土单色
-   5 档（空档用边框色），固定尺寸不随数据跳动。 */
+/* 大卡片：占满一页 4 格。活跃点阵最近两周 14 行 × 24 列，色阶
+   陶土单色 5 档（空档用边框色），行高随卡片高度自适应，一行/
+   两行小部件两种高度都不溢出、不跳高。卡面无标题，meta 右对齐。 */
 .widget-tile-large {
   grid-column: 1 / -1;
   grid-row: 1 / -1;
@@ -988,9 +989,10 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 .widget-pulse-head {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
 }
+.widget-pulse { display: flex; flex-direction: column; }
 .widget-pulse-meta {
   color: var(--text-3);
   font-size: var(--fs-xs);
@@ -998,9 +1000,12 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 }
 .widget-pulse-grid {
   display: grid;
-  grid-template-columns: 12px repeat(24, 1fr);
+  grid-template-columns: repeat(24, 1fr);
+  grid-template-rows: repeat(14, minmax(0, 1fr));
   align-items: center;
-  gap: 2px 3px;
+  gap: 1px 3px;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .widget-pulse-day {
   color: var(--text-3);
@@ -1009,8 +1014,9 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   text-align: center;
 }
 .widget-pulse-dot {
-  width: 6px;
-  height: 6px;
+  width: min(6px, 100%);
+  height: min(6px, 100%);
+  aspect-ratio: 1;
   border-radius: 50%;
   background: var(--border);
   justify-self: center;
@@ -1032,7 +1038,6 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   display: flex;
   justify-content: space-between;
   flex: 1 1 auto;
-  margin-left: 15px;
   font-variant-numeric: tabular-nums;
 }
 .widget-pulse-legend {
@@ -1091,5 +1096,5 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 .sidebar-widgets[data-rows="1"] .widget-tile-large { padding: 6px 12px; gap: 2px; }
 .sidebar-widgets[data-rows="1"] .widget-pulse-foot { display: none; }
 .sidebar-widgets[data-rows="1"] .widget-pulse-grid { gap: 1px 3px; }
-.sidebar-widgets[data-rows="1"] .widget-pulse-dot { width: 4px; height: 4px; }
-.sidebar-widgets[data-rows="1"] .widget-pulse-day { font-size: 8px; }
+.sidebar-widgets[data-rows="1"] .widget-pulse-head { display: none; }
+.sidebar-widgets[data-rows="1"] .widget-pulse-dot { width: 3px; height: 3px; }

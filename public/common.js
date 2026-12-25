@@ -3507,6 +3507,113 @@
     place();
   }
 
+  // ---- 共享说明气泡（ⓘ）------------------------------------------
+  // 全站 ⓘ（.agenda-hint / .cm-i）统一由这里定位：下方优先，下方
+  // 不够翻到上方，横向钳制在视口内，固定定位压过输入框与相邻
+  // 控件。旧 CSS 气泡贴左/贴右展开会盖住标签与说明文字，且
+  // agenda-hint 还带 title 触发原生 tooltip 双叠；这里接管后
+  // CSS 气泡退场（html.hint-js），残留 title 也摘掉。
+  (function bindHintBubbles() {
+    if (typeof document === "undefined" || !document.addEventListener) return;
+    document.documentElement.classList.add("hint-js");
+    var bubble = null;
+    var current = null;
+    function hintText(el) {
+      return el.getAttribute("data-hint") || el.getAttribute("data-cm-hint") || el.getAttribute("title") || "";
+    }
+    function hide() {
+      if (bubble) bubble.hidden = true;
+      current = null;
+    }
+    function show(el) {
+      var text = hintText(el);
+      if (!text) return;
+      if (el.hasAttribute("title")) el.removeAttribute("title");
+      if (!bubble) {
+        bubble = document.createElement("div");
+        bubble.className = "hint-bubble";
+        bubble.setAttribute("role", "tooltip");
+        document.body.append(bubble);
+      }
+      current = el;
+      bubble.textContent = text;
+      bubble.hidden = false;
+      var rect = el.getBoundingClientRect();
+      var bw = bubble.offsetWidth;
+      var bh = bubble.offsetHeight;
+      var margin = 8;
+      // 四个方向都算一遍：出视口罚分，与输入框/按钮/选择框重叠
+      // 按面积罚分，选罚分最小的——气泡不盖输入框和相邻控件，
+      // 窄屏也钳在视口内。右侧优先（标签旁的 ⓘ 右边通常是空的）。
+      var controls = [];
+      document.querySelectorAll("input, select, textarea, button, h1, h2, h3, h4").forEach(function (node) {
+        if (node === el || node.offsetParent === null) return;
+        var r = node.getBoundingClientRect();
+        if (r.width && r.height && r.bottom > 0 && r.top < window.innerHeight) controls.push({ rect: r, weight: /^H[1-4]$/.test(node.tagName) ? 1 : 4 });
+      });
+      function score(left, top) {
+        var penalty = 0;
+        if (left < margin) penalty += (margin - left) * 100;
+        if (top < margin) penalty += (margin - top) * 100;
+        if (left + bw > window.innerWidth - margin) penalty += (left + bw - window.innerWidth + margin) * 100;
+        if (top + bh > window.innerHeight - margin) penalty += (top + bh - window.innerHeight + margin) * 100;
+        controls.forEach(function (item) {
+          var r = item.rect;
+          var ox = Math.min(left + bw, r.right) - Math.max(left, r.left);
+          var oy = Math.min(top + bh, r.bottom) - Math.max(top, r.top);
+          if (ox > 0 && oy > 0) penalty += ox * oy * item.weight;
+        });
+        return penalty;
+      }
+      var midY = rect.top + rect.height / 2 - bh / 2;
+      var candidates = [
+        [rect.right + 6, midY],
+        [rect.left - bw - 6, midY],
+        [rect.left, rect.bottom + 6],
+        [rect.left, rect.top - bh - 6]
+      ];
+      var best = candidates[0];
+      var bestScore = Infinity;
+      candidates.forEach(function (c) {
+        var left = Math.min(Math.max(margin, c[0]), Math.max(margin, window.innerWidth - bw - margin));
+        var top = Math.min(Math.max(margin, c[1]), Math.max(margin, window.innerHeight - bh - margin));
+        var value = score(left, top);
+        if (value < bestScore) { bestScore = value; best = [left, top]; }
+      });
+      bubble.style.left = best[0] + "px";
+      bubble.style.top = best[1] + "px";
+    }
+    function targetOf(event) {
+      var t = event.target;
+      return t && t.closest ? t.closest(".agenda-hint, .cm-i") : null;
+    }
+    document.addEventListener("mouseover", function (event) {
+      var el = targetOf(event);
+      if (el && el !== current) show(el);
+    });
+    document.addEventListener("mouseout", function (event) {
+      var el = targetOf(event);
+      if (el && el === current && !el.contains(event.relatedTarget)) hide();
+    });
+    document.addEventListener("focusin", function (event) {
+      var el = targetOf(event);
+      if (el) show(el);
+    });
+    document.addEventListener("focusout", function (event) {
+      if (targetOf(event)) hide();
+    });
+    document.addEventListener("click", function (event) {
+      var el = targetOf(event);
+      if (el) { if (current === el && bubble && !bubble.hidden) hide(); else show(el); }
+      else hide();
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") hide();
+    });
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+  })();
+
   window.HiveCommon = {
     api: api,
     escapeHtml: escapeHtml,

@@ -457,35 +457,28 @@
       dot.setAttribute("aria-current", i === widgetPage ? "true" : "false");
     });
   }
-  var WEEKDAY_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
-  // 大卡片：活跃点阵图。7 行（近 7 天）× 24 列（小时），色阶按当日
+  // 大卡片：活跃点阵。14 行（最近两周）× 24 列（小时），色阶按两周
   // 峰值归一到 5 档；无数据时点阵全空档、右上如实标注暂无调用。
+  // 卡面不写标题，只留右上范围与次数。
   function pulseTile(pulse) {
     var tile = document.createElement("div");
     tile.className = "widget-tile widget-tile-large widget-pulse";
     var head = document.createElement("div");
     head.className = "widget-pulse-head";
-    var label = document.createElement("span");
-    label.className = "widget-label";
-    label.textContent = "活跃点阵图";
     var meta = document.createElement("span");
     meta.className = "widget-pulse-meta";
     var total = pulse && Number(pulse.total) > 0 ? Number(pulse.total) : 0;
-    meta.textContent = total > 0 ? "近 7 天 " + formatWidgetValue(total) + " 次" : "近 7 天暂无调用";
-    head.append(label, meta);
+    meta.textContent = total > 0 ? "近 14 天 " + formatWidgetValue(total) + " 次" : "近 14 天暂无调用";
+    head.append(meta);
     tile.append(head);
     var grid = document.createElement("div");
     grid.className = "widget-pulse-grid";
     grid.setAttribute("role", "img");
-    grid.setAttribute("aria-label", "近 7 天按小时活跃点阵图，" + meta.textContent);
+    grid.setAttribute("aria-label", "近 14 天按小时活跃程度，" + meta.textContent);
     var days = pulse && Array.isArray(pulse.days) ? pulse.days : [];
     var max = pulse && Number(pulse.max) > 0 ? Number(pulse.max) : 0;
-    for (var d = 0; d < 7; d++) {
+    for (var d = 0; d < 14; d++) {
       var day = days[d] || { date: "", weekday: -1, cells: [] };
-      var rowLabel = document.createElement("span");
-      rowLabel.className = "widget-pulse-day";
-      rowLabel.textContent = day.weekday >= 0 ? WEEKDAY_LABELS[day.weekday] : "";
-      grid.append(rowLabel);
       for (var h = 0; h < 24; h++) {
         var n = Number((day.cells || [])[h]) || 0;
         var dot = document.createElement("span");
@@ -527,6 +520,11 @@
     var pages = data && data.widgets && Array.isArray(data.widgets.pages) ? data.widgets.pages : [];
     var values = (data && data.values) || {};
     var rows = data && data.widgets && data.widgets.rows === 1 ? 1 : 2;
+    // 配置落本地：下次刷新 sidebar-boot 同步读它渲染骨架，一行设置
+    // 首帧就是一行，不再先闪两行空框等接口回来。
+    try {
+      localStorage.setItem("openmos-sidebar-widgets", JSON.stringify({ rows: rows, pages: pages }));
+    } catch (error) { /* 无存储时首帧回退两行骨架 */ }
     var slots = rows * 2;
     host.setAttribute("data-rows", String(rows));
     if (!pages.length) pages = [new Array(slots).fill(null)];
@@ -920,6 +918,32 @@
     }, Promise.resolve());
   }
 
+  // 无刷新换页进设置页时，换入的静态 HTML 两套标签都在；必须在
+  // swapPage 之前把 scope/分区写到 <html>，CSS 首帧才只显示正确
+  // 一套，否则要等 settings.js 跑完才过滤、中间闪个人设置。
+  // 口径与 settings.html 首帧脚本、settings.js 的路由表一致。
+  var SETTINGS_ROUTE_ATTRS = {
+    "/settings/personal/account": ["personal", "account-panel"],
+    "/settings/personal/sessions": ["personal", "sessions-panel"],
+    "/settings/system/features": ["system", "features-panel"],
+    "/settings/system/sources": ["system", "sources-panel"],
+    "/settings/system/storage": ["system", "storage-panel"],
+    "/settings/system/backup": ["system", "backup-panel"],
+    "/settings/system/info": ["system", "system-panel"]
+  };
+  function settingsAttrsFor(url) {
+    var route = SETTINGS_ROUTE_ATTRS[canonicalPath(url.pathname)];
+    if (route) return route;
+    var q = url.searchParams.get("scope");
+    return q === "system" ? ["system", "features-panel"] : ["personal", "account-panel"];
+  }
+  function applySettingsAttrs(url) {
+    var attrs = settingsAttrsFor(url);
+    document.documentElement.setAttribute("data-settings-scope", attrs[0]);
+    document.documentElement.setAttribute("data-settings-panel", attrs[1]);
+    return attrs;
+  }
+
   function fetchPage(url) {
     return fetch(url.pathname + url.search, {
       headers: { accept: "text/html" },
@@ -937,6 +961,12 @@
       pageEl.id = "page";
       pageEl.innerHTML = fetchedPage.innerHTML;
       var titleEl = doc.querySelector(".topbar-title");
+      // 设置页静态标题含个人/系统两个 span，textContent 会拼成一串；
+      // 按目标 scope 给正确标题，applyRouteChrome 回写时不闪错标题。
+      var settingsTitle = "";
+      if (routeRoot(url.pathname) === "/settings") {
+        settingsTitle = settingsAttrsFor(url)[0] === "system" ? "系统设置" : "个人设置";
+      }
       var scripts = [];
       doc.querySelectorAll("script[src]").forEach(function (node) {
         var src = node.getAttribute("src") || "";
@@ -944,8 +974,8 @@
       });
       return {
         pageEl: pageEl,
-        title: doc.title || "",
-        topbarTitle: titleEl ? titleEl.textContent : "",
+        title: settingsTitle ? settingsTitle + " · OpenMos" : doc.title || "",
+        topbarTitle: settingsTitle || (titleEl ? titleEl.textContent : ""),
         scrollY: 0,
         at: Date.now(),
         scripts: scripts,
@@ -1005,11 +1035,13 @@
       if (wasCached && push !== false) history.pushState(null, "", url.pathname + url.search + url.hash);
       afterNavigate(url, root, entry, wasCached);
     };
+    if (root === "/settings") applySettingsAttrs(url);
     if (fresh && swapPage(cached)) {
       done(cached, true);
       return;
     }
     fetchPage(url).then(function (entry) {
+      if (root === "/settings") applySettingsAttrs(url);
       if (!swapPage(entry)) throw new Error("swap failed");
       pageCache[root] = entry;
       // 先落 URL 再跑页面脚本：脚本按 location 选页签/分区，顺序反了

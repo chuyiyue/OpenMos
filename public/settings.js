@@ -724,7 +724,7 @@
 
   // 长说明折进标题旁的 ⓘ，不写在界面正文里。
   function infoHint(text) {
-    return '<span class="agenda-hint" tabindex="0" role="note" title="' + C.escapeHtml(text) + '" aria-label="' + C.escapeHtml(text) + '">i</span>';
+    return '<span class="agenda-hint" tabindex="0" role="note" data-hint="' + C.escapeHtml(text) + '" aria-label="' + C.escapeHtml(text) + '">i</span>';
   }
 
   function cronSegment() {
@@ -757,7 +757,7 @@
       cronSegment() +
       "</div>" +
       "</div>" +
-      '<div class="stack feature-item"><h3>逐任务间隔' + infoHint("上面的频率是默认值兼总开关，关闭后全部停；每项可单独改。仓库复检每天一次、MiSub 按连接各自设置，不在这里") + "</h3>" +
+      '<div class="stack feature-item"><h3>逐任务间隔' + infoHint("上面的频率是默认值兼总开关，关闭后全部停；每项可单独改。仓库每天自动检查一次、MiSub 按连接各自设置，不在这里") + "</h3>" +
       '<div class="cron-task-rows">' +
       CRON_TASKS.map(function (task) {
         var value = Number(state.cronTaskHours[task[0]] ?? -1);
@@ -1035,7 +1035,7 @@
 
   function githubCard() {
     var target = backupTargetOf("github");
-    var tokenHint = target && target.has_token ? "已预填现值，清空表示不修改" : "建议使用 repo 权限的细粒度令牌";
+    var tokenHint = target && target.has_token ? "已保存现值" : "建议使用 repo 权限的细粒度令牌";
     var tokenPlaceholder = target && target.has_token ? "清空表示不修改" : "粘贴访问令牌";
     return (
       '<div class="stack feature-item">' +
@@ -1058,7 +1058,6 @@
       '" /><span class="subtle field-hint">' +
       C.escapeHtml(tokenHint) +
       "</span></label>" +
-      '<p class="subtle">公开仓库里的备份文件可能被其他人看到，建议使用私有仓库或改用 WebDAV</p>' +
       '<p id="backup-github-visibility" class="callout warn"' +
       (backupGithubIsPublic() ? "" : " hidden") +
       ">这个 GitHub 目标看起来是公开仓库，备份内容可能被其他人看到</p>" +
@@ -1388,7 +1387,7 @@
     if (code === "repository_timeout") return "GitHub 响应超时，可以稍后重试；重复导出不会产生重复文件";
     if (code === "repository_rate_limited") return "GitHub 接口限流，请过几分钟再试";
     if (code === "repository_secret_blocked") return "待导出的内容含敏感凭据，已被拦截；请先在对应条目里换掉明文密钥";
-    if (code === "repository_conflict") return "仓库内容与本地不一致，请先复检后再导出";
+    if (code === "repository_conflict") return "仓库内容与本地不一致，请先重新检查后再导出";
     return C.explain(result && result.data && result.data.error, fallback);
   }
   // 导出比其它动作慢得多（后端要逐条写 GitHub），单独给一条超时线：60 秒。
@@ -1450,7 +1449,7 @@
     endRepoExport();
     var payload = data || {};
     state.repoResults[domain] = payload;
-    var name = "该域";
+    var name = "这一类数据";
     REPO_DOMAINS.forEach(function (entry) { if (entry[0] === domain) name = entry[1]; });
     toast(payload.unchanged
       ? name + "内容未变，已是最新 · commit " + (String(payload.commit_sha || "").slice(0, 7) || "—")
@@ -1565,17 +1564,17 @@
     if (Number(s.shared_count) > 0) {
       statusFacts.push(["共享者", Number(s.shared_count) + (Array.isArray(s.shared_names) && s.shared_names.length ? "（" + C.escapeHtml(s.shared_names.join("、")) + "）" : "")]);
     }
-    var checkedText = "尚未复检";
+    var checkedText = "尚未检查";
     if (s.last_checked_at != null && s.last_checked_at !== "") {
       var checkedAt = typeof s.last_checked_at === "number" ? s.last_checked_at : Date.parse(s.last_checked_at);
-      checkedText = Number.isFinite(checkedAt) ? (C.formatMinute(checkedAt) || "尚未复检") : "尚未复检";
+      checkedText = Number.isFinite(checkedAt) ? (C.formatMinute(checkedAt) || "尚未检查") : "尚未检查";
     }
-    statusFacts.push(["最近复检", C.escapeHtml(checkedText)]);
+    statusFacts.push(["最近检查", C.escapeHtml(checkedText)]);
     statusCard += C.facts(statusFacts);
     if (s.last_error) statusCard += '<p class="callout danger" role="alert">' + C.escapeHtml(s.last_error) + "</p>";
     if (s.status !== "unconfigured") {
       statusCard += '<div class="row-actions">' +
-        '<button type="button" class="secondary" data-action="repo-check"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="请先绑定仓库"' : "") + ">复检</button>" +
+        '<button type="button" class="secondary" data-action="repo-check"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="请先绑定仓库"' : "") + ">重新检查</button>" +
         '<button type="button" class="danger" data-action="repo-unbind"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="当前没有绑定仓库"' : "") + ">解绑</button>" +
         "</div>";
     }
@@ -1621,7 +1620,7 @@
       '<div class="source-card-head">' +
       '<span class="source-card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="/icons.svg#icon-tasks"/></svg></span>' +
       '<h3 class="source-card-title" id="repo-migrate-title">迁移与读取' +
-      infoHint("导出把该域数据写进仓库；切读打开后该域直接读写仓库") +
+      infoHint("导出把这一类数据写进仓库；「从仓库读取」打开后，这一类数据直接从 GitHub 仓库读取和写入，关闭则读数据库") +
       "</h3></div>" +
       '<div class="source-card-body">' +
       REPO_DOMAINS.map(function (domain) {
@@ -1635,8 +1634,9 @@
           "</span>" +
           '<span class="repo-domain-actions">' +
           '<button type="button" class="secondary" data-action="repo-migrate" data-domain="' + domain[0] + '"' + (exporting ? ' aria-busy="true"' : "") + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : "") + ">" + migrateLabel + "</button>" +
-          '<span class="repo-cutover"><span class="subtle">切读</span>' +
-          '<button type="button" class="switch" role="switch" aria-label="' + domain[1] + '切读" aria-checked="' + (!!state.repoCutover[domain[0]]) + '" data-action="repo-cutover" data-domain="' + domain[0] + '"' + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : "") + '><span class="switch-knob"></span></button></span>' +
+          '<span class="repo-cutover"><span class="subtle">从仓库读取</span>' +
+          '<button type="button" class="switch" role="switch" aria-label="' + domain[1] + '从仓库读取" aria-checked="' + (!!state.repoCutover[domain[0]]) + '" data-action="repo-cutover" data-domain="' + domain[0] + '"' + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : "") + '><span class="switch-knob"></span></button>' +
+          '<span class="subtle repo-cutover-state">' + (state.repoCutover[domain[0]] ? "已开启 · 读仓库" : "已关闭 · 读数据库") + "</span></span>" +
           "</span></div>";
       }).join("") +
       "</div></section>";
@@ -2052,7 +2052,11 @@
     return false;
   }
   function applySettingsScope() {
-    var scope = SETTINGS_SCOPES[settingsScope()];
+    var scopeName = settingsScope();
+    var scope = SETTINGS_SCOPES[scopeName];
+    // 与 settings.html 首帧脚本、shell.js 无刷新换页共用同一对属性，
+    // CSS 按它决定标签/分区显隐，任何入口首帧都不闪错误分区。
+    document.documentElement.setAttribute("data-settings-scope", scopeName);
     var title = document.getElementById("settings-title");
     if (title) title.textContent = scope.title;
     document.title = scope.title + " · OpenMos";
@@ -2116,6 +2120,7 @@
   }
 
   function applySettingsTab(panelId, scrollTab) {
+    document.documentElement.setAttribute("data-settings-panel", panelId);
     var tabs = document.querySelectorAll("#settings-tabs .page-tab");
     var activeTab = null;
     Array.prototype.forEach.call(tabs, function (tab) {
@@ -2354,7 +2359,7 @@
     if (action === "repo-app-edit") { openRepoAppEdit(); return; }
     if (action === "repo-app-cancel") { closeRepoAppEdit(); return; }
     if (action === "repo-refresh-installs") { refreshRepoInstallations(); return; }
-    if (action === "repo-check") { repoAction("POST", "/api/repo-storage/check", {}, "复检失败"); return; }
+    if (action === "repo-check") { repoAction("POST", "/api/repo-storage/check", {}, "重新检查失败"); return; }
     if (action === "repo-bind") {
       var selected = state.repoSelected.split(":");
       if (selected.length === 2) repoAction("PUT", "/api/repo-storage/repository", {
@@ -2388,8 +2393,8 @@
     }
     if (action === "repo-cutover") {
       var cutDomain = control.getAttribute("data-domain"); var enabled = control.getAttribute("aria-checked") !== "true";
-      function saveCutover() { repoAction("PUT", "/api/repo-storage/cutover", { domain: cutDomain, enabled: enabled }, "切读设置失败").then(function (ok) { if (ok) state.repoCutover[cutDomain] = enabled; render(); }); }
-      if (enabled) C.askConfirm({ title: "切换读取来源", text: "开启后该域读路径切到 GitHub 仓库", confirmLabel: "开启", onConfirm: saveCutover }); else saveCutover();
+      function saveCutover() { repoAction("PUT", "/api/repo-storage/cutover", { domain: cutDomain, enabled: enabled }, "切换读取来源失败").then(function (ok) { if (ok) state.repoCutover[cutDomain] = enabled; render(); }); }
+      if (enabled) C.askConfirm({ title: "改从仓库读取", text: "开启后这一类数据改从 GitHub 仓库读取和写入，不再读数据库", confirmLabel: "开启", onConfirm: saveCutover }); else saveCutover();
       return;
     }
     if (action === "avatar-remove") removeAvatar();

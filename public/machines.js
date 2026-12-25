@@ -274,7 +274,7 @@
     var autoId = osIconIdForOs(item.os);
     var body =
       "<p class=\"subtle manage-note\">" +
-      (manual ? "当前是手动选的图标，探活不会覆盖" : "当前跟随系统，探活到新系统时自动换") +
+      (manual ? "当前是手动选的图标，自动检测不会覆盖" : "当前跟随系统，检测到新系统时自动换") +
       "</p>" +
       "<div class=\"os-icon-grid\">" +
       cells +
@@ -475,10 +475,10 @@
     }
     if (uiKind === "server") {
       return card("server", item, [
-        ["主机名", C.escapeHtml(item.hostname || "尚未探活")],
+        ["主机名", C.escapeHtml(item.hostname || "尚未检测")],
         ["主机 IP", item.ip ? "<span class=\"copy-text\" tabindex=\"0\" role=\"button\" data-copy=\"" + C.escapeHtml(item.ip) + "\" data-label=\"" + C.escapeHtml(item.ip) + "\" title=\"点击复制\">" + C.escapeHtml(item.ip) + "</span>" : "未填写"],
         ["规格", C.escapeHtml(item.spec || "—")],
-        ["系统", C.escapeHtml(item.os || "尚未探活")],
+        ["系统", C.escapeHtml(item.os || "尚未检测")],
       ]);
     }
     if (item.connection_id) {
@@ -850,10 +850,10 @@
 
   function probeFactsRows(item) {
     var rows = [
-      ["主机名", item.hostname || "尚未探活"],
-      ["系统", item.os || "尚未探活"],
-      ["内核", item.kernel || "尚未探活"],
-      ["架构", item.arch || "尚未探活"],
+      ["主机名", item.hostname || "尚未检测"],
+      ["系统", item.os || "尚未检测"],
+      ["内核", item.kernel || "尚未检测"],
+      ["架构", item.arch || "尚未检测"],
       ["所属地区", locationText(item)],
       ["最近同步", item.probe_at ? C.formatMinute(item.probe_at) || "—" : "尚未同步"],
     ];
@@ -1361,7 +1361,7 @@
           (policy.last_result
             ? '<p class="subtle">上次检查：' + C.escapeHtml(policy.last_result) + (policy.last_checked_at ? " · " + C.escapeHtml(C.formatMinute(policy.last_checked_at) || "") : "") + "</p>"
             : "") +
-          '<p class="subtle">保活时段内机器被停机或暂停时会自动拉起</p>',
+          '<p class="subtle">保活时段内机器被停机或暂停时会自动重新启动</p>',
         submitLabel: "保存",
         onSubmit: function (form) {
           syncWindowInputs();
@@ -3067,10 +3067,8 @@
 
   function misubNodesViewHtml() {
     var nodes = (state.misub && state.misub.manual_nodes) || [];
-    var note = '<p class="subtle">只列手工节点：MiSub API 不提供机场订阅里的节点</p>';
-    if (!nodes.length) return note + '<p class="subtle">没有手工节点</p>';
+    if (!nodes.length) return '<p class="subtle">没有手工节点</p>';
     return (
-      note +
       misubSearchHtml("搜索名称、服务器、分组") +
       '<div data-misub-chips>' + misubChipsHtml(nodes) + "</div>" +
       '<div data-misub-rows>' + misubRowsHtml(nodes) + "</div>"

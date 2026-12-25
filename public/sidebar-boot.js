@@ -144,10 +144,44 @@
     var widgets = document.createElement("div");
     widgets.className = "sidebar-widgets";
     widgets.setAttribute("aria-label", "小部件");
+    // 骨架按已保存配置同步渲染：shell.js 每次拿到配置就落本地，
+    // 这里读行数与第一页构成。设成一行时首帧就是一行，不先闪两行
+    // 空框；大卡片页首帧就是大卡片骨架，高度不跳。无缓存（首次）
+    // 回退默认两行。
+    var cached = null;
+    try { cached = JSON.parse(localStorage.getItem("openmos-sidebar-widgets") || "null"); } catch (error) { cached = null; }
+    var rows = cached && cached.rows === 1 ? 1 : 2;
+    widgets.setAttribute("data-rows", String(rows));
+    var catalog = {};
+    var largeIds = {};
+    (window.OPENMOS_WIDGETS || []).forEach(function (w) {
+      catalog[w.id] = w.label;
+      if (w.size === "large") largeIds[w.id] = true;
+    });
+    var firstPage = cached && Array.isArray(cached.pages) && Array.isArray(cached.pages[0]) ? cached.pages[0] : null;
+    var largeId = null;
+    if (firstPage) firstPage.forEach(function (id) { if (id && largeIds[id]) largeId = id; });
+    var tiles = "";
+    if (largeId) {
+      var dots = "";
+      for (var d = 0; d < 14 * 24; d++) dots += '<span class="widget-pulse-dot" data-level="0"></span>';
+      tiles =
+        '<div class="widget-tile widget-tile-large widget-pulse">' +
+        '<div class="widget-pulse-head"><span class="widget-pulse-meta">近 14 天</span></div>' +
+        '<div class="widget-pulse-grid" aria-hidden="true">' + dots + "</div>" +
+        '<div class="widget-pulse-foot"><span class="widget-pulse-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></span></div>' +
+        "</div>";
+    } else {
+      for (var i = 0; i < rows * 2; i++) {
+        var id = firstPage ? firstPage[i] : null;
+        tiles += id && catalog[id]
+          ? '<div class="widget-tile"><span class="widget-label">' + catalog[id] + '</span><span class="widget-value">—</span></div>'
+          : '<div class="widget-tile is-empty"></div>';
+      }
+    }
     widgets.innerHTML =
-      '<div class="widget-track"><div class="widget-page">' +
-      '<div class="widget-tile is-empty"></div><div class="widget-tile is-empty"></div>' +
-      '<div class="widget-tile is-empty"></div><div class="widget-tile is-empty"></div>' +
+      '<div class="widget-track"><div class="widget-page" data-rows="' + rows + '">' +
+      tiles +
       '</div></div><div class="widget-dots" hidden></div>';
 
     var switcher = document.createElement("div");

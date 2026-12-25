@@ -65,9 +65,12 @@
 
 .agenda-hint:hover, .agenda-hint:focus-visible { color: var(--text); border-color: var(--border-strong); }
 
-/* 提示气泡：贴在 ⓘ 左侧展开，窄屏也不出视口；纯 CSS，不新增变量 */
+/* 提示气泡兜底（无 JS 时）：贴在 ⓘ 左侧展开。正常由 common.js
+   共享气泡定位（下方优先、边界翻转、钳制在视口内），CSS 气泡
+   在 html.hint-js 下退场，且不再用 title 属性，避免原生 tooltip
+   与气泡双叠遮挡说明文字。 */
 .agenda-hint::after {
-  content: attr(title);
+  content: attr(data-hint);
   position: absolute;
   right: calc(100% + 6px);
   top: 50%;
@@ -93,6 +96,27 @@
 }
 
 .agenda-hint:is(:hover, :focus-visible)::after { opacity: 1; }
+html.hint-js .agenda-hint::after { content: none; }
+
+/* 共享说明气泡（common.js 定位）：固定定位压过输入框与相邻控件，
+   宽度封顶且不溢出视口。 */
+.hint-bubble {
+  position: fixed;
+  z-index: 140;
+  max-width: min(17rem, calc(100vw - 16px));
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
 
 @media (max-width: 639px) {
   .agenda-hint::after { max-width: 70vw; }

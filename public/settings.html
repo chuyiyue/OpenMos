@@ -6,6 +6,63 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>设置 · OpenMos</title>
     <script src="/theme-boot.js"></script>
+    <script>
+      // 首帧分区：静态 HTML 里个人/系统两套标签都在，若等 settings.js
+      // （最后一个脚本）才按 URL 过滤，刷新首帧会先闪个人设置。这里在
+      // 样式表之前同步按路径/?scope=/#分区 算出 scope 与分区写到
+      // <html> 上，CSS 据此首帧就只显示正确一套；settings.js 的
+      // normalizeSettingsUrl 口径与这里保持一致，之后由它接管同步。
+      (function () {
+        var routes = {
+          "/settings/personal/account": ["personal", "account-panel"],
+          "/settings/personal/sessions": ["personal", "sessions-panel"],
+          "/settings/system/features": ["system", "features-panel"],
+          "/settings/system/sources": ["system", "sources-panel"],
+          "/settings/system/storage": ["system", "storage-panel"],
+          "/settings/system/backup": ["system", "backup-panel"],
+          "/settings/system/info": ["system", "system-panel"]
+        };
+        var byHash = {
+          "account-panel": "account-panel", "sessions-panel": "sessions-panel",
+          "features-panel": "features-panel", "system-panel": "system-panel",
+          "connections-panel": "sources-panel", "sources-panel": "sources-panel",
+          "connections-agenda": "sources-panel", "connections-auth": "sources-panel",
+          "connections-tokens": "sources-panel",
+          "storage-panel": "storage-panel", "connections-repo": "storage-panel",
+          "repo-storage-panel": "storage-panel", "repo-panel": "storage-panel",
+          "backup-panel": "backup-panel", "connections-backup": "backup-panel"
+        };
+        var panelScope = {
+          "account-panel": "personal", "sessions-panel": "personal",
+          "features-panel": "system", "sources-panel": "system",
+          "storage-panel": "system", "backup-panel": "system", "system-panel": "system"
+        };
+        var route = routes[location.pathname];
+        var scope, panel;
+        if (route) { scope = route[0]; panel = route[1]; }
+        else {
+          var hash = "";
+          try { hash = decodeURIComponent(String(location.hash || "").replace(/^#/, "")); } catch (e) { hash = ""; }
+          panel = byHash[hash] || "";
+          if (!panel) {
+            var q = new URLSearchParams(location.search).get("scope");
+            panel = q === "system" ? "features-panel" : "account-panel";
+          }
+          scope = panelScope[panel];
+        }
+        // 旧深链里 hash 分区与路径不一致时 settings.js 会改写路径到
+        // hash 分区，首帧直接按最终分区显示，不闪路径分区。
+        if (route) {
+          var h2 = "";
+          try { h2 = decodeURIComponent(String(location.hash || "").replace(/^#/, "")); } catch (e) { h2 = ""; }
+          if (byHash[h2] && byHash[h2] !== panel) { panel = byHash[h2]; scope = panelScope[panel]; }
+        }
+        var root = document.documentElement;
+        root.setAttribute("data-settings-scope", scope);
+        root.setAttribute("data-settings-panel", panel);
+        document.title = (scope === "system" ? "系统设置" : "个人设置") + " · OpenMos";
+      })();
+    </script>
     <script>if (location.hash === "#gateway-panel" || location.hash === "#connections-gateway") location.replace("/gateway/channels");if (location.hash === "#connections-cloudmail") location.replace("/mcp-skills/api#cloudmail");</script>
     <script>try{document.documentElement.setAttribute("data-sidebar",localStorage.getItem("openmos-sidebar")==="collapsed"?"collapsed":"expanded")}catch(error){document.documentElement.setAttribute("data-sidebar","expanded")}</script>
     <link rel="preload" href="/fonts/maple-mono-brand.woff2" as="font" type="font/woff2" crossorigin />
@@ -42,46 +99,46 @@
           <button id="menu-toggle" class="ghost icon-btn" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-menu"/></svg>
           </button>
-          <h1 class="topbar-title" id="settings-title">设置</h1>
+          <h1 class="topbar-title" id="settings-title"><span class="settings-title-personal">个人设置</span><span class="settings-title-system">系统设置</span></h1>
           <div class="topbar-tabs" data-topbar-tabs></div>
         </header>
         <div class="page" id="page">
           <div class="settings">
             <div class="page-tabs" id="settings-tabs" role="tablist" aria-label="设置分区">
-              <button type="button" class="page-tab" role="tab" data-tab="account-panel" aria-selected="true">管理员账号</button>
-              <button type="button" class="page-tab" role="tab" data-tab="sessions-panel" aria-selected="false">会话管理</button>
-              <button type="button" class="page-tab" role="tab" data-tab="features-panel" aria-selected="false">功能设置</button>
-              <button type="button" class="page-tab" role="tab" data-tab="sources-panel" aria-selected="false">数据源</button>
-              <button type="button" class="page-tab" role="tab" data-tab="storage-panel" aria-selected="false">仓库存储</button>
-              <button type="button" class="page-tab" role="tab" data-tab="backup-panel" aria-selected="false">备份</button>
-              <button type="button" class="page-tab" role="tab" data-tab="system-panel" aria-selected="false">系统信息</button>
+              <button type="button" class="page-tab" role="tab" data-tab="account-panel" data-scope="personal" aria-selected="true">管理员账号</button>
+              <button type="button" class="page-tab" role="tab" data-tab="sessions-panel" data-scope="personal" aria-selected="false">会话管理</button>
+              <button type="button" class="page-tab" role="tab" data-tab="features-panel" data-scope="system" aria-selected="false">功能设置</button>
+              <button type="button" class="page-tab" role="tab" data-tab="sources-panel" data-scope="system" aria-selected="false">数据源</button>
+              <button type="button" class="page-tab" role="tab" data-tab="storage-panel" data-scope="system" aria-selected="false">仓库存储</button>
+              <button type="button" class="page-tab" role="tab" data-tab="backup-panel" data-scope="system" aria-selected="false">备份</button>
+              <button type="button" class="page-tab" role="tab" data-tab="system-panel" data-scope="system" aria-selected="false">系统信息</button>
             </div>
             <div class="settings-body">
               <section id="account-panel" class="settings-section panel stack" aria-labelledby="account-panel-title">
                 <h2 id="account-panel-title">管理员账号</h2>
                 <div class="stack settings-section-content"></div>
               </section>
-              <section id="sessions-panel" class="settings-section panel stack" aria-labelledby="sessions-panel-title" hidden>
+              <section id="sessions-panel" class="settings-section panel stack" aria-labelledby="sessions-panel-title">
                 <h2 id="sessions-panel-title">会话管理</h2>
                 <div class="stack settings-section-content"></div>
               </section>
-              <section id="features-panel" class="settings-section panel stack" aria-labelledby="features-panel-title" hidden>
+              <section id="features-panel" class="settings-section panel stack" aria-labelledby="features-panel-title">
                 <h2 id="features-panel-title">功能设置</h2>
                 <div class="stack settings-section-content"></div>
               </section>
-              <section id="sources-panel" class="settings-section panel stack" aria-labelledby="sources-panel-title" hidden>
+              <section id="sources-panel" class="settings-section panel stack" aria-labelledby="sources-panel-title">
                 <h2 id="sources-panel-title">数据源</h2>
                 <div class="stack settings-section-content"></div>
               </section>
-              <section id="storage-panel" class="settings-section panel stack" aria-labelledby="storage-panel-title" hidden>
+              <section id="storage-panel" class="settings-section panel stack" aria-labelledby="storage-panel-title">
                 <h2 id="storage-panel-title">仓库存储</h2>
                 <div class="stack settings-section-content"></div>
               </section>
-              <section id="backup-panel" class="settings-section panel stack" aria-labelledby="backup-panel-title" hidden>
+              <section id="backup-panel" class="settings-section panel stack" aria-labelledby="backup-panel-title">
                 <h2 id="backup-panel-title">备份</h2>
                 <div class="stack settings-section-content"></div>
               </section>
-              <section id="system-panel" class="settings-section panel stack" aria-labelledby="system-panel-title" hidden>
+              <section id="system-panel" class="settings-section panel stack" aria-labelledby="system-panel-title">
                 <h2 id="system-panel-title">系统信息</h2>
                 <div class="stack settings-section-content"></div>
               </section>

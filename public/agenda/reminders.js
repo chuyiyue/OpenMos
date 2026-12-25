@@ -125,7 +125,7 @@
       title: "Webhook 渠道",
       status: channel.enabled ? "enabled" : "disabled",
       facts: [
-        ["地址", "已加密保管，不回显"],
+        ["地址", "已加密保存，不会再次显示"],
         ["创建", C.escapeHtml(C.formatMinute(channel.created_at) || "")],
       ],
       actions:
@@ -139,10 +139,10 @@
   function remindersSection() {
     var globals = rulesOfScope("global");
     var body =
-      (globals.length ? C.list(globals.map(ruleRow).join("")) : C.emptyState("还没有全局默认提醒", "不配置即不发任何 OpenMos 附加提醒；原服务自己的提醒不受影响")) +
+      (globals.length ? C.list(globals.map(ruleRow).join("")) : C.emptyState("还没有全局默认提醒", "")) +
       '<div class="card-actions"><button type="button" class="secondary" data-action="add-global-rule">添加全局规则</button></div>';
     var channelsBody =
-      (state.channels.length ? C.list(state.channels.map(channelRow).join("")) : C.emptyState("还没有 Webhook 渠道", "提醒会先落一条站内记录；配置 Webhook 后可推送到外部")) +
+      (state.channels.length ? C.list(state.channels.map(channelRow).join("")) : C.emptyState("还没有 Webhook 渠道", "")) +
       '<div class="card-actions"><button type="button" class="secondary" data-action="add-channel">添加 Webhook</button></div>';
     var jobsBody = state.jobs.length
       ? '<ol class="feed">' + state.jobs.slice(0, 12).map(function (job) {

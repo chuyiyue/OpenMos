@@ -87,7 +87,7 @@
   function accountsSection() {
     var body = state.accounts.length
       ? C.list(state.accounts.map(accountCard).join(""))
-      : C.emptyState("还没有接入账户", "添加 ICS 订阅、连接 Google / Microsoft / TickTick / 嘀嗒清单、配置 CalDAV 或 Todoist 后，同步会自动开始");
+      : C.emptyState("还没有接入账户", "");
     var add =
       '<button type="button" data-action="add-account">添加数据源</button>';
     return C.section("账户", state.accounts.length ? state.accounts.length + " 个" : "", body, add);
@@ -96,7 +96,7 @@
   function collectionsSection() {
     var body = state.sources.length
       ? C.list(state.sources.map(collectionCard).join(""))
-      : C.emptyState("还没有集合", "授权或添加订阅并完成发现后会出现在这里");
+      : C.emptyState("还没有集合", "");
     return C.section(
       "日历与清单",
       state.sources.length ? state.sources.length + " 个" : "",
@@ -202,10 +202,10 @@
     }
     var accounts = state.accounts.length
       ? C.list(state.accounts.map(displayAccountCard).join(""))
-      : C.emptyState("还没有接入账户", "在数据源里添加后，同步会自动开始");
+      : C.emptyState("还没有接入账户", "");
     var collections = state.sources.length
       ? C.list(state.sources.map(displayCollectionCard).join(""))
-      : C.emptyState("还没有集合", "授权或添加订阅并完成发现后会出现在这里");
+      : C.emptyState("还没有集合", "");
     return (
       '<div class="stack">' +
       C.section("账户", state.accounts.length ? state.accounts.length + " 个" : "", accounts, link) +

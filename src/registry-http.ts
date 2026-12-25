@@ -588,7 +588,7 @@ async function sidebarAgents(request: Request, env: Env): Promise<Response> {
   }
 }
 
-// 活跃点阵图大卡片：近 7 天（新加坡时间）按小时聚合系统真实调用记录。
+// 活跃点阵大卡片：近 14 天（新加坡时间）按小时聚合系统真实调用记录。
 // 数据源与总览「最近动态」同口径的四张审计表：MCP 取用、记忆、Soul、
 // 云主机。只在配置里放了大卡片时才聚合；表不存在或查失败时给空点阵，
 // 前端如实空态，不造数据。
@@ -599,10 +599,10 @@ async function pulseActivity(env: Env, now: number) {
   const dayMs = 24 * 60 * 60 * 1000;
   const sgtNow = now + SGT_OFFSET_MS;
   const todayStartSgt = Math.floor(sgtNow / dayMs) * dayMs;
-  const startSgt = todayStartSgt - 6 * dayMs;
+  const startSgt = todayStartSgt - 13 * dayMs;
   const startUtc = startSgt - SGT_OFFSET_MS;
   const days: Array<{ date: string; weekday: number; cells: number[] }> = [];
-  for (let d = 0; d < 7; d++) {
+  for (let d = 0; d < 14; d++) {
     const daySgt = startSgt + d * dayMs;
     const date = new Date(daySgt);
     days.push({
@@ -625,7 +625,7 @@ async function pulseActivity(env: Env, now: number) {
         for (const row of rows) {
           const bucket = Number(row.bucket);
           const n = Number(row.n) || 0;
-          if (!Number.isInteger(bucket) || bucket < 0 || bucket >= 7 * 24 || n <= 0) continue;
+          if (!Number.isInteger(bucket) || bucket < 0 || bucket >= 14 * 24 || n <= 0) continue;
           days[Math.floor(bucket / 24)].cells[bucket % 24] += n;
         }
       } catch {

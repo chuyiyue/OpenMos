@@ -176,9 +176,9 @@
     return state.filters.collections.length ? state.filters.collections.join(",") : "";
   }
 
-  // 长提示折叠进 ⓘ 图标（title + aria-label），避免正文堆字。
+  // 长提示折叠进 ⓘ 图标（data-hint + aria-label），避免正文堆字。
   function infoIcon(text) {
-    return '<span class="agenda-hint" tabindex="0" role="note" title="' + C.escapeHtml(text) + '" aria-label="' + C.escapeHtml(text) + '">i</span>';
+    return '<span class="agenda-hint" tabindex="0" role="note" data-hint="' + C.escapeHtml(text) + '" aria-label="' + C.escapeHtml(text) + '">i</span>';
   }
 
   function staleBadge(item) {

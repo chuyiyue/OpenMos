@@ -602,6 +602,37 @@ img, svg, video, canvas { max-width: 100%; }
 
 .settings-section[hidden] { display: none; }
 
+/* 设置首帧分区：<html> 的 data-settings-scope/panel 在样式计算前就由
+   settings.html 内联脚本（直达/刷新）或 shell.js（无刷新换页，swap
+   之前）写好，settings.js 接管后同步维护。首帧只显示当前 scope 的
+   标签与当前分区，不闪另一套；标题两个 span 同理只显一个。 */
+html[data-settings-scope="system"] #settings-tabs .page-tab[data-scope="personal"],
+html[data-settings-scope="personal"] #settings-tabs .page-tab[data-scope="system"] { display: none; }
+html[data-settings-scope="system"] .settings-title-personal,
+html[data-settings-scope="personal"] .settings-title-system { display: none; }
+html[data-settings-panel] .settings-section { display: none; }
+html[data-settings-panel="account-panel"] #account-panel:not([hidden]),
+html[data-settings-panel="sessions-panel"] #sessions-panel:not([hidden]),
+html[data-settings-panel="features-panel"] #features-panel:not([hidden]),
+html[data-settings-panel="sources-panel"] #sources-panel:not([hidden]),
+html[data-settings-panel="storage-panel"] #storage-panel:not([hidden]),
+html[data-settings-panel="backup-panel"] #backup-panel:not([hidden]),
+html[data-settings-panel="system-panel"] #system-panel:not([hidden]) { display: grid; }
+/* 静态 aria-selected 写死在管理员账号上，脚本接管前按首帧分区高亮，
+   否则系统设置首帧会把隐藏的个人标签当选中态、当前标签不高亮。 */
+html[data-settings-panel] #settings-tabs .page-tab[aria-selected="true"] {
+  background: transparent; color: var(--text-2); font-weight: 400; box-shadow: none;
+}
+html[data-settings-panel="account-panel"] #settings-tabs .page-tab[data-tab="account-panel"],
+html[data-settings-panel="sessions-panel"] #settings-tabs .page-tab[data-tab="sessions-panel"],
+html[data-settings-panel="features-panel"] #settings-tabs .page-tab[data-tab="features-panel"],
+html[data-settings-panel="sources-panel"] #settings-tabs .page-tab[data-tab="sources-panel"],
+html[data-settings-panel="storage-panel"] #settings-tabs .page-tab[data-tab="storage-panel"],
+html[data-settings-panel="backup-panel"] #settings-tabs .page-tab[data-tab="backup-panel"],
+html[data-settings-panel="system-panel"] #settings-tabs .page-tab[data-tab="system-panel"] {
+  background: var(--bg); color: var(--text); font-weight: 600; box-shadow: var(--shadow-1);
+}
+
 .settings-section:target {
   border-color: var(--border-strong);
 }
@@ -740,9 +771,14 @@ img, svg, video, canvas { max-width: 100%; }
   white-space: nowrap;
 }
 .totp-chip[aria-pressed="true"] { background: var(--text); color: var(--bg); }
-.totp-grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
-@media (min-width: 640px) { .totp-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 1024px) { .totp-grid { grid-template-columns: repeat(3, 1fr); } }
+/* 验证码卡片同卡片口径：下限 280px，容器决定一行几个。 */
+.totp-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+}
+.totp-grid > * { min-width: 0; max-width: 440px; }
 .totp-card {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
@@ -1157,6 +1193,9 @@ article.mcp-project-card .card-actions {
   z-index: 90;
 }
 .cm-i:hover::after, .cm-i:focus::after { opacity: 1; }
+/* common.js 的共享气泡接管定位（边界翻转/钳制）后，CSS 气泡退场，
+   只留一个气泡，不与说明文字和输入框叠两层。 */
+html.hint-js .cm-i::after { content: none; }
 
 .cm-caption { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .cm-caption .cm-i { margin-left: 0; }
@@ -1470,7 +1509,15 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 
 /* 数据源页层次：每个数据源一张独立卡片，标题行（图标+名称+状态
    徽标）与配置区分层；卡内子分区标题降一档，不与卡片标题混排。 */
-.source-cards { display: grid; gap: 16px; }
+/* 卡片定合理宽度（下限 340px），一行排几个由容器宽度自动决定：
+   宽屏多列、窄屏自然一列，不写死列数；单张也不被拉满整行。 */
+.source-cards {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+}
+.source-cards > .source-card { min-width: 0; max-width: 560px; }
 .source-card {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
@@ -1523,6 +1570,8 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .widget-editor-large select { width: 100%; }
 
 .repo-domain-row { grid-template-columns: minmax(0, 1fr) auto; }
+.repo-cutover { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.repo-cutover-state { white-space: nowrap; }
 .repo-bind-row {
   display: flex;
   align-items: end;

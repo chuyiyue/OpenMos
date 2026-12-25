@@ -56,7 +56,7 @@
         actions: '<button type="button" class="secondary" data-oauth-app="' + pair[0] + '">' + (app && app.client_id ? "修改" : "登记") + "</button>",
       });
     }).join("");
-    return C.section("OAuth 应用", "", C.list(rows), A.infoIcon("Google / Microsoft / TickTick / 嘀嗒清单授权前先登记应用，密钥只写密文、不回显"));
+    return C.section("OAuth 应用", "", C.list(rows), A.infoIcon("Google / Microsoft / TickTick / 嘀嗒清单授权前先登记应用，密钥加密保存、不会再次显示"));
   }
 
   function openOAuthAppDialog(provider) {
@@ -163,7 +163,7 @@
           '<label>服务器地址<input name="server_url" maxlength="2000" autocomplete="off" placeholder="https://caldav.example.com/" /></label>' +
           '<label>用户名<input name="username" maxlength="256" autocomplete="off" /></label>' +
           '<label>应用专用密码<input name="password" type="password" maxlength="256" autocomplete="new-password" /></label>' +
-          '<p class="field-hint">iCloud 在 appleid.apple.com 生成应用专用密码；凭据加密保存，接口不回显</p>' +
+          '<p class="field-hint">iCloud 在 appleid.apple.com 生成应用专用密码；凭据加密保存，不会再次显示</p>' +
         "</div>" +
         '<div data-kind-fields="todoist" hidden>' +
           '<label>API 令牌<input name="api_token" type="password" maxlength="256" autocomplete="new-password" /></label>' +
@@ -350,7 +350,7 @@
       title: "添加提醒 Webhook",
       bodyHtml:
         '<label>Webhook 地址<input name="url" placeholder="https://…" autocomplete="off" /></label>' +
-        '<p class="field-hint">地址只加密保管，列表里不回显；提醒以 JSON POST 发送</p>',
+        '<p class="field-hint">地址加密保存，列表里不会再次显示</p>',
       submitLabel: "保存",
       onSubmit: function (ctrl) {
         var urlValue = C.val(ctrl, "url");

@@ -349,8 +349,8 @@
     var title = "待确认提案" + (PROPOSALS.length ? "（" + PROPOSALS.length + "）" : "");
     if (proposalsError) return C.section(title, "", C.emptyState("提案加载失败", proposalsError));
     if (!proposalsLoaded) return C.section(title, "", C.emptyState("正在加载提案", ""));
-    if (!PROPOSALS.length) return C.section(title, "由后台整理生成，批准后才生效", C.emptyState("没有待确认的提案", "后台巡检发现可整理的内容时会显示在这里"));
-    return C.section(title, "批准后才生效，拒绝只标记不落库", C.cardList(PROPOSALS.map(proposalCard).join("")));
+    if (!PROPOSALS.length) return C.section(title, "", C.emptyState("没有待确认的提案", "后台检查发现可整理的内容时会显示在这里"));
+    return C.section(title, "", C.cardList(PROPOSALS.map(proposalCard).join("")));
   }
 
   function render() {
@@ -1296,7 +1296,7 @@
     C.api("POST", "/api/memory/proposals/" + encodeURIComponent(id) + "/" + action)
       .then(function (result) {
         if (result.data && result.data.ok) {
-          setMemNotice(action === "approve" ? "已批准提案，改动已落库并写入审计" : "已拒绝提案", "ok");
+          setMemNotice(action === "approve" ? "已批准提案，改动已保存" : "已拒绝提案", "ok");
           loadProposals();
           if (action === "approve") refreshMemories();
         } else {
