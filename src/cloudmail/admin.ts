@@ -60,7 +60,7 @@ async function uniqueAlias(db: Env["DB"], wanted: string): Promise<string> {
 }
 
 async function save(env: Env, body: Config, current?: Connection) {
-  const { name, base, email, password, accounts, enabled, rate, concurrent, grants, links, version } = body;
+  const { name, base, email, password, accounts, enabled, rate, concurrent, grants, version } = body;
   if (typeof name !== "string" || !name.trim() || name.length > 80 ||
     typeof base !== "string" || base.length > 1000 ||
     typeof email !== "string" || email.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) ||
@@ -68,7 +68,7 @@ async function save(env: Env, body: Config, current?: Connection) {
     !Array.isArray(accounts) || accounts.length > 100 || !accounts.every((id) => inRange(id, 1, Number.MAX_SAFE_INTEGER)) ||
     typeof enabled !== "boolean" ||
     !inRange(rate, 1, 120) || !inRange(concurrent, 1, 8) ||
-    !Array.isArray(grants) || grants.length > 200 || !Array.isArray(links) || links.length > 50 ||
+    !Array.isArray(grants) || grants.length > 200 ||
     (current && version !== current.version)) return invalid();
   // 编辑沿用旧别名：已经授权出去的 cloudmail_<alias>_<operation> 不能随改名漂移。
   // 新建时调用方显式传了 alias 就用它（旧客户端兼容），否则从名称派生、重名自动加后缀。
@@ -106,14 +106,6 @@ async function save(env: Env, body: Config, current?: Connection) {
   if (!expanded.every(({ operation }) => knownGrants.has(operation))) {
     return invalid();
   }
-  const appIds = new Set((await rows<{ id: string }>(env.DB, "SELECT id FROM oauth_apps")).map((app) => app.id));
-  const bindings = new Map<string, string>();
-  for (const value of links) {
-    const row = asRecord(value);
-    if (!row || typeof row.app !== "string" || !appIds.has(row.app) || bindings.has(row.app) ||
-      typeof row.agent !== "string" || !agentIds.has(row.agent)) return invalid();
-    bindings.set(row.app, row.agent);
-  }
   const db = env.DB;
   const id = current?.id ?? crypto.randomUUID();
   const nextVersion = (current?.version ?? 0) + 1;
@@ -136,10 +128,6 @@ async function save(env: Env, body: Config, current?: Connection) {
     update,
     db.prepare(`DELETE FROM cloudmail_grants WHERE connection_id=? AND EXISTS(
       SELECT 1 FROM cloudmail_connections WHERE id=? AND ${committed})`).bind(id, id, ...proof),
-    db.prepare(`DELETE FROM cloudmail_oauth_links WHERE connection_id=? AND EXISTS(
-      SELECT 1 FROM cloudmail_connections WHERE id=? AND ${committed})`).bind(id, id, ...proof),
-    ...[...bindings].map(([app, agent]) => db.prepare(`INSERT INTO cloudmail_oauth_links
-      SELECT id, ?, ? FROM cloudmail_connections WHERE id=? AND ${committed}`).bind(app, agent, id, ...proof)),
     ...expanded.map(({ agent, operation }) => db.prepare(`INSERT INTO cloudmail_grants
       SELECT id, ?, ? FROM cloudmail_connections WHERE id=? AND ${committed}`).bind(agent, operation, id, ...proof)),
   ]);
@@ -165,11 +153,9 @@ export async function handleCloudMailAdmin(request: Request, env: Env, path: str
         (SELECT max(started) FROM cloudmail_audit WHERE connection_id=c.id AND state<>'pending') AS last_activity_at
         FROM cloudmail_connections c ORDER BY name`);
       const grants = await rows<{ connection_id: string; agent: string; operation: string }>(db, "SELECT connection_id, agent_id AS agent, operation FROM cloudmail_grants");
-      const apps = await rows(db, "SELECT id, name FROM oauth_apps ORDER BY name");
-      const links = await rows(db, "SELECT connection_id, app_id AS app, agent_id AS agent FROM cloudmail_oauth_links");
       const agents = await rows(db, "SELECT id, name FROM agents ORDER BY name");
       return json({ ok: true, connections: connections.map((row) => ({ ...row, accounts: JSON.parse(row.accounts) })),
-        grants, agents, apps, links, operations: operationNames.map((key) => ({ key, route: operations[key].route,
+        grants, agents, operations: operationNames.map((key) => ({ key, route: operations[key].route,
           write: operations[key].method !== "GET", admin: /^(allEmail|user|regKey)\//.test(operations[key].route) })),
         // 授权矩阵的四个分类、各自的展开结果，以及「按 Agent 归并后每个分类是否全勾」——
         // 面板不自己重算分类，免得前后端口径漂移。

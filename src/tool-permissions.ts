@@ -131,20 +131,20 @@ const ADVANCED_LABEL: Record<AdvancedPermission, string> = {
 
 const BASIC_READ_DOMAINS = new Set(["mcp", "skills", "api", "memory", "soul", "agenda"]);
 
-function hasToolDomainGrant(name: string, permission: ToolPermission, perms: AgentPermissions, oauth: boolean): boolean {
+function hasToolDomainGrant(name: string, permission: ToolPermission, perms: AgentPermissions): boolean {
   const { domain, op = "read" } = permission;
   if (!domain) return true;
   // Registry search is basic data. Full connection config can contain credentials.
-  if (!oauth && op === "read" && BASIC_READ_DOMAINS.has(domain) && name !== "mcp_get") return true;
+  if (op === "read" && BASIC_READ_DOMAINS.has(domain) && name !== "mcp_get") return true;
   return hasGrant(perms, domain, op);
 }
 
 // tools/list 的可见性：域权限与高级域要求都要过。Soul 归属门与 agents
 // 的自我门依赖参数/身份，不影响可见性（持权就出现，调用时再按目标判断）。
-export function toolVisibleToAgent(name: string, perms: AgentPermissions, oauth = false): boolean {
+export function toolVisibleToAgent(name: string, perms: AgentPermissions): boolean {
   const permission = toolPermissionOf(name);
-  if (!permission || (oauth && permission.agentOnly)) return false;
-  if (!hasToolDomainGrant(name, permission, perms, oauth)) return false;
+  if (!permission) return false;
+  if (!hasToolDomainGrant(name, permission, perms)) return false;
   if (permission.advanced && !hasAdvanced(perms, permission.advanced.key, permission.advanced.op)) return false;
   return true;
 }
@@ -157,12 +157,10 @@ export function toolAccessError(
   agentName: string,
   args: Record<string, unknown>,
   agentId = "",
-  oauth = false,
 ): string | null {
   const permission = toolPermissionOf(name);
   if (!permission) return null;
-  if (oauth && permission.agentOnly) return "该工具仅供 Agent 使用";
-  if (!hasToolDomainGrant(name, permission, perms, oauth)) {
+  if (!hasToolDomainGrant(name, permission, perms)) {
     return "该 Agent 没有 " + permission.domain + " 的" + OP_LABEL[permission.op ?? "read"] + "权限，无法调用这个工具";
   }
   if (permission.advanced && !hasAdvanced(perms, permission.advanced.key, permission.advanced.op)) {

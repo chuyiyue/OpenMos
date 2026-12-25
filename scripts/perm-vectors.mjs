@@ -299,7 +299,6 @@ const basicTools = [
 ];
 expect("空权限 Agent 仅看到基础读取", TOOL_NAMES.filter((name) => toolVisibleToAgent(name, denied)).sort(), basicTools.sort());
 for (const name of basicTools) expect("默认允许 " + name, toolAccessError(name, denied, "agent-a", {}), null);
-expect("OAuth 应用基础读取仍需授权", toolVisibleToAgent("agenda_list", denied, true), false);
 expect("空权限 Agent 无保险库", toolVisibleToAgent("vault_get_entry", denied), false);
 expect("空权限 Agent 无 2FA", toolVisibleToAgent("vault_2fa_get_code", denied), false);
 expect("空权限 Agent 无连接凭据", toolVisibleToAgent("mcp_get", denied), false);

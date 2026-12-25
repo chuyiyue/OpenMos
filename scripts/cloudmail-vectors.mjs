@@ -44,11 +44,11 @@ const { parsePermissions } = await import("../src/permissions.ts");
 const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`
   CREATE TABLE agents(id TEXT PRIMARY KEY, name TEXT, token_hash TEXT, status TEXT, permissions TEXT, last_seen_at INTEGER, call_count INTEGER);
-  CREATE TABLE oauth_apps(id TEXT PRIMARY KEY, name TEXT);
   CREATE TABLE user_ops(id INTEGER PRIMARY KEY, at INTEGER, actor TEXT, module TEXT, action TEXT, target_id TEXT, target_name TEXT, text TEXT);
 `);
 sqlite.exec(readFileSync(new URL("../migrations/0084_cloudmail.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0086_cloudmail_created_at.sql", import.meta.url), "utf8"));
+sqlite.exec(readFileSync(new URL("../migrations/0095_drop_apps_oauth_server.sql", import.meta.url), "utf8"));
 const migration85 = readFileSync(new URL("../migrations/0085_cloudmail_permission_classes.sql", import.meta.url), "utf8");
 
 class Statement {
@@ -153,7 +153,7 @@ const env = { DB, VAULT_KEY: randomBytes(32).toString("base64url") };
 const config = {
   alias: "test", name: "测试连接", email: "fixture@example.com", password: PASSWORD,
   base: "https://fixture.example.com/tenant/api/", enabled: true, rate: 120, concurrent: 2,
-  accounts: [7], grants: Object.keys(operations).map((operation) => ({ agent: "agent", operation })), links: [],
+  accounts: [7], grants: Object.keys(operations).map((operation) => ({ agent: "agent", operation })),
 };
 const ctx = { waitUntil() {} };
 let checks = 0;
@@ -488,7 +488,6 @@ try {
   const retained = {
     cloudmail_connections: "id,alias,name,base,email,credential_enc,accounts,enabled,max_rate,max_concurrent,version,edit_token,failures,blocked_until,created_at",
     cloudmail_grants: "*",
-    cloudmail_oauth_links: "*",
     cloudmail_mail_scope: "*",
     cloudmail_audit: "id,connection_id,actor,operation,started,elapsed,state,count,lease_until",
   };
@@ -648,15 +647,7 @@ try {
     "https://fixture.example.com/tenant/api/my/loginUserInfo");
   check("出站只带裸 JWT", outbound.at(-1).init.headers.get("authorization"), "fixture.jwt." + login);
   check("出站不带中继头", outbound.at(-1).init.headers.get("x-cloudmail-destination"), null);
-  const app = { agentId: "app", oauth: true, permissions: parsePermissions(permission) };
-  sqlite.exec("INSERT INTO oauth_apps VALUES ('app','Fixture app')");
-  check("OAuth 应用默认无连接访问", (await cloudMailTools(DB, app)).length, 0);
-  check("管理员绑定 OAuth 应用及基础 Agent", (await update({ links: [{ app: "app", agent: "agent" }] })).ok);
-  check("OAuth 只发现权限交集", (await cloudMailTools(DB, { ...app, permissions: parsePermissions({ external: { read: true } }) })).length, 7);
-  sqlite.prepare("UPDATE agents SET permissions=? WHERE id='agent'").run("{}");
-  check("OAuth 基础权限撤回立即生效", (await cloudMailTools(DB, app)).length, 0);
-  check("OAuth 调用重新查基础授权", (await callCloudMail(env, app, "test_identity", {})).error, "tool_denied");
-  sqlite.prepare("UPDATE agents SET permissions=? WHERE id='agent'").run(permission);
+  check("未知 Agent 无连接访问", (await cloudMailTools(DB, { agentId: "unknown", permissions: parsePermissions(permission) })).length, 0);
   check("禁用连接", (await update({ enabled: false })).ok);
   check("禁用立即拒绝", await call("identity"), "tool_denied");
   check("删除连接", (await admin("DELETE", "/connections/" + id)).ok);

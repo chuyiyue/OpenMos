@@ -850,27 +850,6 @@ function startServer(port) {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
-    // OAuth 授权页是服务端渲染的，这里按 src/oauth-http.ts 的 pageShell 结构
-    // 复刻一份最小可用页面（样式表与脚本仍走真实静态资源）。
-    if (pathname === "/oauth/authorize") {
-      const body = await readFile(join(HERE, "layout-harness-oauth.html"), "utf8").catch(() => "");
-      const payload = {
-        client: { id: "omc_demo", name: "Claude Desktop", host: "claude.ai" },
-        params: {
-          client_id: "omc_demo",
-          redirect_uri: "https://claude.ai/cb",
-          state: "xyz",
-          code_challenge: "a".repeat(43),
-          code_challenge_method: "S256",
-        },
-        appName: "Claude Desktop",
-        domains: ["mcp", "skills", "api", "memory", "soul", "agenda", "vault", "machines"].map((key) => ({ key })),
-        advanced: ["agents_other", "soul_other", "totp"].map((key) => ({ key })),
-      };
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-      res.end(body.replace("/*__PAYLOAD__*/null", JSON.stringify(payload)));
-      return;
-    }
     if (pathname.startsWith("/api/") || pathname === "/mcp") {
       const seeded = req.method === "GET" || req.method === "HEAD" ? seedFor(pathname, url) : { status: 200, text: JSON.stringify(backfill({ ok: true })) };
       const answer = seeded || { status: 200, text: JSON.stringify(backfill({ ok: true })) };
@@ -948,7 +927,6 @@ const PAGES = [
   { name: "settings-backup", path: "/settings/system/backup" },
   { name: "login", path: "/login" },
   { name: "notfound", path: "/this-page-does-not-exist" },
-  { name: "oauth", path: "/oauth/authorize?client_id=omc_demo" },
 ];
 
 // ---- 页面内断言 --------------------------------------------------------

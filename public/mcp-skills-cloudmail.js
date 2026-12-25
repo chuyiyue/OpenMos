@@ -119,12 +119,11 @@
   }
 
   // 核心线管理员 API 字段：连接 {base,accounts,max_rate,max_concurrent,
-  // credential,version,enabled 0/1}，授权与 OAuth 绑定在顶层 grants/links。
+  // credential,version,enabled 0/1}，授权在顶层 grants。
   // 授权在存储里仍是逐操作（正文是 list_email:full / list_all_email:full），
   // 这里按四个权限分类归并显示。
   function normalize(payload) {
     var connections = Array.isArray(payload.connections) ? payload.connections : [];
-    var allLinks = Array.isArray(payload.links) ? payload.links : [];
     if (Array.isArray(payload.agents) && payload.agents.length) state.agents = payload.agents;
     return {
       rows: connections.map(function (row) {
@@ -151,9 +150,6 @@
           rateLimit: row.max_rate,
           grants: held,
           classCells: counted && counted.cells,
-          links: allLinks
-            .filter(function (link) { return link && link.connection_id === row.id; })
-            .map(function (link) { return { app: str(link.app), agent: str(link.agent) }; }),
         };
       }),
     };
@@ -291,7 +287,6 @@
       rate: row.rateLimit || 30,
       concurrent: row.concurrent || 2,
       grants: draftGrants(draftOf(row)),
-      links: row.links || [],
       version: row.version,
     };
   }
@@ -415,7 +410,6 @@
     draft.enabled = row.enabled;
     draft.version = row.version;
     draft.concurrent = row.concurrent;
-    draft.links = row.links || [];
     // 已有授权按分类展开：服务端随连接给了 grantsByClass 就用它，没给再按逐操作推。
     // 整类齐才勾上；只勾了部分操作的不扩权，那几条走 keep，保存时原样带回去（不丢）。
     var cells = row.classCells || classCellsFrom(row.grants);
@@ -607,7 +601,6 @@
       rate: Number.isFinite(rate) && rate > 0 ? Math.min(120, Math.round(rate)) : 30,
       concurrent: draft.concurrent || 2,
       grants: draftGrants(draft),
-      links: draft.links || [],
     };
     if (editing) payload.version = draft.version;
     ctrl.setBusy(true);

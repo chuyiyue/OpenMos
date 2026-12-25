@@ -8,6 +8,7 @@ import { json } from "./http";
 import { repoCutoverOn, repoDelete, repoGetEntity, repoListEntities, repoWrite, repoWriteGate } from "./repo-storage";
 import type { Env, WaitCtx } from "./env";
 import {
+  authenticateAgent,
   createServer,
   deleteServer,
   fetchConfigForAgent,
@@ -27,7 +28,6 @@ import {
   updateServerPartial,
 } from "./registry";
 import type { AgentConfig, PublicAgent, PublicServer, ServerRow, Tag } from "./registry";
-import { authenticateMcp } from "./oauth";
 import { toolPermissionOf, toolAccessError, toolVisibleToAgent } from "./tool-permissions";
 import { hasAdvanced } from "./permissions";
 import type { AgentPermissions } from "./permissions";
@@ -990,22 +990,22 @@ function initialize(id: unknown, params: unknown): Response {
 // tools/list 只返回当前身份有效权限覆盖的工具：域的开关键或 advanced
 // 开关没给，工具直接不出现（纯高级域工具如 agents_list、vault_2fa_list
 // 只看 advanced）。鉴权走
-// authenticateMcp：Agent 令牌用基础权限，OAuth 令牌用基础 ∩ 连接权限。
+// Agent 令牌用基础权限。
 // 无 Bearer 的请求保持历史行为（返回全部工具）；Bearer 认证失败与
 // tools/call 一样报错。
 async function listTools(request: Request, env: Env, id: unknown): Promise<Response> {
   const token = bearerToken(request);
   if (!token) return rpcResult(id, { tools: TOOLS });
-  const auth = await authenticateMcp(env, token, Date.now());
+  const auth = await authenticateAgent(env.DB, token, Date.now());
   if (!auth.ok) return rpcError(id, -32001, auth.error, 401);
-  const tools = TOOLS.filter((tool) => toolVisibleToAgent(tool.name, auth.permissions, auth.oauth));
+  const tools = TOOLS.filter((tool) => toolVisibleToAgent(tool.name, auth.permissions));
   return rpcResult(id, { tools: [...tools, ...await cloudMailTools(env.DB, auth)] });
 }
 
 async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, params: unknown): Promise<Response> {
   const token = bearerToken(request);
   if (!token) return rpcError(id, -32001, "缺少 Bearer 令牌", 401);
-  const auth = await authenticateMcp(env, token, Date.now());
+  const auth = await authenticateAgent(env.DB, token, Date.now());
   if (!auth.ok) return rpcError(id, -32001, auth.error, 401);
   if (!params || typeof params !== "object") return rpcError(id, -32602, "参数不正确");
   const name = (params as { name?: unknown }).name;
@@ -1030,7 +1030,7 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
   const fields = record as { query?: unknown; tag?: unknown; server_id?: unknown; name?: unknown };
   // 每次调用都按 (域, 操作, advanced) 复查，不靠 tools/list 的过滤结果。
   // 被拒也要在调用记录里留痕（沿用 mcp_fetch_audit，不新建表）。
-  const denial = toolAccessError(name, auth.permissions, auth.agentName, record as Record<string, unknown>, auth.agentId, auth.oauth);
+  const denial = toolAccessError(name, auth.permissions, auth.agentName, record as Record<string, unknown>, auth.agentId);
   if (denial !== null) {
     if (toolPermissionOf(name)) await recordToolDenied(env.DB, auth.agentId, name, Date.now());
     return rpcError(id, -32003, denial, 403);
@@ -1131,7 +1131,7 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
   if (name.startsWith("memory_")) {
     try {
       const toolArgs = record as Record<string, unknown>;
-      return await callMemoryTool(env, ctx, id, name, toolArgs, auth.agentId, auth.oauth === true, auth.agentName);
+      return await callMemoryTool(env, ctx, id, name, toolArgs, auth.agentId, auth.agentName);
     } catch (error) {
       if (error instanceof MemError) return toolResult(id, error.message, true);
       throw error;
@@ -2605,7 +2605,7 @@ async function lookupAgentName(db: Env["DB"], agentId: string): Promise<string |
   return row?.name ?? null;
 }
 
-async function callMemoryTool(env: Env, ctx: WaitCtx, id: unknown, name: string, args: Record<string, unknown>, agentId: string, _oauth: boolean, agentLabel: string): Promise<Response> {
+async function callMemoryTool(env: Env, ctx: WaitCtx, id: unknown, name: string, args: Record<string, unknown>, agentId: string, agentLabel: string): Promise<Response> {
   const now = Date.now();
   // MCP 写入的记忆默认归属调用 Agent（agent_name 列），面板写入为全局。
   const channel = { actor: agentId, source: "mcp", auditReads: true, agentName: await lookupAgentName(env.DB, agentId) };

@@ -4,7 +4,7 @@ import type { D1Database, Env } from "../env";
 import { asRecord, isOperation, operationNames, operations, validArguments, type Operation } from "./template";
 import { CloudMailError, cloudMailRequest, LEASE_MS, MAX_REQUEST } from "./transport";
 
-type Access = { agentId: string; permissions: AgentPermissions; oauth?: true };
+type Access = { agentId: string; permissions: AgentPermissions };
 export interface Connection {
   id: string;
   alias: string;
@@ -40,9 +40,7 @@ function grantsFor(db: D1Database, auth: Access) {
   return rows<Grant>(db, `SELECT c.*, g.operation, a.id AS principal, a.permissions AS base_permissions
     FROM cloudmail_connections c JOIN cloudmail_grants g ON g.connection_id=c.id
     JOIN agents a ON a.id=g.agent_id AND a.status='active'
-    WHERE c.enabled=1 AND ((?=0 AND a.id=?) OR (?=1 AND EXISTS(
-      SELECT 1 FROM cloudmail_oauth_links l WHERE l.connection_id=c.id AND l.app_id=? AND l.agent_id=a.id
-    )))`, Number(!!auth.oauth), auth.agentId, Number(!!auth.oauth), auth.agentId);
+    WHERE c.enabled=1 AND a.id=?`, auth.agentId);
 }
 
 function allowed(auth: Access, op: Operation, row: Grant) {
@@ -252,7 +250,7 @@ export async function callCloudMail(env: Env, auth: Access, name: string, args: 
   request: Requester = cloudMailRequest) {
   if (!isCloudMailToolName(name)) return null;
   const db = env.DB;
-  const actor = auth.oauth ? "oauth:" + auth.agentId : auth.agentId;
+  const actor = auth.agentId;
   let audit: { row: Grant; started: number } | undefined;
   try {
     if (!hasGrant(auth.permissions, "external", "read") && !hasGrant(auth.permissions, "external", "write")) {

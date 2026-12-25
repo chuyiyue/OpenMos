@@ -48,7 +48,6 @@ import { cronTaskDue, recordCronTaskRun, type CronTaskKey } from "./settings";
 import { runMisubSweep } from "./misub-store";
 import { handleVaultRequest } from "./vault-http";
 import { handleVaultGuideRequest } from "./vault-guide-http";
-import { handleOAuthAdmin, handleOAuthPublic } from "./oauth-http";
 import { handleExtrasRequest } from "./extras-http";
 import { handleGithubAuthedRequest, handleGithubPublicRequest } from "./github";
 import { sweepDueAgendaSyncs } from "./agenda/sync";
@@ -73,7 +72,6 @@ const PUBLIC_ASSETS = new Set([
   "/icons.svg",
   "/registry.js",
   "/shell.js",
-  "/oauth-authorize.js",
 ]);
 
 const UNCONFIGURED = "管理员尚未同步，请先完成部署";
@@ -166,11 +164,6 @@ export default {
       // gate; GET /mcp is redirected to the panel page above.
       if (path === "/mcp" && request.method.toUpperCase() === "POST") return handleMcp(request, env, wait);
 
-      // OAuth 授权服务器：发现元数据、客户端注册、授权页、令牌与撤销都
-      // 在会话门之前（授权页自身要求管理员登录，未登录跳登录页）。
-      const oauthPublic = await handleOAuthPublic(request, env, path);
-      if (oauthPublic) return oauthPublic;
-
       // Agenda 只读聚合订阅 feed：令牌即凭据，会话门之前（同 login 口径）。
       const agendaFeed = /^\/agenda\/feed\/([A-Za-z0-9_-]+)\.ics$/.exec(path);
       if (agendaFeed && agendaFeed[1]) return handleAgendaFeed(request, env, agendaFeed[1]);
@@ -240,8 +233,6 @@ export default {
       // 纯元数据、零出站，与 /api/vault/* 隔离走 /api/vault-broker/ 前缀。
       const vaultGuide = await handleVaultGuideRequest(request, env, path);
       if (vaultGuide) return vaultGuide;
-      const oauthAdmin = await handleOAuthAdmin(request, env, path);
-      if (oauthAdmin) return oauthAdmin;
       const extras = await handleExtrasRequest(request, env, wait, path);
       if (extras) return extras;
       // 日程与待办聚合管理面：账户/集合/OAuth 启动/手动同步/健康状态，
