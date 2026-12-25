@@ -1,9 +1,10 @@
-/* 管理员账号、两步验证、会话管理、功能设置、连接配置、系统信息。
-   分区用顶部页签切换，深链锚点仍是各分区 id。所有外部接口连接配置聚合在
-   「连接配置」：日程数据源与 OAuth 应用、Auth 验证码、CloudMail、模型网关
-   渠道、tokens.ci 用量账号、GitHub 仓库存储、备份目标；各功能页只展示。
-   配置逻辑与存储不动，界面复用各模块（agenda/config.js、vault-totp.js、
-   mcp-skills-cloudmail.js、gateway.js 配置模式）。 */
+/* 管理员账号、两步验证、会话管理、功能设置、数据源、仓库存储、备份、
+   系统信息。分区是路径 /settings/<personal|system>/<分区>，顶部页签切换
+   同步改路径；旧 ?scope= 与 #connections-* 深链在 normalizeSettingsUrl
+   里映射到新路径。「数据源」只放给面板提供外部数据的来源（日程数据源、
+   Auth 验证码、tokens.ci 用量账号）；系统自身功能回原位：CloudMail 在
+   MCP 与 Skills 的 API 页签，模型网关渠道在模型网关页，仓库存储与备份
+   是系统设置自己的分区。 */
 (function () {
   var C = window.HiveCommon;
   var state = {
@@ -23,6 +24,7 @@
     repoCutover: {},
     repoSecret: "",
     repoAppId: "",
+    repoClientId: "",
     repoAppSlug: "",
     repoAppEdit: false,
     accountStatus: "",
@@ -61,9 +63,10 @@
     tokensError: "",
     authConn: null,
     authConnError: "",
-    cloudmailLoaded: false,
     cronTaskHours: {},
     savedCronTaskHours: {},
+    sidebarWidgets: { pages: [[null, null, null, null], [null, null, null, null]] },
+    savedSidebarWidgets: { pages: [[null, null, null, null], [null, null, null, null]] },
     featuresError: "",
     backup: null,
     backupError: "",
@@ -163,7 +166,7 @@
     if (!result || result.status !== 401) return false;
     var message = result.data && typeof result.data.error === "string" ? result.data.error : "";
     if (message && message !== "未登录") return false;
-    location.assign("/login.html");
+    location.assign("/login");
     return true;
   }
 
@@ -302,7 +305,14 @@
   }
 
   function githubPanel() {
-    if (!state.github || state.github.configured !== true) return "";
+    if (!state.github) return "";
+    if (state.github.configured !== true) {
+      return (
+        '<div class="stack" id="github-panel"><h3>GitHub 登录</h3>' +
+        '<p class="subtle">和仓库存储共用同一个 GitHub App，在仓库存储里填上 App 的 Client ID 与 Client secret 即可启用</p>' +
+        '<div class="row-actions"><a class="button secondary" href="/settings/system/storage">去仓库存储配置</a></div></div>'
+      );
+    }
     var gh = state.github;
     var body = "";
     if (gh.bound) {
@@ -684,8 +694,21 @@
     return body;
   }
 
+  function normalizeWidgetPages(widgets) {
+    var pages = widgets && Array.isArray(widgets.pages) ? widgets.pages : [];
+    var out = [];
+    for (var p = 0; p < 2; p++) {
+      var row = Array.isArray(pages[p]) ? pages[p] : [];
+      var page = [];
+      for (var i = 0; i < 4; i++) page.push(typeof row[i] === "string" ? row[i] : null);
+      out.push(page);
+    }
+    return { pages: out };
+  }
+
   function featureDirty() {
     if (state.featuresPending) return false;
+    if (JSON.stringify(state.sidebarWidgets) !== JSON.stringify(state.savedSidebarWidgets)) return true;
     // 按文本比对：非法或空值也算「有改动」，这样保存按钮可点、提交时给出校验提示
     var raw = String(state.pinLimitInput).trim();
     if (state.cronInterval !== state.savedCronInterval || raw !== String(state.savedPinLimit)) return true;
@@ -753,6 +776,7 @@
           }).join("") + "</select></div>";
       }).join("") +
       "</div></div>" +
+      widgetsEditor() +
       fieldError("features-error", state.featuresError, "callout danger") +
       '<div class="row-actions"><button type="submit"' +
       (!dirty || state.busy ? " disabled" : "") +
@@ -761,6 +785,34 @@
       ">有改动尚未保存</span></div>" +
       "</form>";
     return body;
+  }
+
+  // 侧边栏小部件：最多两页、每页 2x2，位置即顺序；空位选「无」。
+  function widgetsEditor() {
+    var catalog = window.OPENMOS_WIDGETS || [];
+    var pages = state.sidebarWidgets.pages;
+    function slotSelect(pageIndex, slotIndex) {
+      var current = pages[pageIndex][slotIndex] || "";
+      var options = '<option value=""' + (current === "" ? " selected" : "") + ">无</option>" +
+        catalog.map(function (w) {
+          return '<option value="' + w.id + '"' + (current === w.id ? " selected" : "") + ">" +
+            C.escapeHtml(w.label) + "</option>";
+        }).join("");
+      return '<label class="widget-slot">位置 ' + (slotIndex + 1) +
+        '<select data-widget-slot="' + pageIndex + "-" + slotIndex + '" aria-label="第 ' +
+        (pageIndex + 1) + " 页位置 " + (slotIndex + 1) + ' 的小部件">' + options + "</select></label>";
+    }
+    return (
+      '<div class="stack feature-item"><h3>侧边栏小部件</h3>' +
+      '<p class="subtle">标题下方固定 2×2 区域，最多两页，悬停底部指示器换页；同一小部件只能出现一次</p>' +
+      [0, 1].map(function (pageIndex) {
+        return '<div class="stack"><h4>第 ' + (pageIndex + 1) + ' 页</h4>' +
+          '<div class="widget-editor-grid">' +
+          [0, 1, 2, 3].map(function (slotIndex) { return slotSelect(pageIndex, slotIndex); }).join("") +
+          "</div></div>";
+      }).join("") +
+      "</div>"
+    );
   }
 
   function setCronInterval(control) {
@@ -786,12 +838,27 @@
       render();
       return;
     }
+    var seenWidgets = {};
+    var duplicateWidget = false;
+    state.sidebarWidgets.pages.forEach(function (page) {
+      page.forEach(function (id) {
+        if (!id) return;
+        if (seenWidgets[id]) duplicateWidget = true;
+        seenWidgets[id] = true;
+      });
+    });
+    if (duplicateWidget) {
+      state.featuresError = "同一小部件只能出现一次，请调整后再保存";
+      render();
+      return;
+    }
     state.busy = true;
     render();
     C.api("PATCH", "/api/settings", {
       sidebar_pin_limit: limit,
       cron_interval_hours: state.cronInterval,
       cron_task_hours: state.cronTaskHours,
+      sidebar_widgets: state.sidebarWidgets,
     }).then(function (result) {
       state.busy = false;
       if (loggedOut(result)) return;
@@ -807,6 +874,10 @@
       if (saved.cron_task_hours) {
         state.savedCronTaskHours = Object.assign({}, saved.cron_task_hours);
         state.cronTaskHours = Object.assign({}, saved.cron_task_hours);
+      }
+      if (saved.sidebar_widgets) {
+        state.savedSidebarWidgets = normalizeWidgetPages(saved.sidebar_widgets);
+        state.sidebarWidgets = normalizeWidgetPages(saved.sidebar_widgets);
       }
       state.featuresError = "";
       render();
@@ -1153,15 +1224,15 @@
     );
   }
 
-  // 仓库存储是记忆/Soul/Skill/MCP 端点的在线数据源，面板直接读写仓库；
+  // 仓库存储是记忆/Soul/Skill/MCP 端点的在线存储，面板直接读写仓库；
   // 备份是把整库导出一份副本到 GitHub 仓库或 WebDAV，两者不是一回事，
-  // 在连接配置里各占一个分区，不混在一起。
+  // 在系统设置里各占一个分区，不混在一起。
   function repoPanel() {
     return '<p class="subtle">记忆、Soul、Skill 与 MCP 端点直接读写绑定的私人仓库，改动即提交；这是在线存储，不是备份副本</p>' + repoStoragePanel();
   }
 
-  // ---- 连接配置 ------------------------------------------------------------
-  // 外部接口连接全部聚合在这里，功能页只展示数据并留跳转链接。
+  // ---- 数据源 --------------------------------------------------------------
+  // 只放给面板提供外部数据的来源；系统自身功能不在这里。
 
   function tokensDirty() {
     return String(state.tokensCiUserInput).trim() !== state.savedTokensCiUser;
@@ -1245,37 +1316,20 @@
     });
   }
 
-  function connectionsPanel() {
+  function sourcesPanel() {
     return (
-      '<p class="subtle">需要连接外部接口的配置都在这里，功能页面只展示数据</p>' +
-      '<div class="stack" id="connections-agenda"><h3>日程数据源</h3><div data-agenda-config></div></div>' +
-      '<div class="stack" id="connections-auth"><h3>Auth 验证码</h3>' + authPanel() + "</div>" +
-      '<div class="stack" id="connections-cloudmail"><div data-cloudmail></div></div>' +
-      '<div class="stack" id="connections-gateway"><h3>模型网关渠道</h3><div data-gateway-config class="stack"></div></div>' +
-      '<div class="stack" id="connections-tokens"><h3>模型用量账号</h3>' + tokensPanel() + "</div>" +
-      '<div class="stack" id="connections-repo">' + repoPanel() + "</div>" +
-      '<div class="stack" id="connections-backup"><h3>备份</h3>' + backupPanel() + "</div>"
+      '<p class="subtle">给面板提供外部数据的来源都在这里，功能页面只展示读到的数据</p>' +
+      '<div class="stack" id="sources-agenda"><h3>日程数据源</h3><div data-agenda-config></div></div>' +
+      '<div class="stack" id="sources-auth"><h3>Auth 验证码</h3>' + authPanel() + "</div>" +
+      '<div class="stack" id="sources-tokens"><h3>模型用量账号</h3>' + tokensPanel() + "</div>"
     );
   }
 
-  // 连接配置里的外部模块各自维护状态，这里只把宿主节点交给它们挂载；
-  // 设置页重渲染会重建宿主，模块按自己的状态重画，不丢数据。
-  function mountConnections() {
+  // 日程数据源模块自己维护状态，这里只把宿主节点交给它挂载；设置页
+  // 重渲染会重建宿主，模块按自己的状态重画，不丢数据。
+  function mountSources() {
     var agendaHost = document.querySelector("[data-agenda-config]");
     if (agendaHost && window.AgendaConfig) window.AgendaConfig.mount(agendaHost);
-    var cloudmailHost = document.querySelector("[data-cloudmail]");
-    if (cloudmailHost && window.CloudMailSection) {
-      window.CloudMailSection.render(cloudmailHost);
-      if (!state.cloudmailLoaded) {
-        state.cloudmailLoaded = true;
-        window.CloudMailSection.load().then(function () {
-          var host = document.querySelector("[data-cloudmail]");
-          if (host) window.CloudMailSection.render(host);
-        });
-      }
-    }
-    var gatewayHost = document.querySelector("[data-gateway-config]");
-    if (gatewayHost && window.OpenMosGatewayChannels) window.OpenMosGatewayChannels.mount(gatewayHost);
   }
 
   var REPO_STATUS = {
@@ -1432,6 +1486,9 @@
     return '<form class="stack" id="repo-app-form">' +
       '<label>App ID<input name="app_id" autocomplete="off" inputmode="numeric" value="' + C.escapeHtml(state.repoAppId) + '"' + (reconfigure ? '' : ' required') + '></label>' +
       '<label>App slug<input name="app_slug" autocomplete="off" value="' + C.escapeHtml(state.repoAppSlug) + '"></label>' +
+      '<label>Client ID<input name="client_id" autocomplete="off" value="' + C.escapeHtml(state.repoClientId) + '" placeholder="Iv23…"></label>' +
+      '<label>Client secret<input name="client_secret" type="password" autocomplete="off" placeholder="' + (reconfigure ? '留空表示不修改' : '在 App 设置里生成') + '"></label>' +
+      '<p class="subtle field-hint">同一个 App 同时用于 GitHub 登录：Client ID 与 Client secret 在 App 设置页生成，回调 URL 填 ' + C.escapeHtml(location.origin + "/api/v1/auth/github/callback") + '（两个域名各填一条）</p>' +
       '<label>私钥<textarea name="private_key" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="' + (reconfigure ? '留空表示不修改私钥' : '-----BEGIN RSA PRIVATE KEY-----') + '"' + (reconfigure ? '' : ' required') + '></textarea></label>' +
       '<p class="subtle field-hint">' + (reconfigure
         ? '留空表示不改私钥；粘贴新私钥会替换已保存的那份；解析包生成的 PKCS#1 与 PKCS#8 私钥都能直接用'
@@ -1463,6 +1520,8 @@
       var appFacts = [];
       if (s.app_id) appFacts.push(["App ID", C.escapeHtml(String(s.app_id))]);
       if (s.app_slug) appFacts.push(["App slug", C.escapeHtml(String(s.app_slug))]);
+      if (s.client_id) appFacts.push(["Client ID", C.escapeHtml(String(s.client_id))]);
+      appFacts.push(["GitHub 登录", s.github_login_configured ? "已配置" : "未配置"]);
       if (appFacts.length) html += C.facts(appFacts);
       if (state.repoAppEdit) html += repoAppForm(true);
       else html += '<div class="row-actions">' + button("重新配置", "repo-app-edit", "secondary", state.repoBusy) + '</div>';
@@ -1513,6 +1572,7 @@
     var s = state.repoStatus || {};
     state.repoAppId = s.app_id == null ? "" : String(s.app_id);
     state.repoAppSlug = s.app_slug == null ? "" : String(s.app_slug);
+    state.repoClientId = s.client_id == null ? "" : String(s.client_id);
     state.repoAppEdit = true;
     state.focus = '#repo-app-form [name="private_key"]';
     render();
@@ -1521,6 +1581,7 @@
     state.repoAppEdit = false;
     state.repoAppId = "";
     state.repoAppSlug = "";
+    state.repoClientId = "";
     state.focus = '[data-action="repo-app-edit"]';
     render();
   }
@@ -1530,17 +1591,21 @@
     // 私钥不回显，留空就是沿用已保存的那份；只有填了内容才随请求一起发出去。
     var privateKey = form.elements.private_key.value;
     if (!/^\d+$/.test(appId)) { toast("请填写 GitHub App 的数字 App ID"); return; }
-    state.repoAppId = appId; state.repoAppSlug = slug;
-    var payload = { app_id: Number(appId), app_slug: slug };
+    var clientId = form.elements.client_id.value.trim();
+    var clientSecret = form.elements.client_secret.value.trim();
+    state.repoAppId = appId; state.repoAppSlug = slug; state.repoClientId = clientId;
+    var payload = { app_id: Number(appId), app_slug: slug, client_id: clientId };
     if (privateKey.trim()) payload.private_key = privateKey;
-    form.elements.private_key.value = ""; state.repoBusy = true; render();
+    if (clientSecret) payload.client_secret = clientSecret;
+    form.elements.private_key.value = ""; form.elements.client_secret.value = "";
+    state.repoBusy = true; render();
     C.api("PUT", "/api/repo-storage/app", payload).then(function (result) {
-      state.repoBusy = false; payload.private_key = "";
+      state.repoBusy = false; payload.private_key = ""; payload.client_secret = "";
       if (result.status >= 400) { toast(repoErrorText(result, "保存应用失败")); render(); return; }
       state.repoAppEdit = false;
       toast(result.data && result.data.private_key_kept ? "应用已保存，私钥未改动" : "应用已保存");
       loadRepoStatus(true).then(render).catch(function () {});
-    }).catch(function () { state.repoBusy = false; payload.private_key = ""; toast("网络异常，请重试"); render(); });
+    }).catch(function () { state.repoBusy = false; payload.private_key = ""; payload.client_secret = ""; toast("网络异常，请重试"); render(); });
   }
 
   function resetBackupTest(id) {
@@ -1807,20 +1872,86 @@
     });
   }
 
-  var SETTINGS_TABS = ["account-panel", "sessions-panel", "features-panel", "connections-panel", "system-panel"];
+  // 分区与规范路径一一对应；scope 由路径决定，不再用 ?scope=。
+  var SETTINGS_ROUTES = [
+    { panel: "account-panel", scope: "personal", path: "/settings/personal/account" },
+    { panel: "sessions-panel", scope: "personal", path: "/settings/personal/sessions" },
+    { panel: "features-panel", scope: "system", path: "/settings/system/features" },
+    { panel: "sources-panel", scope: "system", path: "/settings/system/sources" },
+    { panel: "storage-panel", scope: "system", path: "/settings/system/storage" },
+    { panel: "backup-panel", scope: "system", path: "/settings/system/backup" },
+    { panel: "system-panel", scope: "system", path: "/settings/system/info" },
+  ];
+  var SETTINGS_TABS = SETTINGS_ROUTES.map(function (route) { return route.panel; });
   // 个人设置只管当前登录者本人（账号、会话），系统设置管整个实例
-  // （功能、连接配置、系统信息），两个入口是两个页面，不再同页。
+  // （功能、数据源、仓库存储、备份、系统信息），两个入口是两个页面。
   var SETTINGS_SCOPES = {
     personal: { title: "个人设置", tabs: ["account-panel", "sessions-panel"] },
-    system: { title: "系统设置", tabs: ["features-panel", "connections-panel", "system-panel"] }
+    system: { title: "系统设置", tabs: ["features-panel", "sources-panel", "storage-panel", "backup-panel", "system-panel"] }
   };
+  function routeForPanel(panelId) {
+    for (var i = 0; i < SETTINGS_ROUTES.length; i++) {
+      if (SETTINGS_ROUTES[i].panel === panelId) return SETTINGS_ROUTES[i];
+    }
+    return SETTINGS_ROUTES[0];
+  }
+  function routeForPath(pathname) {
+    for (var i = 0; i < SETTINGS_ROUTES.length; i++) {
+      if (SETTINGS_ROUTES[i].path === pathname) return SETTINGS_ROUTES[i];
+    }
+    return null;
+  }
   function settingsScope() {
+    var route = routeForPath(location.pathname);
+    if (route) return route.scope;
     var q = new URLSearchParams(location.search).get("scope");
     if (q === "personal" || q === "system") return q;
-    var id = hashId(location.hash);
-    var panel = SETTINGS_HASH_PARENT[id] || id;
-    if (SETTINGS_SCOPES.system.tabs.indexOf(panel) >= 0) return "system";
     return "personal";
+  }
+  // 旧深链映射：?scope=、#<分区>-panel、#connections-* 全部落到新路径，
+  // 数据源内部锚点保留为 #agenda / #auth / #tokens；已移出的系统功能
+  // （CloudMail、网关渠道）跳回各自功能页。返回 true 表示已整页跳转。
+  function normalizeSettingsUrl() {
+    var id = hashId(location.hash);
+    if (id === "gateway-panel" || id === "connections-gateway") {
+      location.replace("/gateway/channels");
+      return true;
+    }
+    if (id === "connections-cloudmail") {
+      location.replace("/mcp-skills/api#cloudmail");
+      return true;
+    }
+    var anchor = { "connections-agenda": "agenda", "connections-auth": "auth", "connections-tokens": "tokens" }[id] || "";
+    var panelByHash = {
+      "account-panel": "account-panel", "sessions-panel": "sessions-panel",
+      "features-panel": "features-panel", "system-panel": "system-panel",
+      "connections-panel": "sources-panel", "sources-panel": "sources-panel",
+      "connections-agenda": "sources-panel", "connections-auth": "sources-panel",
+      "connections-tokens": "sources-panel",
+      "storage-panel": "storage-panel", "connections-repo": "storage-panel",
+      "repo-storage-panel": "storage-panel", "repo-panel": "storage-panel",
+      "backup-panel": "backup-panel", "connections-backup": "backup-panel",
+    }[id] || "";
+    var route = routeForPath(location.pathname);
+    var params = new URLSearchParams(location.search);
+    if (!route) {
+      var scope = params.get("scope");
+      var panel = panelByHash || (scope === "system" ? "features-panel" : "account-panel");
+      route = routeForPanel(panel);
+      var keep = params.get("github") ? "?github=" + encodeURIComponent(params.get("github")) : "";
+      history.replaceState(null, "", route.path + keep + (anchor ? "#" + anchor : ""));
+      return false;
+    }
+    if (panelByHash && panelByHash !== route.panel) {
+      history.replaceState(null, "", routeForPanel(panelByHash).path + (anchor ? "#" + anchor : ""));
+    } else if (anchor && location.hash !== "#" + anchor) {
+      history.replaceState(null, "", route.path + "#" + anchor);
+    } else if (params.has("scope")) {
+      params.delete("scope");
+      var rest = params.toString();
+      history.replaceState(null, "", route.path + (rest ? "?" + rest : "") + location.hash);
+    }
+    return false;
   }
   function applySettingsScope() {
     var scope = SETTINGS_SCOPES[settingsScope()];
@@ -1832,24 +1963,11 @@
     });
     return scope;
   }
-  // 分区内部锚点与旧深链：先选中所在标签，再滚到那个节点。
-  // 仓库存储/备份原来是独立标签，旧链接落到连接配置对应分区，不 404。
-  var SETTINGS_HASH_PARENT = {
-    "repo-storage-panel": "connections-panel",
-    "repo-panel": "connections-panel",
-    "backup-panel": "connections-panel",
-    "connections-agenda": "connections-panel",
-    "connections-auth": "connections-panel",
-    "connections-cloudmail": "connections-panel",
-    "connections-gateway": "connections-panel",
-    "connections-tokens": "connections-panel",
-    "connections-repo": "connections-panel",
-    "connections-backup": "connections-panel",
-  };
+  // 数据源内部锚点：滚到对应来源分区。
   var SETTINGS_HASH_SCROLL = {
-    "repo-storage-panel": "connections-repo",
-    "repo-panel": "connections-repo",
-    "backup-panel": "connections-backup",
+    "agenda": "sources-agenda",
+    "auth": "sources-auth",
+    "tokens": "sources-tokens",
   };
   var settingsSections = SETTINGS_TABS.map(function (id) {
     return document.getElementById(id);
@@ -1862,8 +1980,7 @@
   // 分区锚点会让浏览器在 load 之后把分区滚到顶，顶部标签跟着被顶出画面。
   // 分区深链只选中标签并回到页顶；分区内部的锚点仍滚到那个节点。
   function pinSettingsTop() {
-    var id = hashId(location.hash);
-    if (id && SETTINGS_TABS.indexOf(id) === -1) return;
+    if (hashId(location.hash)) return;
     window.scrollTo(0, 0);
   }
 
@@ -1885,18 +2002,9 @@
     try { return decodeURIComponent(raw); } catch (error) { return raw; }
   }
 
-  function panelIdFromHash(hash) {
-    var id = hashId(hash);
-    if (!id) return SETTINGS_SCOPES[settingsScope()].tabs[0];
-    if (id === "gateway-panel") return "";
-    if (SETTINGS_TABS.indexOf(id) >= 0) return id;
-    if (SETTINGS_HASH_PARENT[id]) return SETTINGS_HASH_PARENT[id];
-    var node = document.getElementById(id);
-    if (node && node.closest) {
-      var section = node.closest(".settings-section");
-      if (section && SETTINGS_TABS.indexOf(section.id) >= 0) return section.id;
-    }
-    return SETTINGS_SCOPES[settingsScope()].tabs[0];
+  function currentPanelId() {
+    var route = routeForPath(location.pathname);
+    return route ? route.panel : SETTINGS_SCOPES[settingsScope()].tabs[0];
   }
 
   function revealSettingsTab(tab) {
@@ -1932,7 +2040,7 @@
     // 若目标已掉出视口就再滚一次；过了窗口不再抢用户滚动。
     if (hash === lastScrolledHash && Date.now() - deepLinkAt > 3000) return;
     var id = hashId(hash);
-    if (!id || SETTINGS_TABS.indexOf(id) >= 0) {
+    if (!id) {
       lastScrolledHash = hash;
       pinSettingsTop();
       return;
@@ -1952,15 +2060,12 @@
   }
 
   function onSettingsHash() {
-    if (hashId(location.hash) === "gateway-panel") {
-      location.replace("/gateway.html#gateway");
-      return;
-    }
+    if (normalizeSettingsUrl()) return;
     lastScrolledHash = "";
-    applySettingsTab(panelIdFromHash(location.hash), true);
+    applySettingsScope();
+    applySettingsTab(currentPanelId(), true);
     scrollDeepLink();
-    var landed = hashId(location.hash);
-    if (!landed || SETTINGS_TABS.indexOf(landed) >= 0) holdSettingsTop();
+    if (!hashId(location.hash)) holdSettingsTop();
   }
 
   function render() {
@@ -1968,16 +2073,16 @@
     var activeField = active && active.getAttribute ? active.getAttribute("data-field") : "";
     var selectionStart = active && typeof active.selectionStart === "number" ? active.selectionStart : null;
     applySettingsScope();
-    var panelId = panelIdFromHash(location.hash) || SETTINGS_SCOPES[settingsScope()].tabs[0];
+    var panelId = currentPanelId() || SETTINGS_SCOPES[settingsScope()].tabs[0];
     if (SETTINGS_SCOPES[settingsScope()].tabs.indexOf(panelId) < 0) panelId = SETTINGS_SCOPES[settingsScope()].tabs[0];
-    [accountPanel, sessionsPanel, featuresPanel, connectionsPanel, systemPanel].forEach(function (renderPanel, index) {
+    [accountPanel, sessionsPanel, featuresPanel, sourcesPanel, repoPanel, backupPanel, systemPanel].forEach(function (renderPanel, index) {
       var section = settingsSections[index];
       if (!section) return;
       var slot = section.querySelector(".settings-section-content");
       if (slot) slot.innerHTML = renderPanel();
     });
     applySettingsTab(panelId, false);
-    mountConnections();
+    mountSources();
     scrollDeepLink();
     bind();
     paintAvatarBits();
@@ -2015,6 +2120,13 @@
       var taskSelect = event.target.closest ? event.target.closest("[data-cron-task]") : null;
       if (taskSelect) {
         state.cronTaskHours[taskSelect.getAttribute("data-cron-task")] = Number(taskSelect.value);
+        paintFeatureState();
+      }
+      var widgetSelect = event.target.closest ? event.target.closest("[data-widget-slot]") : null;
+      if (widgetSelect) {
+        var parts = widgetSelect.getAttribute("data-widget-slot").split("-");
+        state.sidebarWidgets.pages[Number(parts[0])][Number(parts[1])] = widgetSelect.value || null;
+        state.featuresError = "";
         paintFeatureState();
       }
     });
@@ -2074,8 +2186,10 @@
     if (settingsTab) {
       var tabId = settingsTab.getAttribute("data-tab") || "";
       if (SETTINGS_TABS.indexOf(tabId) >= 0) {
-        if (location.hash !== "#" + tabId) history.replaceState(null, "", "#" + tabId);
-        lastScrolledHash = "#" + tabId;
+        var route = routeForPanel(tabId);
+        if (location.pathname !== route.path) history.pushState(null, "", route.path);
+        lastScrolledHash = "";
+        applySettingsScope();
         applySettingsTab(tabId, true);
         pinSettingsTop();
       }
@@ -2182,7 +2296,7 @@
   function logout() {
     state.busy = true;
     C.api("POST", "/api/auth/logout", {}).then(function () {
-      location.assign("/login.html");
+      location.assign("/login");
     });
   }
 
@@ -2411,7 +2525,7 @@
       if (result.data && result.data.ok === true) {
         toast("密码已更新，请用新密码重新登录");
         window.setTimeout(function () {
-          location.assign("/login.html");
+          location.assign("/login");
         }, 600);
         return;
       }
@@ -2596,7 +2710,7 @@
           if (current) {
             toast("当前会话已撤销，请重新登录");
             window.setTimeout(function () {
-              location.assign("/login.html");
+              location.assign("/login");
             }, 600);
             return;
           }
@@ -2652,7 +2766,7 @@
     C.api("GET", "/api/account/sessions").then(function (result) {
       state.busy = false;
       if (result.status === 401) {
-        location.assign("/login.html");
+        location.assign("/login");
         return;
       }
       if (!result.data || result.data.ok !== true) {
@@ -2693,7 +2807,7 @@
       var totp = results[1];
       var github = results[2];
       if (profile.status === 401 || totp.status === 401 || github.status === 401) {
-        location.assign("/login.html");
+        location.assign("/login");
         return;
       }
       state.accountPending = false;
@@ -2796,7 +2910,7 @@
     C.api("GET", "/api/account/sessions").then(function (result) {
       if (token !== loadToken) return;
       if (result.status === 401) {
-        location.assign("/login.html");
+        location.assign("/login");
         return;
       }
       state.sessionsPending = false;
@@ -2816,7 +2930,7 @@
     C.api("GET", "/api/settings").then(function (result) {
       if (token !== loadToken) return;
       if (result.status === 401) {
-        location.assign("/login.html");
+        location.assign("/login");
         return;
       }
       state.featuresPending = false;
@@ -2829,6 +2943,10 @@
         if (savedSettings.tokens_ci_user) {
           state.savedTokensCiUser = String(savedSettings.tokens_ci_user);
           state.tokensCiUserInput = state.savedTokensCiUser;
+        }
+        if (savedSettings.sidebar_widgets) {
+          state.savedSidebarWidgets = normalizeWidgetPages(savedSettings.sidebar_widgets);
+          state.sidebarWidgets = normalizeWidgetPages(savedSettings.sidebar_widgets);
         }
         if (savedSettings.cron_task_hours) {
           state.savedCronTaskHours = Object.assign({}, savedSettings.cron_task_hours);
@@ -2845,7 +2963,7 @@
     C.api("GET", "/api/backup").then(function (result) {
       if (token !== loadToken) return;
       if (result.status === 401) {
-        location.assign("/login.html");
+        location.assign("/login");
         return;
       }
       // 同步与备份读不到也不拦整页：面板显示提示，其它设置照常可用
@@ -2883,11 +3001,11 @@
     event.returnValue = "";
   });
 
-  if (hashId(location.hash) === "gateway-panel") {
-    location.replace("/gateway.html#gateway");
-  } else {
+  if (!normalizeSettingsUrl()) {
     window.addEventListener("hashchange", onSettingsHash);
-    applySettingsTab(panelIdFromHash(location.hash), true);
+    window.addEventListener("popstate", onSettingsHash);
+    applySettingsScope();
+    applySettingsTab(currentPanelId(), true);
     holdSettingsTop();
     window.addEventListener("load", holdSettingsTop);
     C.mount();

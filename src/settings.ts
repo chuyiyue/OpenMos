@@ -42,6 +42,79 @@ export const CRON_TASK_FOLLOW = -1;
 const SIDEBAR_PIN_LIMIT_KEY = "sidebar_pin_limit";
 const CRON_INTERVAL_HOURS_KEY = "cron_interval_hours";
 const TOKENS_CI_USER_KEY = "tokens_ci_user";
+const SIDEBAR_WIDGETS_KEY = "sidebar_widgets";
+
+// 侧边栏小部件：标题下方固定 2x2 区域，最多两页、每页 4 个。
+// 目录是固定清单（新小部件往这里加 id，前端 registry.js 同步标签）；
+// 配置存 JSON {pages: [[id...], [id...]]}，空位用 null。
+export const SIDEBAR_WIDGET_IDS = [
+  "mcp", "calls", "agents", "memories", "souls",
+  "machines", "vault", "todos", "events7d", "tokens",
+] as const;
+export type SidebarWidgetId = (typeof SIDEBAR_WIDGET_IDS)[number];
+export type SidebarWidgets = { pages: Array<Array<SidebarWidgetId | null>> };
+export const SIDEBAR_WIDGETS_DEFAULT: SidebarWidgets = {
+  pages: [
+    ["mcp", "calls", "agents", "memories"],
+    ["tokens", "todos", "events7d", "machines"],
+  ],
+};
+
+export function normalizeSidebarWidgets(value: unknown): SidebarWidgets {
+  let raw: unknown = value;
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw); } catch { return structuredClone(SIDEBAR_WIDGETS_DEFAULT); }
+  }
+  const pagesIn = raw && typeof raw === "object" && Array.isArray((raw as { pages?: unknown }).pages)
+    ? (raw as { pages: unknown[] }).pages
+    : null;
+  if (!pagesIn) return structuredClone(SIDEBAR_WIDGETS_DEFAULT);
+  const seen = new Set<string>();
+  const pages: Array<Array<SidebarWidgetId | null>> = [];
+  for (let p = 0; p < Math.min(2, pagesIn.length); p++) {
+    const row = Array.isArray(pagesIn[p]) ? (pagesIn[p] as unknown[]) : [];
+    const page: Array<SidebarWidgetId | null> = [];
+    for (let i = 0; i < 4; i++) {
+      const id = row[i];
+      if (typeof id === "string" && (SIDEBAR_WIDGET_IDS as readonly string[]).includes(id) && !seen.has(id)) {
+        seen.add(id);
+        page.push(id as SidebarWidgetId);
+      } else {
+        page.push(null);
+      }
+    }
+    pages.push(page);
+  }
+  if (!pages.length) pages.push([null, null, null, null]);
+  return { pages };
+}
+
+export function isSidebarWidgets(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const pages = (value as { pages?: unknown }).pages;
+  if (!Array.isArray(pages) || pages.length < 1 || pages.length > 2) return false;
+  const seen = new Set<string>();
+  for (const page of pages) {
+    if (!Array.isArray(page) || page.length > 4) return false;
+    for (const id of page) {
+      if (id === null) continue;
+      if (typeof id !== "string" || !(SIDEBAR_WIDGET_IDS as readonly string[]).includes(id)) return false;
+      if (seen.has(id)) return false;
+      seen.add(id);
+    }
+  }
+  return true;
+}
+
+export async function getSidebarWidgets(db: D1Database): Promise<SidebarWidgets> {
+  return normalizeSidebarWidgets(await readMetaValue(db, SIDEBAR_WIDGETS_KEY));
+}
+
+export async function setSidebarWidgets(db: D1Database, value: unknown): Promise<SidebarWidgets> {
+  const widgets = normalizeSidebarWidgets(value);
+  await writeMetaValue(db, SIDEBAR_WIDGETS_KEY, JSON.stringify(widgets));
+  return widgets;
+}
 const cronTaskIntervalKey = (key: CronTaskKey) => `cron_task_${key}_hours`;
 const cronTaskLastRunKey = (key: CronTaskKey) => `cron_task_${key}_last_run_at`;
 export const CRON_LAST_RUN_KEY = "cron_last_run_at";
@@ -216,6 +289,7 @@ export async function recordCronTaskRun(db: D1Database, key: CronTaskKey, now: n
 }
 
 export interface SystemSettings {
+  sidebar_widgets: SidebarWidgets;
   sidebar_pin_limit: number;
   cron_interval_hours: number;
   tokens_ci_user: string;
@@ -224,6 +298,7 @@ export interface SystemSettings {
 
 export async function readSystemSettings(db: D1Database): Promise<SystemSettings> {
   return {
+    sidebar_widgets: await getSidebarWidgets(db),
     sidebar_pin_limit: await getSidebarPinLimit(db),
     cron_interval_hours: await getCronIntervalHours(db),
     tokens_ci_user: await getTokensCiUser(db),

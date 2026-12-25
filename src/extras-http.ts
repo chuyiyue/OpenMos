@@ -1,5 +1,5 @@
-// Panel REST for the extras board: apps （应用页签）, skills and apis
-// (Skills / API 页签）. The caller in index.ts has already checked the
+// Panel REST for the extras board: skills and apis (Skills / API 页签）.
+// The caller in index.ts has already checked the
 // admin session; writes pass the same cross-site mutation gate as the
 // registry routes.
 
@@ -8,17 +8,13 @@ import { isCrossSite, json, methodNotAllowed, mutationGate, readJsonBody, readJs
 import type { Env, WaitCtx } from "./env";
 import {
   createApi,
-  createApp,
   createSkill,
   deleteApi,
-  deleteApp,
   deleteSkill,
   ExtraError,
   listApis,
-  listApps,
   listSkills,
   updateApi,
-  updateApp,
   updateSkill,
 } from "./extras";
 import { logOp, panelActor } from "./oplog";
@@ -27,7 +23,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 
 // ---------------------------------------------------------------------------
 // 切读（线 C）：skill 域 cutover 打开时，Skills 页签的集合/新增/编辑/删除走
-// 仓库（skills/<safeId>.md），D1 的 skills 旧表不再读写。apps 与 apis 不在本轮
+// 仓库（skills/<safeId>.md），D1 的 skills 旧表不再读写。apis 不在本轮
 // 四域里，保持 D1。
 //
 // 仓库文件字段：id/name/description/status/version/used_by/group_id/created_at/
@@ -170,11 +166,8 @@ export async function handleExtrasRequest(request: Request, env: Env, ctx: WaitC
     const gate = await repoWriteGate(env);
     if (gate) return gate;
   }
-  if (path === "/api/extras/apps") return appsCollection(request, env);
   if (path === "/api/extras/skills") return skillsCollection(request, env);
   if (path === "/api/extras/apis") return apisCollection(request, env);
-  const app = /^\/api\/extras\/apps\/([A-Za-z0-9_-]+)$/.exec(path);
-  if (app && app[1]) return appOne(request, env, app[1]);
   const skill = /^\/api\/extras\/skills\/([A-Za-z0-9_-]+)$/.exec(path);
   if (skill && skill[1]) return skillOne(request, env, skill[1]);
   const apiRow = /^\/api\/extras\/apis\/([A-Za-z0-9_-]+)$/.exec(path);
@@ -185,76 +178,6 @@ export async function handleExtrasRequest(request: Request, env: Env, ctx: WaitC
 function groupFilter(request: Request): string | null {
   const value = new URL(request.url).searchParams.get("group_id");
   return value ? value : null;
-}
-
-// ---------------------------------------------------------------------------
-// Apps
-
-async function appsCollection(request: Request, env: Env): Promise<Response> {
-  const method = request.method.toUpperCase();
-  if (method === "GET") {
-    return wrap(async () => json({ ok: true, apps: await listApps(env.DB) }), "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
-  }
-  if (method === "POST") {
-    const gate = await mutationGate(request);
-    if (gate) return gate;
-    const body = await readJsonBody(request, MAX_BODY_BYTES);
-    if (!body.ok) return body.response;
-    return wrap(async () => {
-      const created = await createApp(env.DB, body.value, Date.now());
-      await logOp(env.DB, {
-        actor: await panelActor(request, env),
-        module: "应用",
-        action: "添加",
-        targetId: created.id,
-        targetName: created.name,
-        text: `添加了应用「${created.name}」`,
-      });
-      return json({ ok: true, app: created }, 201);
-    }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
-  }
-  return methodNotAllowed("GET, POST");
-}
-
-async function appOne(request: Request, env: Env, id: string): Promise<Response> {
-  const method = request.method.toUpperCase();
-  if (method === "PATCH") {
-    const gate = await mutationGate(request);
-    if (gate) return gate;
-    const body = await readJsonBody(request, MAX_BODY_BYTES);
-    if (!body.ok) return body.response;
-    return wrap(async () => {
-      const updated = await updateApp(env.DB, id, body.value, Date.now());
-      await logOp(env.DB, {
-        actor: await panelActor(request, env),
-        module: "应用",
-        action: "修改",
-        targetId: id,
-        targetName: updated.name,
-        text: `修改了应用「${updated.name}」`,
-      });
-      return json({ ok: true, app: updated });
-    }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
-  }
-  if (method === "DELETE") {
-    const gate = await mutationGate(request);
-    if (gate) return gate;
-    return wrap(async () => {
-      const before = (await listApps(env.DB)).find((row) => row.id === id);
-      await deleteApp(env.DB, id);
-      const name = before?.name ?? id;
-      await logOp(env.DB, {
-        actor: await panelActor(request, env),
-        module: "应用",
-        action: "删除",
-        targetId: id,
-        targetName: name,
-        text: `删除了应用「${name}」`,
-      });
-      return json({ ok: true });
-    }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
-  }
-  return methodNotAllowed("PATCH, DELETE");
 }
 
 // ---------------------------------------------------------------------------

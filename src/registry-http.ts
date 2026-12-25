@@ -4,7 +4,8 @@ import type { Tag } from "./registry";
 
 import { handleCloudMailAdmin } from "./cloudmail/admin";
 import { isCrossSite, json, methodNotAllowed, mutationGate } from "./http";
-import { getSidebarPinLimit } from "./settings";
+import { getSidebarPinLimit, getSidebarWidgets } from "./settings";
+import { overviewStatsFor } from "./overview-http";
 import type { Env, WaitCtx } from "./env";
 import {
   clearAgentAvatar,
@@ -375,6 +376,7 @@ export async function handleRegistryRequest(request: Request, env: Env, ctx: Wai
   const group = /^\/api\/groups\/([A-Za-z0-9_-]+)$/.exec(path);
   if (group && group[1]) return groupOne(request, env, group[1]);
   if (path === "/api/sidebar/agents") return sidebarAgents(request, env);
+  if (path === "/api/sidebar/widgets") return sidebarWidgets(request, env);
   if (path === "/api/agents") return agentCollection(request, env);
   const reveal = /^\/api\/agents\/([A-Za-z0-9_-]+)\/reveal-token$/.exec(path);
   if (reveal && reveal[1]) return agentRevealToken(request, env, reveal[1]);
@@ -581,6 +583,37 @@ async function sidebarAgents(request: Request, env: Env): Promise<Response> {
   try {
     const limit = await getSidebarPinLimit(env.DB);
     return json({ ok: true, limit, agents: await listSidebarAgents(env.DB, limit) });
+  } catch {
+    return dbError();
+  }
+}
+
+// 侧边栏小部件：配置（最多两页 2x2）+ 当前数值。数值口径与总览统计
+// 一致（overviewStatsFor，含仓库切读）；调用次数是全部 Agent 的
+// call_count 合计。Token 用量不在这里：前端按需走 gateway-usage。
+async function sidebarWidgets(request: Request, env: Env): Promise<Response> {
+  if (request.method.toUpperCase() !== "GET") return methodNotAllowed("GET");
+  try {
+    const [widgets, stats, calls] = await Promise.all([
+      getSidebarWidgets(env.DB),
+      overviewStatsFor(env, env.DB, Date.now()),
+      env.DB.prepare("SELECT COALESCE(SUM(call_count), 0) AS n FROM agents").first<{ n: number }>(),
+    ]);
+    return json({
+      ok: true,
+      widgets,
+      values: {
+        mcp: stats.mcp_servers.total,
+        calls: calls?.n ?? 0,
+        agents: stats.agents.total,
+        memories: stats.memories,
+        souls: stats.souls,
+        machines: stats.machines.total,
+        vault: stats.vault_entries,
+        todos: stats.tasks.open,
+        events7d: stats.calendars.events_next_7d,
+      },
+    });
   } catch {
     return dbError();
   }

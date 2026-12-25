@@ -1,9 +1,7 @@
-// Extras core: the apps / skills / apis tables behind three panel tabs
-// （应用、Skills、API). Panel REST lives in extras-http.ts; the skills MCP
-// tools in mcp.ts call the same functions so validation cannot drift.
-// skills / apis rows hang off the scope=mcp group pool shared with the MCP
-// tab; apps never persist a group (the groups table has no app scope), so
-// the panel keeps app grouping in page state and group_id stays NULL.
+// Extras core: the skills / apis tables behind the Skills / API tabs.
+// Panel REST lives in extras-http.ts; the skills MCP tools in mcp.ts call
+// the same functions so validation cannot drift. skills / apis rows hang
+// off the scope=mcp group pool shared with the MCP tab.
 
 import { prepare } from "./registry";
 import type { D1Database } from "./env";
@@ -13,17 +11,6 @@ export class ExtraError extends StatusError {}
 
 // ---------------------------------------------------------------------------
 // Rows and public shapes
-
-export interface AppRow {
-  id: string;
-  name: string;
-  type: string;
-  note: string;
-  last_used_at: number | null;
-  group_id: string | null;
-  created_at: number;
-  updated_at: number;
-}
 
 export interface SkillRow {
   id: string;
@@ -51,7 +38,6 @@ export interface ApiRow {
   updated_at: number;
 }
 
-export type PublicApp = AppRow;
 export type PublicApi = ApiRow;
 
 // The panel list carries the full skill row (content included) so the edit
@@ -84,7 +70,6 @@ export function skillSummary(row: SkillRow): SkillSummary {
   };
 }
 
-const APP_COLUMNS = "id, name, type, note, last_used_at, group_id, created_at, updated_at";
 // A group deleted through the registry only ungroups its own scope table,
 // so a skill / api can be left pointing at a group that no longer exists;
 // the join folds that back to NULL instead of leaking a phantom group id.
@@ -148,59 +133,6 @@ function newId(prefix: string): string {
 
 // ---------------------------------------------------------------------------
 // Apps
-
-export async function listApps(db: D1Database): Promise<AppRow[]> {
-  const result = await prepare(db, "SELECT " + APP_COLUMNS + " FROM apps ORDER BY created_at ASC, rowid ASC").all<AppRow>();
-  return rowsOf<AppRow>(result as { results?: AppRow[] } | AppRow[]);
-}
-
-export async function getApp(db: D1Database, id: string): Promise<AppRow | null> {
-  return prepare(db, "SELECT " + APP_COLUMNS + " FROM apps WHERE id = ?", [id]).first<AppRow>();
-}
-
-export async function createApp(db: D1Database, input: Record<string, unknown>, now: number): Promise<AppRow> {
-  const name = readName(input.name);
-  const type = readOptionalText(input, "type", 40, "类型") ?? "";
-  const note = readOptionalText(input, "note", 200, "说明") ?? "";
-  const id = newId("app_");
-  await prepare(db, "INSERT INTO apps (id, name, type, note, last_used_at, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, NULL, ?, ?)", [
-    id,
-    name,
-    type,
-    note,
-    now,
-    now,
-  ]).run();
-  const row = await getApp(db, id);
-  if (!row) throw new ExtraError(500, "创建后读取失败");
-  return row;
-}
-
-export async function updateApp(db: D1Database, id: string, input: Record<string, unknown>, now: number): Promise<AppRow> {
-  const row = await getApp(db, id);
-  if (!row) throw new ExtraError(404, "应用不存在");
-  const next: AppRow = { ...row };
-  if (Object.prototype.hasOwnProperty.call(input, "name")) next.name = readName(input.name);
-  const type = readOptionalText(input, "type", 40, "类型");
-  if (type !== undefined) next.type = type;
-  const note = readOptionalText(input, "note", 200, "说明");
-  if (note !== undefined) next.note = note;
-  // last_used_at is a runtime field and group_id is not persisted for apps;
-  // both are ignored in the payload on purpose.
-  await prepare(db, "UPDATE apps SET name = ?, type = ?, note = ?, updated_at = ? WHERE id = ?", [next.name, next.type, next.note, now, id]).run();
-  const fresh = await getApp(db, id);
-  if (!fresh) throw new ExtraError(500, "保存后读取失败");
-  return fresh;
-}
-
-export async function deleteApp(db: D1Database, id: string): Promise<void> {
-  const row = await getApp(db, id);
-  if (!row) throw new ExtraError(404, "应用不存在");
-  await prepare(db, "DELETE FROM apps WHERE id = ?", [id]).run();
-}
-
-// ---------------------------------------------------------------------------
-// Skills
 
 export async function listSkills(db: D1Database, groupId: string | null): Promise<SkillRow[]> {
   const result = groupId

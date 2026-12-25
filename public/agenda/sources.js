@@ -1,4 +1,4 @@
-// 数据源连接配置视图（系统设置 · 连接配置）：账户、授权、日历/清单选择、
+// 数据源配置视图（系统设置 · 数据源）：账户、授权、日历/清单选择、
 // 订阅输出与提醒默认值；日程页数据源页签只读展示同一批数据。
 /* eslint-disable */
 (function () {
@@ -194,15 +194,15 @@
     });
   }
 
-  // 日程页只展示：配置统一在系统设置 · 连接配置。
+  // 日程页只展示：配置统一在系统设置 · 数据源。
   function renderDisplay() {
-    var link = '<a class="button secondary" href="/settings.html?scope=system#connections-agenda">连接配置</a>';
+    var link = '<a class="button secondary" href="/settings/system/sources#agenda">数据源</a>';
     if (!state.loaded.sources) {
       return '<div class="stack">' + C.section("数据源", "", C.emptyState("正在读取", "稍等片刻"), link) + "</div>";
     }
     var accounts = state.accounts.length
       ? C.list(state.accounts.map(displayAccountCard).join(""))
-      : C.emptyState("还没有接入账户", "在连接配置里添加数据源后，同步会自动开始");
+      : C.emptyState("还没有接入账户", "在数据源里添加后，同步会自动开始");
     var collections = state.sources.length
       ? C.list(state.sources.map(displayCollectionCard).join(""))
       : C.emptyState("还没有集合", "授权或添加订阅并完成发现后会出现在这里");

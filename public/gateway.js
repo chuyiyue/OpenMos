@@ -1,5 +1,5 @@
-/* 模型网关。打开板块先看到用量统计，渠道是同一页的另一个标签，只展示；
-   渠道连接配置在系统设置 · 连接配置（本文件以配置模式挂载到设置页），
+/* 模型网关。打开板块先看到用量统计，渠道是同一页的另一个标签，
+   渠道配置就在渠道页签原位编辑（系统功能回原位，不进数据源）；
    密钥在渠道弹窗里经受审计的 reveal 读取，全量明文并可复制。 */
 (function () {
   var C = window.HiveCommon;
@@ -10,19 +10,14 @@
   // 替换密钥保存成功后清掉，下次打开再取新值。
   var gatewayKeyCache = {};
   var channelsRequested = false;
-  // 设置页加载本文件时只暴露渠道配置挂载点，不接管整页。
-  // 生产规范路径是 /settings（assets 把 .html 307 到无扩展名），两种都要认，
-  // 只认 .html 会把设置页误判成网关页接管整页，深链直接打不开。
-  var configMode = /\/settings(\.html)?$/.test(location.pathname);
-  var configHost = null;
-
-  function tabFromHash() {
+  function tabFromUrl() {
+    if (location.pathname === "/gateway/channels") return "channels";
     var hash = location.hash;
     if (hash === "#channels" || hash === "#gateway") return "channels";
     return "usage";
   }
 
-  var activeTab = tabFromHash();
+  var activeTab = tabFromUrl();
 
   function loadGroups() {
     return C.api("GET", "/api/vault/groups").then(function (result) {
@@ -120,7 +115,7 @@
       facts: [
         ["端点", C.escapeHtml(item.base_url || "未填写")],
       ],
-      manage: configMode ? "gateway:" + item.id : null,
+      manage: "gateway:" + item.id,
     });
   }
 
@@ -128,7 +123,7 @@
     if (loadErrors.gateways) return C.emptyState("加载失败", loadErrors.gateways);
     if (loadErrors.groups && !GROUPS) return C.emptyState("加载失败", loadErrors.groups);
     if (!GATEWAYS || !GROUPS) return C.emptyState("正在加载", "马上就好");
-    if (!GATEWAYS.length && !GROUPS.length) return C.emptyState("还没有网关", configMode ? "点上方「添加网关」接入第一个模型网关" : "在连接配置里添加网关后会出现在这里");
+    if (!GATEWAYS.length && !GROUPS.length) return C.emptyState("还没有网关", "点上方「添加网关」接入第一个模型网关");
     return C.groupedSections({
       groups: GROUPS,
       items: GATEWAYS,
@@ -177,11 +172,7 @@
       '<button class="page-tab" type="button" role="tab" data-tab="channels" aria-selected="' +
       (usageOn ? "false" : "true") +
       '">渠道</button>' +
-      "</div>" +
-      (usageOn
-        ? ""
-        : '<div class="page-head-actions"><a class="button secondary" href="/settings.html?scope=system#connections-gateway">连接配置</a></div>') +
-      "</div>";
+      "</div></div>";
     C.mount(
       C.layout(
         head +
@@ -189,6 +180,8 @@
           (usage ? usage.sectionHtml() : "") +
           "</div>" +
           '<div data-panel="channels"' + (usageOn ? " hidden" : "") + '><div class="stack">' +
+          '<div class="add-bar"><button type="button" class="secondary add-group-button" data-action="add-vgroup">分组管理</button>' +
+          '<button type="button" class="add-button" data-action="add-gateway">添加网关</button></div>' +
           gatewaysGroupedBody() +
           "</div></div>"
       )
@@ -196,27 +189,7 @@
   }
 
   function paint() {
-    if (configMode) {
-      if (configHost && configHost.isConnected) {
-        configHost.innerHTML =
-          '<div class="add-bar"><button type="button" class="secondary add-group-button" data-action="add-vgroup">分组管理</button>' +
-          '<button type="button" class="add-button" data-action="add-gateway">添加网关</button></div>' +
-          gatewaysGroupedBody();
-      }
-      return;
-    }
     render();
-  }
-
-  function mountConfig(host) {
-    if (!host) return;
-    configHost = host;
-    if (!host.dataset.gatewayConfigBound) {
-      host.dataset.gatewayConfigBound = "1";
-      host.addEventListener("click", handleClick);
-    }
-    paint();
-    ensureChannels();
   }
 
   function ensureChannels() {
@@ -229,7 +202,7 @@
   function showTab(name) {
     if (name !== "usage" && name !== "channels") return;
     activeTab = name;
-    history.replaceState(null, "", name === "channels" ? "#channels" : "#usage");
+    history.pushState(null, "", name === "channels" ? "/gateway/channels" : "/gateway");
     render();
     if (activeTab === "usage" && window.OpenMosUsage) window.OpenMosUsage.ensure();
     else ensureChannels();
@@ -360,7 +333,7 @@
   }
 
   var page = document.getElementById("page");
-  if (!configMode && page) page.addEventListener("click", handleClick);
+  if (page) page.addEventListener("click", handleClick);
 
   function handleClick(event) {
     var target = event.target;
@@ -396,19 +369,23 @@
     }
   }
 
-  if (configMode) {
-    window.OpenMosGatewayChannels = { mount: mountConfig };
-  } else {
-    window.addEventListener("hashchange", function () {
-      var next = tabFromHash();
-      if (next === activeTab) return;
-      activeTab = next;
-      render();
-      if (activeTab === "usage" && window.OpenMosUsage) window.OpenMosUsage.ensure();
-      else ensureChannels();
-    });
+  function syncTabFromUrl() {
+    var next = tabFromUrl();
+    if (next === activeTab) return;
+    activeTab = next;
     render();
     if (activeTab === "usage" && window.OpenMosUsage) window.OpenMosUsage.ensure();
     else ensureChannels();
   }
+  window.addEventListener("hashchange", syncTabFromUrl);
+  window.addEventListener("popstate", syncTabFromUrl);
+  // 旧 hash 深链落到规范路径
+  if (location.hash === "#channels" || location.hash === "#gateway") {
+    history.replaceState(null, "", "/gateway/channels");
+  } else if (location.hash === "#usage") {
+    history.replaceState(null, "", "/gateway");
+  }
+  render();
+  if (activeTab === "usage" && window.OpenMosUsage) window.OpenMosUsage.ensure();
+  else ensureChannels();
 })();

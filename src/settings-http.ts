@@ -19,11 +19,13 @@ import {
   isCronIntervalOption,
   isCronTaskInterval,
   isSidebarPinLimit,
+  isSidebarWidgets,
   isTokensCiUser,
   readSystemSettings,
   setCronIntervalHours,
   setCronTaskInterval,
   setSidebarPinLimit,
+  setSidebarWidgets,
   setTokensCiUser,
   type CronTaskKey,
 } from "./settings";
@@ -62,6 +64,9 @@ async function updateSettings(request: Request, env: Env): Promise<Response> {
     if (parsed.sidebarPinLimit !== undefined) {
       saved.sidebar_pin_limit = await setSidebarPinLimit(env.DB, parsed.sidebarPinLimit);
     }
+    if (parsed.sidebarWidgets !== undefined) {
+      saved.sidebar_widgets = await setSidebarWidgets(env.DB, parsed.sidebarWidgets);
+    }
     if (parsed.tokensCiUser !== undefined) {
       saved.tokens_ci_user = await setTokensCiUser(env.DB, parsed.tokensCiUser);
     }
@@ -78,6 +83,7 @@ async function updateSettings(request: Request, env: Env): Promise<Response> {
       changed.push(`把定时任务频率改为${cronIntervalLabel(saved.cron_interval_hours)}`);
     }
     if (parsed.sidebarPinLimit !== undefined) changed.push(`把侧边栏自动展示上限改为 ${saved.sidebar_pin_limit}`);
+    if (parsed.sidebarWidgets !== undefined) changed.push("修改了侧边栏小部件");
     if (parsed.tokensCiUser !== undefined) changed.push(`把模型用量账号改为 ${saved.tokens_ci_user}`);
     if (parsed.cronTaskHours !== undefined) changed.push("修改了定时任务逐项间隔");
     if (changed.length > 0) {
@@ -103,6 +109,7 @@ function readSettingsPatch(
 ): {
   cronIntervalHours?: number;
   sidebarPinLimit?: number;
+  sidebarWidgets?: unknown;
   tokensCiUser?: string;
   cronTaskHours?: Partial<Record<CronTaskKey, number>>;
 } | { error: string } {
@@ -127,6 +134,13 @@ function readSettingsPatch(
       return { error: `侧边栏自动展示上限需要 ${SIDEBAR_PIN_LIMIT_MIN} 到 ${SIDEBAR_PIN_LIMIT_MAX} 之间的整数` };
     }
     result.sidebarPinLimit = Number(record.sidebar_pin_limit);
+    seen = true;
+  }
+  if (Object.prototype.hasOwnProperty.call(record, "sidebar_widgets")) {
+    if (!isSidebarWidgets(record.sidebar_widgets)) {
+      return { error: "小部件最多两页、每页 4 个，且不能重复" };
+    }
+    result.sidebarWidgets = record.sidebar_widgets;
     seen = true;
   }
   if (Object.prototype.hasOwnProperty.call(record, "tokens_ci_user")) {

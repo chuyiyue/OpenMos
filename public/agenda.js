@@ -1,5 +1,5 @@
 // 日程与待办聚合页面控制器：页签、来源过滤、详情侧滑面板。
-// 数据源连接配置在系统设置 · 连接配置（agenda/config.js），本页只展示。
+// 数据源配置在系统设置 · 数据源（agenda/config.js），本页只展示。
 /* eslint-disable */
 (function () {
   var C = window.HiveCommon;
@@ -14,9 +14,14 @@
     ["sources", "数据源"],
   ];
 
+  function tabPath(tab) {
+    return tab === "overview" ? "/agenda" : "/agenda/" + tab;
+  }
   function currentTab() {
+    var seg = location.pathname.replace(/^\/agenda\/?/, "");
+    for (var i = 0; i < TABS.length; i++) if (TABS[i][0] === seg) return TABS[i][0];
     var hash = location.hash.replace("#", "");
-    for (var i = 0; i < TABS.length; i++) if (TABS[i][0] === hash) return TABS[i][0];
+    for (var j = 0; j < TABS.length; j++) if (TABS[j][0] === hash) return TABS[j][0];
     return "overview";
   }
 
@@ -226,7 +231,7 @@
     var tabEl = target.closest(".page-tab");
     if (tabEl) {
       state.tab = tabEl.getAttribute("data-tab");
-      history.replaceState(null, "", "#" + state.tab);
+      history.pushState(null, "", tabPath(state.tab));
       render();
       ensureLoaded();
       return;
@@ -281,11 +286,12 @@
   // ---- 启动 ----------------------------------------------------------------
 
   state.tab = currentTab();
+  if (location.hash) history.replaceState(null, "", tabPath(state.tab));
   var page = document.getElementById("page");
   page.addEventListener("click", handleClick);
   render();
   ensureLoaded();
-  window.addEventListener("hashchange", function () {
+  window.addEventListener("popstate", function () {
     state.tab = currentTab();
     render();
     ensureLoaded();

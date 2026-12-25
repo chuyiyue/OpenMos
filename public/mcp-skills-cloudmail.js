@@ -802,25 +802,6 @@
   function paint() {
     var host = document.querySelector("[data-cloudmail]");
     if (host) host.innerHTML = html();
-    var display = document.querySelector("[data-cloudmail-display]");
-    if (display) display.innerHTML = displayHtml();
-  }
-
-  // MCP 页只展示连接状态，配置在系统设置 · 连接配置。
-  function displayHtml() {
-    var body;
-    if (state.loading) body = C.emptyState("正在读取", "");
-    else if (state.loadError) body = '<p class="callout danger" role="alert">' + C.escapeHtml(state.loadError) + "</p>";
-    else if (!state.rows.length) body = C.emptyState("还没有连接", "在连接配置里添加 CloudMail 后会出现在这里");
-    else body = C.cardList(state.rows.map(function (row) {
-      return C.apiConnectionRow({
-        id: row.id, name: row.name, platform: "CloudMail", channel: "邮件",
-        tone: row.enabled ? "ok" : "idle", status: row.enabled ? "已启用" : "未启用",
-        lastActivityAt: row.lastActivityAt,
-      });
-    }).join(""));
-    return C.section("CloudMail", "", body,
-      '<a class="button secondary" href="/settings.html?scope=system#connections-cloudmail">连接配置</a>');
   }
 
   function onClick(event) {
@@ -852,7 +833,6 @@
 
   window.CloudMailSection = {
     render: render,
-    renderDisplay: function (host) { if (host) host.innerHTML = displayHtml(); },
     // 分类表由服务端下发：测试与调试用它核对面板渲染的是不是同一份口径。
     classes: function () { return CLASSES.map(function (item) { return item.key; }); },
     load: function () {

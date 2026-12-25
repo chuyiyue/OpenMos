@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>设置 · OpenMos</title>
     <script src="/theme-boot.js"></script>
-    <script>if (location.hash === "#gateway-panel") location.replace("/gateway.html#gateway");</script>
+    <script>if (location.hash === "#gateway-panel" || location.hash === "#connections-gateway") location.replace("/gateway/channels");if (location.hash === "#connections-cloudmail") location.replace("/mcp-skills/api#cloudmail");</script>
     <script>try{document.documentElement.setAttribute("data-sidebar",localStorage.getItem("openmos-sidebar")==="collapsed"?"collapsed":"expanded")}catch(error){document.documentElement.setAttribute("data-sidebar","expanded")}</script>
     <link rel="preload" href="/fonts/maple-mono-brand.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/style.css" />
@@ -54,7 +54,9 @@
               <button type="button" class="page-tab" role="tab" data-tab="account-panel" aria-selected="true">管理员账号</button>
               <button type="button" class="page-tab" role="tab" data-tab="sessions-panel" aria-selected="false">会话管理</button>
               <button type="button" class="page-tab" role="tab" data-tab="features-panel" aria-selected="false">功能设置</button>
-              <button type="button" class="page-tab" role="tab" data-tab="connections-panel" aria-selected="false">连接配置</button>
+              <button type="button" class="page-tab" role="tab" data-tab="sources-panel" aria-selected="false">数据源</button>
+              <button type="button" class="page-tab" role="tab" data-tab="storage-panel" aria-selected="false">仓库存储</button>
+              <button type="button" class="page-tab" role="tab" data-tab="backup-panel" aria-selected="false">备份</button>
               <button type="button" class="page-tab" role="tab" data-tab="system-panel" aria-selected="false">系统信息</button>
             </div>
             <div class="settings-body">
@@ -70,8 +72,16 @@
                 <h2 id="features-panel-title">功能设置</h2>
                 <div class="stack settings-section-content"></div>
               </section>
-              <section id="connections-panel" class="settings-section panel stack" aria-labelledby="connections-panel-title" hidden>
-                <h2 id="connections-panel-title">连接配置</h2>
+              <section id="sources-panel" class="settings-section panel stack" aria-labelledby="sources-panel-title" hidden>
+                <h2 id="sources-panel-title">数据源</h2>
+                <div class="stack settings-section-content"></div>
+              </section>
+              <section id="storage-panel" class="settings-section panel stack" aria-labelledby="storage-panel-title" hidden>
+                <h2 id="storage-panel-title">仓库存储</h2>
+                <div class="stack settings-section-content"></div>
+              </section>
+              <section id="backup-panel" class="settings-section panel stack" aria-labelledby="backup-panel-title" hidden>
+                <h2 id="backup-panel-title">备份</h2>
                 <div class="stack settings-section-content"></div>
               </section>
               <section id="system-panel" class="settings-section panel stack" aria-labelledby="system-panel-title" hidden>
@@ -91,8 +101,6 @@
     <script src="/agenda/sources.js"></script>
     <script src="/agenda/config.js"></script>
     <script src="/vault-totp.js"></script>
-    <script src="/mcp-skills-cloudmail.js"></script>
-    <script src="/gateway.js"></script>
     <script src="/settings.js"></script>
   </body>
 </html>

@@ -29,14 +29,24 @@
       panel.hidden = panel.getAttribute("data-panel") !== name;
     });
   }
+  var TAB_PATHS = { overview: "/", calls: "/calls", oplog: "/logs" };
   document.querySelectorAll(".page-tab").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var name = btn.getAttribute("data-tab");
       activate(name);
-      history.replaceState(null, "", "#" + name);
+      history.pushState(null, "", TAB_PATHS[name] || "/");
     });
   });
-  activate(location.hash === "#calls" ? "calls" : location.hash === "#oplog" ? "oplog" : "overview");
+  function tabFromUrl() {
+    if (location.pathname === "/calls" || location.hash === "#calls") return "calls";
+    if (location.pathname === "/logs" || location.hash === "#oplog") return "oplog";
+    return "overview";
+  }
+  if (location.hash === "#calls" || location.hash === "#oplog" || location.hash === "#overview") {
+    history.replaceState(null, "", TAB_PATHS[tabFromUrl()]);
+  }
+  activate(tabFromUrl());
+  window.addEventListener("popstate", function () { activate(tabFromUrl()); });
 
   // ---- 总览页签：真数据 ----
 
@@ -95,13 +105,13 @@
   }
 
   var ALERT_TONES = {
-    backup_failed: { tone: "danger", icon: "settings", href: "/settings.html" },
-    task_overdue: { tone: "warn", icon: "tasks", href: "agenda.html#todos" },
-    backup_never: { tone: "warn", icon: "settings", href: "/settings.html" },
-    backup_auto_invalid: { tone: "warn", icon: "settings", href: "/settings.html" },
-    agent_disabled: { tone: "info", icon: "bot", href: "agents.html" },
-    backup_ok: { tone: "info", icon: "settings", href: "/settings.html" },
-    registry_probe_failed: { tone: "danger", icon: "plug", href: "/mcp-skills.html" },
+    backup_failed: { tone: "danger", icon: "settings", href: "/settings/system/backup" },
+    task_overdue: { tone: "warn", icon: "tasks", href: "/agenda/todos" },
+    backup_never: { tone: "warn", icon: "settings", href: "/settings/system/backup" },
+    backup_auto_invalid: { tone: "warn", icon: "settings", href: "/settings/system/backup" },
+    agent_disabled: { tone: "info", icon: "bot", href: "/agents" },
+    backup_ok: { tone: "info", icon: "settings", href: "/settings/system/backup" },
+    registry_probe_failed: { tone: "danger", icon: "plug", href: "/mcp-skills" },
   };
   var ALERT_ORDER = { danger: 0, warn: 1, info: 2 };
   // 告警正文常带长 URL 与令牌：截到 96 字加省略号，链接仍由整行承载。

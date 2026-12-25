@@ -62,6 +62,7 @@ const pkcs1Of = async () => {
 };
 const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(readFileSync(new URL("../migrations/0092_repo_storage.sql", import.meta.url), "utf8"));
+sqlite.exec(readFileSync(new URL("../migrations/0094_github_app_login.sql", import.meta.url), "utf8"));
 class FakeStatement {
   constructor(sql, values = []) { this.sql = sql; this.values = values; }
   bind(...values) { return new FakeStatement(this.sql, values); }
@@ -78,7 +79,7 @@ const jsonBody = (v) => JSON.stringify(v);
 const put = (path, body) => new Request(baseUrl + path, { method: "PUT", headers: { "content-type": "application/json" }, body: jsonBody(body) });
 const configRow = () => sqlite.prepare("SELECT * FROM repo_storage_config WHERE id=1").get();
 
-const { handleRepoStorage } = await import("../src/repo-storage.ts");
+const { handleRepoStorage, githubAppClient } = await import("../src/repo-storage.ts");
 const { rsaKeyPkcs8, pkcs1ToPkcs8, DerKeyError } = await import("../src/der-key.ts");
 
 await ok("PKCS#1 PEM is wrapped into PKCS#8 and signs", async () => {
@@ -114,13 +115,33 @@ await ok("saving a PKCS#1 app key works and the key never comes back", async () 
   jwtPublicKey = publicKey;
   const res = await handleRepoStorage(put("/api/repo-storage/app", { app_id: 424242, app_slug: "openmos-test", private_key: pem }), env, "/api/repo-storage/app", "admin");
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { ok: true, status: "app_configured", private_key_kept: false });
+  assert.deepEqual(await res.json(), { ok: true, status: "app_configured", private_key_kept: false, github_login_configured: false });
   const row = configRow();
   assert.equal(row.app_id, "424242");
   assert.equal(row.status, "app_configured");
   assert.equal(row.private_key_enc.startsWith("enc1:"), true);
   const status = await (await handleRepoStorage(new Request(baseUrl + "/api/repo-storage/status"), env, "/api/repo-storage/status", "admin")).json();
   assert.equal(JSON.stringify(status).includes("PRIVATE KEY"), false);
+});
+
+await ok("client id/secret save enables GitHub login from the same App", async () => {
+  assert.equal(await githubAppClient(env), null);
+  const res = await handleRepoStorage(put("/api/repo-storage/app", { app_id: 424242, app_slug: "openmos-test", client_id: "Iv23testclient", client_secret: "test-client-secret-value" }), env, "/api/repo-storage/app", "admin");
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).github_login_configured, true);
+  const client = await githubAppClient(env);
+  assert.equal(client.clientId, "Iv23testclient");
+  assert.equal(client.clientSecret, "test-client-secret-value");
+  const row = configRow();
+  assert.equal(row.client_secret_enc.startsWith("enc1:"), true);
+  assert.equal(row.client_secret_enc.includes("test-client-secret"), false);
+  const status = await (await handleRepoStorage(new Request(baseUrl + "/api/repo-storage/status"), env, "/api/repo-storage/status", "admin")).json();
+  assert.equal(status.github_login_configured, true);
+  assert.equal(JSON.stringify(status).includes("test-client-secret"), false);
+  // 留空 secret 表示不修改，登录配置保持
+  const res2 = await handleRepoStorage(put("/api/repo-storage/app", { app_id: 424242, app_slug: "openmos-test", client_id: "Iv23testclient" }), env, "/api/repo-storage/app", "admin");
+  assert.equal((await res2.json()).github_login_configured, true);
+  assert.equal((await githubAppClient(env)).clientSecret, "test-client-secret-value");
 });
 
 await ok("a stored PKCS#1 key produces a valid App JWT", async () => {

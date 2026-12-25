@@ -1,4 +1,8 @@
-// GitHub OAuth sign-in and binding, following the admin-init design §3.
+// GitHub sign-in and binding, following the admin-init design §3. Sign-in
+// reuses the repo-storage GitHub App's user-to-server authorization (same
+// authorize/access_token endpoints as an OAuth App, but permissions come
+// from the App registration instead of scopes), so there is only one
+// GitHub App to configure.
 //
 // The bound numeric GitHub id is the only authorization value. The login
 // callback verifies it and never writes a binding; binding changes only happen
@@ -34,6 +38,7 @@ import type { Env } from "./env";
 import { isCrossSite, json, methodNotAllowed, readCookie, readJsonLimited, rejectsSensitiveWrite } from "./http";
 import { logOp } from "./oplog";
 import { issueSession, requireAdminUser } from "./session";
+import { githubAppClient } from "./repo-storage";
 
 export const GITHUB_STATE_COOKIE = "openmos_gh_state";
 export const GITHUB_INTENT_COOKIE = "openmos_gh_intent";
@@ -46,8 +51,8 @@ const GITHUB_REBIND_TTL_MS = 10 * 60 * 1000;
 const LOGIN_STATE = "/login?error=github_state";
 const LOGIN_EXCHANGE = "/login?error=github_exchange";
 const LOGIN_FORBIDDEN = "/login?error=github_forbidden";
-const SETTINGS_BOUND = "/settings.html?github=bound";
-const SETTINGS_ERROR = "/settings.html?github=error";
+const SETTINGS_BOUND = "/settings/personal/account?github=bound";
+const SETTINGS_ERROR = "/settings/personal/account?github=error";
 
 const JSON_BODY_BYTES = 8 * 1024;
 
@@ -65,11 +70,8 @@ export interface GithubIdentity {
   name: string | null;
 }
 
-export function githubSettings(env: Env): GithubSettings | null {
-  const clientId = env.GITHUB_CLIENT_ID?.trim() ?? "";
-  const clientSecret = env.GITHUB_CLIENT_SECRET?.trim() ?? "";
-  if (!clientId || !clientSecret) return null;
-  return { clientId, clientSecret };
+export async function githubSettings(env: Env): Promise<GithubSettings | null> {
+  return githubAppClient(env);
 }
 
 // Authentication allow-list. The GitHub login name is display-only and never
@@ -87,7 +89,7 @@ export function decideGithubAccess(
 // cannot succeed is not shown. The settings page uses the plain configured
 // flag so the first binding can still be created (see githubAccountStatus).
 export async function githubLoginEnabled(env: Env): Promise<boolean> {
-  if (!githubSettings(env)) return false;
+  if (!(await githubSettings(env))) return false;
   const binding = await getAdminGithubBinding(env.DB);
   return (binding?.github_id?.trim() ?? "").length > 0;
 }
@@ -143,7 +145,7 @@ async function githubAccountStatus(request: Request, env: Env): Promise<Response
   const binding = await getGithubBinding(env.DB, user.id);
   return json({
     ok: true,
-    configured: githubSettings(env) !== null,
+    configured: (await githubSettings(env)) !== null,
     bound: (binding?.github_id?.trim() ?? "").length > 0,
     login: binding?.github_login ?? "",
     avatar_url: binding?.github_avatar_url ?? "",
@@ -151,7 +153,7 @@ async function githubAccountStatus(request: Request, env: Env): Promise<Response
 }
 
 async function githubStart(request: Request, env: Env): Promise<Response> {
-  const settings = githubSettings(env);
+  const settings = await githubSettings(env);
   if (!settings) return json({ ok: false, error: "GitHub 登录未启用" }, 404);
   const intent = readIntent(new URL(request.url).searchParams.get("intent"));
   if (!intent) return json({ ok: false, error: "intent 无效" }, 400);
@@ -164,7 +166,6 @@ async function githubStart(request: Request, env: Env): Promise<Response> {
   const authorize = new URL("https://github.com/login/oauth/authorize");
   authorize.searchParams.set("client_id", settings.clientId);
   authorize.searchParams.set("redirect_uri", callbackUrl(request));
-  authorize.searchParams.set("scope", "read:user");
   authorize.searchParams.set("state", state);
   return redirect(authorize.toString(), [
     githubOAuthCookie(GITHUB_STATE_COOKIE, state, secure),
@@ -181,7 +182,7 @@ async function githubCallback(request: Request, env: Env): Promise<Response> {
   if (!provided || !saved || provided.length > 256 || !(await secretsEqual(provided, saved))) {
     return redirect(LOGIN_STATE, clears);
   }
-  const settings = githubSettings(env);
+  const settings = await githubSettings(env);
   if (!settings) return redirect(LOGIN_EXCHANGE, clears);
   const intent = readIntent(readCookie(request.headers.get("cookie"), GITHUB_INTENT_COOKIE));
   if (!intent) return redirect(LOGIN_STATE, clears);

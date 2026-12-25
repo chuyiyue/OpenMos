@@ -15,9 +15,16 @@
    hourly cron 按连接间隔和手动「同步」（5 分钟冷却）；凭据明文显示，点文字复制。 */
 (function () {
   var C = window.HiveCommon;
-  var hashTab = location.hash;
-  if (hashTab === "#workers") hashTab = "#edge";
-  var activeTab = hashTab === "#hosts" ? "hosts" : hashTab === "#edge" ? "edge" : hashTab === "#proxy" ? "proxy" : "servers";
+  var TAB_PATHS = { servers: "/machines", hosts: "/machines/hosts", edge: "/machines/edge", proxy: "/machines/proxy" };
+  function tabFromUrl() {
+    var seg = location.pathname.replace(/^\/machines\/?/, "");
+    if (seg === "hosts" || seg === "edge" || seg === "proxy") return seg;
+    var hash = location.hash === "#workers" ? "#edge" : location.hash;
+    if (hash === "#hosts" || hash === "#edge" || hash === "#proxy") return hash.slice(1);
+    return "servers";
+  }
+  var activeTab = tabFromUrl();
+  if (location.hash) history.replaceState(null, "", TAB_PATHS[activeTab]);
   var API_KIND = { server: "server", host: "cloud", worker: "worker" };
   var TITLE_FOR = { server: "服务器", host: "云主机", worker: "Worker" };
 
@@ -3673,7 +3680,7 @@
     var tab = target.closest(".page-tab");
     if (tab) {
       activeTab = tab.getAttribute("data-tab");
-      history.replaceState(null, "", "#" + activeTab);
+      history.pushState(null, "", TAB_PATHS[activeTab] || "/machines");
       render();
       maybeLoadMisubSnapshot();
       return;
