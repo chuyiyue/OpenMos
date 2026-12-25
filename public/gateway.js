@@ -11,7 +11,9 @@
   var gatewayKeyCache = {};
   var channelsRequested = false;
   // 设置页加载本文件时只暴露渠道配置挂载点，不接管整页。
-  var configMode = /\/settings\.html$/.test(location.pathname);
+  // 生产规范路径是 /settings（assets 把 .html 307 到无扩展名），两种都要认，
+  // 只认 .html 会把设置页误判成网关页接管整页，深链直接打不开。
+  var configMode = /\/settings(\.html)?$/.test(location.pathname);
   var configHost = null;
 
   function tabFromHash() {

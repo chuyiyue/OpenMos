@@ -1017,7 +1017,7 @@ const PAGES = [
   { name: "gateway", path: "/gateway.html" },
   { name: "settings", path: "/settings.html" },
   { name: "settings-features", path: "/settings.html?scope=system#features-panel" },
-  { name: "settings-connections", path: "/settings.html?scope=system#connections-panel" },
+  { name: "settings-connections", path: "/settings?scope=system#connections-tokens" },
   { name: "gateway-channels", path: "/gateway.html#channels" },
   { name: "tasks-calendar", path: "/tasks-calendar.html" },
   { name: "tasks-tab", path: "/tasks-calendar.html#tasks" },

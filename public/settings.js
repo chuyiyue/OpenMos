@@ -1856,6 +1856,7 @@
     return document.getElementById(id);
   });
   var lastScrolledHash = "";
+  var deepLinkAt = 0;
   var pinToken = 0;
   if (history.scrollRestoration) history.scrollRestoration = "manual";
 
@@ -1927,7 +1928,10 @@
 
   function scrollDeepLink() {
     var hash = location.hash;
-    if (!hash || hash === lastScrolledHash) return;
+    if (!hash) return;
+    // 深链落地后各连接模块异步加载会把目标分区往下撑，3 秒内重渲染时
+    // 若目标已掉出视口就再滚一次；过了窗口不再抢用户滚动。
+    if (hash === lastScrolledHash && Date.now() - deepLinkAt > 3000) return;
     var id = hashId(hash);
     if (!id || SETTINGS_TABS.indexOf(id) >= 0) {
       lastScrolledHash = hash;
@@ -1936,6 +1940,12 @@
     }
     var node = document.getElementById(SETTINGS_HASH_SCROLL[id] || id);
     if (!node || typeof node.scrollIntoView !== "function") return;
+    if (hash === lastScrolledHash) {
+      var rect = node.getBoundingClientRect();
+      if (rect.top >= -8 && rect.top < window.innerHeight) return;
+    } else {
+      deepLinkAt = Date.now();
+    }
     lastScrolledHash = hash;
     window.setTimeout(function () {
       node.scrollIntoView({ block: "start" });
