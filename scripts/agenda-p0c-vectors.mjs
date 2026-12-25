@@ -13,7 +13,7 @@
 //   6. feed 令牌哈希存储、只显示一次、吊销即失效、模式降级（busy/no_notes）。
 //   7. MCP 权限隔离：无 agenda.read 不可见；数据源级限制后未授权集合不可见；
 //      无 token / 凭据泄露；agenda_list_reminders 需 agenda_reminders.read。
-//   8. 旧工具 deprecated：tasks_*/calendar_* 描述带 legacy/已弃用标记，
+//   8. 旧工具已下线：tasks_*/calendar_* 不再出现在工具声明里，
 //      id 语义未变（读工具仍读旧表）。
 //   9. 发送前检查：已完成待办/停用数据源/过期缓存不发送；幂等键判重；
 //      Webhook 失败有限重试后标 failed；站内记录落一条。
@@ -618,30 +618,17 @@ expect("受限 Agent 看不到未授权置顶", countdownsLimited.ok ? countdown
 const todayTool = await callAgendaMcpTool(env, "agenda_today", { timezone: "Asia/Shanghai" }, "agt_open", T0);
 expect("agenda_today 带显式时区", todayTool.ok ? todayTool.payload.timezone : null, "Asia/Shanghai");
 
-// --------------------------------------------------------------------------- 8. 旧工具 deprecated
+// --------------------------------------------------------------------------- 8. 旧工具已下线
 // src/mcp.ts 依赖 machines → ssh-probe（含 Workers 专属 import），node 无法
-// 直接 import；工具声明是纯静态文本，从源码解析 description 断言标记。
+// 直接 import；工具声明是纯静态文本，从源码断言旧工具已删除、聚合工具在。
 const mcpSource = readFileSync(new URL("../src/mcp.ts", import.meta.url), "utf8");
-function toolDescription(name) {
-  const re = new RegExp(`name:\\s*"${name}"[\\s\\S]*?description:\\s*"((?:[^"\\\\]|\\\\.)*)"`);
-  const match = re.exec(mcpSource);
-  return match ? match[1] : "";
+for (const gone of ["tasks_list", "tasks_get", "calendar_list_calendars", "calendar_list_events", "calendar_get_event", "calendar_search"]) {
+  expect("旧工具已删除 " + gone, mcpSource.includes('name: "' + gone + '"'), false);
 }
-expect("tasks_create 标记已弃用", toolDescription("tasks_create").includes("已弃用"), true);
-expect("tasks_complete 标记已弃用", toolDescription("tasks_complete").includes("已弃用"), true);
-expect("calendar_create_event 标记已弃用", toolDescription("calendar_create_event").includes("已弃用"), true);
-expect("calendar_delete_event 标记已弃用", toolDescription("calendar_delete_event").includes("已弃用"), true);
-expect("旧读工具标记 legacy", [
-  toolDescription("tasks_list").includes("legacy"),
-  toolDescription("calendar_list_events").includes("legacy"),
-], [true, true]);
-expect("弃用说明带迁移指引", toolDescription("tasks_create").includes("原服务") || toolDescription("tasks_create").includes("agenda_list_todos"), true);
-expect("弃用说明不偷偷创建本地记录", toolDescription("calendar_create_event").includes("不会偷偷创建本地记录"), true);
-// 不静默改变 ID 语义：旧读工具仍读旧表（新聚合工具读 agenda 表，两套 id 不串）。
+expect("聚合工具仍在", mcpSource.includes('name: "agenda_list_todos"'), true);
+// 聚合查询不读旧表：旧 tasks 表里塞一行，聚合待办查不到它。
 const oldTaskId = "tsk_legacy_1";
 run("INSERT INTO tasks (id, title, status, created_at, updated_at) VALUES (?, '旧表任务', 'queued', ?, ?)", oldTaskId, T0, T0);
-const { listTasksForAgent } = await import("../src/tasks.ts");
-expect("tasks_list 仍读旧 tasks 表", (await listTasksForAgent(db, { status: null, assignee: null }, "agt_open", T0)).some((row) => row.id === oldTaskId), true);
 expect("聚合工具不读旧表", (await queryTodos(db, { fromMs: 0, toMs: 0, query: null, dueFromMs: null, dueToMs: null, collectionIds: null, status: "all", overdue: false, limit: 100, offset: 0, now: T0 })).items.some((row) => row.id === oldTaskId), false);
 
 // --------------------------------------------------------------------------- 9. 面板 API 通路与统一错误

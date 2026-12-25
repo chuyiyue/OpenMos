@@ -30,8 +30,6 @@ export const PERMISSION_DOMAINS = [
   "external",
   "memory",
   "soul",
-  "tasks",
-  "calendar",
   "agenda",
   "vault",
   "machines",

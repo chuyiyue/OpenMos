@@ -88,8 +88,6 @@ Authorization: Bearer <agent-token>
 | 保险库 | `vault_list_entries`、`vault_get_entry`、`vault_create_entry`、`vault_update_entry`、`vault_delete_entry`、`vault_list_gateways`、`vault_get_gateway`、`vault_create_gateway`、`vault_update_gateway`、`vault_delete_gateway` |
 | 验证码（高级域 操作2FA） | `vault_2fa_list`、`vault_2fa_get_code` |
 | 其他 Agent（高级域 操作其他 Agent） | `agents_list`、`agents_get`、`agents_rotate_token`、`agents_set_enabled` |
-| 任务 | `tasks_list`、`tasks_get`、`tasks_create`、`tasks_update`、`tasks_complete` |
-| 日历 | `calendar_list_calendars`、`calendar_list_events`、`calendar_get_event`、`calendar_search`、`calendar_create_event`、`calendar_update_event`、`calendar_delete_event` |
 | 日程与待办 | `agenda_list`、`agenda_today`、`agenda_upcoming`、`agenda_search`、`agenda_get_item`、`agenda_list_todos`、`agenda_list_countdowns`、`agenda_list_sources`、`agenda_list_reminders` |
 | 云计算资源 | `machines_list`、`machines_get`、`machines_report`、`machines_get_access`、`machines_create`、`machines_update`、`machines_delete` |
 

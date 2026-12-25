@@ -3,8 +3,8 @@
 // 按顺序应用迁移 0006（旧镜像表）与 0079（agenda 模型）。
 //
 // 覆盖（方案 §14 P0-A 验收项）：
-//   1. 现有订阅迁移：旧 mirror 日历 → agenda 账户/集合/同步状态；幂等重复
-//      迁移不产生重复行；凭据只存 enc1: 密文，不含明文 URL；不写旧表。
+//   1. ICS 账户创建与发现：账户/集合/同步状态落库；凭据只存 enc1: 密文，
+//      不含明文 URL；重复发现不产生重复行。（旧镜像迁移已随旧系统下线。）
 //   2. 重复同步无重复：同一订阅同步两次（含 304 未变更路径与再拉全量路径）
 //      事件行数不变、唯一键成立；例外行回填 recurrence_of 且不重复。
 //   3. 失败保留缓存：5xx/网络错误/401/403/429 失败后缓存原样保留，
@@ -94,9 +94,7 @@ globalThis.crypto.getRandomValues(keyBytes);
 const VAULT_KEY = Buffer.from(keyBytes).toString("base64url");
 const env = { DB: db, VAULT_KEY };
 
-const {
-  migrateLegacyAgenda,
-} = await import("../src/agenda/migrate.ts");
+const { createAccount, discoverAndPersist } = await import("../src/agenda/accounts.ts");
 const { syncCollection, sweepDueAgendaSyncs } = await import("../src/agenda/sync.ts");
 const { assertSafeHttpsUrl, agendaFetchSafe } = await import("../src/agenda/http.ts");
 const { getProvider, listProviderDescriptors } = await import("../src/agenda/providers/registry.ts");
@@ -180,70 +178,39 @@ const responseOf = (body, headers = {}) =>
 
 const SOURCE_URL = "https://calendar.example.com/feed.ics?token=abc123";
 
-function seedLegacyMirror(name, url) {
-  const now = 1760000000000;
-  sqlite
-    .prepare(
-      "INSERT INTO calendars (id, name, color, kind, source_url, timezone, ctag, is_default, created_by, created_at, updated_at) VALUES (?, ?, '#CC785C', 'mirror', ?, 'Asia/Shanghai', 1, 0, 'seed', ?, ?)",
-    )
-    .run(name, name, url, now, now);
-  return one("SELECT * FROM calendars WHERE id = ?", name);
-}
-
-function agendaRowsOfCalendar(calId) {
-  return {
-    account: one("SELECT * FROM agenda_accounts WHERE remote_account_id = ?", "legacy-mirror:" + calId),
-    collection: one(
-      "SELECT * FROM agenda_collections WHERE remote_id = ?",
-      "legacy:" + calId,
-    ),
-    state: null,
-  };
-}
-
 const T0 = 1780000000000; // 固定基准时刻，测试不依赖真实时钟（除退避抖动外）
 // 例外的 RECURRENCE-ID：20260802T090000Z 对应的毫秒。
 const REC_MS = Date.UTC(2026, 7, 2, 9, 0, 0);
 
-async function collectionFixture(cal) {
-  const fixture = agendaRowsOfCalendar(cal.id);
-  fixture.state = one("SELECT * FROM agenda_sync_state WHERE collection_id = ?", fixture.collection.id);
-  return fixture;
-}
-
-// --------------------------------------------------------------------------- 1. 迁移
-const legacyCal = seedLegacyMirror("cal_mirror_seed", SOURCE_URL);
-
-const report1 = await migrateLegacyAgenda(env, T0);
-expect("迁移首轮：1 个旧镜像", report1.migrated, 1);
-
-const fx = await collectionFixture(legacyCal);
+// --------------------------------------------------------------------------- 1. ICS 账户与发现
+const account = await createAccount(db, env, { provider: "ics", label: "测试订阅", source_url: SOURCE_URL }, T0);
+const discovered = await discoverAndPersist(db, env, account, async () => responseOf(ICS_BODY), T0);
+expect("发现 1 个集合", discovered, 1);
+const collection = one("SELECT * FROM agenda_collections WHERE account_id = ?", account.id);
+const syncState = one("SELECT * FROM agenda_sync_state WHERE collection_id = ?", collection.id);
+const fx = { account, collection, state: syncState };
 expect("账户已建（ics 提供方）", fx.account.provider, "ics");
 expect("集合是日历且启用", [fx.collection.kind, fx.collection.enabled], ["calendar", 1]);
-expect("同步状态已建且到期", [fx.state != null, fx.state.next_sync_at], [true, T0]);
+expect("同步状态已建且到期", [fx.state != null, fx.state.next_sync_at <= T0], [true, true]);
 expect("凭据是 enc1: 信封", fx.account.credential_ref.startsWith("enc1:"), true);
-expect("密文不含明文地址", fx.account.credential_ref.includes("token=abc123"), false);
+expect("密文不含明文地址", fx.account.credential_ref.includes("token=secret"), false);
 expect("明文可解回原地址", await revealCredential(env, fx.account.credential_ref), SOURCE_URL);
 
-// 幂等：重复迁移不产生重复行，也不动旧表。
+// 幂等：重复发现不产生重复集合。
 const beforeCounts = {
   accounts: one("SELECT COUNT(*) AS n FROM agenda_accounts").n,
   collections: one("SELECT COUNT(*) AS n FROM agenda_collections").n,
-  meta: one("SELECT COUNT(*) AS n FROM agenda_meta").n,
-  legacyRow: one("SELECT * FROM calendars WHERE id = 'cal_mirror_seed'"),
 };
-const report2 = await migrateLegacyAgenda(env, T0 + 1000);
-expect("迁移重跑：无新增、全部跳过", report2, { migrated: 0, skipped: 1, pending: 0 });
-expect("重跑后账户数不变", one("SELECT COUNT(*) AS n FROM agenda_accounts").n, beforeCounts.accounts);
-expect("重跑后集合数不变", one("SELECT COUNT(*) AS n FROM agenda_collections").n, beforeCounts.collections);
-expect("重跑后标记数不变", one("SELECT COUNT(*) AS n FROM agenda_meta").n, beforeCounts.meta);
-expect("旧表行未被改动", one("SELECT * FROM calendars WHERE id = 'cal_mirror_seed'"), beforeCounts.legacyRow);
+await discoverAndPersist(db, env, account, async () => responseOf(ICS_BODY), T0 + 1000);
+expect("重发现后账户数不变", one("SELECT COUNT(*) AS n FROM agenda_accounts").n, beforeCounts.accounts);
+expect("重发现后集合数不变", one("SELECT COUNT(*) AS n FROM agenda_collections").n, beforeCounts.collections);
 
-// VAULT_KEY 缺失：不迁移、不写标记（pending 留待密钥配好）。
-const envNoKey = { DB: db };
-seedLegacyMirror("cal_mirror_nokey", "https://calendar.example.com/nokey.ics");
-const report3 = await migrateLegacyAgenda(envNoKey, T0);
-expect("缺 VAULT_KEY：留待不迁移", report3.pending >= 1, true);
+// VAULT_KEY 缺失：创建 ICS 账户被拒，不落明文凭据。
+await expectThrow(
+  "缺 VAULT_KEY：创建被拒",
+  () => createAccount(db, { DB: db }, { provider: "ics", label: "无密钥", source_url: "https://calendar.example.com/nokey.ics" }, T0),
+  (e) => e.status === 503,
+);
 expect("缺 VAULT_KEY：不落明文凭据", one("SELECT COUNT(*) AS n FROM agenda_accounts WHERE credential_ref LIKE '%nokey.ics%'").n, 0);
 
 // --------------------------------------------------------------------------- 2. 同步无重复

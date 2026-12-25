@@ -110,8 +110,7 @@ function agentRow(i, overrides) {
       skills: { read: true, write: false },
       memory: { read: true, write: true },
       soul: { read: true, write: false },
-      tasks: { read: true, write: true },
-      calendar: { read: true, write: false },
+      agenda: { read: true, write: false },
       vault: { read: false, write: false },
       machines: { read: true, write: false },
       advanced: {},
@@ -182,7 +181,7 @@ const SEED = {
     const rows = Array.from({ length: 26 }, (_, i) => ({
       at: NOW - i * 27 * MIN,
       module: ["mcp", "calendar", "tasks", "memory", "soul", "machines"][i % 6],
-      module_label: ["MCP 与 Skills", "日历", "任务", "记忆", "Soul", "云计算资源"][i % 6],
+      module_label: ["MCP 与 Skills", "日历（旧）", "任务（旧）", "记忆", "Soul", "云计算资源"][i % 6],
       actor: ["编排 Agent", "研究 Agent", "值守 Agent", LONG_NOSPACE][i % 4],
       text:
         i % 2 === 0
@@ -195,7 +194,7 @@ const SEED = {
     const limit = Number(url.searchParams.get("limit") || 50);
     const rows = Array.from({ length: 24 }, (_, i) => ({
       at: NOW - i * 51 * MIN,
-      board: ["agents", "mcp-skills", "machines", "memory-soul", "tasks-calendar", "vault", "settings", "groups"][i % 8],
+      board: ["agents", "mcp-skills", "machines", "memory-soul", "agenda", "vault", "settings", "groups"][i % 8],
       module: ["Agents", "MCP 与 Skills", "云计算资源", "记忆与 Soul", "日程与待办", "保险库", "设置", "分组"][i % 8],
       action: ["创建", "更新", "删除", "轮换", "导出"][i % 5],
       text:
@@ -242,65 +241,6 @@ const SEED = {
     const list = scope === "mcp" ? map.mcp : scope === "machines" ? map.machines : base;
     return { ok: true, groups: list.map((g) => ({ ...g, member_count: scope === "mcp" ? 4 : 3 })) };
   },
-  // 任务 / 日历（tasks-calendar.html）：时间戳一律用 iso() 出 ISO 字符串——
-  // 直接给毫秒数会让日历页抛 Invalid time value，面板空着“通过”断言。
-  "/api/tasks": () => ({
-    ok: true,
-    tasks: Array.from({ length: 9 }, (_, i) => ({
-      id: "task_" + i,
-      title: i % 3 === 0 ? LONG_ZH : i % 3 === 1 ? LONG_NOSPACE + "-" + i : "第 " + i + " 项例行巡检 · 跨区域同步与回滚演练",
-      from: i % 2 ? "编排 Agent · 北美西部集群 · 第 " + i + " 号副本" : "royechuyi@gmail.com",
-      assignee: i % 2 ? "备份 Agent" : "编排 Agent · 东南亚集群",
-      note: LONG_ZH,
-      status: ["queued", "running", "done", "failed"][i % 4],
-      created_at: iso(NOW - i * 3 * HOUR),
-      updated_at: iso(NOW - i * 41 * MIN),
-    })),
-  }),
-  "/api/calendar/calendars": () => ({
-    ok: true,
-    calendars: Array.from({ length: 6 }, (_, i) => ({
-      id: "cal_" + i,
-      name: i % 2 ? "个人日历" : "工作 · " + LONG_NOSPACE + "-" + i,
-      kind: i % 3 === 0 ? "mirror" : "native",
-      color: ["#CC785C", "#5E7F3B", "#A8731B", "#4F6D8A", "#7A5C8A", "#625E53"][i],
-      timezone: "Asia/Shanghai",
-      is_default: i === 0,
-      source_host: i % 3 === 0 ? LONG_DOMAIN : undefined,
-      sync_status: i % 3 === 0 ? "error" : undefined,
-      sync_fail_count: i % 3 === 0 ? 3 : undefined,
-      sync_error: i % 3 === 0 ? "订阅地址返回 409 Conflict，" + LONG_ZH : undefined,
-      sync_paused: i % 3 === 0,
-      last_sync_at: iso(NOW - i * 5 * HOUR),
-    })),
-  }),
-  "/api/calendar/events": () => ({
-    ok: true,
-    instances: Array.from({ length: 26 }, (_, i) => ({
-      event_id: "evt_" + i,
-      master_id: "evt_" + i,
-      calendar_id: "cal_" + (i % 6),
-      title: i % 4 === 0 ? LONG_ZH.slice(0, 26) : i % 4 === 1 ? LONG_NOSPACE + "-" + i : "周会 · 第 " + i + " 期",
-      start: iso(NOW + (i % 20) * 4 * HOUR),
-      end: iso(NOW + (i % 20) * 4 * HOUR + HOUR),
-      all_day: i % 7 === 0,
-      recurring: i % 5 === 0,
-      status: "confirmed",
-      source: i % 3 === 0 ? "mirror" : "native",
-      location: i % 2 ? LONG_DOMAIN : "线上会议",
-      tzid: "Asia/Shanghai",
-    })),
-  }),
-  "/api/calendar/feeds": () => ({
-    ok: true,
-    feeds: Array.from({ length: 3 }, (_, i) => ({
-      id: "feed_" + i,
-      name: "订阅 · " + LONG_NOSPACE + "-" + i,
-      calendar_id: i === 0 ? null : "cal_" + i,
-      token: LONG_TOKEN.slice(0, 24) + i,
-      last_used_at: iso(NOW - i * 2 * HOUR),
-    })),
-  }),
   "/api/extras/apps": () => ({
     ok: true,
     apps: Array.from({ length: 4 }, (_, i) => ({
@@ -704,15 +644,6 @@ const SEED = {
     ],
     jobs: Array.from({ length: 3 }, (_, i) => ({ id: "job_" + i, updated_at: NOW - i * HOUR, status: "queued", attempts: i + 1 })),
   }),
-  "/api/agenda/legacy": () => ({ ok: true, legacy: { calendars: 3, events: 128, tasks: 46 } }),
-  "/api/agenda/legacy/events": () => ({
-    ok: true,
-    events: Array.from({ length: 6 }, (_, i) => ({ id: "old_evt_" + i, title: "旧日程 " + (i + 1) + " · " + LONG_ZH.slice(0, 16), start: NOW - i * DAY })),
-  }),
-  "/api/agenda/legacy/tasks": () => ({
-    ok: true,
-    tasks: Array.from({ length: 6 }, (_, i) => ({ id: "old_task_" + i, title: "旧任务 " + (i + 1) + " · " + LONG_ZH.slice(0, 16), status: i % 2 ? "done" : "open" })),
-  }),
   "/api/agenda/channels": () => ({ ok: true, channels: [{ id: "chan_0", kind: "webhook", label: "企业微信机器人", enabled: 1 }] }),
   "/api/vault/entries": () => ({
     ok: true,
@@ -832,7 +763,7 @@ const SEED = {
   }),
   "/api/settings": () => ({
     ok: true,
-    settings: { cron_interval_hours: 6, sidebar_pin_limit: 8, tokens_ci_user: "chuyiyue", cron_task_hours: { snapshots: -1, mirrors: 12, agenda: 1, connections: -1, backup: 24, memory: 0 } },
+    settings: { cron_interval_hours: 6, sidebar_pin_limit: 8, tokens_ci_user: "chuyiyue", cron_task_hours: { snapshots: -1, agenda: 1, connections: -1, backup: 24, memory: 0 } },
   }),
   "/api/backup": () => ({
     ok: true,
@@ -847,7 +778,6 @@ const SEED = {
     },
   }),
   "/api/v1/auth/config": () => ({ ok: true, github_enabled: true }),
-  "/api/agenda/p0d/flag": () => ({ ok: true, enabled: true }),
 };
 
 // 所有未列出的 GET 回一个可用的空壳；写请求回 ok，方便走查时点按钮。
@@ -953,7 +883,7 @@ function startServer(port) {
           code_challenge_method: "S256",
         },
         appName: "Claude Desktop",
-        domains: ["mcp", "skills", "api", "memory", "soul", "tasks", "calendar", "vault", "machines"].map((key) => ({ key })),
+        domains: ["mcp", "skills", "api", "memory", "soul", "agenda", "vault", "machines"].map((key) => ({ key })),
         advanced: ["agents_other", "soul_other", "totp"].map((key) => ({ key })),
       };
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
@@ -1011,7 +941,6 @@ const PAGES = [
   { name: "agenda-calendar", path: "/agenda.html#calendar" },
   { name: "agenda-todos", path: "/agenda.html#todos" },
   { name: "agenda-sources", path: "/agenda.html#sources" },
-  { name: "agenda-history", path: "/agenda.html#history" },
   { name: "vault", path: "/vault.html" },
   { name: "vault-totp", path: "/vault.html#totp" },
   { name: "gateway", path: "/gateway.html" },
@@ -1019,9 +948,6 @@ const PAGES = [
   { name: "settings-features", path: "/settings.html?scope=system#features-panel" },
   { name: "settings-connections", path: "/settings?scope=system#connections-tokens" },
   { name: "gateway-channels", path: "/gateway.html#channels" },
-  { name: "tasks-calendar", path: "/tasks-calendar.html" },
-  { name: "tasks-tab", path: "/tasks-calendar.html#tasks" },
-  { name: "calendar-tab", path: "/tasks-calendar.html#calendar" },
   { name: "login", path: "/login.html" },
   { name: "notfound", path: "/this-page-does-not-exist" },
   { name: "oauth", path: "/oauth/authorize?client_id=omc_demo" },

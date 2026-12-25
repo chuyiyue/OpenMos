@@ -586,8 +586,6 @@
     ["api", "API"],
     ["memory", "记忆"],
     ["soul", "Soul"],
-    ["tasks", "任务"],
-    ["calendar", "日历"],
     ["external", "外部执行", "按连接和操作授权的外部工具"],
     ["agenda", "日程聚合"],
     ["vault", "保险库"],

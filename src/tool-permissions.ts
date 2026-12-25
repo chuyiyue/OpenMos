@@ -44,11 +44,6 @@ export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
   soul_list: { domain: "soul", op: "read" },
   soul_get: { domain: "soul", op: "read" },
   logs_list: { agentOnly: true },
-  tasks_list: { domain: "tasks", op: "read" },
-  calendar_list_calendars: { domain: "calendar", op: "read" },
-  calendar_list_events: { domain: "calendar", op: "read" },
-  calendar_get_event: { domain: "calendar", op: "read" },
-  calendar_search: { domain: "calendar", op: "read" },
   machines_list: { domain: "machines", op: "read" },
   machines_get: { domain: "machines", op: "read" },
   // 机器明文凭据并入 machines 域：只需读权限 + handler 内的审计，无高级门。
@@ -72,7 +67,6 @@ export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
   // 验证码是纯高级域工具：只认 totp.read，不挂 vault 域（见文件头）。
   vault_2fa_list: { advanced: { key: "totp", op: "read" } },
   vault_2fa_get_code: { advanced: { key: "totp", op: "read" } },
-  tasks_get: { domain: "tasks", op: "read" },
   // ---- agenda（P0-C 只读聚合）----
   // agenda.read 域门 + handler 内的 agenda_meta 数据源级访问限制
   //（mcp_agent_sources，缺省不限制）；查询层服务端过滤，未授权集合不泄露。
@@ -135,7 +129,7 @@ const ADVANCED_LABEL: Record<AdvancedPermission, string> = {
   agenda_reminders: "读取日程提醒",
 };
 
-const BASIC_READ_DOMAINS = new Set(["mcp", "skills", "api", "memory", "soul", "tasks", "calendar", "agenda"]);
+const BASIC_READ_DOMAINS = new Set(["mcp", "skills", "api", "memory", "soul", "agenda"]);
 
 function hasToolDomainGrant(name: string, permission: ToolPermission, perms: AgentPermissions, oauth: boolean): boolean {
   const { domain, op = "read" } = permission;

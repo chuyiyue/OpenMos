@@ -93,7 +93,7 @@ const appGrants = parsePermissions({
 });
 expect("应用权限: memory 读写原样", [appGrants.memory.read, appGrants.memory.write], [true, true]);
 expect("应用权限: soul 只读原样", [appGrants.soul.read, appGrants.soul.write], [true, false]);
-expect("应用权限: 未勾的域全关", [appGrants.tasks.read, appGrants.tasks.write], [false, false]);
+expect("应用权限: 未勾的域全关", [appGrants.agenda.read, appGrants.agenda.write], [false, false]);
 expect(
   "应用权限: 已移除的 proxy 域被忽略",
   serializePermissions(parsePermissions({ proxy: { read: true, write: false } })),
@@ -110,8 +110,8 @@ expect(
 expectTrue("应用权限: memory_upsert 可见", toolVisibleToAgent("memory_upsert", appGrants, true));
 expect("应用权限: memory_upsert 调用放行", toolAccessError("memory_upsert", appGrants, "E2E App", {}, "", true), null);
 expectTrue("应用权限: memory_search 可见", toolVisibleToAgent("memory_search", appGrants, true));
-expect("应用权限: 未授权域工具不可见", toolVisibleToAgent("tasks_list", appGrants, true), false);
-expectTrue("应用权限: 未授权域调用被拒", toolAccessError("tasks_list", appGrants, "E2E App", {}, "", true) !== null);
+expect("应用权限: 未授权域工具不可见", toolVisibleToAgent("agenda_list", appGrants, true), false);
+expectTrue("应用权限: 未授权域调用被拒", toolAccessError("agenda_list", appGrants, "E2E App", {}, "", true) !== null);
 // 高级权限门：vault_2fa_list 只认 操作2FA 读（纯高级域），vault 域不附带。
 const vaultOnly = parsePermissions({ vault: { read: true, write: false } });
 expectTrue("应用权限: 只有 vault 读时取码工具被拒", toolAccessError("vault_2fa_list", vaultOnly, "E2E App", {}, "", true) !== null);
@@ -319,7 +319,7 @@ try {
   expectTrue("e2e: 应用权限原样: memory_upsert 可见", toolNames.includes("memory_upsert"));
   expectTrue("e2e: 应用权限原样: memory_search 可见", toolNames.includes("memory_search"));
   expectTrue("e2e: 应用权限原样: soul_get 可见", toolNames.includes("soul_get"));
-  expect("e2e: 未授权域不可见", toolNames.includes("tasks_list"), false);
+  expect("e2e: 未授权域不可见", toolNames.includes("agenda_list"), false);
   const writeCall = await mcpCall(access1, "tools/call", { name: "memory_upsert", arguments: { title: "e2e app note" } });
   expectTrue("e2e: 写调用不被权限拒绝", writeCall.data.error?.code !== -32003);
 
@@ -361,7 +361,7 @@ try {
   expect("e2e: 复用后整族撤销", familyDead.status, 401);
 
   // -- 应用 2：独立存在；删除即令牌全灭 --
-  const grant2 = await authorize({ ...base, app_name: "E2E App 2", grants: { tasks: { read: true, write: false } } });
+  const grant2 = await authorize({ ...base, app_name: "E2E App 2", grants: { agenda: { read: true, write: false } } });
   const code2 = new URL(grant2.data.redirect).searchParams.get("code");
   const tokens2 = await req(
     "/oauth/token",

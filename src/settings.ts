@@ -31,7 +31,6 @@ export const TOKENS_CI_USER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 // 每项可单独设 -1 跟随全局，或 0 关闭该项，或具体小时数。
 export const CRON_TASKS = [
   { key: "snapshots", label: "MCP 快照刷新" },
-  { key: "mirrors", label: "旧日历镜像同步" },
   { key: "agenda", label: "日程聚合与提醒" },
   { key: "connections", label: "连接同步与保活" },
   { key: "backup", label: "自动备份" },

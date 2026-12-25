@@ -52,8 +52,9 @@ export interface RecordModule {
 
 export const RECORD_MODULES: RecordModule[] = [
   { key: "mcp", label: "MCP 与 Skills" },
-  { key: "calendar", label: "日历" },
-  { key: "tasks", label: "任务" },
+  // 旧「任务与日历」已下线；这两项只读历史审计表，保留供查旧记录。
+  { key: "calendar", label: "日历（旧）" },
+  { key: "tasks", label: "任务（旧）" },
   { key: "memory", label: "记忆" },
   { key: "soul", label: "Soul" },
   { key: "machines", label: "云计算资源" },

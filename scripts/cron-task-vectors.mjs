@@ -44,9 +44,9 @@ eq("首次到期", await settings.cronTaskDue(fakeDb({}), "snapshots", now), tru
 {
   const meta = { cron_interval_hours: "6" };
   const db = fakeDb(meta);
-  await settings.recordCronTaskRun(db, "mirrors", now);
-  eq("打戳后未到期", await settings.cronTaskDue(db, "mirrors", now + H), false);
-  eq("打戳 6 小时后再到期", await settings.cronTaskDue(db, "mirrors", now + 6 * H), true);
+  await settings.recordCronTaskRun(db, "agenda", now);
+  eq("打戳后未到期", await settings.cronTaskDue(db, "agenda", now + H), false);
+  eq("打戳 6 小时后再到期", await settings.cronTaskDue(db, "agenda", now + 6 * H), true);
 }
 // 有效间隔：备份跟随/单项/总开关
 eq("备份有效间隔跟随", await settings.getEffectiveCronTaskHours(fakeDb({ cron_interval_hours: "12" }), "backup"), 12);

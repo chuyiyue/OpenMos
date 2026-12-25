@@ -56,10 +56,17 @@ input:focus, textarea:focus, select:focus {
 
 /* Segmented track (parity with SMSinBox 的 .segmented): one option pressed
    at a time. Segments size to their labels and never wrap their own text;
-   the track itself wraps on narrow phones instead of overflowing. */
+   the track itself wraps on narrow phones instead of overflowing. Width is
+   fit-content so a flex-column parent cannot stretch it into empty space
+   (align-self guards the same stretch); max-width caps it at the container
+   and segments wrap instead of overflowing on narrow screens.
+   .misub-segmented keeps its mobile full-width equal-split exception. */
 .segmented {
   display: inline-flex;
   flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  align-self: flex-start;
   gap: 3px;
   padding: 3px;
   background: var(--bg-sunken);
