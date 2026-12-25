@@ -1458,3 +1458,12 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .cron-task-rows { display: grid; gap: 8px; }
 .cron-task-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .cron-task-row select { flex: none; }
+
+/* 侧边栏小部件编辑器：两页各 2x2 槽位，与侧栏实际布局同形 */
+.widget-editor-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  max-width: 520px;
+}
+.widget-slot { display: grid; gap: 4px; }

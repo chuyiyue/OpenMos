@@ -128,9 +128,69 @@
     row.append(brand, button);
   }
 
+  // 侧边栏两页：标题下方固定尺寸小部件区（2x2，最多两页），其下是
+  // 总览 / Agents 分段切换（与侧栏其他板块等宽、居中），再下是两页
+  // 内容：第一页现有导航 + 底部 Agents 列表，第二页全部 Agents。
+  // 结构在这里同步注入，首帧就是最终几何；数据由 shell.js 填充。
+  function injectSidebarPages() {
+    var sidebar = document.querySelector(".sidebar");
+    if (!sidebar || sidebar.querySelector(".sidebar-switch")) return;
+    var nav = sidebar.querySelector(".sidebar-nav");
+    var devices = sidebar.querySelector(".sidebar-devices");
+    var footer = sidebar.querySelector(".sidebar-footer");
+    if (!nav || !footer) return;
+    var onAgents = canonicalPath(location.pathname) === "/agents";
+    document.documentElement.setAttribute("data-sidebar-page", onAgents ? "agents" : "overview");
+
+    var widgets = document.createElement("div");
+    widgets.className = "sidebar-widgets";
+    widgets.setAttribute("aria-label", "小部件");
+    widgets.innerHTML =
+      '<div class="widget-track"><div class="widget-page">' +
+      '<div class="widget-tile is-empty"></div><div class="widget-tile is-empty"></div>' +
+      '<div class="widget-tile is-empty"></div><div class="widget-tile is-empty"></div>' +
+      '</div></div><div class="widget-dots" hidden></div>';
+
+    var switcher = document.createElement("div");
+    switcher.className = "segmented sidebar-switch";
+    switcher.setAttribute("role", "tablist");
+    switcher.setAttribute("aria-label", "侧边栏页面");
+    [["overview", "总览"], ["agents", "Agents"]].forEach(function (entry) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "segment";
+      btn.textContent = entry[1];
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("data-sidebar-page-btn", entry[0]);
+      btn.setAttribute("aria-pressed", (entry[0] === "agents") === onAgents ? "true" : "false");
+      btn.setAttribute("aria-selected", (entry[0] === "agents") === onAgents ? "true" : "false");
+      switcher.append(btn);
+    });
+
+    var pages = document.createElement("div");
+    pages.className = "sidebar-pages";
+    var pageOverview = document.createElement("div");
+    pageOverview.className = "sidebar-page";
+    pageOverview.setAttribute("data-sidebar-page-panel", "overview");
+    var pageAgents = document.createElement("div");
+    pageAgents.className = "sidebar-page";
+    pageAgents.setAttribute("data-sidebar-page-panel", "agents");
+    pageAgents.innerHTML =
+      '<div class="sidebar-label-row"><p class="sidebar-label">全部 Agents</p></div>' +
+      '<div id="sidebar-all-agents" class="device-list"></div>';
+
+    sidebar.insertBefore(widgets, nav);
+    sidebar.insertBefore(switcher, nav);
+    sidebar.insertBefore(pages, footer);
+    pageOverview.append(nav);
+    if (devices) pageOverview.append(devices);
+    pages.append(pageOverview, pageAgents);
+  }
+
   renderNav();
   markAccount();
   injectCollapseButton();
+  injectSidebarPages();
   applySidebarState(readCollapsed(), false);
 
 })();

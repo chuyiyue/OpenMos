@@ -24,6 +24,7 @@
     repoCutover: {},
     repoSecret: "",
     repoAppId: "",
+    repoClientId: "",
     repoAppSlug: "",
     repoAppEdit: false,
     accountStatus: "",
@@ -64,6 +65,8 @@
     authConnError: "",
     cronTaskHours: {},
     savedCronTaskHours: {},
+    sidebarWidgets: { pages: [[null, null, null, null], [null, null, null, null]] },
+    savedSidebarWidgets: { pages: [[null, null, null, null], [null, null, null, null]] },
     featuresError: "",
     backup: null,
     backupError: "",
@@ -302,7 +305,14 @@
   }
 
   function githubPanel() {
-    if (!state.github || state.github.configured !== true) return "";
+    if (!state.github) return "";
+    if (state.github.configured !== true) {
+      return (
+        '<div class="stack" id="github-panel"><h3>GitHub 登录</h3>' +
+        '<p class="subtle">和仓库存储共用同一个 GitHub App，在仓库存储里填上 App 的 Client ID 与 Client secret 即可启用</p>' +
+        '<div class="row-actions"><a class="button secondary" href="/settings/system/storage">去仓库存储配置</a></div></div>'
+      );
+    }
     var gh = state.github;
     var body = "";
     if (gh.bound) {
@@ -684,8 +694,21 @@
     return body;
   }
 
+  function normalizeWidgetPages(widgets) {
+    var pages = widgets && Array.isArray(widgets.pages) ? widgets.pages : [];
+    var out = [];
+    for (var p = 0; p < 2; p++) {
+      var row = Array.isArray(pages[p]) ? pages[p] : [];
+      var page = [];
+      for (var i = 0; i < 4; i++) page.push(typeof row[i] === "string" ? row[i] : null);
+      out.push(page);
+    }
+    return { pages: out };
+  }
+
   function featureDirty() {
     if (state.featuresPending) return false;
+    if (JSON.stringify(state.sidebarWidgets) !== JSON.stringify(state.savedSidebarWidgets)) return true;
     // 按文本比对：非法或空值也算「有改动」，这样保存按钮可点、提交时给出校验提示
     var raw = String(state.pinLimitInput).trim();
     if (state.cronInterval !== state.savedCronInterval || raw !== String(state.savedPinLimit)) return true;
@@ -753,6 +776,7 @@
           }).join("") + "</select></div>";
       }).join("") +
       "</div></div>" +
+      widgetsEditor() +
       fieldError("features-error", state.featuresError, "callout danger") +
       '<div class="row-actions"><button type="submit"' +
       (!dirty || state.busy ? " disabled" : "") +
@@ -761,6 +785,34 @@
       ">有改动尚未保存</span></div>" +
       "</form>";
     return body;
+  }
+
+  // 侧边栏小部件：最多两页、每页 2x2，位置即顺序；空位选「无」。
+  function widgetsEditor() {
+    var catalog = window.OPENMOS_WIDGETS || [];
+    var pages = state.sidebarWidgets.pages;
+    function slotSelect(pageIndex, slotIndex) {
+      var current = pages[pageIndex][slotIndex] || "";
+      var options = '<option value=""' + (current === "" ? " selected" : "") + ">无</option>" +
+        catalog.map(function (w) {
+          return '<option value="' + w.id + '"' + (current === w.id ? " selected" : "") + ">" +
+            C.escapeHtml(w.label) + "</option>";
+        }).join("");
+      return '<label class="widget-slot">位置 ' + (slotIndex + 1) +
+        '<select data-widget-slot="' + pageIndex + "-" + slotIndex + '" aria-label="第 ' +
+        (pageIndex + 1) + " 页位置 " + (slotIndex + 1) + ' 的小部件">' + options + "</select></label>";
+    }
+    return (
+      '<div class="stack feature-item"><h3>侧边栏小部件</h3>' +
+      '<p class="subtle">标题下方固定 2×2 区域，最多两页，悬停底部指示器换页；同一小部件只能出现一次</p>' +
+      [0, 1].map(function (pageIndex) {
+        return '<div class="stack"><h4>第 ' + (pageIndex + 1) + ' 页</h4>' +
+          '<div class="widget-editor-grid">' +
+          [0, 1, 2, 3].map(function (slotIndex) { return slotSelect(pageIndex, slotIndex); }).join("") +
+          "</div></div>";
+      }).join("") +
+      "</div>"
+    );
   }
 
   function setCronInterval(control) {
@@ -786,12 +838,27 @@
       render();
       return;
     }
+    var seenWidgets = {};
+    var duplicateWidget = false;
+    state.sidebarWidgets.pages.forEach(function (page) {
+      page.forEach(function (id) {
+        if (!id) return;
+        if (seenWidgets[id]) duplicateWidget = true;
+        seenWidgets[id] = true;
+      });
+    });
+    if (duplicateWidget) {
+      state.featuresError = "同一小部件只能出现一次，请调整后再保存";
+      render();
+      return;
+    }
     state.busy = true;
     render();
     C.api("PATCH", "/api/settings", {
       sidebar_pin_limit: limit,
       cron_interval_hours: state.cronInterval,
       cron_task_hours: state.cronTaskHours,
+      sidebar_widgets: state.sidebarWidgets,
     }).then(function (result) {
       state.busy = false;
       if (loggedOut(result)) return;
@@ -807,6 +874,10 @@
       if (saved.cron_task_hours) {
         state.savedCronTaskHours = Object.assign({}, saved.cron_task_hours);
         state.cronTaskHours = Object.assign({}, saved.cron_task_hours);
+      }
+      if (saved.sidebar_widgets) {
+        state.savedSidebarWidgets = normalizeWidgetPages(saved.sidebar_widgets);
+        state.sidebarWidgets = normalizeWidgetPages(saved.sidebar_widgets);
       }
       state.featuresError = "";
       render();
@@ -1415,6 +1486,9 @@
     return '<form class="stack" id="repo-app-form">' +
       '<label>App ID<input name="app_id" autocomplete="off" inputmode="numeric" value="' + C.escapeHtml(state.repoAppId) + '"' + (reconfigure ? '' : ' required') + '></label>' +
       '<label>App slug<input name="app_slug" autocomplete="off" value="' + C.escapeHtml(state.repoAppSlug) + '"></label>' +
+      '<label>Client ID<input name="client_id" autocomplete="off" value="' + C.escapeHtml(state.repoClientId) + '" placeholder="Iv23…"></label>' +
+      '<label>Client secret<input name="client_secret" type="password" autocomplete="off" placeholder="' + (reconfigure ? '留空表示不修改' : '在 App 设置里生成') + '"></label>' +
+      '<p class="subtle field-hint">同一个 App 同时用于 GitHub 登录：Client ID 与 Client secret 在 App 设置页生成，回调 URL 填 ' + C.escapeHtml(location.origin + "/api/v1/auth/github/callback") + '（两个域名各填一条）</p>' +
       '<label>私钥<textarea name="private_key" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="' + (reconfigure ? '留空表示不修改私钥' : '-----BEGIN RSA PRIVATE KEY-----') + '"' + (reconfigure ? '' : ' required') + '></textarea></label>' +
       '<p class="subtle field-hint">' + (reconfigure
         ? '留空表示不改私钥；粘贴新私钥会替换已保存的那份；解析包生成的 PKCS#1 与 PKCS#8 私钥都能直接用'
@@ -1446,6 +1520,8 @@
       var appFacts = [];
       if (s.app_id) appFacts.push(["App ID", C.escapeHtml(String(s.app_id))]);
       if (s.app_slug) appFacts.push(["App slug", C.escapeHtml(String(s.app_slug))]);
+      if (s.client_id) appFacts.push(["Client ID", C.escapeHtml(String(s.client_id))]);
+      appFacts.push(["GitHub 登录", s.github_login_configured ? "已配置" : "未配置"]);
       if (appFacts.length) html += C.facts(appFacts);
       if (state.repoAppEdit) html += repoAppForm(true);
       else html += '<div class="row-actions">' + button("重新配置", "repo-app-edit", "secondary", state.repoBusy) + '</div>';
@@ -1496,6 +1572,7 @@
     var s = state.repoStatus || {};
     state.repoAppId = s.app_id == null ? "" : String(s.app_id);
     state.repoAppSlug = s.app_slug == null ? "" : String(s.app_slug);
+    state.repoClientId = s.client_id == null ? "" : String(s.client_id);
     state.repoAppEdit = true;
     state.focus = '#repo-app-form [name="private_key"]';
     render();
@@ -1504,6 +1581,7 @@
     state.repoAppEdit = false;
     state.repoAppId = "";
     state.repoAppSlug = "";
+    state.repoClientId = "";
     state.focus = '[data-action="repo-app-edit"]';
     render();
   }
@@ -1513,17 +1591,21 @@
     // 私钥不回显，留空就是沿用已保存的那份；只有填了内容才随请求一起发出去。
     var privateKey = form.elements.private_key.value;
     if (!/^\d+$/.test(appId)) { toast("请填写 GitHub App 的数字 App ID"); return; }
-    state.repoAppId = appId; state.repoAppSlug = slug;
-    var payload = { app_id: Number(appId), app_slug: slug };
+    var clientId = form.elements.client_id.value.trim();
+    var clientSecret = form.elements.client_secret.value.trim();
+    state.repoAppId = appId; state.repoAppSlug = slug; state.repoClientId = clientId;
+    var payload = { app_id: Number(appId), app_slug: slug, client_id: clientId };
     if (privateKey.trim()) payload.private_key = privateKey;
-    form.elements.private_key.value = ""; state.repoBusy = true; render();
+    if (clientSecret) payload.client_secret = clientSecret;
+    form.elements.private_key.value = ""; form.elements.client_secret.value = "";
+    state.repoBusy = true; render();
     C.api("PUT", "/api/repo-storage/app", payload).then(function (result) {
-      state.repoBusy = false; payload.private_key = "";
+      state.repoBusy = false; payload.private_key = ""; payload.client_secret = "";
       if (result.status >= 400) { toast(repoErrorText(result, "保存应用失败")); render(); return; }
       state.repoAppEdit = false;
       toast(result.data && result.data.private_key_kept ? "应用已保存，私钥未改动" : "应用已保存");
       loadRepoStatus(true).then(render).catch(function () {});
-    }).catch(function () { state.repoBusy = false; payload.private_key = ""; toast("网络异常，请重试"); render(); });
+    }).catch(function () { state.repoBusy = false; payload.private_key = ""; payload.client_secret = ""; toast("网络异常，请重试"); render(); });
   }
 
   function resetBackupTest(id) {
@@ -2038,6 +2120,13 @@
       var taskSelect = event.target.closest ? event.target.closest("[data-cron-task]") : null;
       if (taskSelect) {
         state.cronTaskHours[taskSelect.getAttribute("data-cron-task")] = Number(taskSelect.value);
+        paintFeatureState();
+      }
+      var widgetSelect = event.target.closest ? event.target.closest("[data-widget-slot]") : null;
+      if (widgetSelect) {
+        var parts = widgetSelect.getAttribute("data-widget-slot").split("-");
+        state.sidebarWidgets.pages[Number(parts[0])][Number(parts[1])] = widgetSelect.value || null;
+        state.featuresError = "";
         paintFeatureState();
       }
     });
@@ -2854,6 +2943,10 @@
         if (savedSettings.tokens_ci_user) {
           state.savedTokensCiUser = String(savedSettings.tokens_ci_user);
           state.tokensCiUserInput = state.savedTokensCiUser;
+        }
+        if (savedSettings.sidebar_widgets) {
+          state.savedSidebarWidgets = normalizeWidgetPages(savedSettings.sidebar_widgets);
+          state.sidebarWidgets = normalizeWidgetPages(savedSettings.sidebar_widgets);
         }
         if (savedSettings.cron_task_hours) {
           state.savedCronTaskHours = Object.assign({}, savedSettings.cron_task_hours);

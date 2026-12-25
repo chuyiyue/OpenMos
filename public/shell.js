@@ -163,96 +163,274 @@
     return fullSeenText(time);
   }
 
+  function agentRow(agent) {
+    var pinned = !!(agent.pinned || agent.pinned_at);
+    var meta = window.HiveCommon ? window.HiveCommon.statusMeta(agent.status) : ["idle", agent.status];
+    var item = document.createElement("div");
+    item.className = "device-item";
+    var link = document.createElement("a");
+    link.className = "device-link";
+    link.href = "/agents#" + encodeURIComponent(agent.id);
+    link.title = fullSeenText(agent.last_seen_at);
+    if ((location.hash || "") === "#" + agent.id) link.classList.add("is-active");
+    var dot = document.createElement("span");
+    dot.className = "ui-status-dot";
+    dot.setAttribute("data-status", meta[0]);
+    var name = document.createElement("span");
+    name.className = "device-name";
+    name.textContent = agent.name;
+    var state = document.createElement("span");
+    state.className = "device-state";
+    state.textContent = relativeSeenText(agent.last_seen_at);
+    var avatarNode;
+    if (agent.has_custom_avatar || agent.avatar_url) {
+      avatarNode = document.createElement("img");
+      avatarNode.className = "icon agent-avatar-img";
+      avatarNode.src = agent.has_custom_avatar
+        ? "/api/agents/" + encodeURIComponent(agent.id) + "/avatar"
+        : agent.avatar_url;
+      avatarNode.alt = "";
+      avatarNode.style.borderRadius = "26%";
+      avatarNode.style.objectFit = "cover";
+    } else if (agent.avatar_icon) {
+      avatarNode = svgIcon("avatar-" + agent.avatar_icon);
+    } else {
+      avatarNode = svgIcon("icon-bot");
+    }
+    link.append(dot, avatarNode, name, state);
+    link.addEventListener("click", function (event) {
+      event.preventDefault();
+      var common = window.HiveCommon;
+      if (common && typeof common.openAgentManage === "function") {
+        common.openAgentManage(agent.id, {
+          panel: true,
+          agent: {
+            id: agent.id,
+            name: agent.name,
+            status: agent.status,
+            last_seen_at: agent.last_seen_at,
+            pinned_at: pinned ? agent.pinned_at || agent.last_seen_at || 1 : null,
+            avatar_icon: agent.avatar_icon || null,
+            avatar_url: agent.avatar_url || null,
+            has_custom_avatar: !!agent.has_custom_avatar,
+          },
+          onChanged: function () {
+            loadSidebarAgents();
+            loadAllAgents();
+          },
+        });
+      }
+    });
+    item.append(link);
+    if (pinned) {
+      var unpin = document.createElement("button");
+      unpin.type = "button";
+      unpin.className = "device-unpin";
+      unpin.title = "取消固定";
+      unpin.setAttribute("aria-label", "取消固定 " + agent.name);
+      unpin.append(svgIcon("icon-pin"));
+      unpin.addEventListener("click", function () {
+        unpin.disabled = true;
+        fetch("/api/agents/" + encodeURIComponent(agent.id), {
+          method: "PATCH",
+          headers: { "content-type": "application/json", accept: "application/json" },
+          body: JSON.stringify({ pinned: false }),
+        })
+          .then(function (response) {
+            if (!response.ok) throw new Error("unpin failed");
+            loadSidebarAgents();
+            loadAllAgents();
+          })
+          .catch(function () {
+            unpin.disabled = false;
+          });
+      });
+      item.append(unpin);
+    }
+    return item;
+  }
+
   function renderAgents() {
     var box = document.getElementById("sidebar-agents");
     if (!box) return;
     var section = box.closest(".sidebar-devices");
     if (section) section.hidden = sidebarAgents.length === 0;
     box.replaceChildren();
-    var activeHash = location.hash || "";
     sidebarAgents.forEach(function (agent) {
-      var meta = window.HiveCommon ? window.HiveCommon.statusMeta(agent.status) : ["idle", agent.status];
-      var item = document.createElement("div");
-      item.className = "device-item";
-      var link = document.createElement("a");
-      link.className = "device-link";
-      link.href = "/agents#" + encodeURIComponent(agent.id);
-      link.title = fullSeenText(agent.last_seen_at);
-      if (activeHash === "#" + agent.id) link.classList.add("is-active");
-      var dot = document.createElement("span");
-      dot.className = "ui-status-dot";
-      dot.setAttribute("data-status", meta[0]);
-      var name = document.createElement("span");
-      name.className = "device-name";
-      name.textContent = agent.name;
-      var state = document.createElement("span");
-      state.className = "device-state";
-      state.textContent = relativeSeenText(agent.last_seen_at);
-      var avatarNode;
-      if (agent.has_custom_avatar || agent.avatar_url) {
-        avatarNode = document.createElement("img");
-        avatarNode.className = "icon agent-avatar-img";
-        avatarNode.src = agent.has_custom_avatar
-          ? "/api/agents/" + encodeURIComponent(agent.id) + "/avatar"
-          : agent.avatar_url;
-        avatarNode.alt = "";
-        avatarNode.style.borderRadius = "26%";
-        avatarNode.style.objectFit = "cover";
-      } else if (agent.avatar_icon) {
-        avatarNode = svgIcon("avatar-" + agent.avatar_icon);
-      } else {
-        avatarNode = svgIcon("icon-bot");
-      }
-      link.append(dot, avatarNode, name, state);
-      link.addEventListener("click", function (event) {
-        event.preventDefault();
-        var common = window.HiveCommon;
-        if (common && typeof common.openAgentManage === "function") {
-          common.openAgentManage(agent.id, {
-            panel: true,
-            agent: {
-              id: agent.id,
-              name: agent.name,
-              status: agent.status,
-              last_seen_at: agent.last_seen_at,
-              pinned_at: agent.pinned ? agent.last_seen_at || 1 : null,
-              avatar_icon: agent.avatar_icon || null,
-              avatar_url: agent.avatar_url || null,
-              has_custom_avatar: !!agent.has_custom_avatar,
-            },
-            onChanged: function () {
-              loadSidebarAgents();
-            },
-          });
-        }
-      });
-      item.append(link);
-      if (agent.pinned) {
-        var unpin = document.createElement("button");
-        unpin.type = "button";
-        unpin.className = "device-unpin";
-        unpin.title = "取消固定";
-        unpin.setAttribute("aria-label", "取消固定 " + agent.name);
-        unpin.append(svgIcon("icon-pin"));
-        unpin.addEventListener("click", function () {
-          unpin.disabled = true;
-          fetch("/api/agents/" + encodeURIComponent(agent.id), {
-            method: "PATCH",
-            headers: { "content-type": "application/json", accept: "application/json" },
-            body: JSON.stringify({ pinned: false }),
-          })
-            .then(function (response) {
-              if (!response.ok) throw new Error("unpin failed");
-              loadSidebarAgents();
-            })
-            .catch(function () {
-              unpin.disabled = false;
-            });
-        });
-        item.append(unpin);
-      }
-      box.append(item);
+      box.append(agentRow(agent));
     });
+  }
+
+  // 第二页：全部 Agents，与第一页底部同一套行样式。
+  var allAgents = [];
+  function renderAllAgents() {
+    var box = document.getElementById("sidebar-all-agents");
+    if (!box) return;
+    box.replaceChildren();
+    if (!allAgents.length) {
+      var empty = document.createElement("p");
+      empty.className = "sidebar-empty";
+      empty.textContent = "还没有 Agent";
+      box.append(empty);
+      return;
+    }
+    allAgents.forEach(function (agent) {
+      box.append(agentRow(agent));
+    });
+  }
+
+  function loadAllAgents() {
+    if (!document.getElementById("sidebar-all-agents")) return;
+    fetch("/api/agents", { headers: { accept: "application/json" }, cache: "no-store" })
+      .then(function (response) {
+        return response.ok ? response.json() : null;
+      })
+      .then(function (data) {
+        if (!data || data.ok !== true || !Array.isArray(data.agents)) return;
+        allAgents = data.agents;
+        renderAllAgents();
+      })
+      .catch(function () {});
+  }
+
+  // 总览 / Agents 分段切换：切到 Agents 时主区同步展示 Agents 页，
+  // 切回总览回总览页；已在目标页时只切侧栏页。
+  function bindSidebarSwitch() {
+    var switcher = document.querySelector(".sidebar-switch");
+    if (!switcher || switcher.dataset.bound === "1") return;
+    switcher.dataset.bound = "1";
+    switcher.addEventListener("click", function (event) {
+      var btn = event.target.closest("[data-sidebar-page-btn]");
+      if (!btn) return;
+      var page = btn.getAttribute("data-sidebar-page-btn");
+      var onAgents = canonicalPath(location.pathname) === "/agents";
+      if (page === "agents" && !onAgents) {
+        location.assign("/agents");
+        return;
+      }
+      if (page === "overview" && onAgents) {
+        location.assign("/");
+        return;
+      }
+      document.documentElement.setAttribute("data-sidebar-page", page);
+      switcher.querySelectorAll("[data-sidebar-page-btn]").forEach(function (node) {
+        var on = node.getAttribute("data-sidebar-page-btn") === page;
+        node.setAttribute("aria-pressed", on ? "true" : "false");
+        node.setAttribute("aria-selected", on ? "true" : "false");
+      });
+    });
+  }
+
+  // ---- 侧边栏小部件 ---------------------------------------------------------
+  var widgetPage = 0;
+  var widgetPages = 1;
+  function formatWidgetValue(value) {
+    if (value === null || value === undefined || value === "") return "—";
+    var n = Number(value);
+    if (!Number.isFinite(n)) return String(value);
+    if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
+    if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+    if (Math.abs(n) >= 1e4) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K";
+    return String(Math.round(n));
+  }
+  function showWidgetPage(index) {
+    var host = document.querySelector(".sidebar-widgets");
+    if (!host) return;
+    widgetPage = Math.max(0, Math.min(widgetPages - 1, index));
+    var track = host.querySelector(".widget-track");
+    if (track) track.style.transform = "translateX(-" + widgetPage * 100 + "%)";
+    host.querySelectorAll(".widget-dot").forEach(function (dot, i) {
+      dot.setAttribute("aria-current", i === widgetPage ? "true" : "false");
+    });
+  }
+  function renderWidgets(data) {
+    var host = document.querySelector(".sidebar-widgets");
+    if (!host) return;
+    var catalog = {};
+    (window.OPENMOS_WIDGETS || []).forEach(function (w) { catalog[w.id] = w.label; });
+    var pages = data && data.widgets && Array.isArray(data.widgets.pages) ? data.widgets.pages : [];
+    var values = (data && data.values) || {};
+    if (!pages.length) pages = [[null, null, null, null]];
+    widgetPages = pages.length;
+    var track = host.querySelector(".widget-track");
+    track.replaceChildren();
+    pages.forEach(function (page) {
+      var pageEl = document.createElement("div");
+      pageEl.className = "widget-page";
+      for (var i = 0; i < 4; i++) {
+        var id = page[i] || null;
+        var tile = document.createElement("div");
+        tile.className = "widget-tile" + (id ? "" : " is-empty");
+        if (id) {
+          var label = document.createElement("span");
+          label.className = "widget-label";
+          label.textContent = catalog[id] || id;
+          var value = document.createElement("span");
+          value.className = "widget-value";
+          value.setAttribute("data-widget-value", id);
+          value.textContent = id === "tokens" ? "—" : formatWidgetValue(values[id]);
+          tile.append(label, value);
+        }
+        pageEl.append(tile);
+      }
+      track.append(pageEl);
+    });
+    var dots = host.querySelector(".widget-dots");
+    dots.replaceChildren();
+    dots.hidden = widgetPages < 2;
+    for (var d = 0; d < widgetPages; d++) {
+      var dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "widget-dot";
+      dot.setAttribute("aria-label", "小部件第 " + (d + 1) + " 页");
+      dot.setAttribute("data-widget-dot", String(d));
+      dots.append(dot);
+    }
+    showWidgetPage(Math.min(widgetPage, widgetPages - 1));
+    // Token 用量按需单独取（tokens.ci 外部数据，不进 widgets 接口）
+    var needsTokens = pages.some(function (page) { return page.indexOf("tokens") >= 0; });
+    if (needsTokens) {
+      fetch("/api/vault/gateway-usage?period=all", { headers: { accept: "application/json" }, cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (usage) {
+          var total = usage && usage.data && usage.data.stats ? usage.data.stats.totalTokens : null;
+          host.querySelectorAll('[data-widget-value="tokens"]').forEach(function (node) {
+            node.textContent = formatWidgetValue(total);
+          });
+        })
+        .catch(function () {});
+    }
+  }
+  function loadWidgets() {
+    if (!document.querySelector(".sidebar-widgets")) return;
+    fetch("/api/sidebar/widgets", { headers: { accept: "application/json" }, cache: "no-store" })
+      .then(function (response) {
+        return response.ok ? response.json() : null;
+      })
+      .then(function (data) {
+        if (data && data.ok === true) renderWidgets(data);
+      })
+      .catch(function () {});
+  }
+  function bindWidgets() {
+    var host = document.querySelector(".sidebar-widgets");
+    if (!host || host.dataset.bound === "1") return;
+    host.dataset.bound = "1";
+    host.addEventListener("click", function (event) {
+      var dot = event.target.closest("[data-widget-dot]");
+      if (dot) showWidgetPage(Number(dot.getAttribute("data-widget-dot")) || 0);
+    });
+    var startX = null;
+    host.addEventListener("touchstart", function (event) {
+      startX = event.changedTouches[0].clientX;
+    }, { passive: true });
+    host.addEventListener("touchend", function (event) {
+      if (startX === null) return;
+      var dx = event.changedTouches[0].clientX - startX;
+      startX = null;
+      if (Math.abs(dx) < 36) return;
+      showWidgetPage(widgetPage + (dx < 0 ? 1 : -1));
+    }, { passive: true });
   }
 
   function loadSidebarAgents() {
@@ -840,7 +1018,11 @@
     });
   }
 
-  window.addEventListener("openmos:sidebar-refresh", loadSidebarAgents);
+  window.addEventListener("openmos:sidebar-refresh", function () {
+    loadSidebarAgents();
+    loadAllAgents();
+    loadWidgets();
+  });
   var chromeDone = !!window.__OPENMOS_SIDEBAR_BOOT__ &&
     !!document.querySelector(".sidebar-collapse[data-bound=\"1\"]");
   if (!chromeDone) {
@@ -851,6 +1033,10 @@
   }
   renderAgents();
   loadSidebarAgents();
+  bindSidebarSwitch();
+  bindWidgets();
+  loadWidgets();
+  loadAllAgents();
   bindDrawer();
   bindTheme();
   bindAccountMenu();

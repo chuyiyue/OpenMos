@@ -135,6 +135,11 @@ const SEED = {
     has_custom_avatar: false,
   }),
   "/api/version": () => ({ ok: true, build: "dev" }),
+  "/api/sidebar/widgets": () => ({
+    ok: true,
+    widgets: { pages: [["mcp", "calls", "agents", "memories"], ["tokens", "todos", "events7d", "machines"]] },
+    values: { mcp: 12, calls: 128456, agents: 8, memories: 24, souls: 8, machines: 9, vault: 17, todos: 12, events7d: 19 },
+  }),
   "/api/sidebar/agents": () => ({
     ok: true,
     agents: [1, 2, 3, 4, 5, 6, 7, 8].map((i) =>
@@ -241,30 +246,6 @@ const SEED = {
     const list = scope === "mcp" ? map.mcp : scope === "machines" ? map.machines : base;
     return { ok: true, groups: list.map((g) => ({ ...g, member_count: scope === "mcp" ? 4 : 3 })) };
   },
-  "/api/extras/apps": () => ({
-    ok: true,
-    apps: Array.from({ length: 4 }, (_, i) => ({
-      id: "ext_app_" + i,
-      name: ["内部报表导出器", "桌面快捷指令", LONG_NOSPACE, "监控告警转发"][i],
-      base_url: [LONG_URL, "https://api.internal/export", "https://hooks.example/notify", "https://metrics.internal"][i],
-      auth_note: "Bearer " + LONG_TOKEN.slice(0, 48),
-      status: i === 2 ? "disabled" : "active",
-      note: "给运维台用",
-      created_at: NOW - (i + 2) * DAY,
-    })),
-  }),
-  "/api/oauth/apps": () => ({
-    ok: true,
-    apps: Array.from({ length: 3 }, (_, i) => ({
-      id: "oauth_app_" + i,
-      client_id: "omc_" + LONG_NOSPACE + "_" + i,
-      name: ["Claude Desktop", "Raycast 扩展", "自建 CLI " + LONG_ZH.slice(0, 8)][i],
-      status: i === 1 ? "revoked" : "active",
-      permissions: { mcp: { read: true, write: true }, memory: { read: true, write: false } },
-      created_at: NOW - (i + 3) * DAY,
-      last_used_at: NOW - i * 5 * HOUR,
-    })),
-  }),
   "/api/machines": () => ({
     ok: true,
     machines: [
@@ -410,7 +391,7 @@ const SEED = {
       items: [{ id: "mem_" + i }, { id: "mem_" + (i + 1) }],
     })),
   }),
-  "/api/repo-storage/status": () => ({ ok: true, status: "ready", repository: "chuyiyue/openmos-data" }),
+  "/api/repo-storage/status": () => ({ ok: true, status: "ready", repo_full_name: "chuyiyue/openmos-config", app_id: "6365861", app_slug: "openmos-config-sync", client_id: "Iv23exampleclientid", has_client_secret: true, github_login_configured: true, shared_count: 0, shared_names: [], cutover_domains: [] }),
   "/api/soul": () => ({
     ok: true,
     souls: Array.from({ length: 7 }, (_, i) => ({
@@ -763,7 +744,7 @@ const SEED = {
   }),
   "/api/settings": () => ({
     ok: true,
-    settings: { cron_interval_hours: 6, sidebar_pin_limit: 8, tokens_ci_user: "chuyiyue", cron_task_hours: { snapshots: -1, agenda: 1, connections: -1, backup: 24, memory: 0 } },
+    settings: { cron_interval_hours: 6, sidebar_pin_limit: 8, tokens_ci_user: "chuyiyue", cron_task_hours: { snapshots: -1, agenda: 1, connections: -1, backup: 24, memory: 0 }, sidebar_widgets: { pages: [["mcp", "calls", "agents", "memories"], ["tokens", "todos", "events7d", "machines"]] } },
   }),
   "/api/backup": () => ({
     ok: true,
@@ -897,9 +878,25 @@ function startServer(port) {
       res.end(req.method === "HEAD" ? undefined : answer.text);
       return;
     }
-    // 静态资源：目录名或无扩展名的页面路径走 html_handling: auto-trailing-slash
-    let filePath = join(PUBLIC_DIR, normalize(pathname).replace(/^(\.\.[/\\])+/, ""));
-    if (pathname === "/" || pathname.endsWith("/")) filePath = join(filePath, "index.html");
+    // 静态资源：目录名或无扩展名的页面路径走 html_handling: auto-trailing-slash；
+    // 页签子路径与设置层级路径映射回页面文件（与 Worker PAGE_ASSETS 对齐）
+    const PAGE_ASSETS = {
+      "/calls": "/", "/logs": "/",
+      "/machines/hosts": "/machines", "/machines/edge": "/machines", "/machines/proxy": "/machines",
+      "/memory-soul/soul": "/memory-soul",
+      "/mcp-skills/skills": "/mcp-skills", "/mcp-skills/api": "/mcp-skills",
+      "/agenda/calendar": "/agenda", "/agenda/todos": "/agenda", "/agenda/sources": "/agenda",
+      "/vault/guide": "/vault", "/vault/totp": "/vault",
+      "/gateway/channels": "/gateway",
+      "/settings/personal/account": "/settings", "/settings/personal/sessions": "/settings",
+      "/settings/system/features": "/settings", "/settings/system/sources": "/settings",
+      "/settings/system/storage": "/settings", "/settings/system/backup": "/settings",
+      "/settings/system/info": "/settings",
+    };
+    const assetPath = PAGE_ASSETS[pathname] || pathname;
+    let filePath = join(PUBLIC_DIR, normalize(assetPath).replace(/^(\.\.[/\\])+/, ""));
+    if (assetPath === "/") filePath = join(PUBLIC_DIR, "index.html");
+    if (assetPath.endsWith("/") && assetPath !== "/") filePath = join(filePath, "index.html");
     if (!extname(filePath) && existsSync(filePath + ".html")) filePath += ".html";
     try {
       const data = await readFile(filePath);
@@ -924,31 +921,32 @@ function startServer(port) {
 
 const PAGES = [
   { name: "overview", path: "/" },
-  { name: "overview-calls", path: "/#calls" },
-  { name: "overview-oplog", path: "/#oplog" },
-  { name: "agents", path: "/agents.html" },
-  { name: "agents-apps", path: "/agents.html#apps" },
-  { name: "machines", path: "/machines.html" },
-  { name: "machines-hosts", path: "/machines.html#hosts" },
-  { name: "machines-edge", path: "/machines.html#edge" },
-  { name: "machines-proxy", path: "/machines.html#proxy" },
-  { name: "memory", path: "/memory-soul.html" },
-  { name: "soul", path: "/memory-soul.html#soul" },
-  { name: "mcp", path: "/mcp-skills.html" },
-  { name: "mcp-skills", path: "/mcp-skills.html#skills" },
-  { name: "mcp-apis", path: "/mcp-skills.html#api" },
-  { name: "agenda", path: "/agenda.html" },
-  { name: "agenda-calendar", path: "/agenda.html#calendar" },
-  { name: "agenda-todos", path: "/agenda.html#todos" },
-  { name: "agenda-sources", path: "/agenda.html#sources" },
-  { name: "vault", path: "/vault.html" },
-  { name: "vault-totp", path: "/vault.html#totp" },
-  { name: "gateway", path: "/gateway.html" },
-  { name: "settings", path: "/settings.html" },
-  { name: "settings-features", path: "/settings.html?scope=system#features-panel" },
-  { name: "settings-connections", path: "/settings?scope=system#connections-tokens" },
-  { name: "gateway-channels", path: "/gateway.html#channels" },
-  { name: "login", path: "/login.html" },
+  { name: "overview-calls", path: "/calls" },
+  { name: "overview-oplog", path: "/logs" },
+  { name: "agents", path: "/agents" },
+  { name: "machines", path: "/machines" },
+  { name: "machines-hosts", path: "/machines/hosts" },
+  { name: "machines-edge", path: "/machines/edge" },
+  { name: "machines-proxy", path: "/machines/proxy" },
+  { name: "memory", path: "/memory-soul" },
+  { name: "soul", path: "/memory-soul/soul" },
+  { name: "mcp", path: "/mcp-skills" },
+  { name: "mcp-skills", path: "/mcp-skills/skills" },
+  { name: "mcp-apis", path: "/mcp-skills/api" },
+  { name: "agenda", path: "/agenda" },
+  { name: "agenda-calendar", path: "/agenda/calendar" },
+  { name: "agenda-todos", path: "/agenda/todos" },
+  { name: "agenda-sources", path: "/agenda/sources" },
+  { name: "vault", path: "/vault" },
+  { name: "vault-totp", path: "/vault/totp" },
+  { name: "gateway", path: "/gateway" },
+  { name: "gateway-channels", path: "/gateway/channels" },
+  { name: "settings", path: "/settings/personal/account" },
+  { name: "settings-features", path: "/settings/system/features" },
+  { name: "settings-sources", path: "/settings/system/sources" },
+  { name: "settings-storage", path: "/settings/system/storage" },
+  { name: "settings-backup", path: "/settings/system/backup" },
+  { name: "login", path: "/login" },
   { name: "notfound", path: "/this-page-does-not-exist" },
   { name: "oauth", path: "/oauth/authorize?client_id=omc_demo" },
 ];

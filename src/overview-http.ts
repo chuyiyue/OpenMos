@@ -121,7 +121,7 @@ export async function buildOverviewStats(db: D1Database, now: number) {
   return overviewStatsFor(null, db, now);
 }
 
-async function overviewStatsFor(env: Env | null, db: D1Database, now: number) {
+export async function overviewStatsFor(env: Env | null, db: D1Database, now: number) {
   const [repoMemories, repoSouls, repoMcp] = env === null
     ? [null, null, null]
     : await Promise.all([

@@ -62,7 +62,7 @@ import { dailyRepoCheck, handleRepoStorage } from "./repo-storage";
 
 const LOGIN_BODY_BYTES = 8 * 1024;
 
-// Paths login.html actually loads, plus the stylesheets imported by /style.css.
+// Paths the login page actually loads, plus the stylesheets imported by /style.css.
 const PUBLIC_ASSETS = new Set([
   "/login",
   "/logo-mark.png",
@@ -163,7 +163,7 @@ export default {
         return verifyTotpLogin(request, env);
       }
       // Agents POST JSON-RPC here with their own bearer. GET stays on the session
-      // gate so html_handling can still serve mcp.html at /mcp.
+      // gate; GET /mcp is redirected to the panel page above.
       if (path === "/mcp" && request.method.toUpperCase() === "POST") return handleMcp(request, env, wait);
 
       // OAuth 授权服务器：发现元数据、客户端注册、授权页、令牌与撤销都
