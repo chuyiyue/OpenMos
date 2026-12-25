@@ -1,5 +1,5 @@
 // Memory module: memories on D1 with soft-delete tombstones, per-module
-// audit (same shape as calendar_audit), and idempotent upsert keyed by id
+// audit, and idempotent upsert keyed by id
 // or by (title, scope). Panel and MCP share these functions; the channel
 // decides whether reads are audited (MCP reads are, panel reads are not —
 // the same split as mcp_get fetch audit vs panel browsing).

@@ -14,7 +14,7 @@
 //   7. MCP 权限隔离：无 agenda.read 不可见；数据源级限制后未授权集合不可见；
 //      无 token / 凭据泄露；agenda_list_reminders 需 agenda_reminders.read。
 //   8. 旧工具已下线：tasks_*/calendar_* 不再出现在工具声明里，
-//      id 语义未变（读工具仍读旧表）。
+//      旧表已随 0093 迁移删除。
 //   9. 发送前检查：已完成待办/停用数据源/过期缓存不发送；幂等键判重；
 //      Webhook 失败有限重试后标 failed；站内记录落一条。
 //  10. 同步成功后自动重算提醒任务（sync.ts 钩子）。
@@ -95,6 +95,7 @@ for (const name of [
   "0080_agenda_oauth.sql",
   "0081_agenda_p0c.sql",
   "0083_agenda_p1.sql",
+  "0093_drop_legacy_calendar_tables.sql",
 ]) {
   sqlite.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
 }
@@ -626,10 +627,9 @@ for (const gone of ["tasks_list", "tasks_get", "calendar_list_calendars", "calen
   expect("旧工具已删除 " + gone, mcpSource.includes('name: "' + gone + '"'), false);
 }
 expect("聚合工具仍在", mcpSource.includes('name: "agenda_list_todos"'), true);
-// 聚合查询不读旧表：旧 tasks 表里塞一行，聚合待办查不到它。
-const oldTaskId = "tsk_legacy_1";
-run("INSERT INTO tasks (id, title, status, created_at, updated_at) VALUES (?, '旧表任务', 'queued', ?, ?)", oldTaskId, T0, T0);
-expect("聚合工具不读旧表", (await queryTodos(db, { fromMs: 0, toMs: 0, query: null, dueFromMs: null, dueToMs: null, collectionIds: null, status: "all", overdue: false, limit: 100, offset: 0, now: T0 })).items.some((row) => row.id === oldTaskId), false);
+// 旧表已删除：0093 迁移后六张旧表都不存在，聚合待办照常工作。
+expect("旧表已删除", one("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('tasks', 'calendars', 'events', 'task_audit', 'calendar_audit', 'calendar_feed_tokens')").n, 0);
+expect("删表后聚合待办照常", Array.isArray((await queryTodos(db, { fromMs: 0, toMs: 0, query: null, dueFromMs: null, dueToMs: null, collectionIds: null, status: "all", overdue: false, limit: 100, offset: 0, now: T0 })).items), true);
 
 // --------------------------------------------------------------------------- 9. 面板 API 通路与统一错误
 const pinsGet = await handleAgendaP0cRequest(httpRequest("GET", "/api/agenda/pins?tz=Asia/Shanghai"), env, {}, "/api/agenda/pins", admin);

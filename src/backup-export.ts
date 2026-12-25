@@ -5,7 +5,7 @@
 // 机密口径（硬线）：库里以 enc1: 密文保存的列（password_enc / key_enc /
 // token_enc / ssh_secret_enc / api_token_enc / config_enc / secret_enc）
 // 只导出密文本身，任何明文机密都不进包；不可逆的凭据摘要（token_hash、
-// calendar_feed_tokens 的 token_hash、totp_*、users.password_hash、
+// totp_*、users.password_hash、
 // vault_totp.secret_hash）一律不导出。
 //
 // 派生缓存（MCP 的 snapshot_json / embedding / content_hash）也是特意不导的，

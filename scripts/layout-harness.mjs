@@ -180,8 +180,8 @@ const SEED = {
     const limit = Number(url.searchParams.get("limit") || 50);
     const rows = Array.from({ length: 26 }, (_, i) => ({
       at: NOW - i * 27 * MIN,
-      module: ["mcp", "calendar", "tasks", "memory", "soul", "machines"][i % 6],
-      module_label: ["MCP 与 Skills", "日历（旧）", "任务（旧）", "记忆", "Soul", "云计算资源"][i % 6],
+      module: ["mcp", "memory", "soul", "machines"][i % 4],
+      module_label: ["MCP 与 Skills", "记忆", "Soul", "云计算资源"][i % 4],
       actor: ["编排 Agent", "研究 Agent", "值守 Agent", LONG_NOSPACE][i % 4],
       text:
         i % 2 === 0

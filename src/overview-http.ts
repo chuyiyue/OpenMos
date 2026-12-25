@@ -157,7 +157,7 @@ async function overviewStatsFor(env: Env | null, db: D1Database, now: number) {
       ? await countWhere(db, "SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL")
       : repoMemories.filter((row) => row.deleted_at == null).length,
     souls: repoSouls === null ? await countWhere(db, "SELECT COUNT(*) AS n FROM souls") : repoSouls.length,
-    // 任务/日历统计走 agenda 聚合缓存（旧系统已下线，旧表保留待确认删除）。
+    // 任务/日历统计走 agenda 聚合缓存。
     tasks: {
       total: await countWhere(db, "SELECT COUNT(*) AS n FROM agenda_todos WHERE deleted_at IS NULL"),
       open: await countWhere(db, "SELECT COUNT(*) AS n FROM agenda_todos WHERE deleted_at IS NULL AND status = 'needs_action'"),
@@ -205,8 +205,6 @@ async function vaultEntryCount(db: D1Database): Promise<number | null> {
 async function buildActivity(db: D1Database, agentNames: Map<string, string>): Promise<ActivityItem[]> {
   const parts = await Promise.all([
     mcpActivity(db),
-    calendarActivity(db, agentNames),
-    taskActivity(db, agentNames),
     memoryActivity(db, agentNames),
     soulActivity(db, agentNames),
     machineActivity(db, agentNames),
@@ -235,51 +233,6 @@ async function mcpActivity(db: D1Database): Promise<ActivityItem[]> {
     }
     const server = row.server_title || row.server_name || "未知服务";
     return { at: row.at, module: "mcp", module_label: "MCP", actor, text: `取用了「${server}」的配置` };
-  });
-}
-
-async function calendarActivity(db: D1Database, agentNames: Map<string, string>): Promise<ActivityItem[]> {
-  const rows = await allRows<{ at: number; actor: string; action: string; event_title: string | null }>(
-    db,
-    `SELECT au.created_at AS at, au.actor, au.action, e.title AS event_title
-     FROM calendar_audit au
-     LEFT JOIN events e ON e.id = au.event_id
-     ORDER BY au.created_at DESC LIMIT ${ACTIVITY_LIMIT}`,
-  );
-  const verbs: Record<string, string> = { create: "新建了日程", update: "修改了日程", delete: "删除了日程" };
-  return rows.map((row) => ({
-    at: row.at,
-    module: "calendar",
-    module_label: "日历（旧）",
-    actor: actorLabel(row.actor, agentNames),
-    text: `${verbs[row.action] ?? "操作了日程"}${quoted(row.event_title)}`,
-  }));
-}
-
-async function taskActivity(db: D1Database, agentNames: Map<string, string>): Promise<ActivityItem[]> {
-  const rows = await allRows<{ at: number; actor: string; action: string; task_title: string | null; diff_json: string | null }>(
-    db,
-    `SELECT au.created_at AS at, au.actor, au.action, t.title AS task_title, au.diff_json
-     FROM task_audit au
-     LEFT JOIN tasks t ON t.id = au.task_id
-     ORDER BY au.created_at DESC LIMIT ${ACTIVITY_LIMIT}`,
-  );
-  const verbs: Record<string, string> = {
-    create: "新建了任务",
-    update: "更新了任务",
-    delete: "删除了任务",
-    complete: "完成了任务",
-    list: "查看了任务列表",
-  };
-  return rows.map((row) => {
-    const title = row.action === "list" ? null : row.task_title ?? diffTitle(row.diff_json);
-    return {
-      at: row.at,
-      module: "tasks",
-      module_label: "任务（旧）",
-      actor: actorLabel(row.actor, agentNames),
-      text: `${verbs[row.action] ?? "操作了任务"}${quoted(title)}`,
-    };
   });
 }
 

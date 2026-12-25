@@ -1725,7 +1725,7 @@ export async function disableAgent(db: D1Database, id: string): Promise<{ ok: tr
 // and sealed copy, pin, group) plus its uploaded avatar. Content the agent
 // wrote is NOT touched — its Soul (souls are keyed by agent name) and the
 // version history stay behind as ownerless data, as do memories and task
-// history. Audit and call history are NOT touched either: agents_audit / calendar_audit / task_audit /
+// history. Audit and call history are NOT touched either: agents_audit /
 // memory_audit / soul_audit / machines_audit keep their rows (their actor
 // is a bare agent id and the records feed already renders a missing agent
 // as 「已删除的 Agent」), and mcp_fetch_audit gets the agent's name
