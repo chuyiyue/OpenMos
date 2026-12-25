@@ -114,6 +114,27 @@ has("模型行悬停", big, 'title="2,100,500,000 Token · $640.50"');
 has("汇总仍走格式化函数", src, "renderUsageFigures(stats.data.stats)");
 has("明细行仍走格式化函数", src, "renderUsageRow(row)");
 
+const sharedSrc = readFileSync(new URL("../public/usage-format.js", import.meta.url), "utf8");
+const sharedStart = sharedSrc.indexOf("// usage-format:start");
+const sharedEnd = sharedSrc.indexOf("// usage-format:end");
+if (sharedStart < 0 || sharedEnd < sharedStart) {
+  console.error("FAIL 共享格式文件缺少标记");
+  process.exit(1);
+}
+eq("共享格式片段与保险库副本一致", sharedSrc.slice(sharedStart, sharedEnd), src.slice(start, end));
+
+const usageJs = readFileSync(new URL("../public/usage.js", import.meta.url), "utf8");
+has("用量页引用共享格式", usageJs, "window.OpenMosUsageFormat");
+has("用量页走共享汇总", usageJs, "F.renderUsageFigures");
+has("用量页走共享明细", usageJs, "F.renderUsageRow");
+lacks("用量页不另写 Token 格式", usageJs, "function formatUsageTokens");
+
+const usageHtml = readFileSync(new URL("../public/usage.html", import.meta.url), "utf8");
+has("用量页加载共享格式", usageHtml, 'src="/usage-format.js"');
+has("用量页加载页面脚本", usageHtml, 'src="/usage.js"');
+has("页面标题是用量统计", usageHtml, "用量统计");
+lacks("标题末尾不加句号", usageHtml, "用量统计。");
+
 if (fail) {
   console.error("\n" + fail + " failed, " + pass + " passed");
   process.exit(1);
