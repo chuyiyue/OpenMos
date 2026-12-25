@@ -366,6 +366,16 @@ dialog.modal::backdrop { background: var(--overlay); }
 /* Permission matrix: one row per domain with read/write checkboxes and
    an advanced section below. Changes stay local until save commits. */
 .perm-matrix { display: grid; gap: 14px; }
+.perm-section { display: grid; gap: 2px; }
+.perm-section-title { display: flex; align-items: baseline; gap: 8px; font-weight: 600; padding: 6px 2px 4px; }
+.perm-section-hint { font-size: var(--fs-sm); font-weight: 400; color: var(--text-3); }
+.perm-basic-cloud { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 2px 8px; }
+.perm-srow { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 2px 4px 12px; background: var(--surface); border-radius: var(--r-md); }
+.perm-srow + .perm-srow { margin-top: 2px; }
+.perm-sname { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; font-weight: 500; }
+.perm-sdesc { font-size: var(--fs-sm); font-weight: 400; color: var(--text-3); }
+.perm-pair { display: inline-flex; gap: 4px; }
+.perm-pair .perm-check { width: 36px; }
 .perm-clear { padding: 0 12px; }
 .perm-mgrid { border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
 .perm-mrow { display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px; align-items: center; min-height: 44px; padding: 2px 6px 2px 12px; background: var(--surface); }
@@ -1163,20 +1173,33 @@ article.record .card-actions { margin-top: auto; }
    can clip it; keep it above dialog content. */
 .cs-wrap .cs-list { z-index: 130; }
 
-/* Card-in-card: no inner shadow anywhere (DESIGN.md: cards have zero
-   shadow). Overlays (dialog card, menus, popovers) keep their shadow. */
+/* Card-in-card: no nested card face anywhere (DESIGN.md: cards have zero
+   shadow, and a card inside a card reads as a shadowed inset). A panel that
+   only groups record cards is a plain section: no border, no background,
+   no padding of its own. Inner card/panel faces flatten the same way.
+   Overlays (dialog card, menus, popovers) keep their shadow. */
+.panel:has(article.record),
+.panel:has(> .empty-state),
+.card:has(article.record) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
 .record .record,
 .record .card,
 .record .panel,
-.card .record,
 .card .card,
 .card .panel,
-.panel .record,
-.panel .card,
 .panel .panel,
-.modal-card .record,
 .modal-card .card,
 .modal-card .panel,
 .manage-info-card,
-.misub-sub-card { box-shadow: none; }
+.misub-sub-card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.manage-info-card { padding: 0; }
 .card-meta > div:has(> dd .perm-cloud) { grid-column: 1 / -1; }

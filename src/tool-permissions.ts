@@ -142,7 +142,7 @@ const ADVANCED_LABEL: Record<AdvancedPermission, string> = {
   agenda_reminders: "读取日程提醒",
 };
 
-const BASIC_READ_DOMAINS = new Set(["mcp", "skills", "api", "memory", "tasks", "calendar", "agenda"]);
+const BASIC_READ_DOMAINS = new Set(["mcp", "skills", "api", "memory", "soul", "tasks", "calendar", "agenda"]);
 
 function hasToolDomainGrant(name: string, permission: ToolPermission, perms: AgentPermissions, oauth: boolean): boolean {
   const { domain, op = "read" } = permission;

@@ -403,16 +403,28 @@
         // 无存储时只在这次浏览里换主题
       }
     }
-    var nodes = document.querySelectorAll("[data-theme-choice]");
-    Array.prototype.forEach.call(nodes, function (node) {
-      var on = node.getAttribute("data-theme-choice") === next;
-      node.setAttribute("aria-pressed", on ? "true" : "false");
+    var label = THEME_LABELS[next];
+    var cycleLabel = "外观：" + label + "，点击切换";
+    document.querySelectorAll("[data-theme-cycle]").forEach(function (node) {
+      node.setAttribute("aria-label", cycleLabel);
+      node.title = cycleLabel;
+      var use = node.querySelector("use");
+      if (use) use.setAttribute("href", "/icons.svg#" + THEME_ICONS[next]);
+      var text = node.querySelector(".account-menu-text");
+      if (text) text.textContent = "外观 · " + label;
+      var glyph = node.querySelector(".account-menu-glyph use");
+      if (glyph) glyph.setAttribute("href", "/icons.svg#" + THEME_ICONS[next]);
     });
-    var options = document.querySelectorAll("[data-theme-option]");
-    Array.prototype.forEach.call(options, function (node) {
-      var on = node.getAttribute("data-theme-option") === next;
-      node.setAttribute("aria-checked", on ? "true" : "false");
-    });
+  }
+
+  var THEME_ORDER = ["light", "dark", "system"];
+  var THEME_LABELS = { light: "浅色", dark: "深色", system: "跟随系统" };
+  var THEME_ICONS = { light: "icon-sun", dark: "icon-moon", system: "icon-monitor" };
+
+  function cycleTheme() {
+    var current = normalizeTheme(document.documentElement.getAttribute("data-theme") || "light");
+    var next = THEME_ORDER[(THEME_ORDER.indexOf(current) + 1) % THEME_ORDER.length];
+    applyTheme(next, true);
   }
 
   function bindSystemScheme() {
@@ -438,9 +450,9 @@
     document.addEventListener("click", function (event) {
       var target = event.target;
       if (!(target instanceof Element)) return;
-      var choice = target.closest("[data-theme-choice]");
+      var choice = target.closest("[data-theme-cycle]");
       if (!choice) return;
-      applyTheme(choice.getAttribute("data-theme-choice"), true);
+      cycleTheme();
     });
     bindSystemScheme();
   }
@@ -640,7 +652,6 @@
 
   // 菜单图标只引用 icons.svg 里已有的 symbol，不另画路径。
   // 精灵没有人形符号：个人设置用改资料的 icon-edit，系统设置用设置页同款 icon-settings。
-  var THEME_MENU_ICONS = { light: "icon-sun", dark: "icon-moon", system: "icon-monitor" };
 
   function menuLead(iconId, label) {
     var lead = document.createElement("span");
@@ -661,16 +672,14 @@
     return sep;
   }
 
-  function themeOption(value, label) {
+  function themeCycleOption() {
     var button = document.createElement("button");
     button.type = "button";
     button.className = "account-menu-item";
-    button.setAttribute("role", "menuitemradio");
-    button.setAttribute("data-theme-option", value);
-    button.append(menuLead(THEME_MENU_ICONS[value] || "icon-monitor", label), checkIcon());
-    button.addEventListener("click", function () {
-      applyTheme(value, true);
-    });
+    button.setAttribute("role", "menuitem");
+    button.setAttribute("data-theme-cycle", "");
+    var current = normalizeTheme(document.documentElement.getAttribute("data-theme") || "light");
+    button.append(menuLead(THEME_ICONS[current], "外观 · " + THEME_LABELS[current]));
     return button;
   }
 
@@ -745,14 +754,11 @@
     settingsGroup.setAttribute("role", "group");
     settingsGroup.setAttribute("aria-label", "设置");
     settingsGroup.append(personal, system);
-    var label = document.createElement("div");
-    label.className = "account-menu-label";
-    label.textContent = "外观";
     var appearance = document.createElement("div");
     appearance.className = "account-menu-group account-menu-appearance";
     appearance.setAttribute("role", "group");
     appearance.setAttribute("aria-label", "外观");
-    appearance.append(label, themeOption("light", "浅色"), themeOption("dark", "深色"), themeOption("system", "跟随系统"));
+    appearance.append(themeCycleOption());
     var logout = document.createElement("button");
     logout.type = "button";
     logout.className = "account-menu-item danger";

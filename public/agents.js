@@ -676,7 +676,7 @@
       {
         label: "设置分组",
         onSelect: function () {
-          openManage("agent:" + agent.id, "advanced");
+          openManage("agent:" + agent.id, "group");
         },
       },
       {

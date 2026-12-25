@@ -737,11 +737,14 @@
   // read/write state is carried by color, the full text ("MCP · 读写") is
   // the hover/focus bubble. Domains with no grant are omitted; an agent
   // with no grants at all shows a muted "无权限" chip.
+  var BASIC_READ = ["mcp", "skills", "api", "memory", "soul", "tasks", "calendar", "agenda"];
+
   function permEntriesOf(agent) {
     var perms = normalizePerms(agent ? agent.permissions : null);
     var out = [];
     PERM_MATRIX.forEach(function (entry) {
       var cell = perms[entry[0]];
+      if (BASIC_READ.indexOf(entry[0]) !== -1) cell = { read: true, write: cell.write };
       if (cell.read && cell.write) out.push({ name: entry[1], state: "rw", label: "读写" });
       else if (cell.read) out.push({ name: entry[1], state: "r", label: "只读" });
       else if (cell.write) out.push({ name: entry[1], state: "w", label: "只写" });
@@ -781,69 +784,89 @@
     );
   }
 
+  // 权限选择器：基础读取默认开启不进手动清单，手动只留写入与敏感。
   function permMatrixHtml(agent, forAgent) {
     var perms = normalizePerms(agent ? agent.permissions : null);
-    var rows = PERM_MATRIX.filter(function (entry) {
-      return !forAgent || entry[0] !== "agenda";
-    }).map(function (entry) {
-      var key = entry[0];
-      var cell = perms[key];
+    function check(attr, key, op, on, label) {
       return (
-        '<div class="perm-mrow">' +
-        '<span class="perm-mname">' +
-        escapeHtml(forAgent && key === "mcp" ? "MCP 连接配置" : entry[1]) +
-        "</span>" +
-        (forAgent && ["skills", "api", "memory", "tasks", "calendar"].indexOf(key) !== -1
-          ? "<span></span>"
-          : '<label class="perm-check"><input type="checkbox" data-perm-cell="' +
-            key + '" data-perm-op="read"' + (cell.read ? " checked" : "") +
-            ' aria-label="' + escapeHtml(key === "mcp" && forAgent ? "读取 MCP 连接配置" : entry[1] + " 读取") +
-            '" /></label>') +
-        '<label class="perm-check"><input type="checkbox" data-perm-cell="' +
-        key +
-        '" data-perm-op="write"' +
-        (cell.write ? " checked" : "") +
-        ' aria-label="' +
-        escapeHtml(entry[1] + " 写入") +
-        '" /></label></div>'
+        '<label class="perm-check"><input type="checkbox" ' + attr + '="' + key +
+        '" data-perm-op="' + op + '"' + (on ? " checked" : "") +
+        ' aria-label="' + escapeHtml(label) + '" /></label>'
       );
-    }).join("");
-    var advanced = PERM_ADVANCED.map(function (entry) {
-      var key = entry[0];
-      var cell = perms.advanced[key];
-      function advCell(op) {
-        return (
-          '<label class="perm-check"><input type="checkbox" data-perm-adv="' +
-          key +
-          '" data-perm-op="' +
-          op +
-          '"' +
-          (cell[op] ? " checked" : "") +
-          ' aria-label="' +
-          escapeHtml(entry[1] + (op === "read" ? " 读取" : " 写入")) +
-          '" /></label>'
-        );
-      }
+    }
+    function row(name, desc, control) {
       return (
-        '<div class="perm-mrow">' +
-        '<span class="perm-mname">' +
-        escapeHtml(entry[1]) +
-        "</span>" +
-        advCell("read") +
-        (forAgent && (key === "totp" || key === "agenda_reminders") ? "<span></span>" : advCell("write")) +
-        "</div>"
+        '<div class="perm-srow"><span class="perm-sname">' + escapeHtml(name) +
+        (desc ? '<span class="perm-sdesc">' + escapeHtml(desc) + "</span>" : "") +
+        "</span>" + control + "</div>"
       );
+    }
+    function permSection(title, hint, rows) {
+      return (
+        '<div class="perm-section"><div class="perm-section-title">' + escapeHtml(title) +
+        (hint ? '<span class="perm-section-hint">' + escapeHtml(hint) + "</span>" : "") +
+        "</div>" + rows + "</div>"
+      );
+    }
+    var basic = ["MCP", "Skills", "API", "记忆", "Soul", "任务", "日历", "日程聚合"]
+      .map(function (name) { return '<span class="perm-badge is-r">' + name + "</span>"; })
+      .join("");
+    // Agent 基础读取后端默认放行；OAuth 应用没有这条，读取仍要手动勾。
+    var basicSection = forAgent
+      ? permSection("默认开启", "基础读取，接入即有，不用授权", '<div class="perm-basic-cloud">' + basic + "</div>")
+      : permSection("读取权限", "", [
+          ["mcp", "MCP"], ["skills", "Skills"], ["api", "API"], ["memory", "记忆"],
+          ["soul", "Soul"], ["tasks", "任务"], ["calendar", "日历"], ["agenda", "日程聚合"],
+        ].map(function (entry) {
+          return row(entry[1], "", check("data-perm-cell", entry[0], "read", perms[entry[0]].read, entry[1] + " 读取"));
+        }).join(""));
+    var writeRows = [
+      ["mcp", "MCP 连接", "添加、修改、删除 MCP 连接"],
+      ["skills", "Skills", "添加、修改、删除技能"],
+      ["api", "API", "添加、修改、删除接口登记"],
+      ["memory", "记忆", "写入和删除记忆"],
+      ["soul", "自己的 Soul", "修改自己的 Soul（仍需批准生效）"],
+      ["tasks", "任务", "创建、修改、完成任务"],
+      ["calendar", "日历", "创建、修改、删除日程"],
+      ["vault", "保险库", "添加、修改、删除条目和模型网关"],
+      ["machines", "云计算资源", "添加、修改、删除机器"],
+    ].map(function (entry) {
+      return row(entry[1], entry[2], check("data-perm-cell", entry[0], "write", perms[entry[0]].write, entry[1] + " 写入"));
     }).join("");
+    var sensitiveRows =
+      row("MCP 连接配置详情", "能看到连接地址和密钥等完整配置",
+        check("data-perm-cell", "mcp", "read", perms.mcp.read, "读取 MCP 连接配置详情")) +
+      row("保险库明文", "读取条目和模型网关的明文密钥",
+        check("data-perm-cell", "vault", "read", perms.vault.read, "读取保险库明文")) +
+      row("云计算资源凭据", "读取机器列表和明文登录凭据",
+        check("data-perm-cell", "machines", "read", perms.machines.read, "读取云计算资源凭据")) +
+      row("外部执行", "使用外部连接工具的第一道门，具体操作还要在连接里逐项授权",
+        '<span class="perm-pair">' +
+        check("data-perm-cell", "external", "read", perms.external.read, "外部执行 读取") +
+        check("data-perm-cell", "external", "write", perms.external.write, "外部执行 写入") +
+        "</span>");
+    var adv = perms.advanced;
+    var advancedRows =
+      row("操作其他 Agent", "查看其他 Agent 和取令牌 / 轮换令牌、启停",
+        '<span class="perm-pair">' +
+        check("data-perm-adv", "agents_other", "read", adv.agents_other.read, "操作其他 Agent 读取") +
+        check("data-perm-adv", "agents_other", "write", adv.agents_other.write, "操作其他 Agent 写入") +
+        "</span>") +
+      row("操作其他 Soul", "读取 / 修改其他 Agent 的 Soul",
+        '<span class="perm-pair">' +
+        check("data-perm-adv", "soul_other", "read", adv.soul_other.read, "操作其他 Soul 读取") +
+        check("data-perm-adv", "soul_other", "write", adv.soul_other.write, "操作其他 Soul 写入") +
+        "</span>") +
+      row("验证码取码", "读取保险库验证码和当前验证码",
+        check("data-perm-adv", "totp", "read", adv.totp.read, "验证码取码")) +
+      row("日程提醒", "读取日程提醒规则",
+        check("data-perm-adv", "agenda_reminders", "read", adv.agenda_reminders.read, "读取日程提醒"));
     return (
       '<div class="perm-matrix" data-perm-matrix>' +
-      '<div class="perm-mgrid" aria-label="功能权限">' +
-      '<div class="perm-mrow perm-mhead"><span class="perm-mname">功能</span><span class="perm-mcol">读取</span><span class="perm-mcol">写入</span></div>' +
-      rows +
-      "</div>" +
-      '<div class="perm-advanced"><div class="perm-advanced-title">高级权限</div><div class="perm-mgrid" aria-label="高级权限">' +
-      '<div class="perm-mrow perm-mhead"><span class="perm-mname">功能</span><span class="perm-mcol">读取</span><span class="perm-mcol">写入</span></div>' +
-      advanced +
-      "</div></div>" +
+      basicSection +
+      permSection("写入权限", "改动数据才需要", writeRows) +
+      permSection("敏感读取", "涉及密钥和凭据", sensitiveRows) +
+      permSection("高级权限", "操作别人的资源", advancedRows) +
       '<div class="perm-foot"><button type="button" class="secondary perm-clear" data-perm-clear>全部关闭</button><button type="button" class="secondary perm-save" data-perm-save disabled>保存权限</button></div>' +
       "</div>"
     );
@@ -898,14 +921,13 @@
 
   function agentManageBody(agent, groupName, opts) {
     var partial = !!(opts && opts.partial);
-    var initialTab = opts && (opts.tab === "perms" || opts.tab === "advanced") ? opts.tab : "overview";
+    var initialTab = opts && (opts.tab === "perms" || opts.tab === "advanced" || opts.tab === "group" || opts.tab === "records") ? opts.tab : "overview";
     var active = agent.status === "active";
     var advanced =
       "<div class=\"manage-actions\">" +
       (active
         ? "<button type=\"button\" class=\"secondary\" data-agent-act=\"disable\">停用</button>"
         : "<button type=\"button\" data-agent-act=\"enable\">启用</button>") +
-      "<button type=\"button\" class=\"secondary\" data-agent-act=\"move\">分组</button>" +
       (active ? "<button type=\"button\" class=\"secondary\" data-agent-act=\"rotate\">令牌</button>" : "") +
       "<button type=\"button\" class=\"danger\" data-agent-act=\"delete\">删除</button>" +
       "</div>" +
@@ -938,6 +960,7 @@
       "<button type=\"button\" class=\"page-tab\" role=\"tab\" data-mtab=\"overview\" aria-selected=\"" + (initialTab === "overview" ? "true" : "false") + "\">概览</button>" +
       "<button type=\"button\" class=\"page-tab\" role=\"tab\" data-mtab=\"perms\" aria-selected=\"" + (initialTab === "perms" ? "true" : "false") + "\">权限</button>" +
       "<button type=\"button\" class=\"page-tab\" role=\"tab\" data-mtab=\"records\" aria-selected=\"" + (initialTab === "records" ? "true" : "false") + "\">记录</button>" +
+      "<button type=\"button\" class=\"page-tab\" role=\"tab\" data-mtab=\"group\" aria-selected=\"" + (initialTab === "group" ? "true" : "false") + "\">分组</button>" +
       "<button type=\"button\" class=\"page-tab\" role=\"tab\" data-mtab=\"advanced\" aria-selected=\"" + (initialTab === "advanced" ? "true" : "false") + "\">高级</button>" +
       "</div>" +
       "<div data-mpanel=\"overview\"" + (initialTab === "overview" ? "" : " hidden") + ">" +
@@ -960,6 +983,10 @@
       "</div>" +
       "<div data-mpanel=\"perms\"" + (initialTab === "perms" ? "" : " hidden") + ">" +
       permSection +
+      "</div>" +
+      "<div data-mpanel=\"group\"" + (initialTab === "group" ? "" : " hidden") + ">" +
+      "<label>分组" + groupSelect("group_id", (opts && opts.groups) || [], agent.group_id || "") + "</label>" +
+      "<div class=\"manage-actions\"><button type=\"button\" data-agent-act=\"move-save\">保存分组</button></div>" +
       "</div>" +
       "<div data-mpanel=\"advanced\"" + (initialTab === "advanced" ? "" : " hidden") + ">" +
       advanced +
@@ -1124,7 +1151,7 @@
 
   function openAgentManage(agentId, options) {
     options = options || {};
-    var currentTab = options.tab === "perms" || options.tab === "advanced" ? options.tab : "overview";
+    var currentTab = options.tab === "perms" || options.tab === "advanced" || options.tab === "group" || options.tab === "records" ? options.tab : "overview";
     var seed = options.agent && options.agent.id === agentId ? options.agent : null;
     var agent = seed;
     var groups = Array.isArray(options.groups) ? options.groups.slice() : [];
@@ -1151,7 +1178,7 @@
       hideHead: true,
       title: seed ? seed.name : "Agent",
       bodyHtml: seed
-        ? agentManageBody(seed, groupNameOf(seed), { partial: partial, tab: currentTab })
+        ? agentManageBody(seed, groupNameOf(seed), { partial: partial, tab: currentTab, groups: groups })
         : emptyState("正在读取", "稍等片刻"),
       onBeforeClose: function () {
         return guardClose();
@@ -1463,7 +1490,7 @@
           if (!dataChanged) return;
           if (silent && (interacted || busy)) return;
           ctrl.setTitle(fresh.name);
-          ctrl.setBody(agentManageBody(fresh, groupNameOf(fresh), { recordsHtml: agentRecordsHtml, tab: currentTab }));
+          ctrl.setBody(agentManageBody(fresh, groupNameOf(fresh), { recordsHtml: agentRecordsHtml, tab: currentTab, groups: groups }));
           syncPermUI();
           applyEndpointToken();
         })
@@ -1534,33 +1561,12 @@
       });
     }
 
-    function doMove() {
+    function doMoveSave() {
       guardAction().then(function (ok) {
         if (!ok) return;
-        if (!groupsKnown) {
-          initialRefresh.then(function () {
-            openMoveForm();
-          });
-          return;
-        }
-        openMoveForm();
-      });
-    }
-
-    function openMoveForm() {
-      openFormDialog({
-        title: "移动分组",
-        bodyHtml: "<label>分组" + groupSelect("group_id", groups, agent.group_id || "") + "</label>",
-        submitLabel: "保存",
-        onSubmit: function (c) {
-          var input = c.form.querySelector("[data-field=\"group_id\"]");
-          var groupId = input ? input.value : "";
-          c.setBusy(true);
-          patch({ group_id: groupId || null }, "已移动分组").then(function (ok) {
-            c.setBusy(false);
-            if (ok) c.close();
-          });
-        },
+        var input = ctrl.bodyEl.querySelector("[data-field=\"group_id\"]");
+        var groupId = input ? input.value : "";
+        patch({ group_id: groupId || null }, "已移动分组");
       });
     }
 
@@ -2225,7 +2231,7 @@
       var act = actBtn.getAttribute("data-agent-act");
       interacted = true;
       if (act === "rename") doRename();
-      else if (act === "move") doMove();
+      else if (act === "move-save") doMoveSave();
       else if (act === "rotate") doRotate();
       else if (act === "disable") doDisable();
       else if (act === "delete") doDelete();

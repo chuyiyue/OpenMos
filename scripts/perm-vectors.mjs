@@ -294,7 +294,7 @@ expect("基础读取 mcp_search", toolAccessError("mcp_search", denied, "agent-a
 expect("全关：memory_upsert 被拒", toolAccessError("memory_upsert", denied, "agent-a", {}), "该 Agent 没有 memory 的写入权限，无法调用这个工具");
 const basicTools = [
   "logs_list", "mcp_search", "mcp_list", "skills_list", "skills_get", "apis_list", "apis_get",
-  "memory_list", "memory_search", "memory_get", "tasks_list", "tasks_get",
+  "memory_list", "memory_search", "memory_get", "soul_list", "soul_get", "soul_diff", "tasks_list", "tasks_get",
   "calendar_list_calendars", "calendar_list_events", "calendar_get_event", "calendar_search",
   "agenda_list", "agenda_today", "agenda_upcoming", "agenda_search", "agenda_get_item",
   "agenda_list_todos", "agenda_list_countdowns", "agenda_list_sources",
@@ -454,7 +454,7 @@ expect("soul_diff 读自己：放行", toolAccessError("soul_diff", soulReader, 
 expect("soul_get 对持 soul 读的 Agent 可见（归属门在调用时判）", toolVisibleToAgent("soul_get", soulReader), true);
 const soulOtherReader = parsePermissions('{"soul":{"read":true,"write":false},"advanced":{"soul_other":{"read":true,"write":false}}}');
 expect("soul 读他人 + soul_other.read：放行", toolAccessError("soul_get", soulOtherReader, "agent-a", { agent_name: "agent-b" }), null);
-expect("无 soul.read：读自己也被拒", toolAccessError("soul_get", parsePermissions(null), "agent-a", { agent_name: "agent-a" }), "该 Agent 没有 soul 的读取权限，无法调用这个工具");
+expect("无 soul.read：读自己默认放行", toolAccessError("soul_get", parsePermissions(null), "agent-a", { agent_name: "agent-a" }), null);
 
 const soulWriter = parsePermissions('{"soul":{"read":false,"write":true}}');
 expect("soul 写自己：放行", toolAccessError("soul_update", soulWriter, "agent-a", { agent_name: "agent-a" }), null);
