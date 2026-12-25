@@ -3052,10 +3052,12 @@
   }
 
   function misubSearchHtml(placeholder) {
-    return (
-      '<input type="search" class="misub-search" data-misub-search placeholder="' + C.escapeHtml(placeholder) +
-      '" autocomplete="off" value="' + C.escapeHtml(misubFilter.q) + '" />'
-    );
+    return C.pageSearch({
+      extraClass: "misub-search",
+      dataAttr: "data-misub-search",
+      label: placeholder,
+      value: misubFilter.q,
+    });
   }
 
   function misubNodesViewHtml() {

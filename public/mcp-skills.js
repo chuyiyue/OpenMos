@@ -579,6 +579,9 @@
     document.querySelectorAll("[data-head-actions]").forEach(function (el) {
       el.hidden = el.getAttribute("data-head-actions") !== name;
     });
+    document.querySelectorAll("[data-head-search]").forEach(function (el) {
+      el.hidden = el.getAttribute("data-head-search") !== name;
+    });
     if (name === "api") {
       if (window.CloudMailSection) {
         window.CloudMailSection.load().then(paintCloudMail);
@@ -611,12 +614,18 @@
     if (state.loading) body += C.section("服务", "", C.emptyState("正在读取", ""));
     else if (state.loadError) body += C.section("服务", "", '<p class="callout danger" role="alert">' + C.escapeHtml(state.loadError) + "</p>");
     else {
-      if (state.servers.length) {
-        body += '<input type="search" class="mcp-project-search" data-project-search aria-label="搜索项目" placeholder="搜索项目" value="' +
-          C.escapeHtml(state.query) + '">';
-      }
       body += '<div class="stack" data-project-list>' + projectListHtml() + "</div>";
     }
+    var searchHtml = !state.loading && !state.loadError && state.servers.length
+      ? C.pageSearch({
+          extraClass: "mcp-project-search",
+          dataAttr: "data-project-search",
+          headTab: "mcp",
+          hidden: activeTab !== "mcp",
+          label: "搜索项目",
+          value: state.query,
+        })
+      : "";
     var head =
       '<div class="page-head"><div class="page-tabs" role="tablist">' +
       '<button class="page-tab" type="button" role="tab" data-tab="mcp" aria-selected="' +
@@ -629,6 +638,7 @@
       (activeTab === "api" ? "true" : "false") +
       '">API</button>' +
       "</div>" +
+      searchHtml +
       '<div class="page-head-actions" data-head-actions="mcp"' +
       (activeTab === "mcp" ? "" : " hidden") +
       ">" +
