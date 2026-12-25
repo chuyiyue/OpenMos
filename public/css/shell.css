@@ -819,18 +819,47 @@ button.account-btn {
   z-index: 90;
   width: min(240px, calc(100vw - 16px));
   padding: 6px;
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
   background: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-3);
 }
 
+.account-menu-body {
+  display: grid;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.account-menu-sep {
+  flex: none;
+  height: 1px;
+  margin: 6px 8px 4px;
+  background: var(--border);
+}
+
 .account-menu-name {
-  padding: 8px 12px 4px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 2px 2px;
+  padding: 8px 6px 6px;
   font-weight: 600;
   color: var(--text);
+}
+
+.account-menu-name .account-avatar {
+  width: 36px;
+  height: 36px;
+}
+
+.account-menu-name-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -910,4 +939,82 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
     gap: 4px;
   }
   :root[data-sidebar="collapsed"] .theme-switch { flex-direction: row; }
+}
+
+/* 展开的侧栏底部只留头像。名字改由按钮的 title / aria-label 呈现，
+   外观三段吃掉剩余宽度，图标不再跟截断的名字抢位置。 */
+@media (min-width: 1024px) {
+  :root:not([data-sidebar="collapsed"]) .sidebar-footer .account-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  :root:not([data-sidebar="collapsed"]) .sidebar-footer .account-btn {
+    flex: none;
+    width: 40px;
+    min-width: 40px;
+    max-width: 40px;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+  :root:not([data-sidebar="collapsed"]) .sidebar-footer .theme-switch {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 40px;
+    box-sizing: border-box;
+  }
+  :root:not([data-sidebar="collapsed"]) .sidebar-footer .theme-switch .theme-seg {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 32px;
+    height: auto;
+    align-self: stretch;
+  }
+}
+
+@media (max-width: 639px) {
+  .sidebar-footer .account-name,
+  :root[data-sidebar="collapsed"] .sidebar-footer .account-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .sidebar-footer .account-btn,
+  :root[data-sidebar="collapsed"] .sidebar-footer .account-btn {
+    flex: none;
+    width: 40px;
+    min-width: 40px;
+    max-width: 40px;
+    height: auto;
+    min-height: 40px;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+  .sidebar-footer .theme-switch,
+  :root[data-sidebar="collapsed"] .sidebar-footer .theme-switch {
+    flex: 1 1 auto;
+    flex-direction: row;
+    min-width: 0;
+    height: 40px;
+    box-sizing: border-box;
+  }
+  .sidebar-footer .theme-switch .theme-seg,
+  :root[data-sidebar="collapsed"] .sidebar-footer .theme-switch .theme-seg {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 32px;
+    height: auto;
+    align-self: stretch;
+  }
+  .account-menu { width: min(240px, calc(100vw - 16px)); }
 }

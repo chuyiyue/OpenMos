@@ -193,6 +193,8 @@
     var avatar = document.querySelector(".account-avatar");
     var accountBtn = document.querySelector(".account-btn");
     if (nameEl) nameEl.textContent = name;
+    var menuText = document.querySelector(".account-menu-name-text");
+    if (menuText) menuText.textContent = name;
     if (avatar) {
       if (typeof C.paintAccountAvatar === "function") {
         C.paintAccountAvatar(avatar, avatarMe());
@@ -200,10 +202,13 @@
         var value = String(name || "").trim();
         avatar.textContent = value ? Array.from(value)[0].toUpperCase() : "管";
       }
+      var menuAvatar = document.querySelector(".account-menu-name .account-avatar");
+      if (menuAvatar) menuAvatar.innerHTML = avatar.innerHTML;
     }
     if (accountBtn) {
-      accountBtn.title = name;
-      accountBtn.setAttribute("aria-label", "个人信息");
+      var label = name + "，个人信息";
+      accountBtn.title = label;
+      accountBtn.setAttribute("aria-label", label);
     }
   }
 

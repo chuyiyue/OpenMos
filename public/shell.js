@@ -589,28 +589,35 @@
     if (!accountMenu) return;
     var menu = accountMenu.el;
     var rect = accountMenu.anchor.getBoundingClientRect();
+    var anchorAvatar = accountMenu.anchor.querySelector(".account-avatar");
+    var avatarRect = anchorAvatar ? anchorAvatar.getBoundingClientRect() : rect;
     menu.style.maxHeight = "";
-    menu.style.overflowY = "";
-    var width = menu.offsetWidth;
+    menu.style.overflow = "";
     var height = menu.offsetHeight;
-    var left = rect.left;
-    if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
-    if (left < 8) left = 8;
-    var gap = 8;
+    var gap = 6;
     var spaceAbove = rect.top - gap;
     var spaceBelow = window.innerHeight - rect.bottom - gap;
     var top;
-    if (height <= spaceAbove) {
-      top = rect.top - height - gap;
-    } else if (height <= spaceBelow) {
-      top = rect.bottom + gap;
-    } else {
-      var maxH = Math.max(160, spaceAbove);
-      menu.style.maxHeight = maxH + "px";
-      menu.style.overflowY = "auto";
-      height = menu.offsetHeight;
+    // 侧栏账号在底部，列表优先向上展开，头像行留在菜单底边。
+    if (height <= spaceAbove || spaceAbove >= spaceBelow) {
+      if (height > spaceAbove) {
+        menu.style.maxHeight = Math.max(160, spaceAbove) + "px";
+        menu.style.overflow = "hidden";
+        height = menu.offsetHeight;
+      }
       top = Math.max(8, rect.top - height - gap);
+    } else {
+      top = rect.bottom + gap;
     }
+    var menuAvatar = menu.querySelector(".account-menu-name .account-avatar");
+    var avatarOffset = 0;
+    if (menuAvatar) {
+      avatarOffset = menuAvatar.getBoundingClientRect().left - menu.getBoundingClientRect().left;
+    }
+    var width = menu.offsetWidth;
+    var left = avatarRect.left - avatarOffset;
+    if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
+    if (left < 0) left = 0;
     menu.style.left = Math.round(left) + "px";
     menu.style.top = Math.round(top) + "px";
   }
@@ -646,6 +653,47 @@
     return button;
   }
 
+  function accountAccessibleLabel(name) {
+    var text = String(name || "").trim() || "管理员";
+    return text + "，个人信息";
+  }
+
+  function applyAccountLabel(button, name) {
+    if (!button) return;
+    var label = accountAccessibleLabel(name);
+    button.title = label;
+    button.setAttribute("aria-label", label);
+  }
+
+  function copyAccountAvatar(target) {
+    if (!target) return;
+    var source = document.querySelector(".sidebar-footer .account-avatar");
+    if (!source) {
+      target.textContent = "管";
+      return;
+    }
+    target.replaceChildren();
+    Array.prototype.forEach.call(source.childNodes, function (node) {
+      target.append(node.cloneNode(true));
+    });
+    if (!target.childNodes.length) target.textContent = source.textContent || "管";
+  }
+
+  function accountIdentity(name) {
+    var shown = String(name || "").trim() || "管理员";
+    var row = document.createElement("div");
+    row.className = "account-menu-name";
+    var avatar = document.createElement("span");
+    avatar.className = "account-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    copyAccountAvatar(avatar);
+    var text = document.createElement("span");
+    text.className = "account-menu-name-text";
+    text.textContent = shown;
+    row.append(avatar, text);
+    return row;
+  }
+
   function openAccountMenu(anchor) {
     if (accountMenu && accountMenu.anchor === anchor) {
       closeAccountMenu(false);
@@ -659,9 +707,8 @@
     menu.setAttribute("role", "menu");
     menu.setAttribute("aria-label", "个人信息");
     menu.tabIndex = -1;
-    var heading = document.createElement("div");
-    heading.className = "account-menu-name";
-    heading.textContent = name || "管理员";
+    var body = document.createElement("div");
+    body.className = "account-menu-body";
     var personal = document.createElement("a");
     personal.className = "account-menu-item";
     personal.href = "/settings.html";
@@ -697,7 +744,12 @@
         logout.textContent = "退出失败，请重试";
       });
     });
-    menu.append(heading, personal, system, label, group, logout);
+    var sep = document.createElement("div");
+    sep.className = "account-menu-sep";
+    sep.setAttribute("role", "separator");
+    body.append(personal, system, label, group, logout);
+    // 头像+名字贴在列表底部，菜单像从侧栏头像向上展开。
+    menu.append(body, sep, accountIdentity(name));
     document.body.append(menu);
     anchor.setAttribute("aria-expanded", "true");
     var state = { el: menu, anchor: anchor };
@@ -741,7 +793,8 @@
     }
     anchor.setAttribute("aria-haspopup", "menu");
     anchor.setAttribute("aria-expanded", "false");
-    anchor.setAttribute("aria-label", "个人信息");
+    var seedName = document.querySelector(".account-name");
+    applyAccountLabel(anchor, seedName && seedName.textContent);
     anchor.addEventListener("click", function (event) {
       event.preventDefault();
       openAccountMenu(anchor);
@@ -756,11 +809,12 @@
 
   function showLoggedIn(username, me) {
     var nameEl = document.querySelector(".account-name");
-    var avatar = document.querySelector(".account-avatar");
+    var avatar = document.querySelector(".sidebar-footer .account-avatar");
     var accountBtn = document.querySelector(".account-btn");
-    var menuName = document.querySelector(".account-menu-name");
+    var menuText = document.querySelector(".account-menu-name-text");
+    var menuAvatar = document.querySelector(".account-menu-name .account-avatar");
     if (nameEl) nameEl.textContent = username;
-    if (menuName) menuName.textContent = username;
+    if (menuText) menuText.textContent = username;
     if (avatar) {
       var common = window.HiveCommon;
       if (me && common && typeof common.paintAccountAvatar === "function") {
@@ -769,10 +823,8 @@
         avatar.textContent = initialOf(username);
       }
     }
-    if (accountBtn) {
-      accountBtn.title = username;
-      accountBtn.setAttribute("aria-label", "个人信息");
-    }
+    copyAccountAvatar(menuAvatar);
+    applyAccountLabel(accountBtn, username);
     document.querySelectorAll(".account-logout").forEach(function (node) { node.remove(); });
   }
 
