@@ -1,22 +1,42 @@
-/* 模型网关。打开板块先看到用量统计，渠道是同一页的另一个标签。
-   密钥在渠道弹窗里经受审计的 reveal 读取，全量明文并可复制。 */
+/* 模型网关。打开板块先看到用量统计；标准 API 中转在「渠道」标签，
+   命令行工具的端点/密钥/账号在「CLI」标签，两类共用同一张 gateways
+   表，靠 kind 分开（api / cli），增删改与密钥 reveal 完全同等。
+   密钥在弹窗里经受审计的 reveal 读取，全量明文并可复制。 */
 (function () {
   var C = window.HiveCommon;
   var GROUPS = null;
   var GATEWAYS = null;
   var loadErrors = {};
-  // 同一页里同一条渠道只 reveal 一次，避免重开弹窗再写一条访问记录。
+  // 同一页里同一条只 reveal 一次，避免重开弹窗再写一条访问记录。
   // 替换密钥保存成功后清掉，下次打开再取新值。
   var gatewayKeyCache = {};
   var channelsRequested = false;
 
   function tabFromHash() {
     var hash = location.hash;
+    if (hash === "#cli") return "cli";
     if (hash === "#channels" || hash === "#gateway") return "channels";
     return "usage";
   }
 
   var activeTab = tabFromHash();
+
+  // 标签 -> kind。存量行没有 kind（旧接口）一律算渠道，与后端默认一致。
+  function kindOfTab(tab) {
+    return tab === "cli" ? "cli" : "api";
+  }
+  function itemKind(item) {
+    return item && item.kind === "cli" ? "cli" : "api";
+  }
+  function itemsOfKind(kind) {
+    return (GATEWAYS || []).filter(function (item) { return itemKind(item) === kind; });
+  }
+  function kindLabel(kind) {
+    return kind === "cli" ? "CLI" : "渠道";
+  }
+  function addLabel(kind) {
+    return kind === "cli" ? "添加 CLI" : "添加渠道";
+  }
 
   function loadGroups() {
     return C.api("GET", "/api/vault/groups").then(function (result) {
@@ -39,11 +59,11 @@
         GATEWAYS = result.data.gateways;
         delete loadErrors.gateways;
       } else {
-        loadErrors.gateways = (result.data && result.data.error) || "网关加载失败";
+        loadErrors.gateways = (result.data && result.data.error) || "加载失败";
       }
       render();
     }).catch(function () {
-      loadErrors.gateways = "网关加载失败";
+      loadErrors.gateways = "加载失败";
       render();
     });
   }
@@ -68,19 +88,19 @@
     ctrl.dialog.addEventListener("click", handleClick);
   }
 
-  function groupCounts() {
+  function groupCounts(kind) {
     var counts = {};
-    (GATEWAYS || []).forEach(function (item) {
+    itemsOfKind(kind).forEach(function (item) {
       if (item.group_id) counts[item.group_id] = (counts[item.group_id] || 0) + 1;
     });
     return counts;
   }
 
-  function openGroupManager(btn) {
+  function openGroupManager(btn, kind) {
     C.openGroupManager({
       anchor: btn,
       groups: GROUPS || [],
-      counts: groupCounts(),
+      counts: groupCounts(kind),
       onCreate: function () { openGroupDialog(null); },
       onRename: function (group) { openGroupDialog(group); },
       onDelete: function (group, slot) {
@@ -100,36 +120,46 @@
         });
       },
       onSettled: function () {
-        return { groups: GROUPS || [], counts: groupCounts() };
+        return { groups: GROUPS || [], counts: groupCounts(kind) };
       },
     });
   }
 
   function gatewayCard(item) {
+    var facts = [["端点", C.escapeHtml(item.base_url || "未填写")]];
+    if (item.account) facts.push(["账号", C.escapeHtml(item.account)]);
     return C.record({
       id: item.id,
       icon: "gateway",
       title: item.name,
       status: item.status,
-      facts: [
-        ["端点", C.escapeHtml(item.base_url || "未填写")],
-      ],
+      facts: facts,
       manage: "gateway:" + item.id,
     });
   }
 
-  function gatewaysGroupedBody() {
+  function gatewaysGroupedBody(kind) {
     if (loadErrors.gateways) return C.emptyState("加载失败", loadErrors.gateways);
     if (loadErrors.groups && !GROUPS) return C.emptyState("加载失败", loadErrors.groups);
     if (!GATEWAYS || !GROUPS) return C.emptyState("正在加载", "马上就好");
-    if (!GATEWAYS.length && !GROUPS.length) return C.emptyState("还没有网关", "点上方「添加网关」接入第一个模型网关");
+    var items = itemsOfKind(kind);
+    if (!items.length) {
+      return C.emptyState(
+        kind === "cli" ? "还没有 CLI" : "还没有渠道",
+        kind === "cli" ? "点上方「添加 CLI」接入第一个命令行工具" : "点上方「添加渠道」接入第一个标准 API 中转"
+      );
+    }
+    // 分组池两类共用，但本页只露本类有成员的分组，另一类的空分组不串页。
+    var visibleGroups = GROUPS.filter(function (group) {
+      return items.some(function (item) { return item.group_id === group.id; });
+    });
     return C.groupedSections({
-      groups: GROUPS,
-      items: GATEWAYS,
+      groups: visibleGroups,
+      items: items,
       groupOf: function (item) { return item.group_id || null; },
       renderItem: gatewayCard,
       cardGrid: true,
-      emptyGroupText: "添加网关时选择这个分组即可归入",
+      emptyGroupText: "添加时选择这个分组即可归入",
     });
   }
 
@@ -160,23 +190,26 @@
     });
   }
 
+  function tabButton(tab, label) {
+    return '<button class="page-tab" type="button" role="tab" data-tab="' + tab +
+      '" aria-selected="' + (activeTab === tab ? "true" : "false") + '">' + label + "</button>";
+  }
+
   function render() {
     var usageOn = activeTab === "usage";
+    var kind = kindOfTab(activeTab);
     var usage = window.OpenMosUsage;
     var head =
       '<div class="page-head"><div class="page-tabs" role="tablist" aria-label="模型网关">' +
-      '<button class="page-tab" type="button" role="tab" data-tab="usage" aria-selected="' +
-      (usageOn ? "true" : "false") +
-      '">用量统计</button>' +
-      '<button class="page-tab" type="button" role="tab" data-tab="channels" aria-selected="' +
-      (usageOn ? "false" : "true") +
-      '">渠道</button>' +
+      tabButton("usage", "用量统计") +
+      tabButton("channels", "渠道") +
+      tabButton("cli", "CLI") +
       "</div>" +
       (usageOn
         ? ""
         : '<div class="page-head-actions"><div class="add-bar">' +
-          '<button type="button" class="secondary add-group-button" data-action="add-vgroup">分组管理</button>' +
-          '<button type="button" class="add-button" data-action="add-gateway">添加网关</button>' +
+          '<button type="button" class="secondary add-group-button" data-action="add-vgroup" data-kind="' + kind + '">分组管理</button>' +
+          '<button type="button" class="add-button" data-action="add-gateway" data-kind="' + kind + '">' + addLabel(kind) + "</button>" +
           "</div></div>") +
       "</div>";
     C.mount(
@@ -185,9 +218,11 @@
           '<div data-panel="usage"' + (usageOn ? "" : " hidden") + ">" +
           (usage ? usage.sectionHtml() : "") +
           "</div>" +
-          '<div data-panel="channels"' + (usageOn ? " hidden" : "") + '><div class="stack">' +
-          gatewaysGroupedBody() +
-          "</div></div>"
+          (usageOn
+            ? ""
+            : '<div data-panel="' + activeTab + '"><div class="stack">' +
+              gatewaysGroupedBody(kind) +
+              "</div></div>")
       )
     );
   }
@@ -200,9 +235,9 @@
   }
 
   function showTab(name) {
-    if (name !== "usage" && name !== "channels") return;
+    if (name !== "usage" && name !== "channels" && name !== "cli") return;
     activeTab = name;
-    history.replaceState(null, "", name === "channels" ? "#channels" : "#usage");
+    history.replaceState(null, "", "#" + name);
     render();
     if (activeTab === "usage" && window.OpenMosUsage) window.OpenMosUsage.ensure();
     else ensureChannels();
@@ -266,8 +301,9 @@
     });
   }
 
-  function gatewayFields(item) {
-    var v = item || { name: "", base_url: "", status: "paused" };
+  function gatewayFields(item, presetKind) {
+    var v = item || { name: "", base_url: "", account: "", status: "paused" };
+    var kind = item ? itemKind(item) : (presetKind === "cli" ? "cli" : "api");
     var reveal = "";
     if (item && item.has_key) {
       reveal =
@@ -278,9 +314,14 @@
     var keyPlaceholder = item && item.has_key ? ' placeholder="留空保留当前密钥"' : "";
     return (
       "<label>名称<input name=\"name\" maxlength=\"60\" value=\"" + C.escapeHtml(v.name) + "\" /></label>" +
-      "<label>端点<input name=\"base\" maxlength=\"300\" value=\"" + C.escapeHtml(v.base_url) + "\" /></label>" +
+      '<div class="form-cols-2">' +
+      "<label>类型<select name=\"kind\"><option value=\"api\"" + (kind === "api" ? " selected" : "") +
+      ">渠道（标准 API）</option><option value=\"cli\"" + (kind === "cli" ? " selected" : "") + ">CLI</option></select></label>" +
       "<label>状态<select name=\"status\"><option value=\"active\"" + (v.status === "active" ? " selected" : "") +
       ">启用</option><option value=\"paused\"" + (v.status !== "active" ? " selected" : "") + ">暂停</option></select></label>" +
+      "</div>" +
+      "<label>端点<input name=\"base\" maxlength=\"300\" value=\"" + C.escapeHtml(v.base_url) + "\" /></label>" +
+      "<label>账号<input name=\"account\" maxlength=\"120\" autocomplete=\"off\" value=\"" + C.escapeHtml(v.account || "") + "\" /></label>" +
       "<label>分组" + C.groupSelect("group_id", GROUPS || [], v.group_id || "") + "</label>" +
       reveal +
       "<label>" + keyLabel +
@@ -288,11 +329,12 @@
     );
   }
 
-  function openGatewayDialog(item) {
+  function openGatewayDialog(item, presetKind) {
     var editing = !!item;
+    var kind = item ? itemKind(item) : (presetKind === "cli" ? "cli" : "api");
     var ctrl = C.openFormDialog({
-      title: editing ? (item.name || "模型网关") : "添加网关",
-      bodyHtml: (editing ? C.manageInfoHead({ icon: "gateway", title: item.name, sub: "模型网关" }) : "") + gatewayFields(item),
+      title: editing ? (item.name || kindLabel(kind)) : addLabel(kind),
+      bodyHtml: (editing ? C.manageInfoHead({ icon: "gateway", title: item.name, sub: kindLabel(kind) }) : "") + gatewayFields(item, presetKind),
       actionsLeftHtml: editing ? '<button type="button" class="danger" data-confirm-delete data-delete-effect="保存的凭据会随此记录删除" data-vact="delete" data-kind="gateway" data-id="' +
         C.escapeHtml(item.id) + '">删除</button>' : "",
       submitLabel: editing ? "保存" : "添加",
@@ -303,6 +345,8 @@
         if (!editing && !key.trim()) { ctrl.setError("请填写密钥"); return; }
         var payload = {
           name: name,
+          kind: C.val(ctrl, "kind") === "cli" ? "cli" : "api",
+          account: C.val(ctrl, "account"),
           base_url: C.val(ctrl, "base"),
           status: C.val(ctrl, "status"),
           group_id: C.val(ctrl, "group_id") || null,
@@ -313,7 +357,7 @@
           editing ? C.api("PATCH", "/api/vault/gateways/" + encodeURIComponent(item.id), payload) : C.api("POST", "/api/vault/gateways", payload),
           function () {
             if (editing && key.trim()) delete gatewayKeyCache[item.id];
-            C.toast(editing ? "模型网关已保存" : "网关已添加");
+            C.toast(editing ? kindLabel(payload.kind) + "已保存" : kindLabel(payload.kind) + "已添加");
             loadGateways();
           }
         );
@@ -354,8 +398,8 @@
     var act2 = target.closest("[data-action]");
     if (act2) {
       var a2 = act2.getAttribute("data-action");
-      if (a2 === "add-gateway") { openGatewayDialog(null); return; }
-      if (a2 === "add-vgroup") { openGroupManager(act2); return; }
+      if (a2 === "add-gateway") { openGatewayDialog(null, act2.getAttribute("data-kind")); return; }
+      if (a2 === "add-vgroup") { openGroupManager(act2, act2.getAttribute("data-kind") === "cli" ? "cli" : "api"); return; }
     }
     var zone = target.closest("[data-manage]");
     if (zone && !target.closest("button, a, input, select, textarea")) {

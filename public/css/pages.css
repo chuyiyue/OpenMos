@@ -451,7 +451,7 @@ button.calendar-swatch:hover { background: var(--swatch-color); }
 .page-tab:active { transform: none; background: var(--surface-hover); }
 .page-tab:focus { outline: none; box-shadow: none; }
 .page-tab:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
-.page-tab[aria-selected="true"] { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: var(--shadow-1); }
+.page-tab[aria-selected="true"] { background: var(--bg); color: var(--text); font-weight: 600; }
 
 /* 顶栏页签宽度：桌面按按钮内容自适应（上方基础规则），手机恢复整宽平分 */
 @media (max-width: 639px) {
@@ -511,24 +511,25 @@ img, svg, video, canvas { max-width: 100%; }
 
 @media (max-width: 639px) {
   .page-head { flex-direction: column; align-items: stretch; gap: 0; }
-  .page-head-actions { margin-left: 0; margin-top: 12px; flex-wrap: nowrap; }
-  .page-head-actions > button { flex: 1 1 0; min-width: 0; padding-left: 10px; padding-right: 10px; }
-  .page-head-actions > button.secondary, .page-head-actions > button.add-group-button { flex: 1 1 0; }
-  .page-head .add-bar { width: 100%; }
-  .page-head .add-bar .add-button { flex: 1 1 auto; width: auto; }
+  /* Actions stay at the top right, sized by their labels — the same
+     shape as the settings buttons, never stretched across the row. */
+  .page-head-actions { margin-left: 0; margin-top: 12px; flex-wrap: wrap; justify-content: flex-end; }
+  .page-head-actions > button { flex: 0 0 auto; width: fit-content; padding-left: 14px; padding-right: 14px; }
+  .page-head-actions > button.secondary, .page-head-actions > button.add-group-button { flex: 0 0 auto; width: fit-content; }
+  .page-head .add-bar { width: auto; margin-left: auto; }
+  .page-head .add-bar .add-button { flex: 0 0 auto; width: fit-content; }
   .page-head .add-button,
   .page-head .add-group-button,
   .page-head-actions .secondary {
     min-height: 44px;
   }
   .page-head .add-bar > a.button.secondary {
-    flex: 1 1 0;
-    width: auto;
-    min-width: 0;
-    padding-left: 10px;
-    padding-right: 10px;
+    flex: 0 0 auto;
+    width: fit-content;
+    padding-left: 14px;
+    padding-right: 14px;
   }
-  .page-head > .page-head-actions .add-button { flex: 1 1 0; }
+  .page-head > .page-head-actions .add-button { flex: 0 0 auto; width: fit-content; }
   /* Mobile: add buttons show just 添加 — the current tab already says what. */
   button.add-button { font-size: 0; }
   button.add-button::after { content: "添加"; font-size: var(--fs-md); }
@@ -702,7 +703,7 @@ img, svg, video, canvas { max-width: 100%; }
 
 @media (max-width: 639px) {
   .session-row { align-items: stretch; flex-direction: column; }
-  .session-row > button { width: 100%; }
+  .session-row > button { width: fit-content; align-self: flex-end; }
 }
 
 .form-grid .form-cols-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -968,7 +969,7 @@ article.node-card .card-meta {
 .guide-tab:active { transform: none; background: var(--surface-hover); }
 .guide-tab:focus { outline: none; box-shadow: none; }
 .guide-tab:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
-.guide-tab[aria-selected="true"] { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: var(--shadow-1); }
+.guide-tab[aria-selected="true"] { background: var(--bg); color: var(--text); font-weight: 600; }
 .guide-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; }
 .guide-full { white-space: pre-wrap; word-break: break-word; margin: 0; }
 .guide-ref { word-break: break-all; }

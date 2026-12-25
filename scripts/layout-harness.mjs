@@ -727,15 +727,12 @@ const SEED = {
   }),
   "/api/vault/gateways": () => ({
     ok: true,
-    gateways: Array.from({ length: 3 }, (_, i) => ({
-      id: "gw_" + i,
-      name: ["主网关 · 官方转发", "自建网关 " + LONG_NOSPACE, "备用网关"][i],
-      base_url: i === 1 ? LONG_URL : "https://gw" + i + ".internal/v1",
-      status: i === 2 ? "disabled" : "active",
-      group_id: i === 0 ? "vgrp_cloud" : null,
-      has_key: true,
-      updated_at: NOW - i * 2 * DAY,
-    })),
+    gateways: [
+      { id: "gw_0", name: "OpenRouter 免费模型", kind: "api", account: "", base_url: "https://openrouter.ai/", status: "paused", group_id: null, has_key: true, updated_at: NOW },
+      { id: "gw_1", name: "自建中转 " + LONG_NOSPACE, kind: "api", account: "", base_url: LONG_URL, status: "active", group_id: "vgrp_cloud", has_key: true, updated_at: NOW - DAY },
+      { id: "gw_2", name: "Codex CLI", kind: "cli", account: LONG_EMAIL, base_url: "https://chatgpt.com/codex", status: "active", group_id: null, has_key: true, updated_at: NOW - 2 * DAY },
+      { id: "gw_3", name: "Grok CLI", kind: "cli", account: "grok-user@example.com", base_url: "https://x.ai/cli", status: "active", group_id: "vgrp_dev", has_key: true, updated_at: NOW - 3 * DAY },
+    ],
   }),
   "/api/vault/groups": () => ({
     ok: true,
@@ -746,14 +743,15 @@ const SEED = {
   }),
   "/api/vault/gateway-usage": () => ({
     ok: true,
-    username: "royechuyi",
-    stats: { requests: 184320, tokens_in: 12800000, tokens_out: 3200000, cost: 42.5 },
-    daily: Array.from({ length: 14 }, (_, i) => ({ date: "2026-12-" + String(i + 10).padStart(2, "0"), requests: 8000 + i * 640 })),
-    models: [
-      { model: "claude-sonnet-4.5-with-an-extremely-long-identifier-for-testing", requests: 120000, tokens: 9400000 },
-      { model: "gpt-5.1-mini", requests: 42000, tokens: 1800000 },
-      { model: "mistral-large-3", requests: 12320, tokens: 900000 },
-    ],
+    username: "chuyiyue",
+    period: "all",
+    stats: { stale: false, data: { updatedAt: iso(NOW), dateRange: { start: "2026-12-01", end: "2026-12-24" }, stats: { totalTokens: 16000000, totalCost: 42.5, inputTokens: 12800000, outputTokens: 3200000, cacheReadTokens: 800000, cacheWriteTokens: 120000, reasoningTokens: 400000, activeDays: 21 } } },
+    daily: { stale: false, data: { updatedAt: iso(NOW), dateRange: null, rows: Array.from({ length: 14 }, (_, i) => ({ label: "2026-12-" + String(i + 10).padStart(2, "0"), tokens: 800000 + i * 64000, cost: 2 + i * 0.1 })) } },
+    models: { stale: false, data: { updatedAt: iso(NOW), dateRange: null, rows: [
+      { label: "claude-sonnet-4.5-with-an-extremely-long-identifier-for-testing", tokens: 9400000, cost: 30 },
+      { label: "gpt-5.1-mini", tokens: 1800000, cost: 8 },
+      { label: "mistral-large-3", tokens: 900000, cost: 4.5 },
+    ] } },
   }),
   "/api/vault/totp": () => ({
     ok: true,
@@ -980,6 +978,8 @@ const PAGES = [
   { name: "vault", path: "/vault.html" },
   { name: "vault-totp", path: "/vault.html#totp" },
   { name: "gateway", path: "/gateway.html" },
+  { name: "gateway-channels", path: "/gateway.html#channels" },
+  { name: "gateway-cli", path: "/gateway.html#cli" },
   { name: "settings", path: "/settings.html" },
   { name: "tasks-calendar", path: "/tasks-calendar.html" },
   { name: "tasks-tab", path: "/tasks-calendar.html#tasks" },

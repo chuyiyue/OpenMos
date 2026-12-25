@@ -708,12 +708,14 @@ export async function buildBackupPackage(db: D1Database, now: number): Promise<B
 
   const gateways = await rows(
     db,
-    "SELECT id, name, base_url, key_enc, status, group_id, created_at, updated_at FROM gateways ORDER BY id ASC",
+    "SELECT id, name, kind, account, base_url, key_enc, status, group_id, created_at, updated_at FROM gateways ORDER BY id ASC",
   );
   for (const row of gateways) {
     entity("vault_gateways", `vault/gateways/${segment(row["id"], "gateway")}.json`, row, [
       "id",
       "name",
+      "kind",
+      "account",
       "base_url",
       "key_enc",
       "status",
