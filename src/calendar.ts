@@ -61,26 +61,10 @@ const MAX_WINDOW_MS = 395 * 24 * 60 * 60 * 1000; // 13 months
 const MAX_INSTANCES_PER_EVENT = 1000;
 const MAX_GENERATED = 10000;
 
-export function toIso(ms: number): string {
-  return new Date(ms).toISOString();
-}
-
 export function parseIsoInstant(value: unknown): number | null {
   if (typeof value !== "string" || !value.trim()) return null;
   const ms = Date.parse(value.trim());
   return Number.isFinite(ms) ? ms : null;
-}
-
-export function parseIsoList(value: unknown): number[] | null {
-  if (value == null) return [];
-  if (!Array.isArray(value)) return null;
-  const out: number[] = [];
-  for (const item of value) {
-    const ms = typeof item === "number" ? item : parseIsoInstant(item);
-    if (ms == null || !Number.isFinite(ms)) return null;
-    out.push(ms);
-  }
-  return out;
 }
 
 function parseMsList(json: string | null): number[] {
@@ -102,11 +86,6 @@ function validTimezone(tzid: string): boolean {
   } catch {
     return false;
   }
-}
-
-export function requireTimezone(tzid: string): string {
-  if (!validTimezone(tzid)) throw new CalError(400, "时区不正确：" + tzid);
-  return tzid;
 }
 
 // ---------------------------------------------------------------------------

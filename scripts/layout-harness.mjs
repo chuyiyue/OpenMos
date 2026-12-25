@@ -137,16 +137,34 @@ const SEED = {
   "/api/version": () => ({ ok: true, build: "dev" }),
   "/api/sidebar/widgets": () => ({
     ok: true,
-    widgets: { pages: [["mcp", "calls", "agents", "memories"], ["tokens", "todos", "events7d", "machines"]] },
+    widgets: { pages: [["pulse", null, null, null], ["mcp", "calls", "agents", "memories"]] },
     values: { mcp: 12, calls: 128456, agents: 8, memories: 24, souls: 8, machines: 9, vault: 17, todos: 12, events7d: 19 },
+    pulse: (() => {
+      const days = [];
+      let total = 0;
+      let max = 0;
+      for (let d = 0; d < 7; d++) {
+        const cells = [];
+        for (let h = 0; h < 24; h++) {
+          const wave = Math.max(0, Math.sin(((h - 6) / 24) * Math.PI * 2));
+          const n = Math.round(wave * wave * (6 + d * 3) + ((d * 7 + h * 3) % 5 === 0 ? 4 : 0));
+          cells.push(n);
+          total += n;
+          if (n > max) max = n;
+        }
+        const date = new Date(NOW - (6 - d) * DAY);
+        days.push({ date: date.toISOString().slice(0, 10), weekday: date.getUTCDay(), cells });
+      }
+      return { days, total, max };
+    })(),
   }),
   "/api/sidebar/agents": () => ({
     ok: true,
-    agents: [1, 2, 3, 4, 5, 6, 7, 8].map((i) =>
+    agents: [1, 2].map((i) =>
       agentRow(i, {
-        name: ["编排 主控 · 北美西部", "研究 · 长时任务队列", "值守 · " + LONG_NOSPACE, "档案 · 冷存储同步", "巡检 · 边缘节点", "回归 · 全量重放", "网关 · 出口代理", "记忆 · 向量回填"][i - 1],
-        pinned: i <= 2,
-        status: ["active", "active", "active", "paused", "active", "active", "active", "paused"][i - 1],
+        name: ["编排 主控 · 北美西部", "研究 · 长时任务队列"][i - 1],
+        pinned: true,
+        status: "active",
       }),
     ),
   }),
@@ -744,7 +762,7 @@ const SEED = {
   }),
   "/api/settings": () => ({
     ok: true,
-    settings: { cron_interval_hours: 6, sidebar_pin_limit: 8, tokens_ci_user: "chuyiyue", cron_task_hours: { snapshots: -1, agenda: 1, connections: -1, backup: 24, memory: 0 }, sidebar_widgets: { pages: [["mcp", "calls", "agents", "memories"], ["tokens", "todos", "events7d", "machines"]] } },
+    settings: { cron_interval_hours: 6, sidebar_pin_limit: 8, tokens_ci_user: "chuyiyue", cron_task_hours: { snapshots: -1, agenda: 1, connections: -1, backup: 24, memory: 0 }, sidebar_widgets: { pages: [["pulse", null, null, null], ["mcp", "calls", "agents", "memories"]] } },
   }),
   "/api/backup": () => ({
     ok: true,

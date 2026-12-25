@@ -22,8 +22,3 @@ export function isValidCodeChallenge(value: string): boolean {
   return /^[A-Za-z0-9_-]{43}$/.test(value) && base64UrlToBytes(value) !== null;
 }
 
-export async function pkceMatches(verifier: string, challenge: string): Promise<boolean> {
-  if (!isValidCodeVerifier(verifier) || !isValidCodeChallenge(challenge)) return false;
-  const computed = await pkceChallengeFor(verifier);
-  return secretsEqual(computed, challenge);
-}

@@ -588,17 +588,75 @@ async function sidebarAgents(request: Request, env: Env): Promise<Response> {
   }
 }
 
-// 侧边栏小部件：配置（最多两页 2x2）+ 当前数值。数值口径与总览统计
-// 一致（overviewStatsFor，含仓库切读）；调用次数是全部 Agent 的
-// call_count 合计。Token 用量不在这里：前端按需走 gateway-usage。
+// 活跃点阵图大卡片：近 7 天（新加坡时间）按小时聚合系统真实调用记录。
+// 数据源与总览「最近动态」同口径的四张审计表：MCP 取用、记忆、Soul、
+// 云主机。只在配置里放了大卡片时才聚合；表不存在或查失败时给空点阵，
+// 前端如实空态，不造数据。
+const PULSE_TABLES = ["mcp_fetch_audit", "memory_audit", "soul_audit", "machines_audit"] as const;
+const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+async function pulseActivity(env: Env, now: number) {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const sgtNow = now + SGT_OFFSET_MS;
+  const todayStartSgt = Math.floor(sgtNow / dayMs) * dayMs;
+  const startSgt = todayStartSgt - 6 * dayMs;
+  const startUtc = startSgt - SGT_OFFSET_MS;
+  const days: Array<{ date: string; weekday: number; cells: number[] }> = [];
+  for (let d = 0; d < 7; d++) {
+    const daySgt = startSgt + d * dayMs;
+    const date = new Date(daySgt);
+    days.push({
+      date: date.toISOString().slice(0, 10),
+      weekday: date.getUTCDay(),
+      cells: new Array(24).fill(0),
+    });
+  }
+  let total = 0;
+  let max = 0;
+  await Promise.all(
+    PULSE_TABLES.map(async (table) => {
+      try {
+        const result = await env.DB.prepare(
+          `SELECT CAST((created_at + ${SGT_OFFSET_MS} - ${startSgt}) / 3600000 AS INTEGER) AS bucket, COUNT(*) AS n FROM ${table} WHERE created_at >= ? GROUP BY bucket`,
+        )
+          .bind(startUtc)
+          .all<{ bucket: number; n: number }>();
+        const rows = Array.isArray(result) ? result : result.results ?? [];
+        for (const row of rows) {
+          const bucket = Number(row.bucket);
+          const n = Number(row.n) || 0;
+          if (!Number.isInteger(bucket) || bucket < 0 || bucket >= 7 * 24 || n <= 0) continue;
+          days[Math.floor(bucket / 24)].cells[bucket % 24] += n;
+        }
+      } catch {
+        // 单表读不到就跳过，其余表照常聚合。
+      }
+    }),
+  );
+  for (const day of days) {
+    for (const n of day.cells) {
+      total += n;
+      if (n > max) max = n;
+    }
+  }
+  return { days, total, max };
+}
+
+// 侧边栏小部件：配置（最多两页，一页 4 小或 1 大）+ 当前数值。数值
+// 口径与总览统计一致（overviewStatsFor，含仓库切读）；调用次数是全部
+// Agent 的 call_count 合计。Token 用量不在这里：前端按需走
+// gateway-usage。大卡片点阵只在配置包含 pulse 时聚合。
 async function sidebarWidgets(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() !== "GET") return methodNotAllowed("GET");
   try {
+    const now = Date.now();
     const [widgets, stats, calls] = await Promise.all([
       getSidebarWidgets(env.DB),
-      overviewStatsFor(env, env.DB, Date.now()),
+      overviewStatsFor(env, env.DB, now),
       env.DB.prepare("SELECT COALESCE(SUM(call_count), 0) AS n FROM agents").first<{ n: number }>(),
     ]);
+    const hasPulse = widgets.pages.some((page) => page.includes("pulse"));
+    const pulse = hasPulse ? await pulseActivity(env, now) : null;
     return json({
       ok: true,
       widgets,
@@ -613,6 +671,7 @@ async function sidebarWidgets(request: Request, env: Env): Promise<Response> {
         todos: stats.tasks.open,
         events7d: stats.calendars.events_next_7d,
       },
+      pulse,
     });
   } catch {
     return dbError();

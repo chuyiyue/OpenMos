@@ -1467,3 +1467,85 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
   max-width: 520px;
 }
 .widget-slot { display: grid; gap: 4px; }
+
+/* 数据源页层次：每个数据源一张独立卡片，标题行（图标+名称+状态
+   徽标）与配置区分层；卡内子分区标题降一档，不与卡片标题混排。 */
+.source-cards { display: grid; gap: 16px; }
+.source-card {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.source-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.source-card-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  display: grid;
+  place-items: center;
+}
+.source-card-icon .icon { width: 19px; height: 19px; }
+.source-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+.source-card-badge { flex: none; }
+.source-card .panel { border: 0; padding: 0; background: transparent; }
+.source-card .section-head h2 { font-size: var(--fs-md); }
+.source-card-body { display: grid; gap: 14px; align-content: start; }
+
+/* 小部件编辑器：每页形态切换（小部件 2x2 / 大卡片占满整页） */
+.widget-editor-page { display: grid; gap: 10px; }
+.widget-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.widget-editor-head h4 { margin: 0; }
+.widget-editor-large { max-width: 520px; }
+.widget-editor-large select { width: 100%; }
+
+.repo-domain-row { grid-template-columns: minmax(0, 1fr) auto; }
+.repo-bind-row {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+}
+.repo-bind-select { flex: 1 1 auto; min-width: 0; }
+.repo-bind-row > button { flex: none; }
+.repo-domain-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.repo-domain-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+}
+.repo-cutover {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 639px) {
+  .repo-bind-row { flex-direction: column; align-items: stretch; }
+}

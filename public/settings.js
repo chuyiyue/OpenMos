@@ -65,8 +65,8 @@
     authConnError: "",
     cronTaskHours: {},
     savedCronTaskHours: {},
-    sidebarWidgets: { pages: [[null, null, null, null], [null, null, null, null]] },
-    savedSidebarWidgets: { pages: [[null, null, null, null], [null, null, null, null]] },
+    sidebarWidgets: { rows: 2, pages: [[null, null, null, null], [null, null, null, null]] },
+    savedSidebarWidgets: { rows: 2, pages: [[null, null, null, null], [null, null, null, null]] },
     featuresError: "",
     backup: null,
     backupError: "",
@@ -308,8 +308,7 @@
     if (!state.github) return "";
     if (state.github.configured !== true) {
       return (
-        '<div class="stack" id="github-panel"><h3>GitHub 登录</h3>' +
-        '<p class="subtle">和仓库存储共用同一个 GitHub App，在仓库存储里填上 App 的 Client ID 与 Client secret 即可启用</p>' +
+        '<div class="stack" id="github-panel"><h3>GitHub 登录' + infoHint("和仓库存储共用同一个 GitHub App，在仓库存储里填上 App 的 Client ID 与 Client secret 即可启用") + "</h3>" +
         '<div class="row-actions"><a class="button secondary" href="/settings/system/storage">去仓库存储配置</a></div></div>'
       );
     }
@@ -326,7 +325,6 @@
           '<input data-field="bindPassword" name="bindPassword" type="password" maxlength="256" autocomplete="current-password" value="' +
           C.escapeHtml(state.bindPassword) +
           '" /></label>' +
-          '<p class="subtle">验证当前密码后会跳转到 GitHub 完成换绑</p>' +
           fieldError("github-error", state.githubError) +
           '<div class="row-actions"><button type="submit"' +
           (state.busy ? " disabled" : "") +
@@ -344,7 +342,6 @@
       }
     } else {
       body +=
-        '<p class="subtle">绑定后可以用 GitHub 账号直接登录这个面板</p>' +
         '<div class="row-actions">' +
         button("绑定 GitHub", "github-bind", "secondary") +
         "</div>";
@@ -696,22 +693,22 @@
 
   function normalizeWidgetPages(widgets) {
     var pages = widgets && Array.isArray(widgets.pages) ? widgets.pages : [];
+    var rows = widgets && widgets.rows === 1 ? 1 : 2;
+    var slots = rows * 2;
     var out = [];
     for (var p = 0; p < 2; p++) {
       var row = Array.isArray(pages[p]) ? pages[p] : [];
       var page = [];
-      for (var i = 0; i < 4; i++) page.push(typeof row[i] === "string" ? row[i] : null);
+      for (var i = 0; i < slots; i++) page.push(typeof row[i] === "string" ? row[i] : null);
       out.push(page);
     }
-    return { pages: out };
+    return { rows: rows, pages: out };
   }
 
   function featureDirty() {
     if (state.featuresPending) return false;
     if (JSON.stringify(state.sidebarWidgets) !== JSON.stringify(state.savedSidebarWidgets)) return true;
-    // 按文本比对：非法或空值也算「有改动」，这样保存按钮可点、提交时给出校验提示
-    var raw = String(state.pinLimitInput).trim();
-    if (state.cronInterval !== state.savedCronInterval || raw !== String(state.savedPinLimit)) return true;
+    if (state.cronInterval !== state.savedCronInterval) return true;
     return CRON_TASKS.some(function (task) {
       return Number(state.cronTaskHours[task[0]] ?? -1) !== Number(state.savedCronTaskHours[task[0]] ?? -1);
     });
@@ -723,6 +720,11 @@
     if (save) save.disabled = !dirty || state.busy;
     var hint = document.getElementById("features-dirty");
     if (hint) hint.hidden = !dirty;
+  }
+
+  // 长说明折进标题旁的 ⓘ，不写在界面正文里。
+  function infoHint(text) {
+    return '<span class="agenda-hint" tabindex="0" role="note" title="' + C.escapeHtml(text) + '" aria-label="' + C.escapeHtml(text) + '">i</span>';
   }
 
   function cronSegment() {
@@ -751,19 +753,11 @@
     var body =
       '<form id="features-form" class="stack" novalidate>' +
       '<div class="feature-cols">' +
-      '<div class="stack feature-item"><h3>定时任务频率</h3>' +
-      '<p class="subtle">全局默认值兼总开关，系统每小时检查一次，未到间隔不执行</p>' +
+      '<div class="stack feature-item"><h3>定时任务频率' + infoHint("全局默认值兼总开关，系统每小时检查一次，未到间隔不执行") + "</h3>" +
       cronSegment() +
       "</div>" +
-      '<div class="stack feature-item"><h3>侧边栏自动展示上限</h3>' +
-      '<p class="subtle">固定的 Agent 不受影响，范围 1 到 20</p>' +
-      '<label>展示上限<input data-field="pinLimitInput" name="pinLimitInput" type="number" min="1" max="20" step="1" inputmode="numeric" value="' +
-      C.escapeHtml(state.pinLimitInput) +
-      '" /></label>' +
       "</div>" +
-      "</div>" +
-      '<div class="stack feature-item"><h3>逐任务间隔</h3>' +
-      '<p class="subtle">上面的频率是默认值兼总开关，关闭后全部停；每项可单独改。仓库复检每天一次、MiSub 按连接各自设置，不在这里</p>' +
+      '<div class="stack feature-item"><h3>逐任务间隔' + infoHint("上面的频率是默认值兼总开关，关闭后全部停；每项可单独改。仓库复检每天一次、MiSub 按连接各自设置，不在这里") + "</h3>" +
       '<div class="cron-task-rows">' +
       CRON_TASKS.map(function (task) {
         var value = Number(state.cronTaskHours[task[0]] ?? -1);
@@ -787,14 +781,22 @@
     return body;
   }
 
-  // 侧边栏小部件：最多两页、每页 2x2，位置即顺序；空位选「无」。
+  // 侧边栏小部件：最多两页。一页要么 4 个小部件（2x2，空位选「无」），
+  // 要么 1 个大卡片占满整页；形态切换即改配置形状，保存时统一校验。
   function widgetsEditor() {
     var catalog = window.OPENMOS_WIDGETS || [];
+    var small = catalog.filter(function (w) { return w.size !== "large"; });
+    var large = catalog.filter(function (w) { return w.size === "large"; });
     var pages = state.sidebarWidgets.pages;
+    function isLargePage(page) {
+      return page.some(function (id) {
+        return large.some(function (w) { return w.id === id; });
+      });
+    }
     function slotSelect(pageIndex, slotIndex) {
       var current = pages[pageIndex][slotIndex] || "";
       var options = '<option value=""' + (current === "" ? " selected" : "") + ">无</option>" +
-        catalog.map(function (w) {
+        small.map(function (w) {
           return '<option value="' + w.id + '"' + (current === w.id ? " selected" : "") + ">" +
             C.escapeHtml(w.label) + "</option>";
         }).join("");
@@ -802,15 +804,43 @@
         '<select data-widget-slot="' + pageIndex + "-" + slotIndex + '" aria-label="第 ' +
         (pageIndex + 1) + " 页位置 " + (slotIndex + 1) + ' 的小部件">' + options + "</select></label>";
     }
+    var rows = state.sidebarWidgets.rows === 1 ? 1 : 2;
+    var slots = rows * 2;
+    function pageEditor(pageIndex) {
+      var page = pages[pageIndex];
+      var largeMode = isLargePage(page);
+      var head =
+        '<div class="widget-editor-head"><h4>第 ' + (pageIndex + 1) + ' 页</h4>' +
+        '<div class="segmented" role="group" aria-label="第 ' + (pageIndex + 1) + ' 页形态">' +
+        '<button type="button" class="segment" data-widget-mode="' + pageIndex + '-small" aria-pressed="' + (largeMode ? "false" : "true") + '">小部件</button>' +
+        '<button type="button" class="segment" data-widget-mode="' + pageIndex + '-large" aria-pressed="' + (largeMode ? "true" : "false") + '">大卡片</button>' +
+        "</div></div>";
+      if (largeMode) {
+        var current = page.filter(Boolean)[0] || "";
+        var options = large.map(function (w) {
+          return '<option value="' + w.id + '"' + (current === w.id ? " selected" : "") + ">" +
+            C.escapeHtml(w.label) + "</option>";
+        }).join("");
+        return '<div class="widget-editor-page">' + head +
+          '<label class="widget-editor-large">大卡片' +
+          '<select data-widget-large="' + pageIndex + '" aria-label="第 ' + (pageIndex + 1) + ' 页大卡片">' +
+          options + "</select></label></div>";
+      }
+      return '<div class="widget-editor-page">' + head +
+        '<div class="widget-editor-grid">' +
+        Array.from({ length: slots }, function (_, slotIndex) { return slotSelect(pageIndex, slotIndex); }).join("") +
+        "</div></div>";
+    }
     return (
-      '<div class="stack feature-item"><h3>侧边栏小部件</h3>' +
-      '<p class="subtle">标题下方固定 2×2 区域，最多两页，悬停底部指示器换页；同一小部件只能出现一次</p>' +
-      [0, 1].map(function (pageIndex) {
-        return '<div class="stack"><h4>第 ' + (pageIndex + 1) + ' 页</h4>' +
-          '<div class="widget-editor-grid">' +
-          [0, 1, 2, 3].map(function (slotIndex) { return slotSelect(pageIndex, slotIndex); }).join("") +
-          "</div></div>";
-      }).join("") +
+      '<div class="stack feature-item"><h3>侧边栏小部件' +
+      infoHint("标题下方固定区域，最多两页，悬停底部指示器换页；一页小部件或 1 个大卡片，同一部件只能出现一次") +
+      "</h3>" +
+      '<div class="widget-editor-head"><h4>显示行数</h4>' +
+      '<div class="segmented" role="group" aria-label="小部件显示行数">' +
+      '<button type="button" class="segment" data-widget-rows="1" aria-pressed="' + (rows === 1 ? "true" : "false") + '">一行</button>' +
+      '<button type="button" class="segment" data-widget-rows="2" aria-pressed="' + (rows === 2 ? "true" : "false") + '">两行</button>' +
+      "</div></div>" +
+      [0, 1].map(pageEditor).join("") +
       "</div>"
     );
   }
@@ -828,16 +858,7 @@
   }
 
   function submitFeatures() {
-    var raw = String(fieldValue("pinLimitInput")).trim();
-    var limit = Number(raw);
-    state.pinLimitInput = raw;
     state.featuresError = "";
-    if (raw === "" || !Number.isInteger(limit) || limit < 1 || limit > 20) {
-      state.featuresError = "展示上限需要 1 到 20 之间的整数";
-      state.focus = '[data-field="pinLimitInput"]';
-      render();
-      return;
-    }
     var seenWidgets = {};
     var duplicateWidget = false;
     state.sidebarWidgets.pages.forEach(function (page) {
@@ -855,7 +876,7 @@
     state.busy = true;
     render();
     C.api("PATCH", "/api/settings", {
-      sidebar_pin_limit: limit,
+      sidebar_pin_limit: state.savedPinLimit,
       cron_interval_hours: state.cronInterval,
       cron_task_hours: state.cronTaskHours,
       sidebar_widgets: state.sidebarWidgets,
@@ -1158,8 +1179,7 @@
     var dirty = state.backupAuto !== state.savedBackupAuto || state.backupTarget !== state.savedBackupTarget;
     return (
       '<form id="backup-auto-form" class="stack inline-panel" novalidate>' +
-      "<h3>自动备份</h3>" +
-      '<p class="subtle">自动备份跟随「定时任务频率」，达到间隔后在下一次定时任务里执行</p>' +
+      "<h3>自动备份" + infoHint("跟随「定时任务频率」，达到间隔后在下一次定时任务里执行") + "</h3>" +
       '<div class="perm-row"><div class="perm-meta"><strong>自动备份</strong><span class="subtle">' +
       (state.backupAuto ? "已开启" : "已关闭") +
       '</span></div><button type="button" class="switch" role="switch" aria-checked="' +
@@ -1228,7 +1248,7 @@
   // 备份是把整库导出一份副本到 GitHub 仓库或 WebDAV，两者不是一回事，
   // 在系统设置里各占一个分区，不混在一起。
   function repoPanel() {
-    return '<p class="subtle">记忆、Soul、Skill 与 MCP 端点直接读写绑定的私人仓库，改动即提交；这是在线存储，不是备份副本</p>' + repoStoragePanel();
+    return repoStoragePanel();
   }
 
   // ---- 数据源 --------------------------------------------------------------
@@ -1249,8 +1269,7 @@
     var dirty = tokensDirty();
     return (
       '<form id="tokens-ci-form" class="stack" novalidate>' +
-      '<p class="subtle">tokens.ci 上的用户名，用量统计按这个账号拉取</p>' +
-      '<label>账号<input data-field="tokensCiUserInput" name="tokensCiUserInput" type="text" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" value="' +
+      '<label><span>账号' + infoHint("tokens.ci 上的用户名，用量统计按这个账号拉取") + '</span><input data-field="tokensCiUserInput" name="tokensCiUserInput" type="text" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" value="' +
       C.escapeHtml(state.tokensCiUserInput) +
       '" /></label>' +
       fieldError("tokens-error", state.tokensError, "callout danger") +
@@ -1294,9 +1313,9 @@
   function authPanel() {
     var body;
     if (state.authConnError) body = '<p class="callout danger" role="alert">' + C.escapeHtml(state.authConnError) + "</p>";
-    else if (!state.authConn) body = '<p class="subtle">正在读取 Auth 连接</p>';
-    else if (state.authConn.configured) body = C.facts([["地址", C.escapeHtml(state.authConn.endpoint || "")], ["状态", "已连接"]]);
-    else body = '<p class="subtle">还没有连接 Auth，验证码页暂时没有外部数据源</p>';
+    else if (!state.authConn) body = '<p class="subtle">正在读取</p>';
+    else if (state.authConn.configured) body = C.facts([["地址", C.escapeHtml(state.authConn.endpoint || "")]]);
+    else body = '<p class="subtle">还没有连接</p>';
     return body + '<div class="row-actions"><button type="button" class="secondary" data-action="auth-settings">设置</button></div>';
   }
 
@@ -1316,12 +1335,35 @@
     });
   }
 
-  function sourcesPanel() {
+  function sourceCard(id, icon, title, badge, body) {
     return (
-      '<p class="subtle">给面板提供外部数据的来源都在这里，功能页面只展示读到的数据</p>' +
-      '<div class="stack" id="sources-agenda"><h3>日程数据源</h3><div data-agenda-config></div></div>' +
-      '<div class="stack" id="sources-auth"><h3>Auth 验证码</h3>' + authPanel() + "</div>" +
-      '<div class="stack" id="sources-tokens"><h3>模型用量账号</h3>' + tokensPanel() + "</div>"
+      '<section class="source-card" id="' + id + '">' +
+      '<div class="source-card-head">' +
+      '<span class="source-card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="/icons.svg#' + icon + '"/></svg></span>' +
+      '<h3 class="source-card-title">' + C.escapeHtml(title) + "</h3>" +
+      (badge ? '<span class="source-card-badge">' + badge + "</span>" : "") +
+      "</div>" +
+      '<div class="source-card-body">' + body + "</div>" +
+      "</section>"
+    );
+  }
+
+  function sourcesPanel() {
+    var authBadge = "";
+    if (state.authConn) {
+      authBadge = state.authConn.configured
+        ? '<span class="status-indicator" data-status="ok">已连接</span>'
+        : '<span class="status-indicator" data-status="idle">未连接</span>';
+    }
+    var tokensBadge = state.savedTokensCiUser
+      ? '<span class="status-indicator" data-status="ok">' + C.escapeHtml(state.savedTokensCiUser) + "</span>"
+      : "";
+    return (
+      '<div class="source-cards">' +
+      sourceCard("sources-agenda", "icon-calendar", "日程数据源", "", "<div data-agenda-config></div>") +
+      sourceCard("sources-auth", "icon-lock", "Auth 验证码", authBadge, authPanel()) +
+      sourceCard("sources-tokens", "icon-gateway", "模型用量 · tokens.ci", tokensBadge, tokensPanel()) +
+      "</div>"
     );
   }
 
@@ -1487,63 +1529,119 @@
       '<label>App ID<input name="app_id" autocomplete="off" inputmode="numeric" value="' + C.escapeHtml(state.repoAppId) + '"' + (reconfigure ? '' : ' required') + '></label>' +
       '<label>App slug<input name="app_slug" autocomplete="off" value="' + C.escapeHtml(state.repoAppSlug) + '"></label>' +
       '<label>Client ID<input name="client_id" autocomplete="off" value="' + C.escapeHtml(state.repoClientId) + '" placeholder="Iv23…"></label>' +
-      '<label>Client secret<input name="client_secret" type="password" autocomplete="off" placeholder="' + (reconfigure ? '留空表示不修改' : '在 App 设置里生成') + '"></label>' +
-      '<p class="subtle field-hint">同一个 App 同时用于 GitHub 登录：Client ID 与 Client secret 在 App 设置页生成，回调 URL 填 ' + C.escapeHtml(location.origin + "/api/v1/auth/github/callback") + '（两个域名各填一条）</p>' +
-      '<label>私钥<textarea name="private_key" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="' + (reconfigure ? '留空表示不修改私钥' : '-----BEGIN RSA PRIVATE KEY-----') + '"' + (reconfigure ? '' : ' required') + '></textarea></label>' +
-      '<p class="subtle field-hint">' + (reconfigure
-        ? '留空表示不改私钥；粘贴新私钥会替换已保存的那份；解析包生成的 PKCS#1 与 PKCS#8 私钥都能直接用'
-        : 'GitHub App 生成的私钥原样粘贴即可，不必自己转换格式') + '</p>' +
+      '<label><span>Client secret' + infoHint("同一个 App 同时用于 GitHub 登录：Client ID 与 Client secret 在 App 设置页生成，回调 URL 填 " + location.origin + "/api/v1/auth/github/callback（两个域名各填一条）") + '</span><input name="client_secret" type="password" autocomplete="off" placeholder="' + (reconfigure ? '留空表示不修改' : '在 App 设置里生成') + '"></label>' +
+      '<label><span>私钥' + infoHint(reconfigure
+        ? "留空表示不改私钥；粘贴新私钥会替换已保存的那份；PKCS#1 与 PKCS#8 私钥都能直接用"
+        : "GitHub App 生成的私钥原样粘贴即可，不必自己转换格式") + '</span><textarea name="private_key" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="' + (reconfigure ? '留空表示不修改私钥' : '-----BEGIN RSA PRIVATE KEY-----') + '"' + (reconfigure ? '' : ' required') + '></textarea></label>' +
       '<div class="row-actions"><button type="submit"' + (state.repoBusy ? ' disabled aria-busy="true">保存中…' : '>保存') + '</button>' +
       (reconfigure ? button("取消", "repo-app-cancel", "ghost", state.repoBusy) : '') +
       '</div></form>';
   }
   function repoStoragePanel() {
     var s = state.repoStatus;
-    var html = '<section class="panel stack" id="repo-storage-panel" aria-labelledby="repo-storage-title"><div class="section-head"><h3 id="repo-storage-title">GitHub 仓库存储</h3>';
-    if (state.repoError) return html + '</div><p class="callout danger" role="alert">' + C.escapeHtml(state.repoError) + '</p><button type="button" class="secondary" data-action="repo-retry">重试</button></section>';
-    if (!s) return html + '</div><p class="subtle">正在读取仓库存储</p></section>';
+    var head =
+      '<section class="source-card" id="repo-storage-panel" aria-labelledby="repo-storage-title">' +
+      '<div class="source-card-head">' +
+      '<span class="source-card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="/icons.svg#icon-memory"/></svg></span>' +
+      '<h3 class="source-card-title" id="repo-storage-title">GitHub 仓库存储' +
+      infoHint("记忆、Soul、Skill 与 MCP 端点直接读写绑定的私人仓库，改动即提交；这是在线存储，不是备份副本") +
+      "</h3>";
+    if (state.repoError) {
+      return '<div class="source-cards">' + head + '</div><div class="source-card-body">' +
+        '<p class="callout danger" role="alert">' + C.escapeHtml(state.repoError) + '</p>' +
+        '<div class="row-actions"><button type="button" class="secondary" data-action="repo-retry">重试</button></div>' +
+        "</div></section></div>";
+    }
+    if (!s) {
+      return '<div class="source-cards">' + head + '</div><div class="source-card-body">' +
+        '<p class="subtle">正在读取</p></div></section></div>';
+    }
     var meta = REPO_STATUS[s.status] || REPO_STATUS.error;
-    html += '<span class="status-indicator" data-status="' + meta[0] + '">' + meta[1] + '</span></div>';
-    if (s.repo_full_name) html += '<p><strong>仓库</strong> · ' + C.escapeHtml(s.repo_full_name) + '</p>';
-    if (Number(s.shared_count) > 0) html += '<p><strong>共享者</strong> · ' + Number(s.shared_count) + (Array.isArray(s.shared_names) && s.shared_names.length ? '（' + C.escapeHtml(s.shared_names.join("、")) + '）' : '') + '</p>';
+    var statusCard = head +
+      '<span class="source-card-badge"><span class="status-indicator" data-status="' + meta[0] + '">' + meta[1] + "</span></span></div>" +
+      '<div class="source-card-body">';
+    var statusFacts = [];
+    if (s.repo_full_name) statusFacts.push(["仓库", C.escapeHtml(s.repo_full_name)]);
+    if (Number(s.shared_count) > 0) {
+      statusFacts.push(["共享者", Number(s.shared_count) + (Array.isArray(s.shared_names) && s.shared_names.length ? "（" + C.escapeHtml(s.shared_names.join("、")) + "）" : "")]);
+    }
+    var checkedText = "尚未复检";
     if (s.last_checked_at != null && s.last_checked_at !== "") {
       var checkedAt = typeof s.last_checked_at === "number" ? s.last_checked_at : Date.parse(s.last_checked_at);
-      var checkedText = Number.isFinite(checkedAt) ? C.formatMinute(checkedAt) : "";
-      html += '<p class="subtle">最近复检 · ' + C.escapeHtml(checkedText || "尚未复检") + '</p>';
+      checkedText = Number.isFinite(checkedAt) ? (C.formatMinute(checkedAt) || "尚未复检") : "尚未复检";
     }
-    else html += '<p class="subtle">尚未复检</p>';
-    if (s.last_error) html += '<p class="callout danger" role="alert">' + C.escapeHtml(s.last_error) + '</p>';
+    statusFacts.push(["最近复检", C.escapeHtml(checkedText)]);
+    statusCard += C.facts(statusFacts);
+    if (s.last_error) statusCard += '<p class="callout danger" role="alert">' + C.escapeHtml(s.last_error) + "</p>";
+    if (s.status !== "unconfigured") {
+      statusCard += '<div class="row-actions">' +
+        '<button type="button" class="secondary" data-action="repo-check"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="请先绑定仓库"' : "") + ">复检</button>" +
+        '<button type="button" class="danger" data-action="repo-unbind"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="当前没有绑定仓库"' : "") + ">解绑</button>" +
+        "</div>";
+    }
+    statusCard += "</div></section>";
+
+    var bindCard =
+      '<section class="source-card" aria-labelledby="repo-bind-title">' +
+      '<div class="source-card-head">' +
+      '<span class="source-card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="/icons.svg#icon-plug"/></svg></span>' +
+      '<h3 class="source-card-title" id="repo-bind-title">绑定配置</h3></div>' +
+      '<div class="source-card-body">';
     if (s.status === "unconfigured") {
-      html += repoAppForm(false);
+      bindCard += repoAppForm(false);
     } else {
-      // 已配置时只列出当前应用，编辑入口收进「重新配置」，免得保存后表单常驻却改不动
       var appFacts = [];
       if (s.app_id) appFacts.push(["App ID", C.escapeHtml(String(s.app_id))]);
       if (s.app_slug) appFacts.push(["App slug", C.escapeHtml(String(s.app_slug))]);
       if (s.client_id) appFacts.push(["Client ID", C.escapeHtml(String(s.client_id))]);
       appFacts.push(["GitHub 登录", s.github_login_configured ? "已配置" : "未配置"]);
-      if (appFacts.length) html += C.facts(appFacts);
-      if (state.repoAppEdit) html += repoAppForm(true);
-      else html += '<div class="row-actions">' + button("重新配置", "repo-app-edit", "secondary", state.repoBusy) + '</div>';
-      html += '<div class="actions"><a class="button secondary' + (s.install_url ? '' : ' disabled') + '"' + (s.install_url ? ' href="' + C.escapeHtml(s.install_url) + '" target="_blank" rel="noopener"' : ' aria-disabled="true" title="安装地址暂不可用"') + '>安装</a><button type="button" class="secondary" data-action="repo-refresh-installs"' + (state.repoBusy ? ' disabled' : '') + '>刷新</button><button type="button" class="secondary" data-action="repo-check"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="请先绑定仓库"' : '') + '>复检</button><button type="button" class="danger" data-action="repo-unbind"' + (!s.repo_full_name || state.repoBusy ? ' disabled title="当前没有绑定仓库"' : '') + '>解绑</button></div>';
+      bindCard += C.facts(appFacts);
+      if (state.repoAppEdit) bindCard += repoAppForm(true);
+      else bindCard += '<div class="row-actions">' + button("重新配置", "repo-app-edit", "secondary", state.repoBusy) + "</div>";
       var boundOption = "";
       if (s.repo_full_name && state.repoSelected && !state.repoInstallations.length) {
-        boundOption = '<option value="' + C.escapeHtml(state.repoSelected) + '" selected>' + C.escapeHtml(s.repo_full_name) + '</option>';
+        boundOption = '<option value="' + C.escapeHtml(state.repoSelected) + '" selected>' + C.escapeHtml(s.repo_full_name) + "</option>";
       }
-      html += '<label>仓库<select data-repo-select><option value="">选择私人仓库</option>' + boundOption + repoOptionsHtml() + '</select></label><button type="button" data-action="repo-bind"' + (!state.repoSelected || state.repoBusy ? ' disabled' : '') + '>绑定</button>';
-      // 已绑定后这张卡说的是「现在绑的是哪个仓库、复检/解绑能用」，空清单提示属于
-      // 还没绑定的状态；绑定后继续挂着它，会让人以为绑定没生效。
+      bindCard +=
+        '<div class="repo-bind-row">' +
+        '<label class="repo-bind-select">仓库<select data-repo-select><option value="">选择私人仓库</option>' + boundOption + repoOptionsHtml() + "</select></label>" +
+        '<button type="button" data-action="repo-bind"' + (!state.repoSelected || state.repoBusy ? " disabled" : "") + ">绑定</button>" +
+        "</div>" +
+        '<div class="row-actions">' +
+        '<a class="button secondary' + (s.install_url ? "" : " disabled") + '"' + (s.install_url ? ' href="' + C.escapeHtml(s.install_url) + '" target="_blank" rel="noopener"' : ' aria-disabled="true" title="安装地址暂不可用"') + ">安装 GitHub App</a>" +
+        '<button type="button" class="secondary" data-action="repo-refresh-installs"' + (state.repoBusy ? " disabled" : "") + ">刷新仓库列表</button>" +
+        "</div>";
       var pickerHint = s.repo_full_name ? "" : repoPickerHint();
-      if (pickerHint) html += '<p class="subtle field-hint">' + C.escapeHtml(pickerHint) + '</p>';
+      if (pickerHint) bindCard += '<p class="subtle field-hint">' + C.escapeHtml(pickerHint) + "</p>";
     }
-    html += '<div class="stack"><h4>迁移与读取</h4>' + REPO_DOMAINS.map(function (domain) {
-      var ready = repoReady(); var result = state.repoResults[domain[0]];
-      var exporting = !!(state.repoExport && state.repoExport.domain === domain[0]);
-      // 首次重绘时就把「导出中… N 秒」和 aria-busy 带上，计时器只负责之后每秒改文本。
-      var migrateLabel = exporting ? "导出中… " + repoExportSeconds() + " 秒" : "导出";
-      return '<div class="repo-domain-row"><strong>' + domain[1] + '</strong><button type="button" class="secondary" data-action="repo-migrate" data-domain="' + domain[0] + '"' + (exporting ? ' aria-busy="true"' : '') + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : '') + '>' + migrateLabel + '</button>' + (result ? '<span class="subtle">' + C.escapeHtml(repoRowResultText(result)) + '</span>' : '') + '<button type="button" class="switch" role="switch" aria-label="' + domain[1] + '切读" aria-checked="' + (!!state.repoCutover[domain[0]]) + '" data-action="repo-cutover" data-domain="' + domain[0] + '"' + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : '') + '><span class="switch-knob"></span></button></div>';
-    }).join("") + '</div></section>';
-    return html;
+    bindCard += "</div></section>";
+
+    var migrateCard =
+      '<section class="source-card" aria-labelledby="repo-migrate-title">' +
+      '<div class="source-card-head">' +
+      '<span class="source-card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="/icons.svg#icon-tasks"/></svg></span>' +
+      '<h3 class="source-card-title" id="repo-migrate-title">迁移与读取' +
+      infoHint("导出把该域数据写进仓库；切读打开后该域直接读写仓库") +
+      "</h3></div>" +
+      '<div class="source-card-body">' +
+      REPO_DOMAINS.map(function (domain) {
+        var ready = repoReady();
+        var result = state.repoResults[domain[0]];
+        var exporting = !!(state.repoExport && state.repoExport.domain === domain[0]);
+        var migrateLabel = exporting ? "导出中… " + repoExportSeconds() + " 秒" : "导出";
+        return '<div class="repo-domain-row">' +
+          '<span class="repo-domain-name"><strong>' + domain[1] + "</strong>" +
+          (result ? '<span class="subtle">' + C.escapeHtml(repoRowResultText(result)) + "</span>" : "") +
+          "</span>" +
+          '<span class="repo-domain-actions">' +
+          '<button type="button" class="secondary" data-action="repo-migrate" data-domain="' + domain[0] + '"' + (exporting ? ' aria-busy="true"' : "") + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : "") + ">" + migrateLabel + "</button>" +
+          '<span class="repo-cutover"><span class="subtle">切读</span>' +
+          '<button type="button" class="switch" role="switch" aria-label="' + domain[1] + '切读" aria-checked="' + (!!state.repoCutover[domain[0]]) + '" data-action="repo-cutover" data-domain="' + domain[0] + '"' + (!ready || state.repoBusy ? ' disabled title="仓库需就绪且可写"' : "") + '><span class="switch-knob"></span></button></span>' +
+          "</span></div>";
+      }).join("") +
+      "</div></section>";
+
+    return '<div class="source-cards">' + statusCard + bindCard + migrateCard + "</div>";
   }
   function repoAction(method, path, body, fallback) {
     if (state.repoBusy) return Promise.resolve();
@@ -2060,6 +2158,8 @@
   }
 
   function onSettingsHash() {
+    // 无刷新换页离开设置页后本处理仍挂在 window 上，非设置路径不干预。
+    if (location.pathname.indexOf("/settings") !== 0) return;
     if (normalizeSettingsUrl()) return;
     lastScrolledHash = "";
     applySettingsScope();
@@ -2129,6 +2229,14 @@
         state.featuresError = "";
         paintFeatureState();
       }
+      var widgetLarge = event.target.closest ? event.target.closest("[data-widget-large]") : null;
+      if (widgetLarge) {
+        var largePage = Number(widgetLarge.getAttribute("data-widget-large"));
+        var largeSlots = (state.sidebarWidgets.rows === 1 ? 1 : 2) * 2;
+        state.sidebarWidgets.pages[largePage] = [widgetLarge.value || null].concat(new Array(largeSlots - 1).fill(null));
+        state.featuresError = "";
+        paintFeatureState();
+      }
     });
     page.addEventListener("change", function (event) { if (event.target.matches("[data-repo-select]")) { state.repoSelected = event.target.value; var bind = event.target.closest("#repo-storage-panel").querySelector('[data-action="repo-bind"]'); if (bind) bind.disabled = !state.repoSelected || state.repoBusy; } });
   }
@@ -2179,6 +2287,46 @@
   }
 
   function onClick(event) {
+    var rowsBtn = event.target.closest ? event.target.closest("[data-widget-rows]") : null;
+    if (rowsBtn) {
+      var nextRows = Number(rowsBtn.getAttribute("data-widget-rows")) === 1 ? 1 : 2;
+      var nextSlots = nextRows * 2;
+      state.sidebarWidgets.rows = nextRows;
+      state.sidebarWidgets.pages = state.sidebarWidgets.pages.map(function (page) {
+        var filled = page.filter(Boolean);
+        var catalog = window.OPENMOS_WIDGETS || [];
+        var largeId = filled.filter(function (id) {
+          return catalog.some(function (w) { return w.id === id && w.size === "large"; });
+        })[0];
+        if (largeId) return [largeId].concat(new Array(nextSlots - 1).fill(null));
+        var next = page.slice(0, nextSlots);
+        while (next.length < nextSlots) next.push(null);
+        return next;
+      });
+      state.featuresError = "";
+      render();
+      return;
+    }
+    var modeBtn = event.target.closest ? event.target.closest("[data-widget-mode]") : null;
+    if (modeBtn) {
+      var modeParts = modeBtn.getAttribute("data-widget-mode").split("-");
+      var modePage = Number(modeParts[0]);
+      var catalog = window.OPENMOS_WIDGETS || [];
+      var modeSlots = (state.sidebarWidgets.rows === 1 ? 1 : 2) * 2;
+      if (modeParts[1] === "large") {
+        var firstLarge = catalog.filter(function (w) { return w.size === "large"; })[0];
+        // 大卡片已在另一页时先从那页摘掉，同一部件只出现一次。
+        state.sidebarWidgets.pages = state.sidebarWidgets.pages.map(function (page) {
+          return page.map(function (id) { return firstLarge && id === firstLarge.id ? null : id; });
+        });
+        state.sidebarWidgets.pages[modePage] = [firstLarge ? firstLarge.id : null].concat(new Array(modeSlots - 1).fill(null));
+      } else {
+        state.sidebarWidgets.pages[modePage] = new Array(modeSlots).fill(null);
+      }
+      state.featuresError = "";
+      render();
+      return;
+    }
     var target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest(".confirm-panel") || target.closest("[data-copy]")) return;
@@ -2353,7 +2501,6 @@
         ? '<button type="button" class="ghost" data-confirm-delete data-delete-name="自定义头像" data-delete-effect="移除后会显示默认头像" data-action="avatar-remove">移除自定义头像</button>'
         : "") +
       "</div></div>" +
-      '<p class="subtle">上传的图片会裁剪为正方形并缩小到 128×128，自定义头像优先于 GitHub 头像与按名生成的头像显示</p>' +
       fieldError("avatar-error", state.avatarError) +
       "</div>"
     );
@@ -2994,14 +3141,22 @@
     loadRepoStatus(true).catch(function () {});
   }
 
-  // 手动保存的同类设置：离开页面前提醒还没提交的改动
-  window.addEventListener("beforeunload", function (event) {
+  // 手动保存的同类设置：离开页面前提醒还没提交的改动。无刷新换页会
+  // 重跑本脚本，window 监听先摘旧再挂新，避免双份处理。
+  if (window.__openmosSettingsUnload) window.removeEventListener("beforeunload", window.__openmosSettingsUnload);
+  window.__openmosSettingsUnload = function (event) {
     if (!featureDirty() && !tokensDirty()) return;
     event.preventDefault();
     event.returnValue = "";
-  });
+  };
+  window.addEventListener("beforeunload", window.__openmosSettingsUnload);
 
   if (!normalizeSettingsUrl()) {
+    if (window.__openmosSettingsHash) {
+      window.removeEventListener("hashchange", window.__openmosSettingsHash);
+      window.removeEventListener("popstate", window.__openmosSettingsHash);
+    }
+    window.__openmosSettingsHash = onSettingsHash;
     window.addEventListener("hashchange", onSettingsHash);
     window.addEventListener("popstate", onSettingsHash);
     applySettingsScope();

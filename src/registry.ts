@@ -1475,12 +1475,12 @@ export interface SidebarAgent {
   has_custom_avatar: boolean;
 }
 
-// The sidebar rail is assembled here so every client shows the same list:
-// pinned agents first (in pin order, never capped by the limit), then the
-// most recently active agents fill the remaining slots up to the limit.
-// Pinned agents always appear (an explicit pin wins, even while disabled);
-// the recent-activity fill below only draws from enabled agents.
+// The sidebar shows manually pinned agents only, in pin order. Nothing is
+// auto-filled by recent activity: an empty pin list renders an empty state
+// that guides the admin to pin. The limit argument is kept for API
+// compatibility and no longer caps or fills anything.
 export async function listSidebarAgents(db: D1Database, limit: number): Promise<SidebarAgent[]> {
+  void limit;
   const toItem = (row: AgentRow, pinned: boolean): SidebarAgent => ({
     id: row.id,
     name: row.name,
@@ -1495,14 +1495,7 @@ export async function listSidebarAgents(db: D1Database, limit: number): Promise<
     db,
     "SELECT id, name, status, group_id, permissions, last_seen_at, pinned_at, created_at, avatar_icon, avatar_url, vault_guide_enabled, EXISTS(SELECT 1 FROM agent_avatars WHERE agent_id = agents.id) AS has_custom_avatar FROM agents WHERE pinned_at IS NOT NULL ORDER BY pinned_at ASC, created_at ASC",
   ).all<AgentRow>();
-  const pinned = rowsOf(pinnedListed).map((row) => toItem(row, true));
-  if (pinned.length >= limit) return pinned;
-  const fillListed = await prepare(
-    db,
-    "SELECT id, name, status, group_id, permissions, last_seen_at, pinned_at, created_at, avatar_icon, avatar_url, vault_guide_enabled, EXISTS(SELECT 1 FROM agent_avatars WHERE agent_id = agents.id) AS has_custom_avatar FROM agents WHERE status = 'active' AND pinned_at IS NULL ORDER BY last_seen_at DESC, created_at DESC LIMIT ?",
-    [limit - pinned.length],
-  ).all<AgentRow>();
-  return pinned.concat(rowsOf(fillListed).map((row) => toItem(row, false)));
+  return rowsOf(pinnedListed).map((row) => toItem(row, true));
 }
 
 export async function createAgent(env: Env, value: unknown): Promise<{ ok: true; agent: PublicAgent & { token: string } } | Failure> {

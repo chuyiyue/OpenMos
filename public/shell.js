@@ -215,8 +215,8 @@
             has_custom_avatar: !!agent.has_custom_avatar,
           },
           onChanged: function () {
+            pinCandidates = null;
             loadSidebarAgents();
-            loadAllAgents();
           },
         });
       }
@@ -238,8 +238,8 @@
         })
           .then(function (response) {
             if (!response.ok) throw new Error("unpin failed");
+            pinCandidates = null;
             loadSidebarAgents();
-            loadAllAgents();
           })
           .catch(function () {
             unpin.disabled = false;
@@ -251,50 +251,175 @@
   }
 
   function renderAgents() {
-    var box = document.getElementById("sidebar-agents");
+    // 固定 Agents 只在第二页展示，第一页没有底部区块。
+    renderAllAgents();
+  }
+
+  // 第二页：只显示手动固定的 Agent（与第一页底部同一份数据、同一套
+  // 行样式）。没有固定时空态引导去固定，不默认全显。
+  function renderAllAgents() {
+    var box = document.getElementById("sidebar-all-agents");
     if (!box) return;
-    var section = box.closest(".sidebar-devices");
-    if (section) section.hidden = sidebarAgents.length === 0;
     box.replaceChildren();
+    if (!sidebarAgents.length) {
+      var empty = document.createElement("p");
+      empty.className = "sidebar-empty";
+      empty.textContent = "还没有固定的 Agent";
+      box.append(empty);
+      return;
+    }
     sidebarAgents.forEach(function (agent) {
       box.append(agentRow(agent));
     });
   }
 
-  // 第二页：全部 Agents，与第一页底部同一套行样式。
-  var allAgents = [];
-  function renderAllAgents() {
-    var box = document.getElementById("sidebar-all-agents");
-    if (!box) return;
-    box.replaceChildren();
-    if (!allAgents.length) {
-      var empty = document.createElement("p");
-      empty.className = "sidebar-empty";
-      empty.textContent = "还没有 Agent";
-      box.append(empty);
-      return;
+  // 固定管理弹窗：全部 Agent 一行一个，右侧固定/取消固定开关。
+  // 候选名单只在开弹窗时拉，30 秒内复用。
+  var pinCandidates = null;
+  var pinCandidatesAt = 0;
+  function loadPinCandidates() {
+    if (pinCandidates && Date.now() - pinCandidatesAt < 30000) {
+      return Promise.resolve(pinCandidates);
     }
-    allAgents.forEach(function (agent) {
-      box.append(agentRow(agent));
-    });
-  }
-
-  function loadAllAgents() {
-    if (!document.getElementById("sidebar-all-agents")) return;
-    fetch("/api/agents", { headers: { accept: "application/json" }, cache: "no-store" })
+    return fetch("/api/agents", { headers: { accept: "application/json" }, cache: "no-store" })
       .then(function (response) {
         return response.ok ? response.json() : null;
       })
       .then(function (data) {
-        if (!data || data.ok !== true || !Array.isArray(data.agents)) return;
-        allAgents = data.agents;
-        renderAllAgents();
+        if (!data || data.ok !== true || !Array.isArray(data.agents)) return null;
+        pinCandidates = data.agents;
+        pinCandidatesAt = Date.now();
+        return pinCandidates;
       })
-      .catch(function () {});
+      .catch(function () {
+        return null;
+      });
   }
 
-  // 总览 / Agents 分段切换：切到 Agents 时主区同步展示 Agents 页，
-  // 切回总览回总览页；已在目标页时只切侧栏页。
+  function openPinManager() {
+    var existing = document.querySelector("dialog.pin-manager");
+    if (existing) existing.remove();
+    var dialog = document.createElement("dialog");
+    dialog.className = "modal size-md pin-manager";
+    dialog.setAttribute("aria-label", "固定 Agent");
+    var card = document.createElement("div");
+    card.className = "modal-card";
+    var title = document.createElement("h2");
+    title.className = "modal-title";
+    title.textContent = "固定 Agent";
+    var body = document.createElement("div");
+    body.className = "modal-body pin-manager-body";
+    var loading = document.createElement("p");
+    loading.className = "sidebar-empty";
+    loading.textContent = "正在读取";
+    body.append(loading);
+    var actions = document.createElement("div");
+    actions.className = "modal-actions";
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "secondary";
+    close.textContent = "完成";
+    close.addEventListener("click", function () {
+      dialog.close();
+    });
+    actions.append(close);
+    card.append(title, body, actions);
+    dialog.append(card);
+    document.body.append(dialog);
+    dialog.addEventListener("close", function () {
+      dialog.remove();
+    });
+    dialog.addEventListener("click", function (event) {
+      if (event.target === dialog) dialog.close();
+    });
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+
+    loadPinCandidates().then(function (agents) {
+      if (!dialog.isConnected) return;
+      body.replaceChildren();
+      if (!agents) {
+        var fail = document.createElement("p");
+        fail.className = "sidebar-empty";
+        fail.textContent = "读取失败，请重试";
+        body.append(fail);
+        return;
+      }
+      if (!agents.length) {
+        var none = document.createElement("p");
+        none.className = "sidebar-empty";
+        none.textContent = "还没有 Agent";
+        body.append(none);
+        return;
+      }
+      agents.forEach(function (agent) {
+        body.append(pinManagerRow(agent));
+      });
+    });
+  }
+
+  function pinManagerRow(agent) {
+    var pinned = !!(agent.pinned || agent.pinned_at);
+    var row = document.createElement("div");
+    row.className = "pin-manager-row";
+    var name = document.createElement("span");
+    name.className = "pin-manager-name";
+    name.textContent = agent.name;
+    var state = document.createElement("span");
+    state.className = "pin-manager-state";
+    state.textContent = relativeSeenText(agent.last_seen_at);
+    var toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = pinned ? "secondary pin-toggle is-pinned" : "secondary pin-toggle";
+    toggle.textContent = pinned ? "已固定" : "固定";
+    toggle.setAttribute("aria-pressed", pinned ? "true" : "false");
+    toggle.setAttribute("aria-label", (pinned ? "取消固定 " : "固定 ") + agent.name);
+    toggle.addEventListener("click", function () {
+      var next = !(agent.pinned || agent.pinned_at);
+      toggle.disabled = true;
+      fetch("/api/agents/" + encodeURIComponent(agent.id), {
+        method: "PATCH",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ pinned: next }),
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error("pin failed");
+          agent.pinned = next;
+          agent.pinned_at = next ? Date.now() : null;
+          toggle.textContent = next ? "已固定" : "固定";
+          toggle.classList.toggle("is-pinned", next);
+          toggle.setAttribute("aria-pressed", next ? "true" : "false");
+          toggle.setAttribute("aria-label", (next ? "取消固定 " : "固定 ") + agent.name);
+          loadSidebarAgents();
+        })
+        .catch(function () {})
+        .finally(function () {
+          toggle.disabled = false;
+        });
+    });
+    row.append(name, state, toggle);
+    return row;
+  }
+
+  function bindPinManager() {
+    document.addEventListener("click", function (event) {
+      var target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest("[data-pin-manage]")) openPinManager();
+    });
+  }
+
+  function setSidebarPage(page) {
+    document.documentElement.setAttribute("data-sidebar-page", page);
+    document.querySelectorAll("[data-sidebar-page-btn]").forEach(function (node) {
+      var on = node.getAttribute("data-sidebar-page-btn") === page;
+      node.setAttribute("aria-pressed", on ? "true" : "false");
+      node.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+
+  // 总览 / Agents 分段切换：主区同步切到对应页，走无刷新路由；
+  // 已在目标页时只切侧栏页。
   function bindSidebarSwitch() {
     var switcher = document.querySelector(".sidebar-switch");
     if (!switcher || switcher.dataset.bound === "1") return;
@@ -304,20 +429,9 @@
       if (!btn) return;
       var page = btn.getAttribute("data-sidebar-page-btn");
       var onAgents = canonicalPath(location.pathname) === "/agents";
-      if (page === "agents" && !onAgents) {
-        location.assign("/agents");
-        return;
-      }
-      if (page === "overview" && onAgents) {
-        location.assign("/");
-        return;
-      }
-      document.documentElement.setAttribute("data-sidebar-page", page);
-      switcher.querySelectorAll("[data-sidebar-page-btn]").forEach(function (node) {
-        var on = node.getAttribute("data-sidebar-page-btn") === page;
-        node.setAttribute("aria-pressed", on ? "true" : "false");
-        node.setAttribute("aria-selected", on ? "true" : "false");
-      });
+      setSidebarPage(page);
+      if (page === "agents" && !onAgents) navigateTo("/agents");
+      else if (page === "overview" && onAgents) navigateTo("/");
     });
   }
 
@@ -343,21 +457,96 @@
       dot.setAttribute("aria-current", i === widgetPage ? "true" : "false");
     });
   }
+  var WEEKDAY_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
+  // 大卡片：活跃点阵图。7 行（近 7 天）× 24 列（小时），色阶按当日
+  // 峰值归一到 5 档；无数据时点阵全空档、右上如实标注暂无调用。
+  function pulseTile(pulse) {
+    var tile = document.createElement("div");
+    tile.className = "widget-tile widget-tile-large widget-pulse";
+    var head = document.createElement("div");
+    head.className = "widget-pulse-head";
+    var label = document.createElement("span");
+    label.className = "widget-label";
+    label.textContent = "活跃点阵图";
+    var meta = document.createElement("span");
+    meta.className = "widget-pulse-meta";
+    var total = pulse && Number(pulse.total) > 0 ? Number(pulse.total) : 0;
+    meta.textContent = total > 0 ? "近 7 天 " + formatWidgetValue(total) + " 次" : "近 7 天暂无调用";
+    head.append(label, meta);
+    tile.append(head);
+    var grid = document.createElement("div");
+    grid.className = "widget-pulse-grid";
+    grid.setAttribute("role", "img");
+    grid.setAttribute("aria-label", "近 7 天按小时活跃点阵图，" + meta.textContent);
+    var days = pulse && Array.isArray(pulse.days) ? pulse.days : [];
+    var max = pulse && Number(pulse.max) > 0 ? Number(pulse.max) : 0;
+    for (var d = 0; d < 7; d++) {
+      var day = days[d] || { date: "", weekday: -1, cells: [] };
+      var rowLabel = document.createElement("span");
+      rowLabel.className = "widget-pulse-day";
+      rowLabel.textContent = day.weekday >= 0 ? WEEKDAY_LABELS[day.weekday] : "";
+      grid.append(rowLabel);
+      for (var h = 0; h < 24; h++) {
+        var n = Number((day.cells || [])[h]) || 0;
+        var dot = document.createElement("span");
+        var level = n <= 0 || max <= 0 ? 0 : Math.max(1, Math.ceil((n / max) * 4));
+        dot.className = "widget-pulse-dot";
+        dot.setAttribute("data-level", String(level));
+        if (day.date) dot.title = day.date + " " + (h < 10 ? "0" : "") + h + ":00 · " + n + " 次";
+        grid.append(dot);
+      }
+    }
+    tile.append(grid);
+    var foot = document.createElement("div");
+    foot.className = "widget-pulse-foot";
+    var axis = document.createElement("span");
+    axis.className = "widget-pulse-axis";
+    axis.innerHTML = "<span>00</span><span>06</span><span>12</span><span>18</span><span>23</span>";
+    var legend = document.createElement("span");
+    legend.className = "widget-pulse-legend";
+    legend.innerHTML =
+      "Low" +
+      [0, 1, 2, 3, 4].map(function (level) {
+        return '<span class="widget-pulse-dot" data-level="' + level + '"></span>';
+      }).join("") +
+      "High";
+    foot.append(axis, legend);
+    tile.append(foot);
+    return tile;
+  }
+
   function renderWidgets(data) {
     var host = document.querySelector(".sidebar-widgets");
     if (!host) return;
     var catalog = {};
-    (window.OPENMOS_WIDGETS || []).forEach(function (w) { catalog[w.id] = w.label; });
+    var largeIds = {};
+    (window.OPENMOS_WIDGETS || []).forEach(function (w) {
+      catalog[w.id] = w.label;
+      if (w.size === "large") largeIds[w.id] = true;
+    });
     var pages = data && data.widgets && Array.isArray(data.widgets.pages) ? data.widgets.pages : [];
     var values = (data && data.values) || {};
-    if (!pages.length) pages = [[null, null, null, null]];
+    var rows = data && data.widgets && data.widgets.rows === 1 ? 1 : 2;
+    var slots = rows * 2;
+    host.setAttribute("data-rows", String(rows));
+    if (!pages.length) pages = [new Array(slots).fill(null)];
     widgetPages = pages.length;
     var track = host.querySelector(".widget-track");
     track.replaceChildren();
     pages.forEach(function (page) {
       var pageEl = document.createElement("div");
       pageEl.className = "widget-page";
-      for (var i = 0; i < 4; i++) {
+      var largeId = null;
+      page.forEach(function (id) {
+        if (id && largeIds[id]) largeId = id;
+      });
+      if (largeId) {
+        pageEl.append(largeId === "pulse" ? pulseTile(data.pulse) : pulseTile(null));
+        track.append(pageEl);
+        return;
+      }
+      pageEl.setAttribute("data-rows", String(rows));
+      for (var i = 0; i < slots; i++) {
         var id = page[i] || null;
         var tile = document.createElement("div");
         tile.className = "widget-tile" + (id ? "" : " is-empty");
@@ -588,10 +777,6 @@
       node.title = cycleLabel;
       var use = node.querySelector("use");
       if (use) use.setAttribute("href", "/icons.svg#" + THEME_ICONS[next]);
-      var text = node.querySelector(".account-menu-text");
-      if (text) text.textContent = "外观 · " + label;
-      var glyph = node.querySelector(".account-menu-glyph use");
-      if (glyph) glyph.setAttribute("href", "/icons.svg#" + THEME_ICONS[next]);
     });
   }
 
@@ -633,6 +818,254 @@
       cycleTheme();
     });
     bindSystemScheme();
+  }
+
+
+  // ---- 无刷新导航 -----------------------------------------------------------
+  // 侧栏导航、总览/Agents 切换与站内链接走这里：已打开过的页面缓存
+  // 整棵 #page 节点（连同它自己的事件委托与状态），切回即时恢复、不
+  // 重拉；缓存超过 5 分钟才重新取页刷新数据。首次打开取目标页 HTML，
+  // 只换主区并按序执行该页脚本，侧栏/顶栏不重建。深链与前进后退走
+  // pushState/popstate，URL 层级与服务端规范路径一致。任何一步失败
+  // 回退整页跳转。
+  var ROUTE_ROOTS = {
+    "/": "/", "/calls": "/", "/logs": "/",
+    "/agents": "/agents",
+    "/machines": "/machines", "/machines/hosts": "/machines",
+    "/machines/edge": "/machines", "/machines/proxy": "/machines",
+    "/memory-soul": "/memory-soul", "/memory-soul/soul": "/memory-soul",
+    "/mcp-skills": "/mcp-skills", "/mcp-skills/skills": "/mcp-skills",
+    "/mcp-skills/api": "/mcp-skills",
+    "/agenda": "/agenda", "/agenda/calendar": "/agenda",
+    "/agenda/todos": "/agenda", "/agenda/sources": "/agenda",
+    "/vault": "/vault", "/vault/guide": "/vault", "/vault/totp": "/vault",
+    "/gateway": "/gateway", "/gateway/channels": "/gateway",
+    "/settings": "/settings",
+    "/settings/personal/account": "/settings",
+    "/settings/personal/sessions": "/settings",
+    "/settings/system/features": "/settings",
+    "/settings/system/sources": "/settings",
+    "/settings/system/storage": "/settings",
+    "/settings/system/backup": "/settings",
+    "/settings/system/info": "/settings",
+  };
+  var SHARED_SCRIPTS = {
+    "/theme-boot.js": true, "/registry.js": true, "/sidebar-boot.js": true,
+    "/common.js": true, "/shell.js": true,
+  };
+  var PAGE_CACHE_TTL_MS = 5 * 60 * 1000;
+  var pageCache = {};
+  var currentRoot = null;
+  var navigating = false;
+
+  function routeRoot(pathname) {
+    return ROUTE_ROOTS[canonicalPath(pathname)] || null;
+  }
+
+  function stashCurrentPage() {
+    if (!currentRoot) return;
+    var page = document.getElementById("page");
+    if (!page) return;
+    // 顶栏里的页签先送回页面节点，缓存恢复时再由观察器挪回顶栏。
+    var slot = document.querySelector("[data-topbar-tabs]");
+    if (slot) {
+      var tabs = slot.querySelector(".page-tabs");
+      if (tabs) restorePrimaryTabs(tabs);
+    }
+    var titleEl = document.querySelector(".topbar-title");
+    pageCache[currentRoot] = {
+      pageEl: page,
+      title: document.title,
+      topbarTitle: titleEl ? titleEl.textContent : "",
+      scrollY: window.scrollY || 0,
+      at: Date.now(),
+    };
+  }
+
+  function applyRouteChrome(root, entry) {
+    if (entry && entry.title) document.title = entry.title;
+    var titleEl = document.querySelector(".topbar-title");
+    if (titleEl && entry && entry.topbarTitle) titleEl.textContent = entry.topbarTitle;
+    document.querySelectorAll(".sidebar-nav a[data-nav-key]").forEach(function (link) {
+      var href = canonicalPath(new URL(link.href).pathname);
+      var on = href === root;
+      link.classList.toggle("active", on);
+      if (on) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    if (root === "/agents") setSidebarPage("agents");
+    else if (root === "/") setSidebarPage("overview");
+    placePrimaryTabs();
+  }
+
+  function swapPage(entry) {
+    var main = document.querySelector(".main");
+    var old = document.getElementById("page");
+    if (!main || !old) return false;
+    main.replaceChild(entry.pageEl, old);
+    return true;
+  }
+
+  function runPageScripts(srcs) {
+    return srcs.reduce(function (chain, src) {
+      return chain.then(function () {
+        return new Promise(function (resolve) {
+          var script = document.createElement("script");
+          script.src = src;
+          script.onload = function () { resolve(); };
+          script.onerror = function () { resolve(); };
+          document.body.append(script);
+        });
+      });
+    }, Promise.resolve());
+  }
+
+  function fetchPage(url) {
+    return fetch(url.pathname + url.search, {
+      headers: { accept: "text/html" },
+      cache: "no-store",
+      credentials: "same-origin",
+    }).then(function (response) {
+      if (!response.ok) throw new Error("page fetch failed");
+      return response.text();
+    }).then(function (html) {
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      var fetchedPage = doc.getElementById("page");
+      if (!fetchedPage) throw new Error("page markup missing");
+      var pageEl = document.createElement("div");
+      pageEl.className = fetchedPage.className || "page";
+      pageEl.id = "page";
+      pageEl.innerHTML = fetchedPage.innerHTML;
+      var titleEl = doc.querySelector(".topbar-title");
+      var scripts = [];
+      doc.querySelectorAll("script[src]").forEach(function (node) {
+        var src = node.getAttribute("src") || "";
+        if (src && !SHARED_SCRIPTS[src]) scripts.push(src);
+      });
+      return {
+        pageEl: pageEl,
+        title: doc.title || "",
+        topbarTitle: titleEl ? titleEl.textContent : "",
+        scrollY: 0,
+        at: Date.now(),
+        scripts: scripts,
+      };
+    });
+  }
+
+  function afterNavigate(url, root, entry, cached) {
+    applyRouteChrome(root, entry);
+    if (url.hash) {
+      var target = document.getElementById(decodeURIComponent(url.hash.slice(1)));
+      if (target) target.scrollIntoView();
+      else window.scrollTo(0, entry.scrollY || 0);
+    } else {
+      window.scrollTo(0, cached ? entry.scrollY || 0 : 0);
+    }
+    // 同页子路径（页签/分区）靠页面自己的 popstate 处理选页签。
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    window.dispatchEvent(new CustomEvent("openmos:page-show", {
+      detail: { path: url.pathname, root: root, cached: cached },
+    }));
+    checkBuild();
+  }
+
+  function navigateTo(target, push) {
+    var url;
+    try {
+      url = new URL(target, location.href);
+    } catch (error) {
+      location.assign(target);
+      return;
+    }
+    var root = routeRoot(url.pathname);
+    if (!root || navigating) {
+      if (!root) location.assign(url.href);
+      return;
+    }
+    closeSidebar();
+    closeAccountMenu(false);
+    if (root === currentRoot) {
+      // 同页子路径切换：只改 URL，页面自己按 popstate 选页签/分区。
+      if (push !== false) history.pushState(null, "", url.pathname + url.search + url.hash);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      if (url.hash) {
+        var node = document.getElementById(decodeURIComponent(url.hash.slice(1)));
+        if (node) node.scrollIntoView();
+      }
+      return;
+    }
+    navigating = true;
+    stashCurrentPage();
+    var cached = pageCache[root];
+    var fresh = cached && Date.now() - cached.at < PAGE_CACHE_TTL_MS;
+    var done = function (entry, wasCached) {
+      navigating = false;
+      currentRoot = root;
+      if (wasCached && push !== false) history.pushState(null, "", url.pathname + url.search + url.hash);
+      afterNavigate(url, root, entry, wasCached);
+    };
+    if (fresh && swapPage(cached)) {
+      done(cached, true);
+      return;
+    }
+    fetchPage(url).then(function (entry) {
+      if (!swapPage(entry)) throw new Error("swap failed");
+      pageCache[root] = entry;
+      // 先落 URL 再跑页面脚本：脚本按 location 选页签/分区，顺序反了
+      // 会把当前历史条目改写成目标页的默认路径。
+      if (push !== false) history.pushState(null, "", url.pathname + url.search + url.hash);
+      return runPageScripts(entry.scripts || []).then(function () {
+        entry.at = Date.now();
+        done(entry, false);
+      });
+    }).catch(function () {
+      navigating = false;
+      location.assign(url.href);
+    });
+  }
+
+  function bindRouter() {
+    var root = routeRoot(location.pathname);
+    if (!root) return;
+    currentRoot = root;
+    var page = document.getElementById("page");
+    if (page) {
+      var titleEl = document.querySelector(".topbar-title");
+      pageCache[root] = {
+        pageEl: page,
+        title: document.title,
+        topbarTitle: titleEl ? titleEl.textContent : "",
+        scrollY: 0,
+        at: Date.now(),
+      };
+    }
+    document.addEventListener("click", function (event) {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var target = event.target;
+      if (!(target instanceof Element)) return;
+      var link = target.closest("a[href]");
+      if (!link || link.hasAttribute("download")) return;
+      if (link.target && link.target !== "_self") return;
+      var url;
+      try {
+        url = new URL(link.href, location.href);
+      } catch (error) {
+        return;
+      }
+      if (url.origin !== location.origin) return;
+      if (!routeRoot(url.pathname)) return;
+      // 同页锚点交给浏览器默认行为。
+      if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
+      event.preventDefault();
+      navigateTo(url.href);
+    });
+    window.addEventListener("popstate", function () {
+      var nextRoot = routeRoot(location.pathname);
+      if (!nextRoot || nextRoot === currentRoot) return;
+      navigateTo(location.href, false);
+    });
   }
 
   // 一级标签留在各页脚本里，点击却绑在 #page 上。挪到顶栏后要把同一次点击
@@ -728,12 +1161,12 @@
   }
 
   function bindPrimaryTabs() {
-    var page = document.getElementById("page");
-    if (page && window.MutationObserver) {
+    var main = document.querySelector(".main");
+    if (main && window.MutationObserver) {
       var observer = new MutationObserver(function () {
         placePrimaryTabs();
       });
-      observer.observe(page, { childList: true, subtree: true });
+      observer.observe(main, { childList: true, subtree: true });
     }
     placePrimaryTabs();
     document.addEventListener("click", function (event) {
@@ -845,17 +1278,6 @@
     return sep;
   }
 
-  function themeCycleOption() {
-    var button = document.createElement("button");
-    button.type = "button";
-    button.className = "account-menu-item";
-    button.setAttribute("role", "menuitem");
-    button.setAttribute("data-theme-cycle", "");
-    var current = normalizeTheme(document.documentElement.getAttribute("data-theme") || "light");
-    button.append(menuLead(THEME_ICONS[current], "外观 · " + THEME_LABELS[current]));
-    return button;
-  }
-
   function accountAccessibleLabel(name) {
     var text = String(name || "").trim() || "管理员";
     return text + "，个人信息";
@@ -896,11 +1318,6 @@
     settingsGroup.setAttribute("role", "group");
     settingsGroup.setAttribute("aria-label", "设置");
     settingsGroup.append(personal, system);
-    var appearance = document.createElement("div");
-    appearance.className = "account-menu-group account-menu-appearance";
-    appearance.setAttribute("role", "group");
-    appearance.setAttribute("aria-label", "外观");
-    appearance.append(themeCycleOption());
     var logout = document.createElement("button");
     logout.type = "button";
     logout.className = "account-menu-item danger";
@@ -925,7 +1342,7 @@
     exitGroup.setAttribute("role", "group");
     exitGroup.setAttribute("aria-label", "退出");
     exitGroup.append(logout);
-    body.append(settingsGroup, menuSeparator(), appearance, menuSeparator(), exitGroup);
+    body.append(settingsGroup, menuSeparator(), exitGroup);
     menu.append(body);
     document.body.append(menu);
     anchor.setAttribute("aria-expanded", "true");
@@ -1019,8 +1436,8 @@
   }
 
   window.addEventListener("openmos:sidebar-refresh", function () {
+    pinCandidates = null;
     loadSidebarAgents();
-    loadAllAgents();
     loadWidgets();
   });
   var chromeDone = !!window.__OPENMOS_SIDEBAR_BOOT__ &&
@@ -1034,9 +1451,10 @@
   renderAgents();
   loadSidebarAgents();
   bindSidebarSwitch();
+  bindPinManager();
   bindWidgets();
   loadWidgets();
-  loadAllAgents();
+  bindRouter();
   bindDrawer();
   bindTheme();
   bindAccountMenu();

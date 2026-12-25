@@ -130,13 +130,12 @@
 
   // 侧边栏两页：标题下方固定尺寸小部件区（2x2，最多两页），其下是
   // 总览 / Agents 分段切换（与侧栏其他板块等宽、居中），再下是两页
-  // 内容：第一页现有导航 + 底部 Agents 列表，第二页全部 Agents。
+  // 内容：第一页现有导航 + 底部固定 Agents，第二页固定 Agents 名单。
   // 结构在这里同步注入，首帧就是最终几何；数据由 shell.js 填充。
   function injectSidebarPages() {
     var sidebar = document.querySelector(".sidebar");
     if (!sidebar || sidebar.querySelector(".sidebar-switch")) return;
     var nav = sidebar.querySelector(".sidebar-nav");
-    var devices = sidebar.querySelector(".sidebar-devices");
     var footer = sidebar.querySelector(".sidebar-footer");
     if (!nav || !footer) return;
     var onAgents = canonicalPath(location.pathname) === "/agents";
@@ -175,15 +174,17 @@
     var pageAgents = document.createElement("div");
     pageAgents.className = "sidebar-page";
     pageAgents.setAttribute("data-sidebar-page-panel", "agents");
+    // Agents 页只显示手动固定的 Agent；固定管理走右上按钮开弹窗。
     pageAgents.innerHTML =
-      '<div class="sidebar-label-row"><p class="sidebar-label">全部 Agents</p></div>' +
+      '<div class="sidebar-label-row sidebar-pin-row">' +
+      '<button type="button" class="secondary sidebar-pin-manage" data-pin-manage>固定 Agent</button></div>' +
       '<div id="sidebar-all-agents" class="device-list"></div>';
 
     sidebar.insertBefore(widgets, nav);
     sidebar.insertBefore(switcher, nav);
     sidebar.insertBefore(pages, footer);
     pageOverview.append(nav);
-    if (devices) pageOverview.append(devices);
+    // 第一页只留导航，固定 Agents 只在第二页展示。
     pages.append(pageOverview, pageAgents);
   }
 

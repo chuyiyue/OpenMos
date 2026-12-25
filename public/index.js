@@ -46,7 +46,12 @@
     history.replaceState(null, "", TAB_PATHS[tabFromUrl()]);
   }
   activate(tabFromUrl());
-  window.addEventListener("popstate", function () { activate(tabFromUrl()); });
+  if (window.__openmosOverviewPop) window.removeEventListener("popstate", window.__openmosOverviewPop);
+  window.__openmosOverviewPop = function () {
+    if (["/", "/calls", "/logs"].indexOf(location.pathname) < 0) return;
+    activate(tabFromUrl());
+  };
+  window.addEventListener("popstate", window.__openmosOverviewPop);
 
   // ---- 总览页签：真数据 ----
 

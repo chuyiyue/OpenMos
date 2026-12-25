@@ -118,9 +118,7 @@
 
 /* Collapsed rail: center icons, hide labels and the device list. */
 :root[data-sidebar="collapsed"] .brand-name,
-:root[data-sidebar="collapsed"] .nav-label,
-:root[data-sidebar="collapsed"] .sidebar-label,
-:root[data-sidebar="collapsed"] .sidebar-add {
+:root[data-sidebar="collapsed"] .nav-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -132,28 +130,7 @@
   padding-left: 0;
   padding-right: 0;
 }
-:root[data-sidebar="collapsed"] .sidebar-devices { display: none; }
-
-.sidebar-devices {
-  margin-top: auto;
-  min-height: 0;
-  max-height: 40vh;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-  overflow: auto;
-}
-
-/* pin 列表为空时 shell 会给本区加 hidden：不能 display:none（自动边距失效、账号区会浮上去），
-   改成零高占位继续吸收上方空间，账号区照常贴底 */
-.sidebar-devices[hidden] {
-  display: block !important;
-  height: 0;
-  min-height: 0;
-  padding-top: 0;
-  border-top: 0;
-  overflow: hidden;
-}
-/* 折叠图标栏里 pin 区整体不渲染，改由账号区自己吸收空间贴底 */
+/* 折叠图标栏里账号区吸收空间贴底 */
 :root[data-sidebar="collapsed"] .sidebar-footer { margin-top: auto; }
 
 .sidebar-label-row {
@@ -161,70 +138,6 @@
   align-items: center;
   margin: 0 12px 6px;
 }
-
-.sidebar-section-toggle {
-  display: inline-flex;
-  flex: 1 1 50%;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  height: 30px;
-  padding: 2px 12px;
-  background: transparent;
-  border: 0;
-  border-radius: var(--r-sm);
-  color: var(--text-3);
-  font: inherit;
-  font-size: var(--fs-xs);
-  cursor: pointer;
-  text-align: left;
-}
-
-.sidebar-section-toggle:hover {
-  color: var(--sidebar-text-strong);
-  background: var(--sidebar-bg-hover);
-}
-
-.sidebar-section-toggle .chevron {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  transition: transform var(--dur-fast) var(--ease);
-}
-
-.sidebar-devices.is-collapsed .sidebar-section-toggle .chevron {
-  transform: rotate(-90deg);
-}
-
-.sidebar-devices.is-collapsed .device-list {
-  display: none;
-}
-
-.sidebar-label {
-  margin: 0;
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.06em;
-}
-
-.sidebar-add {
-  display: flex;
-  flex: 1 1 50%;
-  align-items: center;
-  justify-content: center;
-  width: auto;
-  min-width: 0;
-  height: 30px;
-  min-height: 30px;
-  padding: 0;
-  border-radius: var(--r-sm);
-  color: var(--text-3);
-  text-decoration: none;
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.sidebar-add:hover { color: var(--sidebar-text-strong); }
 
 .device-list { display: grid; gap: 2px; }
 
@@ -576,7 +489,15 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 .auth-github { margin-top: 20px; }
 .auth-divider { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; color: var(--text-3); font-size: var(--fs-xs); }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border-strong); }
-.auth-card .auth-github .button { display: block; text-align: center; }
+.auth-card .auth-github .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+.auth-github-logo { width: 18px; height: 18px; flex: none; }
+.auth-github-btn:active { background: var(--surface-hover); transform: scale(0.99); }
 
 /* Password-manager proxy: no pixels, no tab stop, no screen-reader text. */
 .auth-username-proxy {
@@ -596,7 +517,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   .sidebar { width: 64px; padding-left: 2px; padding-right: 2px; }
   .main { margin-left: 64px; }
   .sidebar-brand-row { gap: 0; padding: 2px 0 0; }
-  .brand-name, .nav-label, .sidebar-label, .sidebar-add, .sidebar-devices, .btn-label { 
+  .brand-name, .nav-label, .btn-label { 
     position: absolute;
     width: 1px;
     height: 1px;
@@ -642,11 +563,10 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 }
 
 @media (max-width: 639px) {
-  /* 移动端侧栏：pin 栏跟着底部账号区走，空白留在导航与 pin 栏之间，pin 多时内部滑动 */
+  /* 移动端侧栏抽屉 */
   .sidebar { overflow-y: auto; }
   body.nav-open { overflow: hidden; }
   .sidebar-nav { flex: 0 0 auto; overflow: visible; }
-  .sidebar-devices { flex: 0 1 auto; margin-top: auto; min-height: 0; }
   .sidebar-footer { flex: none; }
   .sidebar {
     width: min(84vw, 320px);
@@ -695,8 +615,6 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   :root[data-sidebar="collapsed"] .brand { justify-content: flex-start; padding: 0; }
   :root[data-sidebar="collapsed"] .brand-name,
   :root[data-sidebar="collapsed"] .nav-label,
-  :root[data-sidebar="collapsed"] .sidebar-label,
-  :root[data-sidebar="collapsed"] .sidebar-add,
   :root[data-sidebar="collapsed"] .account-name,
   :root[data-sidebar="collapsed"] .account-logout {
     position: static;
@@ -706,7 +624,6 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
     clip: auto;
   }
   :root[data-sidebar="collapsed"] .sidebar-nav a { justify-content: flex-start; padding-left: 12px; padding-right: 12px; }
-  :root[data-sidebar="collapsed"] .sidebar-devices { display: flex; flex-direction: column; }
   :root[data-sidebar="collapsed"] .account-btn { justify-content: flex-start; padding-left: 10px; padding-right: 10px; }
 }
 
@@ -902,19 +819,6 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 .account-menu-item.danger:focus-visible,
 .account-menu-item.danger:active { background: var(--danger-soft); color: var(--danger-text); }
 
-.account-menu-appearance { gap: 1px; }
-
-.account-menu-appearance .account-menu-item {
-  min-height: 34px;
-  padding-top: 5px;
-  padding-bottom: 5px;
-  color: var(--text-2);
-  font-size: var(--fs-sm);
-  font-weight: 400;
-}
-
-.account-menu-appearance .account-menu-glyph { color: var(--text-3); }
-
 .account-menu-item[aria-checked="true"] { font-weight: 600; color: var(--text); }
 
 .account-menu-item[aria-checked="true"] .account-menu-glyph { color: var(--text); }
@@ -1071,3 +975,121 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 :root[data-sidebar="collapsed"] .sidebar-switch { display: none; }
 :root[data-sidebar="collapsed"] .sidebar-page[data-sidebar-page-panel="agents"] { display: none; }
 :root[data-sidebar="collapsed"] .sidebar-page[data-sidebar-page-panel="overview"] { display: flex; }
+
+/* 大卡片：占满一页 4 格。活跃点阵图 7 行 × 24 列，色阶陶土单色
+   5 档（空档用边框色），固定尺寸不随数据跳动。 */
+.widget-tile-large {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 10px 12px 8px;
+}
+.widget-pulse-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.widget-pulse-meta {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.widget-pulse-grid {
+  display: grid;
+  grid-template-columns: 12px repeat(24, 1fr);
+  align-items: center;
+  gap: 2px 3px;
+}
+.widget-pulse-day {
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1;
+  text-align: center;
+}
+.widget-pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border);
+  justify-self: center;
+}
+.widget-pulse-dot[data-level="1"] { background: color-mix(in srgb, var(--accent) 32%, var(--surface)); }
+.widget-pulse-dot[data-level="2"] { background: color-mix(in srgb, var(--accent) 55%, var(--surface)); }
+.widget-pulse-dot[data-level="3"] { background: color-mix(in srgb, var(--accent) 78%, var(--surface)); }
+.widget-pulse-dot[data-level="4"] { background: var(--accent); }
+.widget-pulse-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1;
+}
+.widget-pulse-axis {
+  display: flex;
+  justify-content: space-between;
+  flex: 1 1 auto;
+  margin-left: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.widget-pulse-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+.widget-pulse-legend .widget-pulse-dot { width: 5px; height: 5px; }
+
+/* Agents 页：固定管理入口靠右，名单只放手动固定的 Agent */
+.sidebar-pin-row {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 0 6px;
+}
+.sidebar-pin-manage {
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: var(--fs-sm);
+}
+.pin-manager-body { display: grid; gap: 2px; }
+.pin-manager-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--border);
+}
+.pin-manager-row:last-child { border-bottom: 0; }
+.pin-manager-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.pin-manager-state {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.pin-toggle { flex: none; min-width: 72px; }
+.pin-toggle.is-pinned {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* 一行模式：区域高度减半，每页 2 格，大卡片占满一行 */
+.sidebar-widgets[data-rows="1"] { height: 69px; }
+.sidebar-widgets[data-rows="1"] .widget-track { height: 55px; }
+.widget-page[data-rows="1"] { grid-template-rows: 1fr; }
+
+.sidebar-widgets[data-rows="1"] .widget-tile-large { padding: 6px 12px; gap: 2px; }
+.sidebar-widgets[data-rows="1"] .widget-pulse-foot { display: none; }
+.sidebar-widgets[data-rows="1"] .widget-pulse-grid { gap: 1px 3px; }
+.sidebar-widgets[data-rows="1"] .widget-pulse-dot { width: 4px; height: 4px; }
+.sidebar-widgets[data-rows="1"] .widget-pulse-day { font-size: 8px; }

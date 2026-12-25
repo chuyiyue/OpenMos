@@ -4,9 +4,12 @@
     location.replace("/gateway/channels");
     return;
   }
-  window.addEventListener("hashchange", function () {
-    if (location.hash === "#gateway") location.replace("/gateway.html#gateway");
-  });
+  if (!window.__openmosVaultHash) {
+    window.__openmosVaultHash = true;
+    window.addEventListener("hashchange", function () {
+      if (location.hash === "#gateway") location.replace("/gateway/channels");
+    });
+  }
   var C = window.HiveCommon;
   var activeTab = location.pathname === "/vault/totp" || location.hash === "#totp" ? "totp" : "vault";
   // 保险库页签内的子层：条目（默认）/ 外部指引；/vault/guide 直达指引子层

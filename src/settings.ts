@@ -44,16 +44,27 @@ const CRON_INTERVAL_HOURS_KEY = "cron_interval_hours";
 const TOKENS_CI_USER_KEY = "tokens_ci_user";
 const SIDEBAR_WIDGETS_KEY = "sidebar_widgets";
 
-// 侧边栏小部件：标题下方固定 2x2 区域，最多两页、每页 4 个。
+// 侧边栏小部件：标题下方固定 2x2 区域，最多两页。一页要么 4 个小
+// 部件（空位 null），要么 1 个大卡片占满整页（存 [大卡片 id, null,
+// null, null]，与旧配置同形，存量配置无损迁移）。
 // 目录是固定清单（新小部件往这里加 id，前端 registry.js 同步标签）；
-// 配置存 JSON {pages: [[id...], [id...]]}，空位用 null。
+// 配置存 JSON {pages: [[id...], [id...]]}。
 export const SIDEBAR_WIDGET_IDS = [
   "mcp", "calls", "agents", "memories", "souls",
   "machines", "vault", "todos", "events7d", "tokens",
+  "pulse",
 ] as const;
+// 大卡片：占满一页 4 格，不与小部件混排。
+export const SIDEBAR_WIDGET_LARGE_IDS = ["pulse"] as const;
+export function isLargeSidebarWidget(id: string): boolean {
+  return (SIDEBAR_WIDGET_LARGE_IDS as readonly string[]).includes(id);
+}
 export type SidebarWidgetId = (typeof SIDEBAR_WIDGET_IDS)[number];
-export type SidebarWidgets = { pages: Array<Array<SidebarWidgetId | null>> };
+// rows: 小部件区行数，1 行每页 2 格、2 行每页 4 格；大卡片占满整页。
+// 存量配置没有 rows 时按 2 行读，无损迁移。
+export type SidebarWidgets = { rows: 1 | 2; pages: Array<Array<SidebarWidgetId | null>> };
 export const SIDEBAR_WIDGETS_DEFAULT: SidebarWidgets = {
+  rows: 2,
   pages: [
     ["mcp", "calls", "agents", "memories"],
     ["tokens", "todos", "events7d", "machines"],
@@ -69,12 +80,25 @@ export function normalizeSidebarWidgets(value: unknown): SidebarWidgets {
     ? (raw as { pages: unknown[] }).pages
     : null;
   if (!pagesIn) return structuredClone(SIDEBAR_WIDGETS_DEFAULT);
+  const rows: 1 | 2 = (raw as { rows?: unknown }).rows === 1 ? 1 : 2;
+  const slots = rows * 2;
   const seen = new Set<string>();
   const pages: Array<Array<SidebarWidgetId | null>> = [];
   for (let p = 0; p < Math.min(2, pagesIn.length); p++) {
     const row = Array.isArray(pagesIn[p]) ? (pagesIn[p] as unknown[]) : [];
+    // 大卡片占满整页：页内出现大卡片时整页只留它（归一到首位），
+    // 同页小部件丢弃；重复的大卡片只保留第一次出现的那页。
+    const large = row.find(
+      (id): id is string =>
+        typeof id === "string" && isLargeSidebarWidget(id) && !seen.has(id),
+    );
+    if (large) {
+      seen.add(large);
+      pages.push([large as SidebarWidgetId, ...new Array(slots - 1).fill(null)]);
+      continue;
+    }
     const page: Array<SidebarWidgetId | null> = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < slots; i++) {
       const id = row[i];
       if (typeof id === "string" && (SIDEBAR_WIDGET_IDS as readonly string[]).includes(id) && !seen.has(id)) {
         seen.add(id);
@@ -85,17 +109,22 @@ export function normalizeSidebarWidgets(value: unknown): SidebarWidgets {
     }
     pages.push(page);
   }
-  if (!pages.length) pages.push([null, null, null, null]);
-  return { pages };
+  if (!pages.length) pages.push(new Array(slots).fill(null));
+  return { rows, pages };
 }
 
 export function isSidebarWidgets(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const pages = (value as { pages?: unknown }).pages;
+  const rows = (value as { rows?: unknown }).rows;
+  if (rows !== undefined && rows !== 1 && rows !== 2) return false;
   if (!Array.isArray(pages) || pages.length < 1 || pages.length > 2) return false;
   const seen = new Set<string>();
   for (const page of pages) {
     if (!Array.isArray(page) || page.length > 4) return false;
+    const filled = page.filter((id) => id !== null);
+    // 大卡片必须独占一页：与任何小部件同页都算非法配置。
+    if (filled.some((id) => typeof id === "string" && isLargeSidebarWidget(id)) && filled.length > 1) return false;
     for (const id of page) {
       if (id === null) continue;
       if (typeof id !== "string" || !(SIDEBAR_WIDGET_IDS as readonly string[]).includes(id)) return false;
