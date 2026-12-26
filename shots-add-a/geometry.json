@@ -1,0 +1,1081 @@
+{
+  "generatedAt": "2026-12-26T18:54:08.510Z",
+  "failures": 0,
+  "results": [
+    {
+      "name": "overview 1280 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "overview 1280 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview 1280 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "agents 1280 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "agents 1280 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agents 1280 light 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agents 1280 light 无切换条时按钮贴右",
+      "ok": true,
+      "detail": "actions.right=1237 contentRight=1238"
+    },
+    {
+      "name": "agents 1280 light 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "machines 1280 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "machines 1280 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "machines 1280 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "machines 1280 light 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "machines 1280 light 功能按钮在切换条左边",
+      "ok": true,
+      "detail": "actions.right=902 tabs.left=914"
+    },
+    {
+      "name": "machines 1280 light 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "memory 1280 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "memory 1280 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "memory 1280 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "memory 1280 light 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "memory 1280 light 功能按钮在切换条左边",
+      "ok": true,
+      "detail": "actions.right=1091 tabs.left=1103"
+    },
+    {
+      "name": "memory 1280 light 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8,8"
+    },
+    {
+      "name": "mcp 1280 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "mcp 1280 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mcp 1280 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "mcp 1280 light 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mcp 1280 light 功能按钮在切换条左边",
+      "ok": true,
+      "detail": "actions.right=1022 tabs.left=1034"
+    },
+    {
+      "name": "mcp 1280 light 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "agenda 1280 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "agenda 1280 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agenda 1280 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "vault 1280 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "vault 1280 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "vault 1280 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "vault 1280 light 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "vault 1280 light 功能按钮在切换条左边",
+      "ok": true,
+      "detail": "actions.right=952 tabs.left=964"
+    },
+    {
+      "name": "vault 1280 light 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "gateway 1280 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "gateway 1280 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "gateway 1280 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "settings 1280 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "settings 1280 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings 1280 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "storage 1280 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "storage 1280 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "storage 1280 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "storage 1280 light 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "storage 1280 light 功能按钮在切换条左边",
+      "ok": true,
+      "detail": "actions.right=832 tabs.left=844"
+    },
+    {
+      "name": "storage 1280 light 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8,8"
+    },
+    {
+      "name": "头像菜单外观条 1280 light",
+      "ok": true,
+      "detail": "浅色:true 深色:false 跟随系统:false"
+    },
+    {
+      "name": "未读角标 1280 light",
+      "ok": true,
+      "detail": "badge=3"
+    },
+    {
+      "name": "外观条切换 1280 light",
+      "ok": true,
+      "detail": "theme=dark"
+    },
+    {
+      "name": "overview 390 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "overview 390 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview 390 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "agents 390 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "agents 390 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agents 390 light 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agents 390 light 无切换条时按钮贴右",
+      "ok": true,
+      "detail": "actions.right=374 contentRight=374"
+    },
+    {
+      "name": "agents 390 light 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "machines 390 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "machines 390 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "machines 390 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "machines 390 light 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "machines 390 light 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "memory 390 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "memory 390 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "memory 390 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "memory 390 light 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "memory 390 light 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8,8"
+    },
+    {
+      "name": "mcp 390 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "mcp 390 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mcp 390 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "mcp 390 light 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mcp 390 light 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "agenda 390 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "agenda 390 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agenda 390 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "vault 390 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "vault 390 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "vault 390 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "vault 390 light 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "vault 390 light 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "gateway 390 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "gateway 390 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "gateway 390 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "settings 390 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "settings 390 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings 390 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "storage 390 light 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "storage 390 light 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "storage 390 light 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "storage 390 light 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "storage 390 light 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8,8"
+    },
+    {
+      "name": "头像菜单外观条 390 light",
+      "ok": true,
+      "detail": "浅色:true 深色:false 跟随系统:false"
+    },
+    {
+      "name": "未读角标 390 light",
+      "ok": true,
+      "detail": "badge=3"
+    },
+    {
+      "name": "外观条切换 390 light",
+      "ok": true,
+      "detail": "theme=dark"
+    },
+    {
+      "name": "overview 1280 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "overview 1280 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview 1280 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "agents 1280 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "agents 1280 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agents 1280 dark 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agents 1280 dark 无切换条时按钮贴右",
+      "ok": true,
+      "detail": "actions.right=1237 contentRight=1238"
+    },
+    {
+      "name": "agents 1280 dark 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "machines 1280 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "machines 1280 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "machines 1280 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "machines 1280 dark 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "machines 1280 dark 功能按钮在切换条左边",
+      "ok": true,
+      "detail": "actions.right=902 tabs.left=914"
+    },
+    {
+      "name": "machines 1280 dark 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "memory 1280 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "memory 1280 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "memory 1280 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "memory 1280 dark 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "memory 1280 dark 功能按钮在切换条左边",
+      "ok": true,
+      "detail": "actions.right=1091 tabs.left=1103"
+    },
+    {
+      "name": "memory 1280 dark 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8,8"
+    },
+    {
+      "name": "mcp 1280 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "mcp 1280 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mcp 1280 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "mcp 1280 dark 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mcp 1280 dark 功能按钮在切换条左边",
+      "ok": true,
+      "detail": "actions.right=1022 tabs.left=1034"
+    },
+    {
+      "name": "mcp 1280 dark 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "agenda 1280 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "agenda 1280 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agenda 1280 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "vault 1280 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "vault 1280 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "vault 1280 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "vault 1280 dark 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "vault 1280 dark 功能按钮在切换条左边",
+      "ok": true,
+      "detail": "actions.right=952 tabs.left=964"
+    },
+    {
+      "name": "vault 1280 dark 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "gateway 1280 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "gateway 1280 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "gateway 1280 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "settings 1280 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "settings 1280 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings 1280 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "storage 1280 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "storage 1280 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "storage 1280 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=1237 contentRight=1238"
+    },
+    {
+      "name": "storage 1280 dark 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "storage 1280 dark 功能按钮在切换条左边",
+      "ok": true,
+      "detail": "actions.right=832 tabs.left=844"
+    },
+    {
+      "name": "storage 1280 dark 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8,8"
+    },
+    {
+      "name": "头像菜单外观条 1280 dark",
+      "ok": true,
+      "detail": "浅色:false 深色:true 跟随系统:false"
+    },
+    {
+      "name": "未读角标 1280 dark",
+      "ok": true,
+      "detail": "badge=3"
+    },
+    {
+      "name": "外观条切换 1280 dark",
+      "ok": true,
+      "detail": "theme=light"
+    },
+    {
+      "name": "overview 390 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "overview 390 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview 390 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "agents 390 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "agents 390 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agents 390 dark 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agents 390 dark 无切换条时按钮贴右",
+      "ok": true,
+      "detail": "actions.right=374 contentRight=374"
+    },
+    {
+      "name": "agents 390 dark 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "machines 390 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "machines 390 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "machines 390 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "machines 390 dark 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "machines 390 dark 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "memory 390 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "memory 390 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "memory 390 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "memory 390 dark 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "memory 390 dark 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8,8"
+    },
+    {
+      "name": "mcp 390 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "mcp 390 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mcp 390 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "mcp 390 dark 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mcp 390 dark 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "agenda 390 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "agenda 390 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agenda 390 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "vault 390 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "vault 390 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "vault 390 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "vault 390 dark 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "vault 390 dark 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8"
+    },
+    {
+      "name": "gateway 390 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "gateway 390 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "gateway 390 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "settings 390 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "settings 390 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings 390 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "storage 390 dark 无横向溢出",
+      "ok": true,
+      "detail": "overflowX=0"
+    },
+    {
+      "name": "storage 390 dark 通知入口在侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "storage 390 dark 切换条贴最右",
+      "ok": true,
+      "detail": "tabs.right=374 contentRight=374"
+    },
+    {
+      "name": "storage 390 dark 功能按钮在顶栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "storage 390 dark 按钮成组相邻",
+      "ok": true,
+      "detail": "gaps=8,8"
+    },
+    {
+      "name": "头像菜单外观条 390 dark",
+      "ok": true,
+      "detail": "浅色:false 深色:true 跟随系统:false"
+    },
+    {
+      "name": "未读角标 390 dark",
+      "ok": true,
+      "detail": "badge=3"
+    },
+    {
+      "name": "外观条切换 390 dark",
+      "ok": true,
+      "detail": "theme=light"
+    },
+    {
+      "name": "存储页无生成备份包入口",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "存储页刷新按钮",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "来源选单移出按钮组",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "上传多选",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "文件预览按钮",
+      "ok": true,
+      "detail": "n=5"
+    },
+    {
+      "name": "上传浮层多文件排队",
+      "ok": true,
+      "detail": "报告-a.pdf0% | 照片-b.png排队中"
+    },
+    {
+      "name": "管理员文本内嵌预览",
+      "ok": true,
+      "detail": "# 报告\n\n预览正文第一行\n预览正文第二行"
+    },
+    {
+      "name": "空状态居中插画",
+      "ok": true,
+      "detail": "{\"art\":true,\"centerDelta\":0,\"text\":\"还没有文件点上传文件，或把文件拖到此处\"}"
+    },
+    {
+      "name": "收集选文件不自动上传 1280",
+      "ok": true,
+      "detail": "uploads=0"
+    },
+    {
+      "name": "收集待传清单可删 1280",
+      "ok": true,
+      "detail": "n=2"
+    },
+    {
+      "name": "收集点上传才传 1280",
+      "ok": true,
+      "detail": "uploads=1"
+    },
+    {
+      "name": "收集选文件不自动上传 390",
+      "ok": true,
+      "detail": "uploads=0"
+    },
+    {
+      "name": "收集待传清单可删 390",
+      "ok": true,
+      "detail": "n=2"
+    },
+    {
+      "name": "收集点上传才传 390",
+      "ok": true,
+      "detail": "uploads=1"
+    },
+    {
+      "name": "分享预览页 1280 light",
+      "ok": true,
+      "detail": "{\"brand\":\"OpenMos\",\"name\":\"作业终版-小明.pdf\",\"actions\":[\"复制链接\",\"下载文件\"]}"
+    },
+    {
+      "name": "分享预览页 1280 dark",
+      "ok": true,
+      "detail": "{\"brand\":\"OpenMos\",\"name\":\"作业终版-小明.pdf\",\"actions\":[\"复制链接\",\"下载文件\"]}"
+    },
+    {
+      "name": "分享预览页 390 light",
+      "ok": true,
+      "detail": "{\"brand\":\"OpenMos\",\"name\":\"作业终版-小明.pdf\",\"actions\":[\"复制链接\",\"下载文件\"]}"
+    },
+    {
+      "name": "分享预览页 390 dark",
+      "ok": true,
+      "detail": "{\"brand\":\"OpenMos\",\"name\":\"作业终版-小明.pdf\",\"actions\":[\"复制链接\",\"下载文件\"]}"
+    },
+    {
+      "name": "登录页无登录标题 logo居中 1280 light",
+      "ok": true,
+      "detail": "{\"title\":false,\"centerDelta\":0,\"logo\":56}"
+    },
+    {
+      "name": "登录页无登录标题 logo居中 1280 dark",
+      "ok": true,
+      "detail": "{\"title\":false,\"centerDelta\":0,\"logo\":56}"
+    },
+    {
+      "name": "登录页无登录标题 logo居中 390 light",
+      "ok": true,
+      "detail": "{\"title\":false,\"centerDelta\":0,\"logo\":56}"
+    },
+    {
+      "name": "登录页无登录标题 logo居中 390 dark",
+      "ok": true,
+      "detail": "{\"title\":false,\"centerDelta\":0,\"logo\":56}"
+    },
+    {
+      "name": "展开态侧栏按钮 panel-left 图标",
+      "ok": true,
+      "detail": "/icons.svg#icon-panel-left"
+    },
+    {
+      "name": "折叠态侧栏按钮图标居中",
+      "ok": true,
+      "detail": "{\"state\":\"collapsed\",\"btnCenterDelta\":0,\"iconCenterDelta\":0,\"iconCenterDeltaY\":0,\"href\":\"/icons.svg#icon-panel-left\"}"
+    },
+    {
+      "name": "移动端侧栏按钮 panel-left 图标",
+      "ok": true,
+      "detail": "/icons.svg#icon-panel-left"
+    }
+  ]
+}

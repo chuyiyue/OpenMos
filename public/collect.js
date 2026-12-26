@@ -25,8 +25,13 @@
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
 
+  var BRAND =
+    '<header class="public-brand">' +
+    '<span class="mark" aria-hidden="true"><img src="/logo.svg" alt="" /></span>' +
+    '<span class="brand-name">OpenMos</span></header>';
+
   function showError(message) {
-    card.innerHTML =
+    card.innerHTML = BRAND +
       '<h1 class="collect-title">文件收集</h1>' +
       '<p class="callout danger" role="alert">' + esc(message) + "</p>";
   }
@@ -34,7 +39,7 @@
   function paint() {
     if (!meta) return;
     var needsPassword = meta.needs_password && !session;
-    card.innerHTML =
+    card.innerHTML = BRAND +
       '<h1 class="collect-title">' + esc(meta.title) + "</h1>" +
       (meta.description ? '<p class="collect-desc">' + esc(meta.description) + "</p>" : "") +
       '<p class="subtle collect-rules">可上传' + esc(meta.allowed_label) +
@@ -55,6 +60,7 @@
           "<strong>点击选择文件</strong><span>或把文件拖到这里，可多选</span></div>" +
           '<input type="file" id="collect-files" multiple hidden />' +
           '<div class="collect-queue" id="collect-queue"></div>' +
+          '<button type="button" class="button collect-submit" id="collect-upload-btn" disabled>上传</button>' +
           "</div>");
     if (needsPassword) {
       document.getElementById("collect-verify").addEventListener("submit", verify);
@@ -92,28 +98,62 @@
     var host = document.getElementById("collect-queue");
     if (!host) return;
     if (!queue.length) { host.innerHTML = ""; return; }
-    host.innerHTML = queue.map(function (item) {
+    host.innerHTML = queue.map(function (item, index) {
       var status = item.state === "done" ? "已上传"
         : item.state === "error" ? esc(item.error || "上传失败")
         : item.state === "uploading" ? "上传中 " + item.progress + "%"
-        : "等待上传";
+        : "待上传";
       return '<div class="collect-file is-' + item.state + '">' +
         '<div class="collect-file-head"><span class="collect-file-name">' + esc(item.file.name) + "</span>" +
-        '<span class="subtle">' + fmtSize(item.file.size) + " · " + status + "</span></div>" +
-        '<div class="storage-bar"><span style="width:' + (item.state === "done" ? 100 : item.progress) + '%"></span></div>' +
+        '<span class="collect-file-meta"><span class="subtle">' + fmtSize(item.file.size) + " · " + status + "</span>" +
+        (item.state === "pending"
+          ? '<button type="button" class="button secondary small" data-collect-remove="' + index + '">删除</button>'
+          : "") +
+        "</span></div>" +
+        (item.state === "pending" ? ""
+          : '<div class="storage-bar"><span style="width:' + (item.state === "done" ? 100 : item.progress) + '%"></span></div>') +
         "</div>";
     }).join("") +
       (burnedDone && !queue.some(function (entry) { return entry.state === "waiting" || entry.state === "uploading"; })
         ? '<p class="callout ok" role="status">上传完成，这个收集链接已销毁</p>' : "");
+    host.querySelectorAll("[data-collect-remove]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        queue.splice(Number(btn.getAttribute("data-collect-remove")), 1);
+        paintQueue();
+      });
+    });
+    var uploadBtn = document.getElementById("collect-upload-btn");
+    if (uploadBtn) {
+      var pending = queue.filter(function (entry) { return entry.state === "pending"; }).length;
+      uploadBtn.disabled = !pending || uploading || burnedDone;
+      uploadBtn.textContent = uploading ? "上传中…" : pending ? "上传 " + pending + " 个文件" : "上传";
+    }
   }
 
+  // 选文件不自动上传：先进待上传清单，可删，点上传按钮才传。
   function enqueue(files) {
     if (burnedDone) return;
-    // 一次选择/拖放算一次提交：同批文件共用 batch，即焚只认这一批。
-    var batch = "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
     Array.prototype.forEach.call(files, function (file) {
-      queue.push({ file: file, state: "waiting", progress: 0, error: "", batch: batch });
+      queue.push({ file: file, state: "pending", progress: 0, error: "", batch: "" });
     });
+    paintQueue();
+  }
+
+  function startUpload() {
+    if (burnedDone || uploading) return;
+    // 一次点上传算一次提交：同批文件共用 batch，即焚只认这一批。
+    var batch = "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+    var any = false;
+    queue.forEach(function (item) {
+      if (item.state === "pending" || item.state === "error") {
+        item.state = "waiting";
+        item.progress = 0;
+        item.error = "";
+        item.batch = batch;
+        any = true;
+      }
+    });
+    if (!any) return;
     paintQueue();
     pump();
   }
@@ -199,6 +239,8 @@
       var files = event.dataTransfer && event.dataTransfer.files;
       if (files && files.length) enqueue(files);
     });
+    var uploadBtn = document.getElementById("collect-upload-btn");
+    if (uploadBtn) uploadBtn.addEventListener("click", startUpload);
   }
 
   if (!token) {

@@ -124,7 +124,8 @@
 .sidebar-collapse .icon { transition: transform var(--dur-base) var(--ease); }
 :root[data-sidebar="collapsed"] .sidebar { padding-left: 2px; padding-right: 2px; }
 :root[data-sidebar="collapsed"] .sidebar-brand-row { gap: 0; padding: 2px 0 0; }
-:root[data-sidebar="collapsed"] .sidebar-collapse .icon { transform: rotate(180deg); }
+.sidebar-collapse { display: grid; place-items: center; }
+.sidebar-collapse .icon { display: block; margin: 0 auto; }
 
 /* Collapsed rail: center icons, hide labels and the device list. */
 :root[data-sidebar="collapsed"] .brand-name,
@@ -378,6 +379,49 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 
 .topbar-tabs:empty { display: none; }
 
+/* 功能按钮组：贴切换条左边成组相邻，切换条贴页面最右（共用组件定死） */
+.topbar-actions {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin-left: auto;
+}
+.topbar-actions:empty { display: none; }
+.topbar-actions .page-head-actions { margin-left: 0; }
+.topbar-actions .add-bar { display: flex; align-items: center; gap: 8px; }
+.topbar-actions .add-button,
+.topbar-actions .add-group-button,
+.topbar-actions .secondary,
+.topbar-actions > .page-head-actions > button,
+.topbar-actions > .page-head-actions > a.button {
+  width: fit-content;
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 0 18px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  white-space: nowrap;
+}
+@media (max-width: 639px) {
+  .topbar { padding-left: 16px; padding-right: 16px; }
+  .topbar-actions { order: 3; flex: 1 1 100%; justify-content: flex-end; margin-left: 0; }
+  .topbar-tabs { order: 2; margin-left: auto; }
+  .topbar-actions .add-button,
+  .topbar-actions .add-group-button,
+  .topbar-actions .secondary,
+  .topbar-actions > .page-head-actions > button,
+  .topbar-actions > .page-head-actions > a.button {
+    min-height: 44px;
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+}
+
 .topbar-tabs .page-tabs {
   width: auto;
   max-width: 100%;
@@ -509,7 +553,10 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   border-radius: 20px;
 }
 
-.auth-card .brand { padding: 0; }
+.auth-card .brand { padding: 0; justify-content: center; }
+.auth-card .mark { width: 56px; height: 56px; border-radius: 14px; }
+.auth-card .brand-name { font-size: var(--fs-xl); }
+.auth-card form { margin-top: 24px; }
 .auth-title { margin: 12px 0 4px; font-size: var(--fs-xl); }
 .auth-card form { display: grid; gap: 14px; margin-top: 20px; }
 .auth-card .button, .auth-card button[type="submit"] { width: 100%; }
@@ -778,6 +825,14 @@ button.account-btn {
 .theme-cycle:focus-visible { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
 
 .theme-cycle:active { background: var(--sidebar-active-bg); }
+
+/* 通知中心入口占原颜色切换位，角标挂其右上角 */
+.notify-entry { position: relative; text-decoration: none; }
+.notify-entry .notify-badge { top: -2px; right: -2px; }
+
+/* 头像菜单里的外观横条选择条 */
+.account-menu-theme { display: flex; width: auto; margin: 2px 10px 6px; }
+.account-menu-theme .segment { flex: 1 1 0; min-height: 34px; padding: 5px 6px; white-space: nowrap; }
 
 .account-menu {
   position: fixed;

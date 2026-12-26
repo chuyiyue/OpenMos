@@ -5,7 +5,7 @@
   var C = window.HiveCommon;
   var state = {
     files: [], collections: [], used: 0, quota: 10 * 1024 * 1024 * 1024,
-    filter: "all", error: "", busy: false,
+    filter: "all", category: "attachment", error: "", busy: false, refreshing: false,
   };
   var CATS = { backup: "备份", artifact: "产物", attachment: "附件", share: "分享", collect: "收集" };
 
@@ -88,27 +88,32 @@
     if (!host) return;
     var rows = state.files.filter(function (f) { return state.filter === "all" || f.category === state.filter; });
     var html = "";
-    html += '<div class="storage-actions">' +
-      '<div class="segmented" role="tablist" aria-label="来源">' +
+    // 与全站一致：来源筛选走共用 .page-tabs（shell 挪到顶栏最右），
+    // 功能按钮成组相邻在切换条左边；上传来源选单移出按钮组、留在行首。
+    // 生成备份包已归备份与恢复，存储页只留文件与用量（入口去掉、功能保留）。
+    html += '<div class="page-head">' +
+      '<label class="storage-cat">上传来源 <select id="storage-category">' +
+      [["attachment", "附件"], ["artifact", "产物"], ["share", "分享（7 天过期）"]].map(function (item) {
+        return '<option value="' + item[0] + '"' + (state.category === item[0] ? " selected" : "") + ">" + item[1] + "</option>";
+      }).join("") + "</select></label>" +
+      '<div class="page-tabs" role="tablist" aria-label="来源筛选">' +
       [["all", "全部"], ["artifact", "产物"], ["attachment", "附件"], ["backup", "备份"], ["collect", "收集"], ["share", "分享"]].map(function (item) {
-        return '<button type="button" class="segment" data-filter="' + item[0] +
-          '" aria-pressed="' + (state.filter === item[0]) + '">' + item[1] + "</button>";
+        return '<button type="button" class="page-tab" role="tab" data-filter="' + item[0] +
+          '" aria-selected="' + (state.filter === item[0]) + '">' + item[1] + "</button>";
       }).join("") + "</div>" +
-      '<div class="storage-buttons">' +
+      '<div class="page-head-actions">' +
+      '<button type="button" class="button secondary" id="storage-refresh-btn"' + (state.refreshing ? " disabled" : "") + ">" +
+      (state.refreshing ? "刷新中…" : "刷新") + "</button>" +
       '<button type="button" class="button secondary" id="collect-open-btn">文件收集' +
       (state.collections.length ? "（" + state.collections.length + "）" : "") + "</button>" +
-      '<label class="storage-cat">来源 <select id="storage-category">' +
-      '<option value="attachment" selected>附件</option><option value="artifact">产物</option>' +
-      '<option value="share">分享（7 天过期）</option>' +
-      "</select></label>" +
-      '<button type="button" class="button secondary" id="storage-upload-btn"' + (state.busy ? " disabled" : "") + ">上传文件</button>" +
-      '<input type="file" id="storage-file" hidden />' +
-      '<button type="button" class="button" id="storage-backup-btn"' + (state.busy ? " disabled" : "") + ">生成备份包</button>" +
-      "</div></div>";
+      '<button type="button" class="button" id="storage-upload-btn">上传文件</button>' +
+      "</div>" +
+      '<input type="file" id="storage-file" multiple hidden />' +
+      "</div>";
 
     if (state.error) html += '<p class="callout danger" role="alert">' + esc(state.error) + "</p>";
     if (!rows.length) {
-      html += C.emptyState("还没有文件", "");
+      html += C.emptyState("还没有文件", "点上传文件，或把文件拖到此处");
     } else {
       html += '<div class="storage-list">' + rows.map(function (f) {
         var meta = [fmtSize(f.size), fmtTime(f.created_at)];
@@ -124,6 +129,7 @@
           ' <span class="file-tag">' + esc(CATS[f.category] || f.category) + "</span></span>" +
           '<span class="subtle">' + esc(meta.join(" · ")) + "</span></div>" +
           '<div class="storage-row-actions">' +
+          '<button type="button" class="button secondary small" data-act="preview">预览</button>' +
           '<a class="button secondary small" href="/api/storage/files/' + f.id + '/download">下载</a>' +
           '<button type="button" class="button secondary small" data-act="share">分享</button>' +
           (f.shared ? '<button type="button" class="button secondary small" data-act="unshare">撤销分享</button>' : "") +
@@ -165,19 +171,134 @@
     }).catch(function () { state.error = "存储空间加载失败"; paint(); });
   }
 
-  function upload(file) {
-    var category = document.getElementById("storage-category").value;
-    state.busy = true; paint();
-    var url = "/api/storage/upload?name=" + encodeURIComponent(file.name) + "&category=" + category +
-      (category === "share" ? "&days=7" : "");
-    fetch(url, { method: "POST", headers: { "content-type": file.type || "application/octet-stream" }, body: file })
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        state.busy = false;
-        if (data && data.ok) { C.toast("已上传 " + file.name); load(); }
-        else { state.error = (data && data.error) || "上传失败"; paint(); }
-      })
-      .catch(function () { state.busy = false; state.error = "上传失败"; paint(); });
+  var uploadQueue = [];
+  var uploading = false;
+  function enqueueUploads(files) {
+    var tray = C.uploadTray();
+    Array.prototype.forEach.call(files, function (file) {
+      var item = {
+        id: "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+        file: file, name: file.name, state: "waiting", progress: 0, error: "",
+        category: state.category,
+      };
+      uploadQueue.push(item);
+      tray.update(item);
+    });
+    pumpUploads();
+  }
+  function pumpUploads() {
+    if (uploading) return;
+    var item = uploadQueue.filter(function (entry) { return entry.state === "waiting"; })[0];
+    if (!item) return;
+    uploading = true;
+    item.state = "uploading";
+    var tray = C.uploadTray();
+    tray.update(item);
+    var url = "/api/storage/upload?name=" + encodeURIComponent(item.file.name) + "&category=" + item.category +
+      (item.category === "share" ? "&days=7" : "");
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.setRequestHeader("content-type", item.file.type || "application/octet-stream");
+    xhr.upload.addEventListener("progress", function (event) {
+      if (event.lengthComputable) {
+        item.progress = Math.min(99, Math.round((event.loaded / event.total) * 100));
+        tray.update(item);
+      }
+    });
+    function done(ok, error) {
+      uploading = false;
+      item.state = ok ? "done" : "error";
+      item.progress = ok ? 100 : item.progress;
+      item.error = error || "";
+      tray.update(item);
+      if (ok) load();
+      pumpUploads();
+    }
+    xhr.addEventListener("load", function () {
+      var data = {};
+      try { data = JSON.parse(xhr.responseText || "{}"); } catch (error) { data = {}; }
+      if (xhr.status >= 200 && xhr.status < 300 && data.ok) done(true);
+      else done(false, (data && data.error) || "上传失败");
+    });
+    xhr.addEventListener("error", function () { done(false, "网络异常，请重试"); });
+    xhr.send(item.file);
+  }
+
+  function previewKind(f) {
+    var type = String(f.content_type || "").toLowerCase();
+    var ext = String(f.name || "").split(".").pop().toLowerCase();
+    if (type.indexOf("image/") === 0 || ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif"].indexOf(ext) >= 0) return "image";
+    if (type === "application/pdf" || ext === "pdf") return "pdf";
+    if (type.indexOf("text/") === 0 || ["txt", "md", "log", "csv", "json", "xml", "yml", "yaml"].indexOf(ext) >= 0) return "text";
+    return "other";
+  }
+
+  function openPreview(f) {
+    var kind = previewKind(f);
+    var src = "/api/storage/files/" + f.id + "/preview";
+    var body = "";
+    if (kind === "image") body = '<img class="file-preview-img" src="' + src + '" alt="' + esc(f.name) + '" />';
+    else if (kind === "pdf") body = '<iframe class="file-preview-frame" src="' + src + '" title="' + esc(f.name) + '"></iframe>';
+    else if (kind === "text") body = '<pre class="file-preview-text" data-preview-text>正在读取…</pre>';
+    else body = C.emptyState("暂不支持预览", fmtSize(f.size) + " · " + esc(f.content_type || "未知类型"));
+    var ctrl = C.openManageDialog({
+      title: f.name,
+      bodyHtml: '<div class="file-preview">' + body +
+        '<div class="collect-dialog-actions">' +
+        '<a class="button" href="/api/storage/files/' + f.id + '/download">下载文件</a>' +
+        "</div></div>",
+    });
+    if (kind === "text") {
+      fetch(src, { headers: { accept: "text/plain" } })
+        .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error("bad")); })
+        .then(function (text) {
+          var el = ctrl.dialog.querySelector("[data-preview-text]");
+          if (el) el.textContent = text.slice(0, 200000);
+        })
+        .catch(function () {
+          var el = ctrl.dialog.querySelector("[data-preview-text]");
+          if (el) el.textContent = "读取失败";
+        });
+    }
+  }
+
+  function openShareDialog(f) {
+    var ctrl = C.openManageDialog({
+      title: "分享文件",
+      bodyHtml: '<div class="form-grid">' +
+        '<label>有效期<select id="share-days">' +
+        '<option value="1">1 天</option><option value="7" selected>7 天</option>' +
+        '<option value="30">30 天</option><option value="90">90 天</option></select></label>' +
+        '<div class="collect-dialog-actions">' +
+        '<button type="button" class="button secondary" id="share-cancel">取消</button>' +
+        '<button type="button" class="button" id="share-create">生成链接</button>' +
+        "</div></div>",
+    });
+    var root = ctrl.dialog;
+    root.querySelector("#share-cancel").addEventListener("click", function () { ctrl.close(); });
+    root.querySelector("#share-create").addEventListener("click", function () {
+      var days = Number(root.querySelector("#share-days").value || 7);
+      C.api("POST", "/api/storage/files/" + f.id + "/share", { days: days }).then(function (result) {
+        if (result.data && result.data.ok) {
+          var url = result.data.url;
+          ctrl.close();
+          load();
+          var done = C.openManageDialog({
+            title: "分享链接",
+            bodyHtml: '<div class="collect-link">' +
+              '<label>链接<input type="text" id="share-url" readonly value="' + esc(url) + '" /></label>' +
+              '<div class="collect-dialog-actions">' +
+              '<button type="button" class="button secondary" id="share-copy">复制链接</button>' +
+              '<button type="button" class="button" id="share-done">完成</button>' +
+              "</div></div>",
+          });
+          done.dialog.querySelector("#share-copy").addEventListener("click", function () {
+            if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { C.toast("链接已复制"); }, function () {});
+          });
+          done.dialog.querySelector("#share-done").addEventListener("click", function () { done.close(); });
+        } else C.toast((result.data && result.data.error) || "分享失败", "danger");
+      });
+    });
   }
 
   function showLinkDialog(task, url, backToPanel) {
@@ -387,44 +508,71 @@
     host.querySelectorAll("[data-filter]").forEach(function (btn) {
       btn.addEventListener("click", function () { state.filter = btn.getAttribute("data-filter"); paint(); });
     });
+    var refreshBtn = document.getElementById("storage-refresh-btn");
+    if (refreshBtn) refreshBtn.addEventListener("click", function () {
+      if (state.refreshing) return;
+      state.refreshing = true; paint();
+      load().then(function () {
+        state.refreshing = false; paint();
+        C.toast(state.error ? "刷新失败" : "已刷新", state.error ? "danger" : undefined);
+      });
+    });
+    var categorySelect = document.getElementById("storage-category");
+    if (categorySelect) categorySelect.addEventListener("change", function () {
+      state.category = categorySelect.value;
+    });
     var uploadBtn = document.getElementById("storage-upload-btn");
     var fileInput = document.getElementById("storage-file");
     if (uploadBtn && fileInput) {
       uploadBtn.addEventListener("click", function () { fileInput.click(); });
       fileInput.addEventListener("change", function () {
-        if (fileInput.files && fileInput.files[0]) upload(fileInput.files[0]);
+        if (fileInput.files && fileInput.files.length) enqueueUploads(fileInput.files);
+        fileInput.value = "";
       });
     }
-    var backupBtn = document.getElementById("storage-backup-btn");
-    if (backupBtn) backupBtn.addEventListener("click", function () {
-      state.busy = true; paint();
-      C.api("POST", "/api/storage/backup", {}).then(function (result) {
-        state.busy = false;
-        if (result.data && result.data.ok) { C.toast("备份包已存到存储空间"); load(); }
-        else { state.error = (result.data && result.data.error) || "备份失败"; paint(); }
-      }).catch(function () { state.busy = false; state.error = "备份失败"; paint(); });
-    });
+    if (host && !host.dataset.storageDropBound) {
+      host.dataset.storageDropBound = "1";
+      ["dragenter", "dragover"].forEach(function (name) {
+        host.addEventListener(name, function (event) {
+          if (event.dataTransfer && Array.prototype.indexOf.call(event.dataTransfer.types || [], "Files") >= 0) {
+            event.preventDefault();
+            host.classList.add("is-drop");
+          }
+        });
+      });
+      ["dragleave", "drop"].forEach(function (name) {
+        host.addEventListener(name, function (event) {
+          event.preventDefault();
+          host.classList.remove("is-drop");
+        });
+      });
+      host.addEventListener("drop", function (event) {
+        var files = event.dataTransfer && event.dataTransfer.files;
+        if (files && files.length) enqueueUploads(files);
+      });
+    }
     host.querySelectorAll(".storage-row[data-id]").forEach(function (row) {
       var id = row.getAttribute("data-id");
       row.querySelectorAll("[data-act]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           var act = btn.getAttribute("data-act");
-          if (act === "delete") {
-            if (!window.confirm("删除这个文件？")) return;
-            C.api("DELETE", "/api/storage/files/" + id).then(function () { C.toast("已删除"); load(); });
+          var file = state.files.filter(function (item) { return item.id === id; })[0];
+          if (act === "preview" && file) {
+            openPreview(file);
+          } else if (act === "delete") {
+            C.askConfirm({
+              title: "删除文件",
+              text: "删除「" + (file ? file.name : "") + "」后无法恢复",
+              confirmLabel: "删除",
+              danger: true,
+              onConfirm: function () {
+                return C.api("DELETE", "/api/storage/files/" + id).then(function () { C.toast("已删除"); load(); });
+              },
+            });
           } else if (act === "unshare") {
             C.api("DELETE", "/api/storage/files/" + id + "/share").then(function () { C.toast("分享已撤销"); load(); });
-          } else if (act === "share") {
-            var days = window.prompt("分享链接有效天数（1-365）", "7");
-            if (!days) return;
-            C.api("POST", "/api/storage/files/" + id + "/share", { days: Number(days) }).then(function (result) {
-              if (result.data && result.data.ok) {
-                var url = result.data.url;
-                if (navigator.clipboard) navigator.clipboard.writeText(url).catch(function () {});
-                window.prompt("分享链接（已复制）", url);
-                load();
-              } else C.toast((result.data && result.data.error) || "分享失败", "danger");
-            });
+          } else if (act === "share" && file) {
+            openShareDialog(file);
           }
         });
       });

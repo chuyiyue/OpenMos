@@ -73,7 +73,13 @@ data = await res.json();
 check("生成分享链接", data.ok && /\/s\/[A-Za-z0-9_-]+$/.test(data.url), JSON.stringify(data));
 const token = data.url.split("/s/")[1];
 res = await handleStorageShare(req("GET", "/s/" + token), env, token);
+const previewHtml = await res.text();
+check("分享预览页", res.status === 200 && previewHtml.includes("OpenMos") && previewHtml.includes("report.md") && previewHtml.includes("复制链接") && previewHtml.includes("下载文件") && previewHtml.includes("?download=1"));
+res = await handleStorageShare(req("GET", "/s/" + token + "?download=1"), env, token);
 check("分享公开下载", res.status === 200 && (await res.text()) === "# 报告");
+// 管理员内嵌预览：文本 inline + sandbox，其余类型回落下载
+res = await handleStorageRequest(req("GET", `/api/storage/files/${id}/preview`), env, `/api/storage/files/${id}/preview`);
+check("文本内嵌预览", res.status === 200 && (res.headers.get("content-type") || "").startsWith("text/plain") && res.headers.get("content-security-policy") === "sandbox" && (await res.text()) === "# 报告");
 sqlite.prepare("UPDATE storage_files SET share_expires_at = ? WHERE id = ?").run(Date.now() - 1, id);
 res = await handleStorageShare(req("GET", "/s/" + token), env, token);
 check("分享过期 404", res.status === 404);

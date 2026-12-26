@@ -548,7 +548,7 @@
     button.type = "button";
     button.className = "sidebar-collapse ghost icon-btn";
     button.dataset.bound = "1";
-    button.append(svgIcon("icon-chevron-left"));
+    button.append(svgIcon("icon-panel-left"));
     button.addEventListener("click", function () {
       var collapsed = document.documentElement.getAttribute("data-sidebar") === "collapsed";
       applySidebarState(!collapsed, true);
@@ -633,10 +633,10 @@
   }
 
 
-  // 未读通知角标：账号按钮右上角计数，通知中心已读/全部已读后经
-  // openmos:notifications-changed 事件刷新。拉取失败静默（不打扰）。
+  // 未读通知角标：侧栏通知入口（原颜色切换位）右上角计数，通知中心
+  // 已读/全部已读后经 openmos:notifications-changed 事件刷新。拉取失败静默。
   function paintNotifyBadge(count) {
-    var btn = document.querySelector(".account-btn");
+    var btn = document.querySelector(".notify-entry") || document.querySelector(".account-btn");
     if (!btn) return;
     var badge = btn.querySelector(".notify-badge");
     if (!count) { if (badge) badge.remove(); return; }
@@ -655,7 +655,7 @@
       .catch(function () {});
   }
   function bindNotifyBadge() {
-    if (!document.querySelector(".account-btn")) return;
+    if (!document.querySelector(".notify-entry") && !document.querySelector(".account-btn")) return;
     refreshNotifyBadge();
     window.addEventListener("openmos:notifications-changed", refreshNotifyBadge);
     window.addEventListener("openmos:page-show", refreshNotifyBadge);
@@ -678,13 +678,8 @@
         // 无存储时只在这次浏览里换主题
       }
     }
-    var label = THEME_LABELS[next];
-    var cycleLabel = "外观：" + label + "，点击切换";
-    document.querySelectorAll("[data-theme-cycle]").forEach(function (node) {
-      node.setAttribute("aria-label", cycleLabel);
-      node.title = cycleLabel;
-      var use = node.querySelector("use");
-      if (use) use.setAttribute("href", "/icons.svg#" + THEME_ICONS[next]);
+    document.querySelectorAll("[data-theme-choice]").forEach(function (node) {
+      node.setAttribute("aria-pressed", node.getAttribute("data-theme-choice") === next ? "true" : "false");
     });
   }
 
@@ -721,9 +716,9 @@
     document.addEventListener("click", function (event) {
       var target = event.target;
       if (!(target instanceof Element)) return;
-      var choice = target.closest("[data-theme-cycle]");
+      var choice = target.closest("[data-theme-choice]");
       if (!choice) return;
-      cycleTheme();
+      applyTheme(choice.getAttribute("data-theme-choice"), true);
     });
     bindSystemScheme();
   }
@@ -783,6 +778,12 @@
     if (slot) {
       var tabs = slot.querySelector(".page-tabs");
       if (tabs) restorePrimaryTabs(tabs);
+    }
+    var actionSlot = document.querySelector("[data-topbar-actions]");
+    if (actionSlot) {
+      Array.prototype.forEach.call(actionSlot.querySelectorAll(".page-head-actions"), function (actions) {
+        restorePrimaryTabs(actions);
+      });
     }
     var titleEl = document.querySelector(".topbar-title");
     pageCache[currentRoot] = {
@@ -1033,16 +1034,34 @@
     return false;
   }
 
+  // 顶栏共用组件定死顺序：标题 | 功能按钮组 | 页面切换条贴最右。
+  // 功能按钮（.page-head-actions）与切换条（.page-tabs）都由各页渲染、
+  // shell 统一挪进顶栏，逐页坐标一致，不靠各页自己排。
   function tabSlot() {
-    var slot = document.querySelector("[data-topbar-tabs]");
-    if (slot) return slot;
     var topbar = document.querySelector(".topbar");
     if (!topbar) return null;
-    slot = document.createElement("div");
-    slot.className = "topbar-tabs";
-    slot.setAttribute("data-topbar-tabs", "");
-    topbar.append(slot);
+    var slot = document.querySelector("[data-topbar-tabs]");
+    if (!slot) {
+      slot = document.createElement("div");
+      slot.className = "topbar-tabs";
+      slot.setAttribute("data-topbar-tabs", "");
+      topbar.append(slot);
+    }
+    var actions = document.querySelector("[data-topbar-actions]");
+    if (!actions) {
+      actions = document.createElement("div");
+      actions.className = "topbar-actions";
+      actions.setAttribute("data-topbar-actions", "");
+    }
+    if (actions.parentElement !== topbar || actions.nextElementSibling !== slot) {
+      topbar.insertBefore(actions, slot);
+    }
     return slot;
+  }
+
+  function actionSlot() {
+    tabSlot();
+    return document.querySelector("[data-topbar-actions]");
   }
 
   function collapseHead(tabs) {
@@ -1066,8 +1085,8 @@
     main.classList.toggle("has-page-tabs", !!(slot && slot.querySelector(".page-tabs")));
   }
 
-  function hoistTabs(tabs) {
-    var slot = tabSlot();
+  function hoistTabs(tabs, slot) {
+    slot = slot || tabSlot();
     if (!slot) return;
     if (tabs.parentElement === slot) {
       collapseHead(tabs);
@@ -1100,11 +1119,25 @@
       var anchor = tabs.__openmosAnchor;
       if (!anchor || !anchor.isConnected) tabs.remove();
     });
+    var actions = actionSlot();
+    if (actions) {
+      Array.prototype.forEach.call(actions.querySelectorAll(".page-head-actions"), function (node) {
+        var anchor = node.__openmosAnchor;
+        if (!anchor || !anchor.isConnected) node.remove();
+      });
+    }
     var nodes = page.querySelectorAll(".page-tabs");
     for (var i = 0; i < nodes.length; i++) {
       if (!isPrimaryTabs(nodes[i])) continue;
       hoistTabs(nodes[i]);
       break;
+    }
+    // 功能按钮组：page-head 直属的 .page-head-actions 全部挪到切换条左边
+    // （MCP 页三组按页签 hidden 切换，hidden 原样保留）。
+    if (actions) {
+      Array.prototype.forEach.call(page.querySelectorAll(".page-head > .page-head-actions"), function (node) {
+        hoistTabs(node, actions);
+      });
     }
     syncTabPresence();
   }
@@ -1123,9 +1156,14 @@
       var target = event.target;
       if (!(target instanceof Element)) return;
       var tab = target.closest(".page-tab");
-      if (!tab) return;
-      var tabs = tab.closest(".page-tabs");
-      if (!tabs || !tabs.closest("[data-topbar-tabs]")) return;
+      var tabs = tab ? tab.closest(".page-tabs") : null;
+      if (!tabs || !tabs.closest("[data-topbar-tabs]")) {
+        // 功能按钮同理：委托绑在 #page 上，挪回原处重发点击再挪回顶栏。
+        var btn = target.closest("button, a");
+        tabs = btn ? btn.closest(".page-head-actions") : null;
+        if (!tabs || !tabs.closest("[data-topbar-actions]")) return;
+        tab = btn;
+      }
       if (!restorePrimaryTabs(tabs)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -1286,12 +1324,34 @@
         if (text) text.textContent = "退出失败，请重试";
       });
     });
+    // 外观收进头像菜单：横条选择条（浅色 / 深色 / 跟随系统）
+    var themeGroup = document.createElement("div");
+    themeGroup.className = "account-menu-group";
+    themeGroup.setAttribute("role", "group");
+    themeGroup.setAttribute("aria-label", "外观");
+    var themeLabel = document.createElement("div");
+    themeLabel.className = "account-menu-label";
+    themeLabel.textContent = "外观";
+    var themeBar = document.createElement("div");
+    themeBar.className = "segmented account-menu-theme";
+    themeBar.setAttribute("role", "group");
+    themeBar.setAttribute("aria-label", "外观");
+    THEME_ORDER.forEach(function (value) {
+      var option = document.createElement("button");
+      option.type = "button";
+      option.className = "segment";
+      option.setAttribute("data-theme-choice", value);
+      option.setAttribute("aria-pressed", "false");
+      option.textContent = THEME_LABELS[value];
+      themeBar.append(option);
+    });
+    themeGroup.append(themeLabel, themeBar);
     var exitGroup = document.createElement("div");
     exitGroup.className = "account-menu-group";
     exitGroup.setAttribute("role", "group");
     exitGroup.setAttribute("aria-label", "退出");
     exitGroup.append(logout);
-    body.append(settingsGroup, menuSeparator(), exitGroup);
+    body.append(settingsGroup, menuSeparator(), themeGroup, menuSeparator(), exitGroup);
     menu.append(body);
     document.body.append(menu);
     anchor.setAttribute("aria-expanded", "true");

@@ -7,7 +7,9 @@
 //   DELETE /api/storage/files/:id          删除（R2 + 元数据）
 //   POST   /api/storage/files/:id/share    生成临时分享链接 {days}
 //   DELETE /api/storage/files/:id/share    撤销分享
-//   GET    /s/:token                       公开分享下载（会话门之前，令牌即凭据）
+//   GET    /s/:token                       公开分享预览页（会话门之前，令牌即凭据）
+//   GET    /s/:token?download=1            公开分享下载
+//   GET    /api/storage/files/:id/preview  管理员内嵌预览（图片/PDF/文本）
 //
 // 元数据在 D1 storage_files，字节在 R2 桶 openmos-storage（绑定 STORAGE）。
 // 配额按 R2 免费档 10GB 展示与拦截；用量以 D1 元数据合计为准（单用户、
@@ -157,6 +159,91 @@ function downloadResponse(body: ReadableStream | ArrayBuffer, row: { name: strin
   });
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function fmtSize(bytes: number): string {
+  if (!bytes) return "0 KB";
+  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + " KB";
+  if (bytes < 1024 * 1024 * 1024) return (bytes / 1048576).toFixed(1) + " MB";
+  return (bytes / 1073741824).toFixed(2) + " GB";
+}
+
+function fileKind(row: { name: string; content_type: string }): { label: string; ext: string } {
+  const ext = (row.name.split(".").pop() || "").toLowerCase();
+  const type = (row.content_type || "").toLowerCase();
+  if (type.startsWith("image/")) return { label: "图片", ext: ext.toUpperCase() || "IMG" };
+  if (type === "application/pdf" || ext === "pdf") return { label: "PDF 文档", ext: "PDF" };
+  if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) return { label: "压缩包", ext: ext.toUpperCase() };
+  if (["mp3", "wav", "m4a", "flac", "ogg"].includes(ext) || type.startsWith("audio/")) return { label: "音频", ext: ext.toUpperCase() || "音频" };
+  if (["mp4", "mov", "webm", "mkv"].includes(ext) || type.startsWith("video/")) return { label: "视频", ext: ext.toUpperCase() || "视频" };
+  if (type.startsWith("text/") || ["txt", "md", "log", "csv"].includes(ext)) return { label: "文本", ext: ext.toUpperCase() || "TXT" };
+  return { label: "文件", ext: (ext || "FILE").toUpperCase().slice(0, 5) };
+}
+
+// 分享预览页：左上项目名 + logo，中间文件类型插画/文件名/大小，
+// 底部复制链接与下载文件两按钮。与收集公开页同一设计语言。
+function sharePreviewPage(row: StorageRow): Response {
+  const kind = fileKind(row);
+  const expires = row.share_expires_at
+    ? new Date(row.share_expires_at).toISOString().slice(0, 10)
+    : "";
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex, nofollow" />
+<title>${escapeHtml(row.name)} · OpenMos</title>
+<script src="/theme-boot.js"></script>
+<link rel="stylesheet" href="/style.css" />
+<link rel="icon" href="/logo.svg" type="image/svg+xml" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F5F7" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0D0D0D" />
+</head>
+<body class="collect-body">
+<main class="share-page">
+  <header class="public-brand">
+    <span class="mark" aria-hidden="true"><img src="/logo.svg" alt="" /></span>
+    <span class="brand-name">OpenMos</span>
+  </header>
+  <section class="share-card">
+    <svg class="share-art" viewBox="0 0 96 112" aria-hidden="true" fill="none">
+      <path d="M22 6h38l20 20v80a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4Z" fill="var(--bg-sunken)"/>
+      <path d="M60 6v16a4 4 0 0 0 4 4h16L60 6Z" fill="var(--surface-hover)"/>
+      <rect x="28" y="66" width="40" height="18" rx="5" fill="var(--accent-button)"/>
+    </svg>
+    <span class="share-ext">${escapeHtml(kind.ext)}</span>
+    <h1 class="share-name">${escapeHtml(row.name)}</h1>
+    <p class="subtle share-meta">${escapeHtml(kind.label)} · ${fmtSize(row.size)}${expires ? " · 有效期至 " + expires : ""}</p>
+    <div class="share-actions">
+      <button type="button" class="button secondary" id="share-copy">复制链接</button>
+      <a class="button" href="?download=1">下载文件</a>
+    </div>
+  </section>
+</main>
+<script>
+document.getElementById("share-copy").addEventListener("click", function () {
+  var btn = this;
+  var done = function () { btn.textContent = "已复制"; setTimeout(function () { btn.textContent = "复制链接"; }, 1600); };
+  if (navigator.clipboard) navigator.clipboard.writeText(location.href.split("?")[0]).then(done, done);
+  else done();
+});
+</script>
+</body>
+</html>`;
+  return new Response(html, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+    },
+  });
+}
+
 export async function handleStorageShare(request: Request, env: Env, token: string): Promise<Response> {
   if (request.method.toUpperCase() !== "GET" && request.method.toUpperCase() !== "HEAD") {
     return methodNotAllowed("GET");
@@ -170,6 +257,8 @@ export async function handleStorageShare(request: Request, env: Env, token: stri
   if (!row || !row.share_expires_at || row.share_expires_at <= now || (row.expires_at && row.expires_at <= now)) {
     return json({ ok: false, error: "链接不存在或已过期" }, 404);
   }
+  const download = new URL(request.url).searchParams.get("download") === "1";
+  if (!download) return sharePreviewPage(row);
   const object = await env.STORAGE.get(row.r2_key);
   if (!object) return json({ ok: false, error: "链接不存在或已过期" }, 404);
   return downloadResponse(object.body, row);
@@ -245,7 +334,7 @@ export async function handleStorageRequest(request: Request, env: Env, path: str
     }
   }
 
-  const fileMatch = /^\/api\/storage\/files\/([a-f0-9]{24})(\/download|\/share)?$/.exec(path);
+  const fileMatch = /^\/api\/storage\/files\/([a-f0-9]{24})(\/download|\/preview|\/share)?$/.exec(path);
   if (fileMatch) {
     if (!env.STORAGE) return noBucket();
     const id = fileMatch[1];
@@ -260,6 +349,32 @@ export async function handleStorageRequest(request: Request, env: Env, path: str
       const object = await env.STORAGE.get(row.r2_key);
       if (!object) return json({ ok: false, error: "文件不存在" }, 404);
       return downloadResponse(object.body, row);
+    }
+    if (suffix === "/preview") {
+      if (method !== "GET" && method !== "HEAD") return methodNotAllowed("GET");
+      const object = await env.STORAGE.get(row.r2_key);
+      if (!object) return json({ ok: false, error: "文件不存在" }, 404);
+      // 内嵌预览只放行图片/PDF/文本，其余按下载处理；CSP sandbox 防
+      // 上传的 HTML/SVG 在本站源下执行脚本。
+      const type = (row.content_type || "").toLowerCase();
+      const ext = (row.name.split(".").pop() || "").toLowerCase();
+      const inlineType =
+        type.startsWith("image/") ? type
+        : type === "application/pdf" || ext === "pdf" ? "application/pdf"
+        : type.startsWith("text/") || ["txt", "md", "log", "csv", "json", "xml", "yml", "yaml"].includes(ext)
+          ? "text/plain; charset=utf-8"
+          : null;
+      if (!inlineType) return downloadResponse(object.body, row);
+      return new Response(object.body, {
+        headers: {
+          "content-type": inlineType,
+          "content-length": String(row.size),
+          "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(row.name)}`,
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "sandbox",
+        },
+      });
     }
     if (suffix === "/share" && method === "POST") {
       const gate = await mutationGate(request);

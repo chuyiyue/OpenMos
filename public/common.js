@@ -51,8 +51,64 @@
     return '<span class="status-indicator" data-status="' + meta[0] + '">' + escapeHtml(meta[1]) + "</span>";
   }
 
+  // 全站空状态共用：居中插画 + 短文案。加载中不配插画（不是空）。
+  var EMPTY_ART =
+    '<svg class="empty-art" viewBox="0 0 96 72" aria-hidden="true" fill="none">' +
+    '<rect x="14" y="10" width="68" height="52" rx="10" fill="var(--bg-sunken)"/>' +
+    '<path d="M14 44h20l5 8h18l5-8h20v8a10 10 0 0 1-10 10H24a10 10 0 0 1-10-10v-8Z" fill="var(--surface-hover)"/>' +
+    '<circle cx="48" cy="30" r="9" fill="var(--panel-bg)"/>' +
+    '<path d="M43 30h10M48 25v10" stroke="var(--text-3)" stroke-width="2" stroke-linecap="round"/>' +
+    "</svg>";
+
   function emptyState(title, text) {
-    return '<div class="empty-state"><p class="empty-title">' + escapeHtml(title) + "</p>" + (text ? "<p>" + escapeHtml(text) + "</p>" : "") + "</div>";
+    var loading = /正在|稍等|马上/.test(String(title || ""));
+    return '<div class="empty-state' + (loading ? " is-loading" : "") + '">' +
+      (loading ? "" : EMPTY_ART) +
+      '<p class="empty-title">' + escapeHtml(title) + "</p>" +
+      (text ? "<p>" + escapeHtml(text) + "</p>" : "") + "</div>";
+  }
+
+  // 上传浮层（右下角）：文件名 + 逐个进度，多文件排队，成功/失败有反馈。
+  // 调用方逐个 add 并 update；done/error 停留几秒后自动收起。
+  function uploadTray() {
+    var host = document.querySelector(".upload-tray");
+    if (!host) {
+      host = document.createElement("div");
+      host.className = "upload-tray";
+      host.setAttribute("role", "status");
+      host.setAttribute("aria-label", "上传进度");
+      document.body.append(host);
+    }
+    function row(item) {
+      var el = host.querySelector('[data-upload-id="' + item.id + '"]');
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "upload-item";
+        el.setAttribute("data-upload-id", item.id);
+        el.innerHTML =
+          '<div class="upload-item-head"><span class="upload-name"></span>' +
+          '<span class="upload-status"></span></div>' +
+          '<div class="storage-bar"><span></span></div>';
+        host.append(el);
+      }
+      el.className = "upload-item is-" + item.state;
+      el.querySelector(".upload-name").textContent = item.name;
+      el.querySelector(".upload-status").textContent =
+        item.state === "done" ? "已上传"
+        : item.state === "error" ? (item.error || "上传失败")
+        : item.state === "uploading" ? item.progress + "%"
+        : "排队中";
+      el.querySelector(".storage-bar > span").style.width =
+        (item.state === "done" ? 100 : item.progress || 0) + "%";
+      if ((item.state === "done" || item.state === "error") && !el.__uploadTimer) {
+        el.__uploadTimer = window.setTimeout(function () {
+          el.remove();
+          if (!host.children.length) host.remove();
+        }, item.state === "done" ? 3500 : 7000);
+      }
+      return el;
+    }
+    return { update: row };
   }
 
   function section(title, hint, body, actionsHtml) {
@@ -3417,6 +3473,7 @@
     }
     document.addEventListener("pointerdown", onOutside, true);
     document.addEventListener("keydown", onKey, true);
+    if (window.requestAnimationFrame) window.requestAnimationFrame(function () { if (!closed) place(); });
     closeBtn.addEventListener("click", close);
     createBtn.addEventListener("click", function () {
       if (typeof options.onCreate === "function") options.onCreate();
@@ -3641,6 +3698,7 @@
     statusMeta: statusMeta,
     statusPill: statusPill,
     emptyState: emptyState,
+    uploadTray: uploadTray,
     section: section,
     badge: badge,
     explain: explain,

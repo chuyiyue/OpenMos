@@ -125,7 +125,7 @@
     button.type = "button";
     button.className = "sidebar-collapse ghost icon-btn";
     button.dataset.bound = "1";
-    button.append(svgIcon("icon-chevron-left"));
+    button.append(svgIcon("icon-panel-left"));
     button.addEventListener("click", function () {
       var collapsed = document.documentElement.getAttribute("data-sidebar") === "collapsed";
       applySidebarState(!collapsed, true);

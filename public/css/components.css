@@ -12,12 +12,63 @@ input, textarea, select {
 }
 
 input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
-input[type="checkbox"] { accent-color: var(--text); }
+/* 原生控件换自有样式：checkbox/radio 自绘勾选，number 去步进器，
+   date/time 去浏览器框架感；select 已由 common.js 自有组件接管 */
+input[type="checkbox"], input[type="radio"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--field-bg);
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+  vertical-align: -3px;
+}
+input[type="radio"] { border-radius: 50%; }
+input[type="checkbox"]::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  transform: scale(0);
+  transition: transform 0.12s ease;
+  background: var(--on-accent);
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+input[type="radio"]::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: scale(0);
+  transition: transform 0.12s ease;
+  background: var(--on-accent);
+}
+input[type="checkbox"]:checked, input[type="radio"]:checked {
+  background: var(--accent-button);
+  border-color: var(--accent-button);
+}
+input[type="checkbox"]:checked::before, input[type="radio"]:checked::before { transform: scale(1); }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="date"], input[type="time"], input[type="datetime-local"] { color-scheme: light; }
+:root[data-theme="dark"] input[type="date"],
+:root[data-theme="dark"] input[type="time"],
+:root[data-theme="dark"] input[type="datetime-local"] { color-scheme: dark; }
 
 textarea { min-height: 88px; resize: vertical; }
 
 /* 单选/多选框不吃全局输入框尺寸，否则会被撑成整行大圆圈 */
-input[type="radio"], input[type="checkbox"] { width: auto; min-height: 0; padding: 0; }
+input[type="radio"], input[type="checkbox"] { min-height: 0; padding: 0; }
 
 input:focus, textarea:focus, select:focus {
   border-color: var(--focus);
@@ -192,13 +243,39 @@ input:focus, textarea:focus, select:focus {
 
 .empty-state {
   display: grid;
-  justify-items: start;
+  justify-items: center;
   gap: 8px;
-  padding: 8px 0 0;
-  text-align: left;
+  padding: 40px 16px;
+  text-align: center;
 }
+.empty-art { width: 96px; height: 72px; margin-bottom: 4px; }
+.empty-state.is-loading { padding: 24px 16px; }
 
-.panel .empty-state { padding: 12px 0 0; }
+.panel .empty-state { padding: 32px 16px; }
+
+/* 上传浮层：右下角，文件名 + 逐个进度，多文件排队 */
+.upload-tray {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 120;
+  display: grid;
+  gap: 8px;
+  width: min(340px, calc(100vw - 32px));
+}
+.upload-item {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-3);
+}
+.upload-item-head { display: flex; justify-content: space-between; gap: 12px; min-width: 0; }
+.upload-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-status { flex: none; color: var(--text-2); font-size: var(--fs-sm); }
+.upload-item.is-error .upload-status { color: var(--danger-text); }
 
 .empty-title { font-size: 20px; margin: 0; }
 .empty-state p { margin: 0; max-width: 36rem; }
