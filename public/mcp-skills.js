@@ -1435,6 +1435,12 @@
         }
         render();
         if (activeTab === "mcp" && hash) openManage("mcp:" + hash, serverEntry(hash));
+        if (activeTab === "api" && hash === "cloudmail") {
+          setTimeout(function () {
+            var cm = document.getElementById("cloudmail");
+            if (cm && cm.scrollIntoView) cm.scrollIntoView({ block: "start" });
+          }, 0);
+        }
       })
       .catch(function () {
         state.loading = false;

@@ -4,6 +4,7 @@
 
 import { boundedJson, CloudMailError } from "./cloudmail/transport";
 import { callCloudMail, cloudMailTools, isCloudMailToolName } from "./cloudmail/service";
+import { listPasswordManagersForMcp } from "./password-managers";
 import { json } from "./http";
 import { repoCutoverOn, repoDelete, repoGetEntity, repoListEntities, repoWrite, repoWriteGate } from "./repo-storage";
 import type { Env, WaitCtx } from "./env";
@@ -736,6 +737,11 @@ const TOOLS = [
     description: "列出管理员授权给你的外部保险库连接指引（服务商与连接说明、条目引用、用途、建议注入方式、允许主机、标签）。指引只有引用与说明、没有任何凭据值；取值要按连接说明在你自己那端完成。未被授权的条目不会出现在这里",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
+  {
+    name: "password_manager_list",
+    description: "列出已配置的密码管理器连接状态（1Password / Bitwarden 的名称、地址、启用状态与最近校验状态），不含任何凭据或密文",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
   // ---- 验证码 ----
   {
     name: "vault_2fa_list",
@@ -1192,6 +1198,10 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
       if (error instanceof GuideError) return toolResult(id, error.message, true);
       throw error;
     }
+  }
+  if (name === "password_manager_list") {
+    const connections = await listPasswordManagersForMcp(env.DB);
+    return toolResult(id, { connections });
   }
   if (name.startsWith("vault_")) {
     try {

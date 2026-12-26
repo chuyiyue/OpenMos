@@ -1058,7 +1058,7 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 :root[data-sidebar="collapsed"] .sidebar-page[data-sidebar-page-panel="overview"] { display: flex; }
 
 /* 大卡片：占满一页 4 格。近 7 天调用柱状图：标题与总次数在头行，
-   每根柱顶标次数、柱下周几/今日，今日陶土实色、其余陶土浅阶；
+   每根柱顶标次数、柱下周几/今日，今日主强调实色（浅色近黑/深色近白）、其余中性灰；
    固定高度内自适应，一行/两行都不溢出、不跳高。 */
 .widget-tile-large {
   grid-column: 1 / -1;
@@ -1128,7 +1128,7 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   width: 100%;
   min-height: 3px;
   border-radius: 3px 3px 0 0;
-  background: color-mix(in srgb, var(--accent) 48%, var(--surface));
+  background: color-mix(in srgb, var(--text) 24%, var(--surface));
 }
 .widget-activity-col.is-today .widget-activity-bar { background: var(--accent); }
 .widget-activity-day {

@@ -746,7 +746,7 @@
     "/mcp-skills/api": "/mcp-skills",
     "/agenda": "/agenda", "/agenda/calendar": "/agenda",
     "/agenda/todos": "/agenda", "/agenda/sources": "/agenda",
-    "/vault": "/vault", "/vault/guide": "/vault", "/vault/totp": "/vault",
+    "/vault": "/vault", "/vault/totp": "/vault", "/vault/password-managers": "/vault/password-managers",
     "/gateway": "/gateway", "/gateway/channels": "/gateway", "/gateway/cli": "/gateway",
     "/settings": "/settings",
     "/settings/personal/account": "/settings",
@@ -757,6 +757,9 @@
     "/settings/system/backup": "/settings",
     "/settings/system/notifications": "/settings",
     "/settings/system/info": "/settings",
+  };
+  var NAV_ROOTS = {
+    "/vault/password-managers": "/vault",
   };
   var SHARED_SCRIPTS = {
     "/theme-boot.js": true, "/registry.js": true, "/sidebar-boot.js": true,
@@ -795,9 +798,10 @@
     if (entry && entry.title) document.title = entry.title;
     var titleEl = document.querySelector(".topbar-title");
     if (titleEl && entry && entry.topbarTitle) titleEl.textContent = entry.topbarTitle;
+    var navRoot = NAV_ROOTS[root] || root;
     document.querySelectorAll(".sidebar-nav a[data-nav-key]").forEach(function (link) {
       var href = canonicalPath(new URL(link.href).pathname);
-      var on = href === root;
+      var on = href === navRoot;
       link.classList.toggle("active", on);
       if (on) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");

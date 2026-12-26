@@ -23,6 +23,12 @@
     return path || "/";
   }
 
+  var NAV_ROOTS = {
+    "/vault/password-managers": "/vault",
+    "/vault/totp": "/vault",
+    "/vault/guide": "/vault",
+  };
+
   function iconRef(id) {
     return "/icons.svg#" + id;
   }
@@ -43,7 +49,7 @@
   function renderNav() {
     var nav = document.querySelector(".sidebar-nav");
     if (!nav) return;
-    var active = canonicalPath(location.pathname);
+    var active = NAV_ROOTS[canonicalPath(location.pathname)] || canonicalPath(location.pathname);
     var items = window.OPENMOS_MODULES || [];
     nav.replaceChildren();
     items.forEach(function (item) {

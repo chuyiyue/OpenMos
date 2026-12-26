@@ -1,4 +1,18 @@
-# OpenMos · DESIGN.md（Claude 风格：Paper, ink & clay）
+# OpenMos · DESIGN.md（当前：腾讯网盘中性灰 + ChatGPT 强调色）
+
+> [!IMPORTANT]
+> **2026-12-27 更新（Roye 令）**：全站强调色已从陶土色切换为 **ChatGPT 风格中性黑白强调色**，**陶土强调全站退场**（主按钮、选中态、链接、图表今日柱、角标、焦点环等均已改用中性灰/近黑/反白）。Logo 中央墨绿点（`#10A37F`）保留不动。底色维持腾讯网盘中性灰（浅色 `#F5F5F7` 底与 208px 侧栏、白内嵌面板、浅灰卡片；深色同色阶中性灰，无蓝紫偏色）。
+>
+> 当前 `public/css/tokens.css` 强调色 token：
+> - 浅色：`--accent #18181B` / `--accent-button #18181B` / `--accent-button-hover #2E2E33` / `--accent-button-active #0D0D0F` / `--on-accent #FFFFFF` / `--accent-soft #ECECF0` / `--accent-text #1B1B1E` / `--focus #1B1B1E` / `--focus-ring rgba(24, 24, 27, 0.22)`
+> - 深色（显式 dark 与 system dark 同步）：`--accent #F2F2F3` / `--accent-button #FFFFFF` / `--accent-button-hover #E5E5EA` / `--accent-button-active #D4D4D8` / `--on-accent #111113` / `--accent-soft #2E2E33` / `--accent-text #F2F2F3` / `--focus #E5E5EA` / `--focus-ring rgba(242, 242, 243, 0.28)`
+> - `--calendar-terracotta #CC785C` 仅保留作用户日历事件数据的默认分类色，不再用作全站 UI 强调色。
+>
+> 下文为历史 Claude 风格设计稿原文，留作结构与组件规则参考；配色与强调色口径以上方最新 token 为准。
+
+---
+
+# 历史参考 · Claude 风格：Paper, ink & clay
 
 > 给 AI 编码 Agent 看的 UI/UX 改造规范。目标：把 OpenMos 管理面板（`public/` 下的无构建 HTML/CSS/JS）改成 getdesign.md 上 “Claude” 那套设计：**暖纸底、墨色文字、衬线大标题、陶土色只给主按钮和标志**。
 > 依据：仓库 `chuyiyue/OpenMos` `main @ 6eeca03`（本文所有文件路径、类名、变量名都已对照该提交核实）。设计参照：两张 Claude 设计卡（“Paper, ink & clay / A page to think on”与 “暖纸书卷”）。

@@ -4,18 +4,21 @@
     location.replace("/gateway/channels");
     return;
   }
+  if (location.hash === "#guide") {
+    location.replace("/vault/password-managers");
+    return;
+  }
   if (!window.__openmosVaultHash) {
     window.__openmosVaultHash = true;
     window.addEventListener("hashchange", function () {
       if (location.hash === "#gateway") location.replace("/gateway/channels");
+      if (location.hash === "#guide") location.replace("/vault/password-managers");
     });
   }
   var C = window.HiveCommon;
   var activeTab = location.pathname === "/vault/totp" || location.hash === "#totp" ? "totp" : "vault";
-  // 保险库页签内的子层：条目（默认）/ 外部指引；/vault/guide 直达指引子层
-  var vaultSub = location.pathname === "/vault/guide" || location.hash === "#guide" ? "guide" : "entries";
-  if (location.hash === "#totp" || location.hash === "#guide" || location.hash === "#vault") {
-    history.replaceState(null, "", activeTab === "totp" ? "/vault/totp" : vaultSub === "guide" ? "/vault/guide" : "/vault");
+  if (location.hash === "#totp" || location.hash === "#vault") {
+    history.replaceState(null, "", activeTab === "totp" ? "/vault/totp" : "/vault");
   }
 
   var ENTRIES = null;
@@ -415,35 +418,21 @@
       '<button class="page-tab" type="button" role="tab" data-tab="totp" aria-selected="' +
       (activeTab === "totp" ? "true" : "false") +
       '">验证码</button>' +
+      '<a class="page-tab" href="/vault/password-managers">密码管理器</a>' +
       "</div>" +
       '<div class="page-head-actions">' +
       (activeTab === "vault"
-        ? vaultSub === "guide"
-          ? ""
-          : C.addBar({ addLabel: "添加条目", addAction: "add-secret", groupAction: "add-vgroup" })
+        ? C.addBar({ addLabel: "添加条目", addAction: "add-secret", groupAction: "add-vgroup" })
         : '<a class="button secondary" href="/settings/system/sources#auth">数据源</a>') +
       "</div></div>";
-    // 保险库页签内部顶部一层子层切换：条目 / 外部指引，指引容器就挂在指引子层里
-    var vaultPanel =
-      '<div class="page-tabs guide-subtabs" role="tablist" aria-label="保险库子层">' +
-      '<button type="button" class="guide-tab" role="tab" data-vault-sub="entries" aria-selected="' +
-      (vaultSub === "entries" ? "true" : "false") +
-      '">条目</button>' +
-      '<button type="button" class="guide-tab" role="tab" data-vault-sub="guide" aria-selected="' +
-      (vaultSub === "guide" ? "true" : "false") +
-      '">外部指引</button>' +
-      "</div>" +
-      "<div data-vault-sub-panel=\"entries\"" + (vaultSub === "entries" ? "" : " hidden") + ">" + vaultHtml + "</div>" +
-      "<div data-vault-sub-panel=\"guide\"" + (vaultSub === "guide" ? "" : " hidden") + "><div data-guide-root></div></div>";
     C.mount(
       C.layout(
         head +
-          "<div data-panel=\"vault\"" + (activeTab === "vault" ? "" : " hidden") + ">" + vaultPanel + "</div>" +
+          "<div data-panel=\"vault\"" + (activeTab === "vault" ? "" : " hidden") + ">" + vaultHtml + "</div>" +
           "<div data-panel=\"totp\"" + (activeTab === "totp" ? "" : " hidden") + "><div data-totp-root></div></div>"
       )
     );
     if (window.HiveVaultTotp) window.HiveVaultTotp.afterRender(activeTab === "totp");
-    if (window.HiveVaultGuide) window.HiveVaultGuide.afterRender(activeTab === "vault" && vaultSub === "guide");
   }
 
   function submitForm(ctrl, request, onOk) {
@@ -531,19 +520,12 @@
       showEntrySecret(showSecret.getAttribute("data-entry-show"));
       return;
     }
-    var vsub = target.closest("[data-vault-sub]");
-    if (vsub) {
-      vaultSub = vsub.getAttribute("data-vault-sub") || "entries";
-      history.pushState(null, "", vaultSub === "guide" ? "/vault/guide" : "/vault");
-      render();
-      return;
-    }
     var tab = target.closest(".page-tab");
     if (tab) {
       var nextTab = tab.getAttribute("data-tab");
       if (nextTab !== "vault" && nextTab !== "totp") return;
       activeTab = nextTab;
-      history.pushState(null, "", activeTab === "totp" ? "/vault/totp" : vaultSub === "guide" ? "/vault/guide" : "/vault");
+      history.pushState(null, "", activeTab === "totp" ? "/vault/totp" : "/vault");
       render();
       return;
     }

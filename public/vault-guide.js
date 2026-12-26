@@ -304,7 +304,7 @@
     else if (S.sub === "grants") body = grantsHtml();
     else body = auditHtml();
     root.innerHTML =
-      '<div class="stack"><div class="page-tabs guide-subtabs" role="tablist" aria-label="外部指引">' + tabs + "</div>" + body + "</div>";
+      '<div class="stack"><div class="page-tabs guide-subtabs" role="tablist" aria-label="指引目录">' + tabs + "</div>" + body + "</div>";
   }
 
   function addButton(kind, label) {
@@ -791,9 +791,8 @@
     page.addEventListener("click", onGuideClick);
     page.addEventListener("change", onGuideChange);
   }
-  // 脚本在 vault.js 首轮 render 之后才加载：先把壳画进隐藏容器，
-  // 直接以 #guide 打开时也能立即接管
-  if (rootEl()) paint();
+  // 脚本在页面首轮 render 之后才加载：存在指引容器时直接接管并拉取数据
+  if (rootEl()) afterRender(true);
 
   window.HiveVaultGuide = { afterRender: afterRender };
 })();

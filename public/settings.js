@@ -2377,7 +2377,7 @@
       location.replace("/gateway/channels");
       return true;
     }
-    if (id === "connections-cloudmail") {
+    if (id === "connections-cloudmail" || id === "cloudmail") {
       location.replace("/mcp-skills/api#cloudmail");
       return true;
     }

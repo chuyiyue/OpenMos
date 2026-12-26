@@ -64,6 +64,8 @@ export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
   // 结果里、连存在性都不泄露。本表只登记域门，不代表单靠 vault.read
   // 就能看到任何指引。
   vault_guide_list: { domain: "vault", op: "read" },
+  // 密码管理器真实连接状态查询（只读元数据，绝不返回凭据或密文）。
+  password_manager_list: { domain: "vault", op: "read" },
   // 验证码是纯高级域工具：只认 totp.read，不挂 vault 域（见文件头）。
   vault_2fa_list: { advanced: { key: "totp", op: "read" } },
   vault_2fa_get_code: { advanced: { key: "totp", op: "read" } },

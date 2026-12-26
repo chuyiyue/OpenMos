@@ -26,7 +26,7 @@
   var activeTab = tabFromUrl();
   if (location.hash) history.replaceState(null, "", TAB_PATHS[activeTab]);
   var API_KIND = { server: "server", host: "cloud", worker: "worker" };
-  var TITLE_FOR = { server: "服务器", host: "云主机", worker: "Worker" };
+  var TITLE_FOR = { server: "服务器", host: "云主机", worker: "服务商" };
 
   var state = {
     items: [], connections: [], groups: [], loaded: false, loadError: "",
@@ -163,7 +163,7 @@
     btns += "<button type=\"button\" class=\"secondary\" data-mact=\"group\" data-kind=\"" + kind + "\" data-id=\"" + id + "\">设置分组</button>";
     btns += "<button type=\"button\" class=\"secondary\" data-mact=\"edit\" data-kind=\"" + kind + "\" data-id=\"" + id + "\">编辑</button>";
     btns += "<button type=\"button\" class=\"danger\" data-confirm-delete data-mact=\"delete\" data-kind=\"" + kind + "\" data-id=\"" + id + "\">删除</button>";
-    var kindLabel = kind === "server" ? "服务器" : kind === "worker" ? "Worker" : "云主机";
+    var kindLabel = kind === "server" ? "服务器" : kind === "worker" ? "边缘计算" : "云主机";
     var ctrl = C.openManageDialog({
       hideHead: true,
       title: kind === "worker" ? item.name : deviceTitle(item),
@@ -579,7 +579,7 @@
       '">云主机</button>' +
       '<button class="page-tab" type="button" role="tab" data-tab="edge" aria-selected="' +
       (activeTab === "edge" ? "true" : "false") +
-      '">边缘</button>' +
+      '">边缘计算</button>' +
       '<button class="page-tab" type="button" role="tab" data-tab="proxy" aria-selected="' +
       (activeTab === "proxy" ? "true" : "false") +
       '">代理</button>' +
@@ -591,7 +591,7 @@
               ? misubSyncButtonHtml("secondary add-group-button")
               : "") +
             '<button type="button" class="secondary add-group-button" data-misub-connections>服务商设置</button>' +
-            '<button type="button" class="add-button misub-add-conn" data-misub-add>添加服务商</button>'
+            '<button type="button" class="add-button misub-add-conn" data-misub-add>添加数据源</button>'
           : ""
         : (activeTab === "hosts" ? '<button type="button" class="secondary add-group-button" data-providers>服务商</button>' : "") +
           '<button type="button" class="secondary add-group-button" data-add-group>分组管理</button>' +
@@ -599,7 +599,7 @@
             ? '<button type="button" class="add-button" data-add="server">添加服务器</button>'
             : activeTab === "hosts"
               ? '<button type="button" class="add-button" data-add="host">添加云主机</button>'
-              : '<button type="button" class="add-button" data-add="worker">添加 Worker</button>')) +
+              : '<button type="button" class="add-button edge-add-conn" data-add="worker">添加服务商</button>')) +
       "</div></div>";
     C.mount(
       C.layout(
@@ -3383,8 +3383,8 @@
   function misubPanelCardsHtml() {
     var conns = misubConnections();
     if (!conns.length) {
-      return '<div class="conn-empty">' + C.emptyState("还没有服务商", "") +
-        '<button type="button" class="add-button" data-misub-panel-add>添加服务商</button></div>';
+      return '<div class="conn-empty">' + C.emptyState("还没有数据源", "") +
+        '<button type="button" class="add-button" data-misub-panel-add>添加数据源</button></div>';
     }
     return C.cardList(
       conns.map(function (conn) {

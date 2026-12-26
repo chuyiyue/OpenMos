@@ -123,8 +123,9 @@
    Light: one neutral gray family — light gray backdrop and sidebar,
    white inset panel, light gray cards, near-black ink. Dark is the
    same ladder in neutral grays, no blue-violet tint.
-   Terracotta stays only as the restrained accent: primary buttons
-   and the brand mark.
+   ChatGPT-style restrained neutral accent: near-black primary buttons
+   with white text in light mode, inverted white buttons with near-black
+   text in dark mode. Logo keeps its #10A37F center dots untouched.
 
    ==========================================================================
    响应式断点统一口径表 (Responsive Breakpoints Specification)
@@ -184,17 +185,17 @@
   --calendar-muted-purple: #7A5C8A;
   --calendar-taupe: #625E53;
 
-  /* Terracotta accent. Names match SMSinBox so shared components keep working. */
-  --accent: var(--calendar-terracotta);
-  --accent-hover: #B5573A;
-  --accent-button: #B5573A;
-  --accent-button-hover: #A04A30;
-  --accent-button-active: #8F4128;
+  /* ChatGPT-style neutral accent. Names match SMSinBox so shared components keep working. */
+  --accent: #18181B;
+  --accent-hover: #2E2E33;
+  --accent-button: #18181B;
+  --accent-button-hover: #2E2E33;
+  --accent-button-active: #0D0D0F;
   --on-accent: #FFFFFF;
-  --accent-soft: #F6E7DF;
-  --accent-text: #9C4A30;
-  --focus: #A94F34;
-  --focus-ring: rgba(204,120,92,.30);
+  --accent-soft: #ECECF0;
+  --accent-text: #1B1B1E;
+  --focus: #1B1B1E;
+  --focus-ring: rgba(24, 24, 27, 0.22);
 
   /* Semantic colors. */
   --success: #4F7A3E;
@@ -325,16 +326,16 @@
   --text-2: #C7C7CC;
   --text-3: #9B9BA3;
 
-  --accent: #D97757;
-  --accent-hover: #E08A6C;
-  --accent-button: #D97757;
-  --accent-button-hover: #E08A6C;
-  --accent-button-active: #C9694A;
-  --on-accent: #1B1B1E;
-  --accent-soft: #3A2E2A;
-  --accent-text: #E7A08A;
-  --focus: #E7A08A;
-  --focus-ring: rgba(217, 119, 87, 0.40);
+  --accent: #F2F2F3;
+  --accent-hover: #E2E2E6;
+  --accent-button: #FFFFFF;
+  --accent-button-hover: #E5E5EA;
+  --accent-button-active: #D4D4D8;
+  --on-accent: #111113;
+  --accent-soft: #2E2E33;
+  --accent-text: #F2F2F3;
+  --focus: #E5E5EA;
+  --focus-ring: rgba(242, 242, 243, 0.28);
 
   --success: #8AB573;
   --success-text: #A9CC96;
@@ -408,16 +409,16 @@
     --text-2: #C7C7CC;
     --text-3: #9B9BA3;
 
-    --accent: #D97757;
-    --accent-hover: #E08A6C;
-    --accent-button: #D97757;
-    --accent-button-hover: #E08A6C;
-    --accent-button-active: #C9694A;
-    --on-accent: #1B1B1E;
-    --accent-soft: #3A2E2A;
-    --accent-text: #E7A08A;
-    --focus: #E7A08A;
-    --focus-ring: rgba(217, 119, 87, 0.40);
+    --accent: #F2F2F3;
+    --accent-hover: #E2E2E6;
+    --accent-button: #FFFFFF;
+    --accent-button-hover: #E5E5EA;
+    --accent-button-active: #D4D4D8;
+    --on-accent: #111113;
+    --accent-soft: #2E2E33;
+    --accent-text: #F2F2F3;
+    --focus: #E5E5EA;
+    --focus-ring: rgba(242, 242, 243, 0.28);
 
     --success: #8AB573;
     --success-text: #A9CC96;
