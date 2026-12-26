@@ -131,6 +131,7 @@
       var icon = /^icon-[a-z0-9-]+$/.test(item.icon || "") ? item.icon : "icon-layout";
       var link = document.createElement("a");
       link.href = item.href;
+      if (item.key === "overview" || item.key === "agents") link.className = "nav-switcher-item";
       link.setAttribute("data-nav-key", item.key || "");
       link.title = item.title;
       if (canonicalPath(item.href) === active) {
@@ -266,10 +267,12 @@
       var btn = event.target.closest("[data-sidebar-page-btn]");
       if (!btn) return;
       var page = btn.getAttribute("data-sidebar-page-btn");
-      var onAgents = canonicalPath(location.pathname) === "/agents";
+      var here = canonicalPath(location.pathname);
       setSidebarPage(page);
-      if (page === "agents" && !onAgents) navigateTo("/agents");
-      else if (page === "overview" && onAgents) navigateTo("/");
+      // 切换栏是总览 / Agents 的唯一入口：不在目标页就跳过去，
+      // 从保险库等其他页点总览也要能回首页。
+      if (page === "agents" && here !== "/agents") navigateTo("/agents");
+      else if (page === "overview" && here !== "/") navigateTo("/");
     });
   }
 
@@ -736,8 +739,8 @@
       if (on) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
-    if (root === "/agents") setSidebarPage("agents");
-    else if (root === "/") setSidebarPage("overview");
+    // 侧栏页跟随路由：Agents 页展示固定 Agents，其余页展示导航
+    setSidebarPage(root === "/agents" ? "agents" : "overview");
     placePrimaryTabs();
   }
 
@@ -1126,7 +1129,7 @@
     path.setAttribute("d", "M4 12.5l5 5L20 6.5");
     path.setAttribute("fill", "none");
     path.setAttribute("stroke", "currentColor");
-    path.setAttribute("stroke-width", "1.8");
+    path.setAttribute("stroke-width", "1.5");
     path.setAttribute("stroke-linecap", "round");
     path.setAttribute("stroke-linejoin", "round");
     svg.append(path);

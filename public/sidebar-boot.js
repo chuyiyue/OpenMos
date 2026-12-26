@@ -46,18 +46,13 @@
     var active = canonicalPath(location.pathname);
     var items = window.OPENMOS_MODULES || [];
     nav.replaceChildren();
-    var groups = { overview: "概览", "mcp-skills": "工具" };
     items.forEach(function (item) {
       if (item.nav === false) return;
-      if (groups[item.key]) {
-        var heading = document.createElement("div");
-        heading.className = "sidebar-group-label";
-        heading.textContent = groups[item.key];
-        nav.append(heading);
-      }
       var icon = /^icon-[a-z0-9-]+$/.test(item.icon || "") ? item.icon : "icon-layout";
       var link = document.createElement("a");
       link.href = item.href;
+      // 总览 / Agents 归切换栏管：展开侧栏藏起，图标栏才露出（shell.css）
+      if (item.key === "overview" || item.key === "agents") link.className = "nav-switcher-item";
       link.setAttribute("data-nav-key", item.key || "");
       link.title = item.title;
       if (canonicalPath(item.href) === active) {

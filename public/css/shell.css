@@ -10,7 +10,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 20px 14px 14px;
+  padding: 18px 12px 12px;
   background: var(--sidebar-bg);
   color: var(--sidebar-text);
   overflow: auto;
@@ -66,29 +66,25 @@
 
 .sidebar-nav { display: grid; gap: 2px; align-content: start; }
 
-.sidebar-group-label {
-  padding: 14px 14px 5px;
-  color: var(--sidebar-text-muted);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-}
-.sidebar-group-label:first-child { padding-top: 4px; }
-:root[data-sidebar="collapsed"] .sidebar-group-label { display: none; }
-
 .sidebar-nav a {
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 42px;
-  padding: 9px 14px;
+  min-height: 40px;
+  padding: 8px 12px;
   border-radius: var(--r-pill);
   color: var(--sidebar-text);
+  font-size: 0.875rem;
   text-decoration: none;
 }
 
 .sidebar-nav a .icon { color: var(--sidebar-icon); }
+
+/* 总览 / Agents 由顶部切换栏管，展开侧栏里不再重复出独立按钮；
+   折叠图标栏和平板图标轨没有切换栏，那里保留这两个图标入口。 */
+.sidebar-nav a.nav-switcher-item { display: none; }
+:root[data-sidebar="collapsed"] .sidebar-nav a.nav-switcher-item { display: flex; }
 
 .sidebar-nav a:hover { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
 .sidebar-nav a:hover .icon { color: var(--sidebar-text-strong); }
@@ -160,7 +156,7 @@
   align-items: center;
   width: 100%;
   margin: 2px 0;
-  padding: 6px 14px;
+  padding: 6px 12px;
   min-height: 36px;
   border: 0;
   border-radius: var(--r-pill);
@@ -485,7 +481,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 }
 
 .auth-card .brand { padding: 0; }
-.auth-title { margin: 12px 0 4px; font-size: var(--fs-2xl); }
+.auth-title { margin: 12px 0 4px; font-size: var(--fs-xl); }
 .auth-card form { display: grid; gap: 14px; margin-top: 20px; }
 .auth-card .button, .auth-card button[type="submit"] { width: 100%; }
 .auth-note { margin: 16px 0 0; color: var(--text-3); font-size: var(--fs-xs); text-align: center; }
@@ -567,7 +563,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
     color: var(--bg);
     z-index: 50;
   }
-  .sidebar-group-label { display: none; }
+  .sidebar-nav a.nav-switcher-item { display: flex; }
   .main > .topbar, .main > .page { margin-left: 10px; margin-right: 10px; }
   .main > .topbar { margin-top: 10px; padding: 16px 20px 10px; }
   .main > .page { margin-bottom: 10px; padding: 8px 20px 40px; }
@@ -580,8 +576,8 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   .sidebar-nav { flex: 0 0 auto; overflow: visible; }
   .sidebar-footer { flex: none; }
   .sidebar {
-    width: min(84vw, 320px);
-    padding: 20px 14px 14px;
+    width: min(84vw, 300px);
+    padding: 18px 12px 12px;
     transform: translateX(-100%);
     box-shadow: var(--shadow-3);
   }
@@ -622,7 +618,9 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 
   /* The mobile drawer always renders the expanded chrome, even when the
      desktop collapse preference is persisted. */
-  :root[data-sidebar="collapsed"] .sidebar { padding: 20px 14px 14px; }
+  :root[data-sidebar="collapsed"] .sidebar { padding: 18px 12px 12px; }
+  /* 移动抽屉是展开形态：切换栏在，独立按钮继续藏 */
+  :root[data-sidebar="collapsed"] .sidebar-nav a.nav-switcher-item { display: none; }
   :root[data-sidebar="collapsed"] .sidebar-brand-row { gap: 4px; padding: 2px 4px 0 8px; }
   :root[data-sidebar="collapsed"] .brand { justify-content: flex-start; padding: 0; }
   :root[data-sidebar="collapsed"] .brand-name,
@@ -907,7 +905,7 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  background: var(--surface);
+  background: var(--panel-bg);
 }
 .widget-tile.is-empty { background: transparent; border-style: dashed; opacity: 0.55; }
 .widget-label {
