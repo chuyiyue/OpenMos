@@ -9,6 +9,8 @@
 // 结构与常见 zip 一致：每个文件一条 local file header + 数据，末尾 central
 // directory + EOCD，文件名按 UTF-8 写（general purpose bit 11）。
 
+import { BackupError } from "./backup-net";
+
 export interface ZipInput {
   path: string;
   text: string;
@@ -130,4 +132,67 @@ export function zipStore(files: ZipInput[], at: Date): Uint8Array {
   u32(view, offset + 16, centralOffset);
   u16(view, offset + 20, 0);
   return out;
+}
+
+export const MAX_BACKUP_BYTES = 8 * 1024 * 1024;
+export const MAX_BACKUP_FILES = 4000;
+
+export function storedZipSize(files: ZipInput[]): number {
+  const encoder = new TextEncoder();
+  return files.reduce((size, file) => size + 76 + 2 * encoder.encode(file.path).length + encoder.encode(file.text).length, 22);
+}
+
+export function validateBackupPath(path: string): void {
+  if (!/^[A-Za-z0-9_./~+-]{1,512}$/.test(path) ||
+      path.split("/").some((part) => part === "" || part === "." || part === "..")) {
+    throw new BackupError("备份含不安全的文件路径");
+  }
+}
+
+// Read the store-only layout written above and cross-check both directories.
+export function readStoredZip(bytes: Uint8Array): Map<string, string> {
+  if (bytes.length > MAX_BACKUP_BYTES) throw new BackupError("备份大小超限", 413);
+  const broken = () => new BackupError("ZIP 文件损坏或格式不受支持");
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const short = (offset: number) => view.getUint16(offset, true);
+  const long = (offset: number) => view.getUint32(offset, true);
+  const end = bytes.length - 22;
+  if (end < 0 || long(end) !== 0x06054b50 || long(end + 4) !== 0 || short(end + 20) !== 0) throw broken();
+  const count = short(end + 10);
+  if (count > MAX_BACKUP_FILES) throw new BackupError("备份文件数量超限", 413);
+  const directory = long(end + 16);
+  if (short(end + 8) !== count || directory + long(end + 12) !== end) throw broken();
+
+  const files = new Map<string, string>();
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const decode = (start: number, stop: number): string => {
+    try { return decoder.decode(bytes.subarray(start, stop)); } catch { throw broken(); }
+  };
+  let central = directory;
+  let local = 0;
+  for (let i = 0; i < count; i++) {
+    if (central + 46 > end || local + 30 > directory ||
+        long(central) !== 0x02014b50 || long(local) !== 0x04034b50 || long(central + 42) !== local) throw broken();
+    const flags = short(central + 8);
+    if ((flags & ~0x0800) !== 0 || short(local + 6) !== flags || short(central + 34) !== 0) throw broken();
+    if (short(central + 10) !== 0 || short(local + 8) !== 0) throw new BackupError("请上传未压缩的 OpenMos ZIP 备份");
+    const length = long(central + 24);
+    const nameLength = short(central + 28);
+    const checksum = long(central + 16);
+    const start = local + 30 + nameLength + short(local + 28);
+    const stop = start + length;
+    const next = central + 46 + nameLength + short(central + 30) + short(central + 32);
+    if (next > end || stop > directory || long(central + 20) !== length ||
+        long(local + 18) !== length || long(local + 22) !== length ||
+        long(local + 14) !== checksum || short(local + 26) !== nameLength) throw broken();
+    const path = decode(central + 46, central + 46 + nameLength);
+    validateBackupPath(path);
+    if (path !== decode(local + 30, local + 30 + nameLength) ||
+        crc32(bytes.subarray(start, stop)) !== checksum || files.has(path)) throw broken();
+    files.set(path, decode(start, stop));
+    local = stop;
+    central = next;
+  }
+  if (local !== directory || central !== end) throw broken();
+  return files;
 }

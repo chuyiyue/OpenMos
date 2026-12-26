@@ -7,7 +7,7 @@
 
 import { findSessionUser } from "./accounts";
 import { SESSION_COOKIE, sha256Hex } from "./auth";
-import type { D1Database, Env } from "./env";
+import type { D1Database, D1PreparedStatement, Env } from "./env";
 import { readCookie } from "./http";
 
 // 系统日志的模块值域（前端筛选 chips 与 GET /api/oplog 的 module 参数
@@ -63,22 +63,18 @@ export interface OpLogEntry {
   text: string;
 }
 
+export function opStatement(db: D1Database, entry: OpLogEntry, now: number): D1PreparedStatement {
+  return db.prepare(
+    "INSERT INTO user_ops (at, actor, module, action, target_id, target_name, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  ).bind(
+    now, entry.actor || "管理员", entry.module, entry.action,
+    entry.targetId ?? null, entry.targetName ?? null, entry.text,
+  );
+}
+
 export async function logOp(db: D1Database, entry: OpLogEntry): Promise<void> {
   try {
-    await db
-      .prepare(
-        "INSERT INTO user_ops (at, actor, module, action, target_id, target_name, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      )
-      .bind(
-        Date.now(),
-        entry.actor || "管理员",
-        entry.module,
-        entry.action,
-        entry.targetId ?? null,
-        entry.targetName ?? null,
-        entry.text,
-      )
-      .run();
+    await opStatement(db, entry, Date.now()).run();
   } catch {
     // 日志写不进去就丢掉，不能连累业务。
   }

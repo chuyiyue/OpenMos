@@ -437,6 +437,7 @@ export async function saveWebdavTarget(env: Env, body: Record<string, unknown>, 
   row.last_test_detail = wdProbeDetail(probe);
   row.last_error = "";
   await upsertTarget(env.DB, row);
+  await clearFailureState(env.DB).catch(() => undefined);
   return row;
 }
 
@@ -461,6 +462,7 @@ export async function saveGithubTarget(env: Env, body: Record<string, unknown>, 
   row.last_test_detail = detailOf(probe.visibility, probe.default_branch, probe.branch);
   row.last_error = "";
   await upsertTarget(env.DB, row);
+  await clearFailureState(env.DB).catch(() => undefined);
   return row;
 }
 
@@ -479,6 +481,22 @@ const META_TARGET = "backup_target";
 const META_LAST_SUCCESS = "backup_last_success_at";
 const META_LAST_ERROR = "backup_last_error";
 const META_LAST_SUMMARY = "backup_last_summary";
+const META_FAIL_COUNT = "backup_consecutive_failures";
+const META_NEXT_ATTEMPT = "backup_next_attempt_at";
+const META_STOPPED_AT = "backup_auto_stopped_at";
+
+// 出站停损：定时备份连续失败先指数退避（1h→2h→4h→8h→16h，封顶 24h），
+// 连续失败达到上限后自动停损，不再每小时敲目标；手动备份成功或改配置后恢复。
+export const BACKUP_MAX_CONSECUTIVE_FAILURES = 5;
+export function backupBackoffMs(failures: number): number {
+  return Math.min(24, 2 ** Math.max(0, failures - 1)) * 60 * 60 * 1000;
+}
+
+async function clearFailureState(db: D1Database): Promise<void> {
+  await writeMeta(db, META_FAIL_COUNT, "0");
+  await writeMeta(db, META_NEXT_ATTEMPT, "");
+  await writeMeta(db, META_STOPPED_AT, "");
+}
 
 async function readMeta(db: D1Database, key: string): Promise<string | null> {
   try {
@@ -502,6 +520,14 @@ export interface BackupSchedule {
   last_success_at: number | null;
   last_error: string;
   last_summary: Record<string, unknown> | null;
+  consecutive_failures: number;
+  next_attempt_at: number | null;
+  auto_stopped_at: number | null;
+}
+
+function metaTime(raw: string | null): number | null {
+  const value = Number(raw ?? "");
+  return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 export async function readBackupSchedule(db: D1Database): Promise<BackupSchedule> {
@@ -525,6 +551,9 @@ export async function readBackupSchedule(db: D1Database): Promise<BackupSchedule
     last_success_at: lastSuccess,
     last_error: (await readMeta(db, META_LAST_ERROR)) ?? "",
     last_summary: summary,
+    consecutive_failures: Math.max(0, Math.floor(metaTime(await readMeta(db, META_FAIL_COUNT)) ?? 0)),
+    next_attempt_at: metaTime(await readMeta(db, META_NEXT_ATTEMPT)),
+    auto_stopped_at: metaTime(await readMeta(db, META_STOPPED_AT)),
   };
 }
 
@@ -541,6 +570,8 @@ export async function writeBackupSchedule(db: D1Database, body: Record<string, u
     else if (isTargetId(value)) await writeMeta(db, META_TARGET, value);
     else throw new BackupError("备份目标不正确", 400);
   }
+  // 改配置视为重新武装：清退避与停损，下一次定时任务按正常门控判断。
+  await clearFailureState(db);
   return readBackupSchedule(db);
 }
 
@@ -554,7 +585,12 @@ export async function backupDue(
   const hours = await getEffectiveCronTaskHours(db, "backup");
   const last = schedule.last_success_at;
   const elapsed = last === null ? null : now - last;
-  const due = hours > 0 && (last === null || elapsed === null || elapsed >= cronIntervalMs(hours));
+  const intervalDue = last === null || elapsed === null || elapsed >= cronIntervalMs(hours);
+  const due =
+    hours > 0 &&
+    schedule.auto_stopped_at === null &&
+    (schedule.next_attempt_at === null || now >= schedule.next_attempt_at) &&
+    (intervalDue || schedule.consecutive_failures > 0);
   return { due, interval_hours: hours, elapsed_ms: elapsed };
 }
 
@@ -692,7 +728,8 @@ export async function runBackup(
   return base;
 }
 
-async function recordRun(db: D1Database, result: BackupRunResult, actor: string): Promise<void> {
+// 导出供演练向量直接验证退避/停损状态机，生产调用仍只有 runBackup。
+export async function recordRun(db: D1Database, result: BackupRunResult, actor: string): Promise<void> {
   const summary = {
     target: result.target,
     trigger: result.trigger,
@@ -705,10 +742,22 @@ async function recordRun(db: D1Database, result: BackupRunResult, actor: string)
     error: result.error,
     detail: result.detail,
   };
+  let stopped = false;
   try {
     await writeMeta(db, META_LAST_SUMMARY, JSON.stringify(summary));
     await writeMeta(db, META_LAST_ERROR, result.ok ? "" : result.error);
-    if (result.ok) await writeMeta(db, META_LAST_SUCCESS, String(result.at));
+    if (result.ok) {
+      await writeMeta(db, META_LAST_SUCCESS, String(result.at));
+      await clearFailureState(db);
+    } else if (result.trigger === "scheduled") {
+      const failures = Math.max(0, Math.floor(metaTime(await readMeta(db, META_FAIL_COUNT)) ?? 0)) + 1;
+      await writeMeta(db, META_FAIL_COUNT, String(failures));
+      await writeMeta(db, META_NEXT_ATTEMPT, String(result.at + backupBackoffMs(failures)));
+      if (failures >= BACKUP_MAX_CONSECUTIVE_FAILURES) {
+        stopped = true;
+        await writeMeta(db, META_STOPPED_AT, String(result.at));
+      }
+    }
   } catch {
     // 状态写不进去不连累备份本身；系统日志还会记一条。
   }
@@ -723,7 +772,9 @@ async function recordRun(db: D1Database, result: BackupRunResult, actor: string)
     action: verb,
     targetId: result.target,
     targetName: "同步与备份",
-    text: `${source}${targetLabel(result.target)}备份 ${result.files} 个文件，${outcome}`,
+    text:
+      `${source}${targetLabel(result.target)}备份 ${result.files} 个文件，${outcome}` +
+      (stopped ? `，连续失败 ${BACKUP_MAX_CONSECUTIVE_FAILURES} 次，自动备份已停损，手动备份成功或改配置后恢复` : ""),
   });
 }
 // 面板 reveal：管理员会话里读某个目标已存凭据的明文（GitHub 令牌 /

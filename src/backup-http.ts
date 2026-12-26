@@ -10,8 +10,10 @@
 // index.ts 已做过管理员会话校验；写操作在这里补跨站检查，口径与其它模块一致。
 
 import type { Env } from "./env";
-import { isCrossSite, json, methodNotAllowed, mutationGate, readJsonBody, readJsonLimited } from "./http";
+import { isCrossSite, json, methodNotAllowed, mutationGate, readJsonBody, readLimitedBytes } from "./http";
 import { BackupError } from "./backup-net";
+import { applyRestore, dryRunRestore, snapshotBeforeRestore } from "./backup-restore";
+import { MAX_BACKUP_BYTES, readStoredZip, zipStore } from "./backup-zip";
 import {
   backupDue,
   clearTarget,
@@ -52,6 +54,10 @@ export async function handleBackupRequest(request: Request, env: Env, path: stri
     if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
     return startRun(request, env);
   }
+  if (["/api/backup/restore/dry-run", "/api/backup/restore/snapshot", "/api/backup/restore/apply"].includes(path)) {
+    if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
+    return restore(request, env, path);
+  }
   const reveal = /^\/api\/backup\/targets\/([A-Za-z0-9_-]+)\/reveal$/.exec(path);
   if (reveal && reveal[1]) {
     if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
@@ -65,6 +71,16 @@ export async function handleBackupRequest(request: Request, env: Env, path: stri
     return methodNotAllowed("PUT, DELETE");
   }
   return null;
+}
+
+function nextDueAt(
+  schedule: { last_success_at: number | null; next_attempt_at: number | null; auto_stopped_at: number | null },
+  intervalHours: number,
+): number | null {
+  if (schedule.auto_stopped_at !== null) return null;
+  const intervalDue = schedule.last_success_at === null ? null : schedule.last_success_at + cronIntervalMs(intervalHours);
+  if (schedule.next_attempt_at === null) return intervalDue;
+  return intervalDue === null ? schedule.next_attempt_at : Math.max(intervalDue, schedule.next_attempt_at);
 }
 
 function fail(error: unknown): Response {
@@ -85,7 +101,7 @@ async function readState(env: Env): Promise<Response> {
         targets,
         schedule,
         interval_hours: intervalHours,
-        next_due_at: schedule.last_success_at === null ? null : schedule.last_success_at + cronIntervalMs(intervalHours),
+        next_due_at: nextDueAt(schedule, intervalHours),
         due: gate.due,
       },
     });
@@ -125,7 +141,7 @@ async function updateSettings(request: Request, env: Env): Promise<Response> {
       ok: true,
       schedule: saved,
       interval_hours: intervalHours,
-      next_due_at: saved.last_success_at === null ? null : saved.last_success_at + cronIntervalMs(intervalHours),
+      next_due_at: nextDueAt(saved, intervalHours),
     });
   } catch (error) {
     return fail(error);
@@ -259,6 +275,39 @@ async function startRun(request: Request, env: Env): Promise<Response> {
       now,
     );
     return json({ ok: true, target, result });
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+
+async function restore(request: Request, env: Env, path: string): Promise<Response> {
+  const gate = await mutationGate(request);
+  if (gate) return gate;
+  if (request.headers.get("content-type") !== "application/zip") {
+    return json({ ok: false, error: "请选择 ZIP 备份文件" }, 415);
+  }
+  try {
+    const bytes = await readLimitedBytes(request, MAX_BACKUP_BYTES);
+    if (!bytes) throw new BackupError("备份大小超限", 413);
+    const files = readStoredZip(bytes);
+    if (path.endsWith("/dry-run")) return json({ ok: true, preview: await dryRunRestore(env.DB, files, env) });
+    const code = request.headers.get("x-backup-confirmation") ?? "";
+    if (!/^[a-f0-9]{64}$/.test(code)) throw new BackupError("请先预览备份并确认", 409);
+    const now = Date.now();
+    if (path.endsWith("/snapshot")) {
+      const snapshot = await snapshotBeforeRestore(env.DB, files, env, code, now);
+      return new Response(zipStore(snapshot.files, new Date(now)), {
+        headers: {
+          "content-type": "application/zip",
+          "content-disposition": `attachment; filename="openmos-before-restore-${now}.zip"`,
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    }
+    const { result } = await applyRestore(env.DB, files, env, code, await panelActor(request, env), now);
+    return json({ ok: true, result });
   } catch (error) {
     return fail(error);
   }
