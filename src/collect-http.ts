@@ -604,18 +604,35 @@ export async function handleCollectPublic(
   // 上传后即焚：首个成功文件落盘后原子认领销毁（同批后续文件凭
   // batch 哈希在窗口内继续）；并发另一批抢先认领时本文件回滚删除。
   let burned = Boolean(task.burned_at);
-  if (task.burn_after_upload === 1 && !task.burned_at) {
-    await env.DB.prepare(
-      "UPDATE collect_tasks SET burned_at = ?, burn_batch_hash = ?, token_enc = NULL, updated_at = ? WHERE id = ? AND burned_at IS NULL",
-    ).bind(Date.now(), batchHash, Date.now(), task.id).run().catch(() => undefined);
-    const after = await findTask(env, task.id).catch(() => null);
-    if (after && after.burned_at && (after.burn_batch_hash || null) !== batchHash) {
+  if (task.burn_after_upload === 1 || burned) {
+    const now = Date.now();
+    let claimed = false;
+    let accepted = false;
+    let failed = false;
+    try {
+      if (!burned) {
+        claimed = Boolean(await env.DB.prepare(
+          `UPDATE collect_tasks SET burned_at = ?, burn_batch_hash = ?, token_enc = NULL, updated_at = ?
+           WHERE id = ? AND token_hash = ? AND burned_at IS NULL AND burn_after_upload = 1
+             AND enabled = 1 AND (expires_at IS NULL OR expires_at > ?) RETURNING id`,
+        ).bind(now, batchHash, now, task.id, task.token_hash, now).first());
+      }
+      // 无批号时只有实际更新行的请求成功。续传在落盘后复核原链接和窗口。
+      accepted = claimed || Boolean(batchHash && await env.DB.prepare(
+        `SELECT id FROM collect_tasks WHERE id = ? AND token_hash = ? AND burn_batch_hash = ?
+           AND burned_at >= ? AND enabled = 1 AND (expires_at IS NULL OR expires_at > ?)`,
+      ).bind(task.id, task.token_hash, batchHash, now - BURN_BATCH_WINDOW_MS, now).first());
+    } catch {
+      failed = true;
+    }
+    if (!accepted) {
       await env.STORAGE.delete(stored.r2_key).catch(() => undefined);
       await env.DB.prepare("DELETE FROM storage_files WHERE id = ?").bind(stored.id).run().catch(() => undefined);
-      return json({ ok: false, error: "这个收集链接已销毁" }, 410);
+      if (failed) return json({ ok: false, error: "无法确认收集状态" }, 503);
+      return json({ ok: false, error: "这个收集链接已失效" }, 410);
     }
-    burned = Boolean(after && after.burned_at);
-    if (burned) {
+    burned = true;
+    if (claimed) {
       await logOp(env.DB, {
         actor: uploader || "访客", module: "存储空间", action: "收集即焚",
         targetId: task.id, targetName: task.title,

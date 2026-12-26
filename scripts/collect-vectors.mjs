@@ -295,12 +295,25 @@ data = await res.json();
 const burnTask = data.collections.find((c) => c.id === burnId);
 check("管理列表标明已焚毁且文件保留", Boolean(burnTask) && burnTask.burned_at > 0 &&
   burnTask.url === null && burnTask.file_count === 2, JSON.stringify(burnTask));
+sqlite.prepare("UPDATE collect_tasks SET burned_at = ? WHERE id = ?").run(Date.now() - 1801000, burnId);
+check("同批超过半小时失效", (await uploadBurn(burnToken, "batch-aaa1")).status === 410);
 res = await handleCollectAdmin(jsonReq("POST", `/api/storage/collections/${burnId}/rotate`, {}),
   env, `/api/storage/collections/${burnId}/rotate`);
 data = await res.json();
 const burnToken2 = data.url.split("/c/")[1];
 res = await handleCollectPublic(req("GET", `/api/collect/${burnToken2}`), env, `/api/collect/${burnToken2}`);
 check("轮换后即焚链接复活", res.status === 200, String(res.status));
+function uploadBurn(token, batch = "") {
+  const path = `/api/collect/${token}/upload`;
+  return handleCollectPublic(req("POST", path + "?name=test.pdf&batch=" + batch, pdf,
+    { "content-type": "application/pdf" }), env, path);
+};
+const beforeRace = bucket.size;
+const race = await Promise.all([uploadBurn(burnToken2), uploadBurn(burnToken2)]);
+check("无批号并发只保留首个文件", race.map(r => r.status).sort().join() === "200,410"
+  && bucket.size === beforeRace + 1
+  && sqlite.prepare("SELECT COUNT(*) n FROM storage_files WHERE collect_id = ?").get(burnId).n === 3);
+check("即焚清除链接密文", sqlite.prepare("SELECT token_enc FROM collect_tasks WHERE id = ?").get(burnId).token_enc === null);
 // 编辑可关即焚
 res = await handleCollectAdmin(jsonReq("PATCH", `/api/storage/collections/${burnId}`,
   { burn_after_upload: false }), env, `/api/storage/collections/${burnId}`);

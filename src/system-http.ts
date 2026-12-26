@@ -125,20 +125,30 @@ type ServiceStatus = {
   summary: string; href: string;
 };
 
-async function buildServices(db: D1Database, now: number): Promise<ServiceStatus[]> {
+export async function buildServices(db: D1Database, now: number): Promise<ServiceStatus[]> {
+  let readFailed = false;
   const one = async <T,>(sql: string): Promise<T | null> => {
-    try { return await db.prepare(sql).first<T>(); } catch { return null; }
+    try { return await db.prepare(sql).first<T>(); } catch { readFailed = true; return null; }
   };
   const all = async <T,>(sql: string): Promise<T[]> => {
-    try { const r = await db.prepare(sql).all<T>(); return r.results || []; } catch { return []; }
+    try { const r = await db.prepare(sql).all<T>(); return Array.isArray(r) ? r : r.results || []; } catch { readFailed = true; return []; }
   };
   const out: ServiceStatus[] = [];
+  // 同一服务可能依赖多个查询，任一失败都不能当作空配置。
+  const add = (service: ServiceStatus) => {
+    if (readFailed) {
+      service.status = "warn";
+      service.summary = "读取失败";
+    }
+    out.push(service);
+    readFailed = false;
+  };
 
   const repo = await one<{ status: string; repo_full_name: string | null; cutover_domains_json: string; last_error: string | null }>(
     "SELECT status, repo_full_name, cutover_domains_json, last_error FROM repo_storage_config WHERE id = 1");
   let cutover = 0;
   try { const v = JSON.parse(repo?.cutover_domains_json || "[]"); if (Array.isArray(v)) cutover = v.length; } catch { /* 坏 JSON 按 0 */ }
-  out.push({
+  add({
     key: "repo", label: "仓库存储", href: "/settings/system/storage",
     status: !repo || repo.status === "unconfigured" ? "gap" : repo.status === "ready" ? "ok" : "warn",
     summary: !repo || repo.status === "unconfigured" ? "未绑定 GitHub 仓库"
@@ -147,14 +157,14 @@ async function buildServices(db: D1Database, now: number): Promise<ServiceStatus
 
   const storage = await one<{ total: number; n: number }>(
     "SELECT COALESCE(SUM(size),0) AS total, COUNT(*) AS n FROM storage_files");
-  out.push({
+  add({
     key: "storage", label: "文件存储", href: "/storage", status: storage ? "ok" : "warn",
     summary: storage ? storage.n + " 个文件 · " + fmtBytes(storage.total) + " / " + fmtBytes(STORAGE_QUOTA_BYTES) : "读取失败",
   });
 
   const auth = await one<{ endpoint: string; blocked_until: number }>(
     "SELECT endpoint, blocked_until FROM vault_auth WHERE id = 1");
-  out.push({
+  add({
     key: "auth", label: "Auth 验证码", href: "/settings/system/sources",
     status: !auth ? "gap" : auth.blocked_until > now ? "warn" : "ok",
     summary: !auth ? "未连接" : auth.endpoint + (auth.blocked_until > now ? " · 暂时受限" : ""),
@@ -162,7 +172,7 @@ async function buildServices(db: D1Database, now: number): Promise<ServiceStatus
 
   const mail = await one<{ total: number; enabled: number; failures: number }>(
     "SELECT COUNT(*) AS total, COALESCE(SUM(enabled),0) AS enabled, COALESCE(SUM(failures),0) AS failures FROM cloudmail_connections");
-  out.push({
+  add({
     key: "cloudmail", label: "CloudMail", href: "/mcp-skills/api#cloudmail",
     status: !mail || mail.total === 0 ? "gap" : mail.enabled === 0 ? "off" : mail.failures > 0 ? "warn" : "ok",
     summary: !mail || mail.total === 0 ? "未连接邮箱" : mail.enabled + "/" + mail.total + " 个连接启用" + (mail.failures > 0 ? " · 失败 " + mail.failures + " 次" : ""),
@@ -174,7 +184,7 @@ async function buildServices(db: D1Database, now: number): Promise<ServiceStatus
   try { const v = JSON.parse(onpush?.channel_ids || "[]"); if (Array.isArray(v)) channels = v.length; } catch { /* 同上 */ }
   const inbound = await one<{ enabled: number; last_received_at: number | null }>(
     "SELECT enabled, last_received_at FROM notification_inbound WHERE id = 1");
-  out.push({
+  add({
     key: "onpush", label: "OnPush 通知", href: "/settings/system/notifications",
     status: !onpush ? "gap" : channels === 0 ? "warn" : "ok",
     summary: !onpush ? "未链接，事件不会外发"
@@ -187,7 +197,7 @@ async function buildServices(db: D1Database, now: number): Promise<ServiceStatus
     "SELECT auth_status, COUNT(*) AS n FROM agenda_accounts WHERE enabled = 1 GROUP BY auth_status");
   const accTotal = accounts.reduce((a, r) => a + r.n, 0);
   const accBad = accounts.filter((r) => r.auth_status !== "ok").reduce((a, r) => a + r.n, 0);
-  out.push({
+  add({
     key: "agenda", label: "日程数据源", href: "/settings/system/sources",
     status: accTotal === 0 ? "gap" : accBad > 0 ? "warn" : "ok",
     summary: accTotal === 0 ? "还没有日历账户"
@@ -197,7 +207,7 @@ async function buildServices(db: D1Database, now: number): Promise<ServiceStatus
 
   const gw = await one<{ total: number; active: number }>(
     "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END),0) AS active FROM gateways");
-  out.push({
+  add({
     key: "gateway", label: "模型网关", href: "/gateway",
     status: !gw || gw.total === 0 ? "gap" : gw.active === 0 ? "off" : "ok",
     summary: !gw || gw.total === 0 ? "还没有渠道" : gw.active + "/" + gw.total + " 个渠道启用",
@@ -206,7 +216,7 @@ async function buildServices(db: D1Database, now: number): Promise<ServiceStatus
   const targets = await all<{ id: string; enabled: number; last_test_ok: number; last_error: string }>(
     "SELECT id, enabled, last_test_ok, last_error FROM backup_targets");
   const enabledTargets = targets.filter((t) => t.enabled === 1);
-  out.push({
+  add({
     key: "backup", label: "备份", href: "/settings/system/backup",
     status: enabledTargets.length === 0 ? "gap" : enabledTargets.some((t) => t.last_error) ? "warn" : "ok",
     summary: enabledTargets.length === 0 ? "没有启用的备份目标"
@@ -215,7 +225,7 @@ async function buildServices(db: D1Database, now: number): Promise<ServiceStatus
 
   const tokens = await one<{ value: string }>(
     "SELECT value FROM schema_meta WHERE key = 'tokens_ci_user'");
-  out.push({
+  add({
     key: "tokens", label: "tokens.ci 用量", href: "/settings/system/sources",
     status: tokens && tokens.value ? "ok" : "warn",
     summary: tokens && tokens.value ? "账号 " + tokens.value : "未设置账号（用默认）",
