@@ -750,7 +750,7 @@
     "/settings/system/sources": "/settings",
     "/settings/system/storage": "/settings",
     "/settings/system/backup": "/settings",
-    "/settings/system/notifications": "/settings",
+    "/notifications": "/notifications",
     "/settings/system/info": "/settings",
   };
   var NAV_ROOTS = {
@@ -845,7 +845,6 @@
     "/settings/system/sources": ["system", "sources-panel"],
     "/settings/system/storage": ["system", "storage-panel"],
     "/settings/system/backup": ["system", "backup-panel"],
-    "/settings/system/notifications": ["system", "notifications-panel"],
     "/settings/system/info": ["system", "system-panel"]
   };
   function settingsAttrsFor(url) {

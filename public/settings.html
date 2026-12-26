@@ -20,7 +20,6 @@
           "/settings/system/sources": ["system", "sources-panel"],
           "/settings/system/storage": ["system", "storage-panel"],
           "/settings/system/backup": ["system", "backup-panel"],
-          "/settings/system/notifications": ["system", "notifications-panel"],
           "/settings/system/info": ["system", "system-panel"],
           "/settings/system/ai": ["system", "ai-panel"]
         };
@@ -33,13 +32,13 @@
           "storage-panel": "storage-panel", "connections-repo": "storage-panel",
           "repo-storage-panel": "storage-panel", "repo-panel": "storage-panel",
           "backup-panel": "backup-panel", "connections-backup": "backup-panel",
-          "notifications-panel": "notifications-panel", "ai-panel": "ai-panel"
+          "ai-panel": "ai-panel"
         };
         var panelScope = {
           "account-panel": "personal", "sessions-panel": "personal",
           "features-panel": "system", "sources-panel": "system",
           "storage-panel": "system", "backup-panel": "system",
-          "notifications-panel": "system", "system-panel": "system", "ai-panel": "system"
+          "system-panel": "system", "ai-panel": "system"
         };
         var route = routes[location.pathname];
         var scope, panel;
@@ -67,7 +66,7 @@
         document.title = (scope === "system" ? "系统设置" : "个人设置") + " · OpenMos";
       })();
     </script>
-    <script>if (location.hash === "#gateway-panel" || location.hash === "#connections-gateway") location.replace("/gateway/channels");if (location.hash === "#connections-cloudmail" || location.hash === "#cloudmail") location.replace("/mcp-skills/api#cloudmail");</script>
+    <script>if (location.hash === "#notifications-panel") location.replace("/notifications");if (location.hash === "#gateway-panel" || location.hash === "#connections-gateway") location.replace("/gateway/channels");if (location.hash === "#connections-cloudmail" || location.hash === "#cloudmail") location.replace("/mcp-skills/api#cloudmail");</script>
     <script>try{document.documentElement.setAttribute("data-sidebar",localStorage.getItem("openmos-sidebar")==="collapsed"?"collapsed":"expanded")}catch(error){document.documentElement.setAttribute("data-sidebar","expanded")}</script>
     <link rel="preload" href="/fonts/maple-mono-brand.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/style.css" />
@@ -96,7 +95,7 @@
             <span class="account-avatar" aria-hidden="true">管</span>
             <span class="account-name btn-label">管理员</span>
           </button>
-          <a class="theme-cycle notify-entry" href="/settings/system/notifications" aria-label="通知中心" title="通知中心"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-bell"/></svg></a>
+          <a class="theme-cycle notify-entry" href="/notifications" aria-label="通知中心" title="通知中心"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-bell"/></svg></a>
         </div>
         <script src="/registry.js"></script>
         <script src="/sidebar-boot.js"></script>
@@ -118,7 +117,6 @@
               <button type="button" class="page-tab" role="tab" data-tab="sources-panel" data-scope="system" aria-selected="false">数据源</button>
               <button type="button" class="page-tab" role="tab" data-tab="storage-panel" data-scope="system" aria-selected="false">仓库</button>
               <button type="button" class="page-tab" role="tab" data-tab="backup-panel" data-scope="system" aria-selected="false">备份</button>
-              <button type="button" class="page-tab" role="tab" data-tab="notifications-panel" data-scope="system" aria-selected="false">通知</button>
               <button type="button" class="page-tab" role="tab" data-tab="ai-panel" data-scope="system" aria-selected="false">AI 功能</button>
               <button type="button" class="page-tab" role="tab" data-tab="system-panel" data-scope="system" aria-selected="false">状态</button>
             </div>
@@ -145,10 +143,6 @@
               </section>
               <section id="backup-panel" class="settings-section panel stack" aria-labelledby="backup-panel-title">
                 <h2 id="backup-panel-title">备份</h2>
-                <div class="stack settings-section-content"></div>
-              </section>
-              <section id="notifications-panel" class="settings-section panel stack" aria-labelledby="notifications-panel-title">
-                <h2 id="notifications-panel-title">通知中心</h2>
                 <div class="stack settings-section-content"></div>
               </section>
               <section id="ai-panel" class="settings-section panel stack" aria-labelledby="ai-panel-title">

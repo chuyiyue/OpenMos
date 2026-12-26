@@ -167,6 +167,9 @@ const SEED = {
     inbound: { configured: true, enabled: true, secret: "harness-inbound-secret-0123456789abcdef", url: "https://mos.example/api/notifications/inbound", last_received_at: NOW - 20 * MIN, updated_at: NOW - DAY },
   }),
   "/api/notifications/unread": () => ({ ok: true, unread: 2 }),
+  "/api/ai/assistant-state": () => ({ ok: true, visible: true, enabled: true }),
+  "/api/ai/config": () => ({ ok: true, config: { enabled: true, assistant_visible: true, assistant_prompt: "", default_prompt: "你是 OpenMos 面板的 AI 助手（harness 示例提示词）", source: "workers", model: "@cf/test/model", base_url: "", api_key: "", temperature: 0.7, max_tokens: 2048, daily_token_limit: 200000, workers_ai_available: true } }),
+  "/api/ai/usage": () => ({ ok: true, usage: [{ day: "2026-12-27", purpose: "assistant", calls: 3, prompt_tokens: 1200, completion_tokens: 800 }] }),
   "/api/notifications/onpush/channels": () => ({
     ok: true,
     channels: [
@@ -781,7 +784,7 @@ const SEED = {
       { key: "storage", label: "文件存储", status: "ok", summary: "12 个文件 · 700.0 MB / 10.0 GB", href: "/storage" },
       { key: "auth", label: "Auth 验证码", status: "ok", summary: "https://auth.oonn.me", href: "/settings/system/sources" },
       { key: "cloudmail", label: "CloudMail", status: "warn", summary: "1/1 个连接启用 · 失败 2 次", href: "/mcp-skills/api#cloudmail" },
-      { key: "onpush", label: "OnPush 通知", status: "ok", summary: "已链接 · 2 个渠道 · 接收已开启", href: "/settings/system/notifications" },
+      { key: "onpush", label: "OnPush 通知", status: "ok", summary: "已链接 · 2 个渠道 · 接收已开启", href: "/notifications" },
       { key: "agenda", label: "日程数据源", status: "warn", summary: "3 个账户 · 1 个需重新授权 · OAuth 应用 1/4 已登记", href: "/settings/system/sources" },
       { key: "gateway", label: "模型网关", status: "ok", summary: "3/4 个渠道启用", href: "/gateway" },
       { key: "backup", label: "备份", status: "gap", summary: "没有启用的备份目标", href: "/settings/system/backup" },
@@ -916,7 +919,7 @@ function startServer(port) {
       "/settings/personal/account": "/settings", "/settings/personal/sessions": "/settings",
       "/settings/system/features": "/settings", "/settings/system/sources": "/settings",
       "/settings/system/storage": "/settings", "/settings/system/backup": "/settings",
-      "/settings/system/notifications": "/settings", "/settings/system/info": "/settings",
+      "/settings/system/info": "/settings", "/settings/system/ai": "/settings",
     };
     const assetPath = PAGE_ASSETS[pathname] || pathname;
     let filePath = join(PUBLIC_DIR, normalize(assetPath).replace(/^(\.\.[/\\])+/, ""));
@@ -972,7 +975,8 @@ const PAGES = [
   { name: "settings-sources", path: "/settings/system/sources" },
   { name: "settings-storage", path: "/settings/system/storage" },
   { name: "settings-backup", path: "/settings/system/backup" },
-  { name: "settings-notifications", path: "/settings/system/notifications" },
+  { name: "notifications", path: "/notifications" },
+  { name: "settings-ai", path: "/settings/system/ai" },
   { name: "storage", path: "/storage" },
   { name: "login", path: "/login" },
   { name: "notfound", path: "/this-page-does-not-exist" },
@@ -982,7 +986,7 @@ const PAGES = [
 
 const ASSERT_SCRIPT = String.raw`
 (() => {
-  const out = { docWidth: 0, clientWidth: 0, overflowX: 0, offenders: [], leftOffenders: [], groups: [], buttonOverflow: [], clippedText: [], menus: [] };
+  const out = { docWidth: 0, clientWidth: 0, overflowX: 0, offenders: [], leftOffenders: [], groups: [], buttonOverflow: [], clippedText: [], menus: [], topbar: [] };
   const root = document.documentElement;
   out.docWidth = Math.round(root.scrollWidth);
   out.clientWidth = Math.round(root.clientWidth);
@@ -1157,6 +1161,23 @@ const ASSERT_SCRIPT = String.raw`
       height: Math.round(rect.height),
     });
   }
+  // 5) 顶栏（全站口径 Roye 2026-12-27）：标题完整显示不截断，
+  //    切换条不溢出右缘。逐页逐宽度都查，390 尤其。
+  const title = document.querySelector(".topbar-title");
+  if (title && visible(title)) {
+    const rect = title.getBoundingClientRect();
+    if (title.scrollWidth > title.clientWidth + 1) {
+      out.topbar.push({ kind: "标题截断", text: (title.textContent || "").trim(), over: Math.round(title.scrollWidth - title.clientWidth) });
+    }
+    if (rect.right > vw + 1) out.topbar.push({ kind: "标题溢出右缘", text: (title.textContent || "").trim(), over: Math.round(rect.right - vw) });
+    if (!title.textContent.trim()) out.topbar.push({ kind: "标题为空", text: "", over: 0 });
+  }
+  for (const tabs of document.querySelectorAll(".topbar-tabs")) {
+    if (!visible(tabs)) continue;
+    const rect = tabs.getBoundingClientRect();
+    if (rect.right > vw + 1) out.topbar.push({ kind: "切换条溢出右缘", text: (tabs.textContent || "").trim().slice(0, 30), over: Math.round(rect.right - vw) });
+    if (rect.left < -1) out.topbar.push({ kind: "切换条溢出左缘", text: "", over: Math.round(-rect.left) });
+  }
   return out;
 })()
 `;
@@ -1306,6 +1327,7 @@ async function main() {
           issues.push("不等高 " + g.selector + " " + g.heights.join("/") + " (差 " + g.diff + ")");
         for (const b of record.geo.buttonOverflow) if (b.truncation) issues.push("按钮文字截断无省略号 " + b.selector + " +" + b.over + "px");
         for (const c of record.geo.clippedText) issues.push("文本被裁 " + c.selector + " +" + c.over + "px");
+        for (const t of record.geo.topbar || []) issues.push("顶栏" + t.kind + " [" + t.text + "] +" + t.over + "px");
         if (record.dialog) {
           if (record.dialog.overflowX > 1) issues.push("弹窗态横向溢出 " + record.dialog.overflowX + "px");
           for (const off of record.dialog.leftOffenders || []) issues.push("弹窗左缘越界 " + off.selector + " -" + off.over + "px");

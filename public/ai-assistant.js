@@ -34,8 +34,23 @@
     '<button type="button" data-ai-send>发送</button>' +
     "</div>";
 
+  // 悬浮球开关（系统设置 AI 功能页，默认开）：先藏，服务端确认显示
+  // 再露出，关掉时刷新不闪现；设置页保存后经事件即时生效。
+  fab.hidden = true;
   document.body.appendChild(fab);
   document.body.appendChild(drawer);
+  function syncVisibility() {
+    C.api("GET", "/api/ai/assistant-state").then(
+      function (result) {
+        var visible = !(result.data && result.data.ok) || result.data.visible !== false;
+        fab.hidden = !visible;
+        if (!visible) drawer.hidden = true;
+      },
+      function () { fab.hidden = false; },
+    );
+  }
+  syncVisibility();
+  window.addEventListener("openmos:ai-assistant-changed", syncVisibility);
 
   var messagesEl = drawer.querySelector("[data-ai-messages]");
   var inputEl = drawer.querySelector("[data-ai-input]");
@@ -104,7 +119,7 @@
     inputEl.value = "";
     addMessage("user", text);
     var waiting = addMessage("assistant", "思考中…");
-    C.api("POST", "/api/ai/chat", { conversation_id: conversationId, message: text }, { timeoutMs: 90000 }).then(
+    C.api("POST", "/api/ai/chat", { conversation_id: conversationId, message: text, page: location.pathname }, { timeoutMs: 90000 }).then(
       function (result) {
         sending = false;
         waiting.remove();

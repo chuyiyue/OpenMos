@@ -117,7 +117,6 @@ const PAGE_ASSETS: Record<string, string> = {
   "/settings/system/sources": "/settings",
   "/settings/system/storage": "/settings",
   "/settings/system/backup": "/settings",
-  "/settings/system/notifications": "/settings",
   "/settings/system/info": "/settings",
   "/settings/system/ai": "/settings",
 };
@@ -132,6 +131,7 @@ const LEGACY_REDIRECTS: Record<string, string> = {
   "/calendar": "/agenda/calendar",
   "/settings/personal": "/settings/personal/account",
   "/settings/system": "/settings/system/features",
+  "/settings/system/notifications": "/notifications",
   "/vault/guide": "/vault/password-managers",
   "/password-managers": "/vault/password-managers",
 };

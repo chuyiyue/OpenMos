@@ -156,6 +156,61 @@ export const AI_TOOLS: ToolDef[] = [
     summary: (args) => `把定时任务频率改为 ${String(args.hours)} 小时`,
     run: async (env, args) => ({ cron_interval_hours: await setCronIntervalHours(env.DB, args.hours) }),
   },
+  {
+    name: "todos_open",
+    write: false,
+    describe: "未完成待办列表（标题/到期）",
+    validate: () => ({}),
+    summary: () => "查看未完成待办",
+    run: async (env) => {
+      try {
+        const result = await prepare(
+          env.DB,
+          "SELECT title, due_at, due_date FROM agenda_todos WHERE completed_at IS NULL AND deleted_at IS NULL AND status = 'needs_action' ORDER BY COALESCE(due_at, 9223372036854775807) ASC LIMIT 20",
+        ).all<{ title: string; due_at: number | null; due_date: string | null }>();
+        return Array.isArray(result) ? result : result.results ?? [];
+      } catch {
+        return [];
+      }
+    },
+  },
+  {
+    name: "notifications_recent",
+    write: false,
+    describe: "最近站内通知（标题/未读）",
+    validate: () => ({}),
+    summary: () => "查看最近通知",
+    run: async (env) => {
+      try {
+        const result = await prepare(
+          env.DB,
+          "SELECT title, event_type, created_at, read_at FROM notifications ORDER BY created_at DESC LIMIT 15",
+        ).all<{ title: string; event_type: string; created_at: number; read_at: number | null }>();
+        const rows = Array.isArray(result) ? result : result.results ?? [];
+        return rows.map((row) => ({ title: row.title, event_type: row.event_type, unread: row.read_at === null }));
+      } catch {
+        return [];
+      }
+    },
+  },
+  {
+    name: "agents_list",
+    write: false,
+    describe: "Agent 列表（名称/状态/最近活跃，不含令牌）",
+    validate: () => ({}),
+    summary: () => "查看 Agent 列表",
+    run: async (env) => {
+      try {
+        const result = await prepare(
+          env.DB,
+          "SELECT name, status, last_seen_at FROM agents ORDER BY created_at ASC LIMIT 30",
+        ).all<{ name: string; status: string; last_seen_at: number | null }>();
+        return Array.isArray(result) ? result : result.results ?? [];
+      } catch {
+        return [];
+      }
+    },
+  },
 ];
 
 export function findAiTool(name: unknown): ToolDef | null {
@@ -190,15 +245,64 @@ export function parseAssistantReply(text: string): { reply: string; tool: { name
   return { reply: text.trim(), tool: null };
 }
 
-function systemPrompt(): string {
+// 默认面板提示词：写清本面板真实结构，不用通用模板。管理员在系统设置
+// AI 功能页可改（ai_config.assistant_prompt），改后以其为准；工具协议、
+// 操作边界与当前状态由代码每次自动附加，改提示词也绕不过边界。
+export function defaultAssistantPrompt(): string {
+  return [
+    "你是 OpenMos 面板的 AI 助手。OpenMos 是单管理员的多 Agent 配置同步与控制面，整站跑在 Cloudflare Workers 上，数据存 D1，前端是无构建的原生页面。你用中文简短回答，先给结论再给依据，不编造面板里没有的数据；不知道就调只读工具查，查不到就明说。",
+    "",
+    "面板板块（侧栏顺序，路径即入口）：",
+    "- 总览 /：各板块计数小部件与近 7 天调用活动，数据来自 D1 各表与调用记录。",
+    "- Agents /agents：Agent 注册表（agt_ 标识、启停、置顶、头像、独立令牌、按功能域的读写权限矩阵），存 agents 等表；令牌明文经审计可取回，你永远拿不到也不要索要。",
+    "- 云计算资源 /machines：服务器（SSH 探测、凭据加密保存）、云主机（InstaBox 等服务商接入）、边缘计算（Cloudflare/Vercel 账号项目与用量）、订阅管理（MiSub 节点与订阅组快照存 D1）。",
+    "- 记忆与 Soul /memory-soul：跨 Agent 共享记忆（memories 表，标签、置顶、权重、向量检索）与每个 Agent 的人格文档 Soul（版本历史，Agent 改 Soul 只生成待批准草稿）。",
+    "- MCP 与 Skills /mcp-skills：下游 MCP 服务注册表（mcp_servers 表，只登记与发现、不代理流量）、Skills 技能库、API 注册表；CloudMail 邮箱连接也在这里的 API 页签。",
+    "- 日程与待办 /agenda：日历事件、待办（agenda_todos 表）、外部数据源同步（滴答/日历镜像）与提醒；数据源配置在系统设置的数据源分区。",
+    "- 保险库 /vault：账号密码条目与 TOTP 验证码，密文存 D1、查看先审计；验证码可逐条开关是否允许 AI 读取，你没有读取保险库明文的工具。",
+    "- 模型网关 /gateway：模型渠道（端点与密钥）、用量统计、CLI 接入；与 AI 功能的统一配置是两回事，网关管渠道、AI 功能管面板自身 AI 用途。",
+    "- 通知中心 /notifications：站内通知列表、按事件类型开关、OnPush 外发链接与渠道勾选、接收外部推送的地址与密钥；侧栏铃铛入口，未读数有角标。",
+    "- 存储空间 /storage：D1/KV/R2 等存储用量，侧栏底部用量区进入。",
+    "- 个人设置 /settings/personal/account：管理员账号、两步验证、会话。",
+    "- 系统设置 /settings/system/features：功能、数据源、仓库存储（记忆/Soul/Skill 同步到私有 GitHub 仓库）、备份、AI 功能（统一 AI 配置、悬浮球开关、本提示词、用量）、状态（BUILD_ID 与系统信息）。",
+    "",
+    "数据位置：业务数据都在 D1（记忆 memories、MCP mcp_servers、待办 agenda_todos、通知 notifications、AI 配置 ai_config、对话 ai_conversations/ai_messages）；密钥类字段加密密封落库；仓库存储把记忆/Soul/Skill 同步到管理员绑定的私有 GitHub 仓库；备份可到 GitHub/WebDAV。时间一律新加坡时间（UTC+8）。",
+    "",
+    "你与外部 Agent 的区别：外部 Agent 经 MCP 令牌按权限矩阵取用记忆、Soul、任务等；你只在面板内服务管理员本人，工具是下面这份白名单，没有 MCP、没有内部 API、没有保险库明文、没有令牌与密钥。",
+  ].join("\n");
+}
+
+function toolProtocolPrompt(): string {
   const lines = AI_TOOLS.map((tool) => `- ${tool.name}${tool.write ? "（写，需用户确认）" : "（只读）"}：${tool.describe}`);
   return [
-    "你是 OpenMos 面板的 AI 助手，用中文简短回答。",
-    "你只能通过下列工具操作面板，表外操作（删除、轮换密钥、改权限等）一律拒绝并说明不支持：",
+    "",
+    "你只能通过下列工具操作面板：",
     ...lines,
+    "操作边界（服务端强制）：只读工具直接执行；写工具只生成确认卡，管理员点确认才执行，你不要声称已执行；删除、轮换密钥、改权限、停用账号类操作不在工具表里，一律拒绝并说明要去对应页面手动做，不要想办法绕。",
     '每次只输出一个 JSON 对象，不要其他文字：{"reply":"给用户的话","tool":{"name":"工具名","args":{}} 或 null}',
-    "需要查数据时先调只读工具；收到工具结果后再组织最终回复（tool 为 null）。",
-    "写操作直接给出 tool，系统会让用户确认，不要声称已执行。",
+    "需要查数据时先调只读工具；收到工具结果后再组织最终回复（tool 为 null）。一次只调一个工具。",
+  ].join("\n");
+}
+
+async function currentStatePrompt(env: Env, page: string, actor: string): Promise<string> {
+  const [memories, mcp, todos, unread, agents] = await Promise.all([
+    countRows(env, "SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL AND invalidated = 0"),
+    countRows(env, "SELECT COUNT(*) AS n FROM mcp_servers"),
+    countRows(env, "SELECT COUNT(*) AS n FROM agenda_todos WHERE completed_at IS NULL AND deleted_at IS NULL"),
+    countRows(env, "SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL"),
+    countRows(env, "SELECT COUNT(*) AS n FROM agents"),
+  ]);
+  const config = await loadAiConfig(env);
+  const nowSgt = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 16).replace("T", " ");
+  return [
+    "",
+    "当前状态（系统注入，以此为准，不要猜）：",
+    `- 时间（新加坡）：${nowSgt}`,
+    `- 管理员当前页面：${page || "未知"}`,
+    `- 登录管理员：${actor || "管理员"}`,
+    `- 部署版本 BUILD_ID：${env.BUILD_ID?.trim() || "dev"}`,
+    `- 计数：记忆 ${memories}、MCP 服务 ${mcp}、未完成待办 ${todos}、未读通知 ${unread}、Agent ${agents}`,
+    `- AI 配置：${config.enabled ? "启用" : "停用"}，来源 ${config.source === "custom" ? "自定义 API" : "Workers AI"}，模型 ${config.model}，悬浮球${config.assistantVisible ? "显示" : "隐藏"}`,
   ].join("\n");
 }
 
@@ -223,6 +327,10 @@ export async function handleAiRequest(request: Request, env: Env, path: string):
   if (method !== "GET" && isCrossSite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   try {
     if (path === "/api/ai/config" && method === "GET") return await readConfig(env);
+    if (path === "/api/ai/assistant-state" && method === "GET") {
+      const config = await loadAiConfig(env);
+      return json({ ok: true, visible: config.assistantVisible, enabled: config.enabled });
+    }
     if (path === "/api/ai/config" && method === "PUT") return await writeConfig(request, env);
     if (path === "/api/ai/usage" && method === "GET") {
       return json({ ok: true, usage: await listAiUsage(env, 14, Date.now()) });
@@ -250,6 +358,9 @@ async function readConfig(env: Env): Promise<Response> {
     ok: true,
     config: {
       enabled: config.enabled,
+      assistant_visible: config.assistantVisible,
+      assistant_prompt: config.assistantPrompt,
+      default_prompt: defaultAssistantPrompt(),
       source: config.source,
       model: config.model,
       base_url: config.baseUrl,
@@ -334,7 +445,12 @@ async function chat(request: Request, env: Env): Promise<Response> {
   const actor = await panelActor(request, env);
 
   const history = await recentMessages(env, conversationId, 20);
-  const messages: ChatMessage[] = [{ role: "system", content: systemPrompt() }, ...history];
+  const page = typeof record.page === "string" && /^\/[A-Za-z0-9/_-]*$/.test(record.page) ? record.page.slice(0, 80) : "";
+  const systemContent =
+    (config.assistantPrompt.trim() || defaultAssistantPrompt()) +
+    toolProtocolPrompt() +
+    (await currentStatePrompt(env, page, actor));
+  const messages: ChatMessage[] = [{ role: "system", content: systemContent }, ...history];
 
   let reply = "";
   let pendingAction: { id: string; tool: string; summary: string } | null = null;

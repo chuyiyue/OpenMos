@@ -74,6 +74,8 @@
 .ai-advanced-body { display: grid; gap: 12px; margin-top: 12px; }
 .ai-usage-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); color: var(--text-2); }
 .ai-usage-table th, .ai-usage-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.ai-settings-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ai-settings-form textarea { width: 100%; resize: vertical; font: inherit; line-height: 1.6; }
 .ai-key-row { display: flex; gap: 8px; }
 .ai-key-row input { flex: 1; }
 @media (max-width: 640px) {

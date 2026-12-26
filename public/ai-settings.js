@@ -20,6 +20,8 @@
     '<form class="ai-settings-form" data-ai-form>' +
     '<div class="ai-settings-row"><span>启用</span>' +
     '<button type="button" class="switch" role="switch" aria-checked="true" data-ai-enabled aria-label="启用"><span class="switch-knob"></span></button></div>' +
+    '<div class="ai-settings-row"><span>悬浮球</span>' +
+    '<button type="button" class="switch" role="switch" aria-checked="true" data-ai-fab aria-label="悬浮球"><span class="switch-knob"></span></button></div>' +
     '<label>来源<select data-ai-source>' +
     '<option value="workers">Workers AI</option>' +
     '<option value="custom">自定义 API</option>' +
@@ -35,13 +37,19 @@
     '<label>输出上限<input data-ai-max-tokens type="number" min="64" max="32768" step="1"></label>' +
     '<label>每日上限（0 不限）<input data-ai-daily-limit type="number" min="0" step="1000"></label>' +
     "</div></details>" +
-    '<div><button type="submit" data-ai-save>保存</button></div>' +
+    '<label>助手提示词<textarea data-ai-prompt rows="14" spellcheck="false"></textarea></label>' +
+    '<p class="subtle">工具清单、操作边界与当前状态由系统自动附加，改这里只改面板说明部分</p>' +
+    '<div class="ai-settings-actions"><button type="submit" data-ai-save>保存</button>' +
+    '<button type="button" class="secondary" data-ai-prompt-reset>恢复默认</button></div>' +
     "</form>" +
     "<h3>用量（14 天）</h3>" +
     '<div data-ai-usage><span class="subtle">加载中</span></div>';
 
   var form = host.querySelector("[data-ai-form]");
   var enabledBtn = host.querySelector("[data-ai-enabled]");
+  var fabBtn = host.querySelector("[data-ai-fab]");
+  var promptEl = host.querySelector("[data-ai-prompt]");
+  var defaultPrompt = "";
   var sourceEl = host.querySelector("[data-ai-source]");
   var customEl = host.querySelector("[data-ai-custom]");
   var baseUrlEl = host.querySelector("[data-ai-base-url]");
@@ -58,6 +66,13 @@
   sourceEl.addEventListener("change", syncSource);
   enabledBtn.addEventListener("click", function () {
     enabledBtn.setAttribute("aria-checked", enabledBtn.getAttribute("aria-checked") === "true" ? "false" : "true");
+  });
+  fabBtn.addEventListener("click", function () {
+    fabBtn.setAttribute("aria-checked", fabBtn.getAttribute("aria-checked") === "true" ? "false" : "true");
+  });
+  host.querySelector("[data-ai-prompt-reset]").addEventListener("click", function () {
+    promptEl.value = defaultPrompt;
+    C.toast("已恢复默认，保存后生效");
   });
   host.querySelector("[data-ai-copy-key]").addEventListener("click", function () {
     C.copyText(apiKeyEl.value).then(function () { C.toast("已复制"); });
@@ -83,6 +98,9 @@
       var config = result.data && result.data.config;
       if (!config) return;
       enabledBtn.setAttribute("aria-checked", config.enabled ? "true" : "false");
+      fabBtn.setAttribute("aria-checked", config.assistant_visible === false ? "false" : "true");
+      defaultPrompt = config.default_prompt || "";
+      promptEl.value = config.assistant_prompt || defaultPrompt;
       sourceEl.value = config.source;
       baseUrlEl.value = config.base_url || "";
       apiKeyEl.value = config.api_key || "";
@@ -104,6 +122,8 @@
     saveBtn.textContent = "校验中";
     C.api("PUT", "/api/ai/config", {
       enabled: enabledBtn.getAttribute("aria-checked") === "true",
+      assistant_visible: fabBtn.getAttribute("aria-checked") === "true",
+      assistant_prompt: promptEl.value.trim() === defaultPrompt.trim() ? "" : promptEl.value,
       source: sourceEl.value,
       base_url: baseUrlEl.value.trim(),
       api_key: apiKeyEl.value.trim(),
@@ -117,6 +137,7 @@
         saveBtn.textContent = "保存";
         if (result.data && result.data.ok) {
           C.toast("已保存");
+          window.dispatchEvent(new Event("openmos:ai-assistant-changed"));
           load();
         } else {
           C.toast((result.data && result.data.error) || "保存失败", "danger");

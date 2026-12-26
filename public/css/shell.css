@@ -363,14 +363,16 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   gap: 8px 12px;
 }
 
+/* 标题优先：永不收缩截断；切换条让步，装不下时内部横滑，
+   不挤标题、不溢出右缘（Roye 2026-12-27 全站口径）。 */
 .topbar-title {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
   margin-right: auto;
+  white-space: nowrap;
 }
 
 .topbar-tabs {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   display: flex;
   justify-content: flex-end;
   min-width: 0;
@@ -426,8 +428,11 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   width: auto;
   max-width: 100%;
   margin: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.topbar-tabs .page-tabs::-webkit-scrollbar { display: none; }
 
 .topbar-tabs .page-tab {
   flex: 0 0 auto;
@@ -687,19 +692,24 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
     position: static;
     z-index: 20;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     column-gap: 8px;
-    /* 第一行定高：有无切换条，菜单/标题位置与顶栏高度都不变 */
+    row-gap: 8px;
+    /* 第一行定高：有无切换条，菜单/标题位置都不变 */
     min-height: calc(64px + env(safe-area-inset-top));
     padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
     background: var(--panel-bg);
   }
-  .topbar #menu-toggle { grid-column: 1; }
-  .topbar-title { grid-column: 2; margin-right: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .topbar-tabs { grid-column: 3; justify-self: end; max-width: 58vw; }
-  .topbar-tabs .page-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .topbar #menu-toggle { grid-column: 1; grid-row: 1; }
+  /* 标题独占第一行剩余宽度，完整显示不截断；切换条整行第二行，
+     装不下内部横滑，永不溢出右缘（Roye 2026-12-27，不止几页、全站）。 */
+  .topbar-title { grid-column: 2; grid-row: 1; margin-right: 0; white-space: nowrap; }
+  .topbar-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; max-width: 100%; min-width: 0; }
+  .topbar-tabs:empty { display: none; }
+  .topbar-tabs .page-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
   .topbar-tabs .page-tabs::-webkit-scrollbar { display: none; }
+  .topbar-actions { grid-column: 1 / -1; grid-row: 3; }
   /* 移动端铺满全屏：不做内嵌边框/边距/圆角（Roye 2026-12-27），
      内嵌四角只保留桌面与平板。 */
   .main > .topbar, .main > .page {

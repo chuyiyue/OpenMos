@@ -185,7 +185,7 @@ export async function buildServices(db: D1Database, now: number): Promise<Servic
   const inbound = await one<{ enabled: number; last_received_at: number | null }>(
     "SELECT enabled, last_received_at FROM notification_inbound WHERE id = 1");
   add({
-    key: "onpush", label: "OnPush 通知", href: "/settings/system/notifications",
+    key: "onpush", label: "OnPush 通知", href: "/notifications",
     status: !onpush ? "gap" : channels === 0 ? "warn" : "ok",
     summary: !onpush ? "未链接，事件不会外发"
       : "已链接 · " + channels + " 个渠道 · 接收" + (inbound ? (inbound.enabled ? "已开启" : "已关闭") : "未开启"),

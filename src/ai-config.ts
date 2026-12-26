@@ -21,6 +21,8 @@ export type AiSource = "workers" | "custom";
 
 export interface AiConfig {
   enabled: boolean;
+  assistantVisible: boolean;
+  assistantPrompt: string;
   source: AiSource;
   model: string;
   baseUrl: string;
@@ -38,6 +40,8 @@ export const AI_DAILY_LIMIT_MAX = 100000000;
 
 interface AiConfigRow {
   enabled: number;
+  assistant_visible?: number;
+  assistant_prompt?: string;
   source: string;
   model: string;
   base_url: string;
@@ -50,6 +54,8 @@ interface AiConfigRow {
 export function defaultAiConfig(env: Env): AiConfig {
   return {
     enabled: true,
+    assistantVisible: true,
+    assistantPrompt: "",
     source: "workers",
     model: env.AI_MODEL?.trim() || DEFAULT_AI_MODEL,
     baseUrl: "",
@@ -68,10 +74,19 @@ export async function loadAiConfig(env: Env): Promise<AiConfig> {
   try {
     row = await prepare(
       env.DB,
-      "SELECT enabled, source, model, base_url, api_key_enc, temperature, max_tokens, daily_token_limit FROM ai_config WHERE id = 1",
+      "SELECT enabled, assistant_visible, assistant_prompt, source, model, base_url, api_key_enc, temperature, max_tokens, daily_token_limit FROM ai_config WHERE id = 1",
     ).first<AiConfigRow>();
   } catch {
-    return fallback;
+    // 0106 未迁移的库没有新列：退回旧列读，开关/提示词走缺省，
+    // 不让整份配置因加列未迁移而回落缺省。
+    try {
+      row = await prepare(
+        env.DB,
+        "SELECT enabled, source, model, base_url, api_key_enc, temperature, max_tokens, daily_token_limit FROM ai_config WHERE id = 1",
+      ).first<AiConfigRow>();
+    } catch {
+      return fallback;
+    }
   }
   if (!row) return fallback;
   const source: AiSource = row.source === "custom" ? "custom" : "workers";
@@ -82,6 +97,8 @@ export async function loadAiConfig(env: Env): Promise<AiConfig> {
   }
   return {
     enabled: row.enabled !== 0,
+    assistantVisible: row.assistant_visible === undefined ? true : row.assistant_visible !== 0,
+    assistantPrompt: typeof row.assistant_prompt === "string" ? row.assistant_prompt : "",
     source,
     model: row.model?.trim() || fallback.model,
     baseUrl: row.base_url ?? "",
@@ -142,6 +159,8 @@ export function isPrivateHost(host: string): boolean {
 
 export interface AiConfigInput {
   enabled: boolean;
+  assistantVisible: boolean;
+  assistantPrompt: string;
   source: AiSource;
   model: string;
   baseUrl: string;
@@ -156,6 +175,10 @@ export function validateAiConfigInput(value: unknown): AiConfigInput | { error: 
   if (!value || typeof value !== "object" || Array.isArray(value)) return { error: "请求格式不正确" };
   const record = value as Record<string, unknown>;
   if (typeof record.enabled !== "boolean") return { error: "启用状态不正确" };
+  const assistantVisible = record.assistant_visible === undefined ? true : record.assistant_visible;
+  if (typeof assistantVisible !== "boolean") return { error: "悬浮球开关不正确" };
+  const assistantPrompt = record.assistant_prompt === undefined ? "" : record.assistant_prompt;
+  if (typeof assistantPrompt !== "string" || assistantPrompt.length > 20000) return { error: "提示词太长" };
   if (record.source !== "workers" && record.source !== "custom") return { error: "来源不正确" };
   const model = typeof record.model === "string" ? record.model.trim() : "";
   if (!model || model.length > 200) return { error: "模型不能为空" };
@@ -182,6 +205,8 @@ export function validateAiConfigInput(value: unknown): AiConfigInput | { error: 
   }
   return {
     enabled: record.enabled,
+    assistantVisible,
+    assistantPrompt: assistantPrompt.trim(),
     source: record.source,
     model,
     baseUrl,
@@ -202,9 +227,11 @@ export async function saveAiConfig(env: Env, input: AiConfigInput, now: number):
   }
   await prepare(
     env.DB,
-    "INSERT INTO ai_config (id, enabled, source, model, base_url, api_key_enc, temperature, max_tokens, daily_token_limit, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, source = excluded.source, model = excluded.model, base_url = excluded.base_url, api_key_enc = excluded.api_key_enc, temperature = excluded.temperature, max_tokens = excluded.max_tokens, daily_token_limit = excluded.daily_token_limit, updated_at = excluded.updated_at",
+    "INSERT INTO ai_config (id, enabled, assistant_visible, assistant_prompt, source, model, base_url, api_key_enc, temperature, max_tokens, daily_token_limit, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, assistant_visible = excluded.assistant_visible, assistant_prompt = excluded.assistant_prompt, source = excluded.source, model = excluded.model, base_url = excluded.base_url, api_key_enc = excluded.api_key_enc, temperature = excluded.temperature, max_tokens = excluded.max_tokens, daily_token_limit = excluded.daily_token_limit, updated_at = excluded.updated_at",
     [
       input.enabled ? 1 : 0,
+      input.assistantVisible === false ? 0 : 1,
+      input.assistantPrompt ?? "",
       input.source,
       input.model,
       input.baseUrl,

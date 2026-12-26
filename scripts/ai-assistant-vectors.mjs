@@ -229,9 +229,16 @@ assert("嵌入回归", Array.isArray(vectors) && vectors[0].length === 1024);
 
 // ---- 总开关停用 ----
 await aiConfig.saveAiConfig(env, {
-  enabled: false, source: "workers", model: "@cf/test/model", baseUrl: "", apiKey: "",
+  enabled: false, assistantVisible: false, assistantPrompt: "自定义提示词", source: "workers", model: "@cf/test/model", baseUrl: "", apiKey: "",
   temperature: 0.7, maxTokens: 2048, dailyTokenLimit: 0,
 }, Date.now());
+const savedOff = await aiConfig.loadAiConfig(env);
+assert("悬浮球开关落库读回", savedOff.assistantVisible === false);
+assert("自定义提示词落库读回", savedOff.assistantPrompt === "自定义提示词");
+const stateOff = await (await assistant.handleAiRequest(req("/api/ai/assistant-state", "GET"), env, "/api/ai/assistant-state")).json();
+assert("assistant-state 回显隐藏", stateOff.ok && stateOff.visible === false);
+assert("默认提示词写清板块", assistant.defaultAssistantPrompt().includes("云计算资源 /machines") && assistant.defaultAssistantPrompt().includes("通知中心 /notifications"));
+assert("新只读工具在白名单", ["todos_open", "notifications_recent", "agents_list"].every((name) => assistant.findAiTool(name) && !assistant.findAiTool(name).write));
 assert(
   "停用后聊天层返回 null",
   (await aiConfig.runChat(env, { purpose: "assistant", messages: [{ role: "user", content: "hi" }], maxTokens: 64, timeoutMs: 5000 })) === null,
