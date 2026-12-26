@@ -137,14 +137,14 @@
     return "数据源 " + number;
   }
 
-  function card(entry, legacy) {
+  function card(entry) {
     var article = document.createElement("article");
     var issuer = esc(entry.issuer || "未命名");
     var account = esc(entry.account);
-    var tags = legacy ? [] : entry.tags;
+    var tags = Array.isArray(entry.tags) ? entry.tags : [];
     article.className = "totp-card totp-card-main";
     article.innerHTML = '<div><div class="totp-card-top"><h3 title="' + issuer + '">' + issuer + '</h3>' +
-      C.badge(legacy ? "TOTP" : entry.type.toUpperCase()) + '</div>' +
+      C.badge(entry.type.toUpperCase()) + '</div>' +
       '<div class="subtle totp-account" title="' + account + '">' + account + "</div></div>" +
       '<div class="totp-tags">' + tags.map(function (tag) { return C.badge(tag); }).join("") + "</div>" +
       '<div class="totp-output" role="status">' + C.badge("待取码") + '</div>' +
@@ -158,15 +158,7 @@
       buttons.forEach(function (item) { item.disabled = true; });
       status(output, "取码中…");
       try {
-        var code;
-        if (legacy) {
-          var result = await request("GET", "/api/vault/totp/codes?id=" + encodeURIComponent(entry.id));
-          var local = result.entries[0];
-          if (!local) throw new Error("遗留验证码不可用，请检查保险库密钥");
-          code = { code: local.code, expires_in: local.remaining };
-        } else {
-          code = await request("POST", base + "code", { id: entry.id, source_id: entry.source_id });
-        }
+        var code = await request("POST", base + "code", { id: entry.id, source_id: entry.source_id });
         output.innerHTML = '<div class="totp-code mono" aria-label="当前码">' + esc(code.code) + "</div>" +
           (code.next_code ? '<div>下一码 <span class="mono">' + esc(code.next_code) + "</span></div>" : "") +
           (code.counter != null ? '<div>计数 ' + esc(code.counter) + " · 取码不会推进计数</div>" : "") +
@@ -213,14 +205,17 @@
       '<form class="vault-auth-filters"><label>数据源<select name="source_id"></select></label>' +
       '<label>标签<select name="tag"></select></label>' +
       '<label>搜索<input type="search" name="query" maxlength="200" placeholder="服务名或账号"></label>' +
-      button("搜索", "submit") + '</form><div role="status" data-auth-status></div><div class="totp-grid" data-auth-entries></div>') +
-      '<div data-legacy></div>';
+      button("搜索", "submit") + '</form>' +
+      '<div role="status" data-auth-status></div>' +
+      '<div class="totp-grid" data-auth-entries></div>' +
+      '<div data-auth-empty hidden></div>',
+      '<a class="button secondary" href="/settings/system/sources#auth">数据源</a>');
     var form = root.querySelector("form");
     var source = form.elements.namedItem("source_id");
     var tag = form.elements.namedItem("tag");
     var feedback = root.querySelector("[data-auth-status]");
     var entries = root.querySelector("[data-auth-entries]");
-    var legacy = root.querySelector("[data-legacy]");
+    var emptyHost = root.querySelector("[data-auth-empty]");
     var tags = [];
     options(source, [], "全部");
     options(tag, [], "全部");
@@ -237,6 +232,8 @@
       Array.from(form.elements).forEach(function (element) { element.disabled = true; });
       C.refreshSelects(form);
       entries.replaceChildren();
+      emptyHost.hidden = true;
+      emptyHost.innerHTML = "";
       status(feedback, "加载中…");
       try {
         var result = await request("GET", base + "entries?" + query);
@@ -248,18 +245,27 @@
         tags = result.tags;
         updateTags();
         result.entries.forEach(function (entry) {
-          entries.append(card(entry, false));
+          entries.append(card(entry));
         });
+        if (!result.entries.length) {
+          emptyHost.innerHTML = C.emptyState("还没有验证码", "可调整筛选条件或检查数据源");
+          emptyHost.hidden = false;
+        }
         if (result.truncated) {
           var names = result.truncated_sources.map(function (id) { return sources.get(id) || "Auth"; });
           status(feedback, "结果有截断", "已显示 " + result.entries.length + " / " + result.total +
             " 条，" + names.join("、") + " 的其余条目可按服务名或账号搜索");
         } else {
-          status(feedback, "已连接", result.entries.length ? result.entries.length + " 条" : "无匹配条目，可调整筛选条件");
+          status(feedback, "已连接", result.entries.length ? result.entries.length + " 条" : "");
         }
       } catch (error) {
         var unconfigured = error.state === "not_configured";
         status(feedback, unconfigured ? "未配置" : "连接不可用", error.message, unconfigured ? "" : "danger");
+        emptyHost.innerHTML = C.emptyState(
+          unconfigured ? "尚未配置 Auth" : "无法加载验证码",
+          unconfigured ? "点击右上角「数据源」完成连接" : "检查连接状态后重试"
+        );
+        emptyHost.hidden = false;
       } finally {
         Array.from(form.elements).forEach(function (element) { element.disabled = false; });
         C.refreshSelects(form);
@@ -270,17 +276,6 @@
     tag.addEventListener("change", load);
     form.addEventListener("submit", function (event) { event.preventDefault(); load(); });
     load();
-    legacy.innerHTML = C.section("遗留验证码", "", C.badge("加载中…"));
-    request("GET", "/api/vault/totp").then(function (result) {
-      legacy.innerHTML = C.section("遗留验证码", result.entries.length + " 条",
-        '<div class="callout info">' + C.badge("只读") + " 仅管理员可取码</div>" +
-        '<div class="totp-grid"></div>');
-      result.entries.forEach(function (entry) {
-        legacy.querySelector(".totp-grid").append(card(entry, true));
-      });
-    }).catch(function (error) {
-      legacy.innerHTML = C.section("遗留验证码", "", esc(error.message));
-    });
   }
 
   window.HiveVaultTotp = {

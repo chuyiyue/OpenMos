@@ -134,11 +134,6 @@ const fixtures = {
     { id: "gw_1", name: "Workers AI 网关", base_url: "gateway.ai.cloudflare.com", key_enc: SEALED, status: "active", group_id: "vg_1", created_at: 1793000000000, updated_at: 1793000000000 },
   ],
   vault_groups: [{ id: "vg_1", name: "模型", created_at: 1793000000000 }],
-  // 验证码条目：只看密文与参数，secret_hash 不在导出白名单里。
-  vault_totp: [
-    { id: "totp_1", issuer: "GitHub", account: "royecc", secret_enc: SEALED, secret_hash: "a".repeat(64), algorithm: "SHA1", digits: 6, period: 30, icon: "github", note: "主账号", group_id: "vg_1", ai_read: 1, created_at: 1793000000000, updated_at: 1793000000000 },
-    { id: "totp_2", issuer: "Microsoft", account: "me@outlook.com", secret_enc: SEALED, secret_hash: "b".repeat(64), algorithm: "SHA256", digits: 8, period: 60, icon: null, note: "", group_id: null, ai_read: 0, created_at: 1793100000000, updated_at: 1793100000000 },
-  ],
   schema_meta: [
     { key: "sidebar_pin_limit", value: "5" },
     { key: "cron_interval_hours", value: "6" },
@@ -277,20 +272,8 @@ writeFileSync(join(OUT, zipName), zip);
 const listing = walk(OUT).filter((path) => path !== zipName);
 
 // 验证码条目的自查：文件存在、密钥只有密文、摘要不外带。
-const totpFile = pkg.files.find((file) => file.path === "vault/totp/totp_1.json");
-if (!totpFile) problems.push("缺少 vault/totp/totp_1.json");
-else {
-  try {
-    const parsed = JSON.parse(totpFile.text);
-    if ("secret_hash" in parsed) problems.push("vault/totp 不应导出 secret_hash");
-    if (parsed.secret_enc !== SEALED) problems.push("vault/totp 的 secret_enc 不是密文原样");
-  } catch {
-    problems.push("vault/totp/totp_1.json 不是合法 JSON");
-  }
-}
-if ((pkg.manifest.counts.vault_totp ?? 0) !== 2) {
-  problems.push(`manifest 的 vault_totp 计数应为 2，实际 ${pkg.manifest.counts.vault_totp}`);
-}
+if (pkg.files.some((file) => file.path.startsWith("vault/totp/"))) problems.push("遗留本地验证码已整删，不应再导出 vault/totp");
+if ("vault_totp" in pkg.manifest.counts) problems.push("manifest 不应再有 vault_totp 计数");
 console.log(`导出包：${pkg.files.length} 个文件，源大小 ${pkg.source_bytes} 字节，zip ${zip.byteLength} 字节（store 无压缩）`);
 console.log(`manifest 计数：${JSON.stringify(pkg.manifest.counts)}`);
 console.log("\n包内文件清单：");

@@ -13,7 +13,6 @@ import {
   createServer,
   deleteServer,
   fetchConfigForAgent,
-  getServer,
   listAgents,
   parseStoredTags,
   prepare,
@@ -28,7 +27,6 @@ import {
   updateServer,
   updateServerPartial,
 } from "./registry";
-import type { AgentConfig, PublicAgent, PublicServer, ServerRow, Tag } from "./registry";
 import { toolPermissionOf, toolAccessError, toolVisibleToAgent } from "./tool-permissions";
 import { hasAdvanced } from "./permissions";
 import type { AgentPermissions } from "./permissions";
@@ -1017,10 +1015,10 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
   if (typeof name !== "string") return rpcError(id, -32602, "参数不正确");
   const record = args == null ? {} : args;
   if (typeof record !== "object" || Array.isArray(record)) return rpcError(id, -32602, "参数不正确");
-  // Repository-backed domains never silently fall back to a D1-only write.
-  // Reads remain available from the shadow/D1 path until an administrator
-  // explicitly cuts a domain over; mutations require a private ready repo.
-  const repoWriteTool = /^(memory_(remember|upsert|delete)|soul_(update|patch)|skills_(create|update|delete)|mcp_(create|update|delete))$/.test(name);
+  // 记忆/Soul/Skill 双存：D1 保证独立可用，仓库只同步非机密内容。仓库未
+  // 就绪或同步失败时写路径降级为只写 D1，不再整组报错（repoWriteGate 已
+  // 改为放行，降级在 repo-storage 内部完成）。MCP 只存 D1，不进仓库。
+  const repoWriteTool = /^(memory_(remember|upsert|delete)|soul_(update|patch)|skills_(create|update|delete))$/.test(name);
   if (repoWriteTool) {
     const gate = await repoWriteGate(env);
     if (gate) {
@@ -1050,11 +1048,6 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
     const query = readString(fields.query) ?? "";
     const tag = readString(fields.tag);
     if (tag == null) return rpcError(id, -32602, "参数不正确");
-    const repoRows = await repoRowsOrNull(env, "mcp");
-    if (repoRows) {
-      const servers = searchRepoMcp(repoRows, name === "mcp_search" ? query : "", tag, name === "mcp_search");
-      return toolResult(id, { servers });
-    }
     if (name === "mcp_search" && readString(fields.query) == null) return rpcError(id, -32602, "参数不正确");
     const servers = await searchServers(env.DB, name === "mcp_search" ? query : "", tag, name === "mcp_search");
     return toolResult(id, { servers });
@@ -1064,13 +1057,11 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
     const serverName = readString(fields.name);
     if (serverId == null || serverName == null) return rpcError(id, -32602, "参数不正确");
     if (!serverId.trim() && !serverName.trim()) return toolResult(id, "请提供 server_id 或 name", true);
-    if (await repoCutoverOn(env, "mcp")) return await mcpGetFromRepo(env, id, serverId.trim(), serverName.trim(), auth.agentId, Date.now());
     const fetched = await fetchConfigForAgent(env.DB, auth.agentId, serverId.trim(), serverName.trim(), Date.now());
     if (!fetched.ok) return toolResult(id, fetched.error, true);
     return toolResult(id, fetched.config);
   }
   if (name === "mcp_create") {
-    if (await repoCutoverOn(env, "mcp")) return await repoMcpCreate(env, id, record as Record<string, unknown>, auth.agentName);
     const created = await createServer(env, ctx, record);
     if (!created.ok) return toolResult(id, created.error, true);
     const label = created.server.title || created.server.name;
@@ -1091,11 +1082,6 @@ async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, p
     const serverName = readString(fields.name);
     if (serverId == null || serverName == null) return rpcError(id, -32602, "参数不正确");
     if (!serverId.trim() && !serverName.trim()) return toolResult(id, "请提供 server_id 或 name", true);
-    const repoRows = await repoRowsOrNull(env, "mcp");
-    if (repoRows) {
-      const mcpArgs = record as Record<string, unknown>;
-      return await repoMcpWrite(env, id, name, mcpArgs, serverId.trim(), serverName.trim(), repoRows, auth.agentName);
-    }
     const row = await resolveServer(env.DB, serverId.trim(), serverName.trim());
     if (!row) return toolResult(id, "未找到条目", true);
     if (name === "mcp_delete") {
@@ -1237,7 +1223,7 @@ function argString(args: Record<string, unknown>, key: string): string | undefin
 // 的字段清单里）一律补成与 D1 默认一致的值，绝不猜。
 // ---------------------------------------------------------------------------
 
-type RepoDomain = "memory" | "soul" | "skill" | "mcp";
+type RepoDomain = "memory" | "soul" | "skill";
 
 // 切读开时列表抛错就是工具错误；工具结果比 RPC 错误更贴切（调用方看的是
 // content[0].text，isError 为 true）。先问 repoCutoverOn 再读：切读关时列表
@@ -1875,512 +1861,6 @@ async function writeRepoSKill(
     text: `修改了Skills「${updated.name}」`,
   });
   return toolResult(id, { skill: updated });
-}
-
-// ---------------------------------------------------------------------------
-// MCP 域
-//
-// 仓库 mcp/<safeId>.json 只有公开字段（id/name/title/description/endpoint_url/
-// transport/tags_json/category/summary/group_id/auth_type）。密钥类字段——
-// launch_config_json、config_json——与 status/version/ttl_seconds/snapshot 等
-// 运行态列不在仓库里，也不许写进去：公开字段取仓库、密钥与运行态按 id 查
-// D1 的 mcp_servers 合并。仓库行先转成 ServerRow 形状，再复用
-// readServerInput / updateServer 的同一条合并校验路径，两种模式形状一致。
-
-function mcpRowFromRepo(row: Record<string, any>): ServerRow {
-  const tagsJson = repoTagsJson(row.tags_json) ?? "[]";
-  const summary = typeof row.summary === "string" && row.summary ? row.summary : null;
-  return {
-    id: String(row.id),
-    name: typeof row.name === "string" ? row.name : "",
-    title: typeof row.title === "string" ? row.title : "",
-    description: typeof row.description === "string" ? row.description : "",
-    endpoint_url: typeof row.endpoint_url === "string" ? row.endpoint_url : "",
-    transport: typeof row.transport === "string" && row.transport ? row.transport : "http",
-    launch_config_json: null,
-    auth_type: typeof row.auth_type === "string" && row.auth_type ? row.auth_type : "none",
-    config_json: null,
-    tags_json: tagsJson,
-    category: typeof row.category === "string" ? row.category : "",
-    group_id: typeof row.group_id === "string" && row.group_id ? row.group_id : null,
-    summary,
-    summary_source: summary ? "human" : null,
-    status: "active",
-    version: 1,
-    ttl_seconds: 86400,
-    snapshot_json: null,
-    snapshot_at: null,
-    snapshot_status: "none",
-    snapshot_error: null,
-    content_hash: "",
-    ai_status: "skipped",
-    created_at: 0,
-    updated_at: 0,
-  };
-}
-
-function asServerNumber(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value);
-  return null;
-}
-
-// 公开 / 密钥两半合并：仓库行给公开字段，D1 行给仓库不承载的密钥与运行态。
-// 仓库没改过这些字段，D1 侧仍是唯一来源；D1 查不到（例如旧行已按 A 档清理）
-// 时密钥字段按存在性原样为 null，mcp_get 据此返回当前的错误口径。
-function mergeRepoMcp(row: ServerRow, secret: ServerRow | null): ServerRow {
-  if (!secret) return row;
-  return {
-    ...row,
-    launch_config_json: secret.launch_config_json,
-    config_json: secret.config_json,
-    status: secret.status || "active",
-    version: asServerNumber(secret.version) ?? 1,
-    ttl_seconds: asServerNumber(secret.ttl_seconds) ?? 86400,
-    snapshot_json: secret.snapshot_json,
-    snapshot_at: secret.snapshot_at,
-    snapshot_status: secret.snapshot_status || "none",
-    snapshot_error: secret.snapshot_error,
-    content_hash: secret.content_hash,
-    ai_status: secret.ai_status || "skipped",
-    created_at: asServerNumber(secret.created_at) ?? row.created_at,
-    updated_at: asServerNumber(secret.updated_at) ?? row.updated_at,
-    group_id: row.group_id ?? secret.group_id ?? null,
-  };
-}
-
-// 与 registry.ts 的 toPublic 同形状的公开视图（toPublic 未导出）。
-function repoMcpPublic(row: ServerRow): PublicServer {
-  return {
-    id: row.id,
-    name: row.name,
-    title: row.title,
-    description: row.description ?? "",
-    endpoint_url: row.endpoint_url,
-    transport: row.transport,
-    launch_config_json: row.launch_config_json,
-    auth_type: row.auth_type,
-    config_json: row.config_json,
-    tags: parseStoredTags(row.tags_json),
-    category: row.category ?? "",
-    group_id: row.group_id ?? null,
-    summary: row.summary,
-    summary_source: row.summary_source,
-    status: row.status,
-    version: asServerNumber(row.version) ?? 1,
-    ttl_seconds: asServerNumber(row.ttl_seconds) ?? 86400,
-    snapshot: null,
-    snapshot_at: asServerNumber(row.snapshot_at),
-    snapshot_status: row.snapshot_status || "none",
-    snapshot_error: row.snapshot_error ?? null,
-    ai_status: row.ai_status || "pending",
-    created_at: asServerNumber(row.created_at) ?? 0,
-    updated_at: asServerNumber(row.updated_at) ?? 0,
-  };
-}
-
-// 与 registry.ts 的 toAgentConfig 同形状（mcp_get 的响应体）。
-function repoMcpConfig(row: ServerRow): AgentConfig {
-  const parse = (raw: string | null): unknown => {
-    if (raw == null || raw.trim() === "") return null;
-    try {
-      return JSON.parse(raw) as unknown;
-    } catch {
-      return raw;
-    }
-  };
-  return {
-    endpoint_url: row.endpoint_url,
-    transport: row.transport,
-    launch_config: parse(row.launch_config_json),
-    auth_type: row.auth_type,
-    config: parse(row.config_json),
-    version: asServerNumber(row.version) ?? 1,
-    ttl_seconds: asServerNumber(row.ttl_seconds) ?? 86400,
-  };
-}
-
-// searchServers 的等价实现：只看 active 行，tag 全等（大小写不敏感）过滤，
-// query 在 name / title / description / category / 标签 上做子串匹配。仓库行
-// 没有工具快照，matched_tools 一律为空数组（形状保留，见报告）。
-function searchRepoMcp(repoRows: any[], query: string, tag: string, withMatches: boolean): Record<string, unknown>[] {
-  const wanted = tag.trim().toLowerCase();
-  const needle = query.trim().toLowerCase();
-  const hits: Record<string, unknown>[] = [];
-  for (const raw of repoRows) {
-    const row = mcpRowFromRepo(raw);
-    if (row.status !== "active") continue;
-    const tags = parseStoredTags(row.tags_json);
-    if (wanted && !tags.some((item) => item.text.toLowerCase() === wanted)) continue;
-    if (needle) {
-      const haystack = [row.name, row.title, row.description, row.category, ...tags.map((item) => item.text)]
-        .join("\n")
-        .toLowerCase();
-      if (!haystack.includes(needle)) continue;
-    }
-    const hit: Record<string, unknown> = {
-      id: row.id,
-      name: row.name,
-      title: row.title,
-      description: row.description ?? "",
-      category: row.category ?? "",
-      tags,
-      transport: row.transport,
-      auth_type: row.auth_type,
-      summary: row.summary,
-      version: asServerNumber(row.version) ?? 1,
-    };
-    if (withMatches) hit.matched_tools = [];
-    hits.push(hit);
-  }
-  hits.sort((left, right) => String(left.name).localeCompare(String(right.name), "zh"));
-  return hits;
-}
-
-function repoMcpLocate(rows: ServerRow[], serverId: string, serverName: string): ServerRow | null {
-  if (serverId) {
-    const byId = rows.find((row) => row.id === serverId);
-    if (byId) return byId;
-  }
-  if (serverName) return rows.find((row) => row.name === serverName) ?? null;
-  return null;
-}
-
-// mcp_get 的仓库版：定位走仓库行，密钥字段按 id 回查 D1 合并；审计先落
-// mcp_fetch_audit 再返回配置（与 fetchConfigForAgent 同一条 fail-closed
-// 顺序）。停用条目与 D1 一致按「未找到条目」处理。
-async function mcpGetFromRepo(
-  env: Env,
-  id: unknown,
-  serverId: string,
-  serverName: string,
-  agentId: string,
-  now: number,
-): Promise<Response> {
-  const repoRows = (await repoRowsOrNull(env, "mcp")) ?? [];
-  const found = repoMcpLocate(repoRows.map(mcpRowFromRepo), serverId, serverName);
-  if (!found) return toolResult(id, "未找到条目", true);
-  const row = mergeRepoMcp(found, await getServer(env.DB, found.id));
-  if (row.status !== "active") return toolResult(id, "未找到条目", true);
-  await prepare(env.DB, "INSERT INTO mcp_fetch_audit (id, agent_id, server_id, created_at) VALUES (?, ?, ?, ?)", [
-    crypto.randomUUID(),
-    agentId,
-    row.id,
-    now,
-  ]).run();
-  return toolResult(id, repoMcpConfig(row));
-}
-
-// 仓库 mcp 行只保留 encodeEntity 认的公开字段；密钥类字段绝不过去。
-function repoMcpRow(input: {
-  id: string;
-  name: string;
-  title: string;
-  description: string;
-  endpoint_url: string;
-  transport: string;
-  auth_type: string;
-  tags: Tag[];
-  category: string;
-  group_id: string | null;
-  summary: string | null;
-}): Record<string, unknown> {
-  return {
-    id: input.id,
-    name: input.name,
-    title: input.title,
-    description: input.description,
-    endpoint_url: input.endpoint_url,
-    transport: input.transport,
-    tags_json: JSON.stringify(input.tags),
-    category: input.category,
-    summary: input.summary,
-    group_id: input.group_id,
-    auth_type: input.auth_type,
-  };
-}
-
-const MCP_REPO_SECRET_NOTE =
-  "仓库只承载公开字段（名称、标题、说明、端点、传输、鉴权方式、标签、分类、简介、分组）。" +
-  "启动配置与配置模板属于密钥载体，不在仓库里：请在面板修改，或先关掉 MCP 端点的「从仓库读取」再调用本工具";
-
-const MCP_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-
-interface RepoMcpInput {
-  name: string;
-  title: string;
-  description: string;
-  endpoint_url: string;
-  transport: string;
-  auth_type: string;
-  tags: Tag[];
-  category: string;
-  group_id: string | null;
-  summary: string | null;
-  ttl_seconds: number;
-}
-
-type RepoMcpRead = { ok: true; input: RepoMcpInput } | { ok: false; error: string };
-
-function repoMcpHasControl(value: string): boolean {
-  return /[\u0000-\u001f\u007f]/.test(value);
-}
-
-function repoMcpTagsFromInput(value: unknown): Tag[] | string {
-  const parts: string[] = [];
-  if (value == null || value === "") return [];
-  if (typeof value === "string") parts.push(...value.split(/[,，]/));
-  else if (Array.isArray(value)) {
-    for (const item of value) {
-      if (typeof item !== "string") return "标签格式不正确";
-      parts.push(item);
-    }
-  } else return "标签格式不正确";
-  const tags: Tag[] = [];
-  const seen = new Set<string>();
-  for (const part of parts) {
-    const text = part.trim();
-    if (!text) continue;
-    if (text.length > 32) return "单个标签不能超过 32 个字";
-    const key = text.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    tags.push({ text, source: "human" });
-    if (tags.length > 20) return "标签最多 20 个";
-  }
-  return tags;
-}
-
-// 与 registry.ts 的 readServerInput 同一套校验口径（名称正则、端点 URL、
-// 传输与鉴权枚举、标签上限、简介长度、TTL 区间、控制字符），在 mcp.ts 里
-// 自带一份是因为 readServerInput 未导出、而本线只能改 mcp.ts。
-// 调用方先自己判掉「请求体里带了密钥字段」，这里只校验公开字段；合并进来的
-// D1 密钥（current.launch_config_json / config_json）不参与校验，也不会被写回。
-function readRepoMcpInput(value: Record<string, unknown>, existing: ServerRow | null): RepoMcpRead {
-  const name = typeof value.name === "string" ? value.name.trim() : "";
-  if (!name) return { ok: false, error: "请填写名称" };
-  if (!MCP_NAME_RE.test(name)) return { ok: false, error: "名称只能使用小写字母、数字、下划线和连字符" };
-  const title = typeof value.title === "string" ? value.title.trim() : "";
-  if (!title) return { ok: false, error: "请填写标题" };
-  if (title.length > 120) return { ok: false, error: "标题过长" };
-  const description = typeof value.description === "string" ? value.description.trim() : "";
-  if (description.length > 4000) return { ok: false, error: "说明过长" };
-  const transport = typeof value.transport === "string" ? value.transport : "";
-  if (transport !== "http" && transport !== "sse" && transport !== "stdio") return { ok: false, error: "传输方式不正确" };
-  const endpoint = typeof value.endpoint_url === "string" ? value.endpoint_url.trim() : "";
-  if (!endpoint) return { ok: false, error: "请填写端点" };
-  if (endpoint.length > 2000) return { ok: false, error: "端点过长" };
-  if (transport !== "stdio") {
-    let url: URL;
-    try {
-      url = new URL(endpoint);
-    } catch {
-      return { ok: false, error: "http 和 sse 的端点需要以 http:// 或 https:// 开头" };
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      return { ok: false, error: "http 和 sse 的端点需要以 http:// 或 https:// 开头" };
-    }
-  }
-  const auth = typeof value.auth_type === "string" ? value.auth_type : "";
-  if (auth !== "none" && auth !== "bearer" && auth !== "oauth") return { ok: false, error: "鉴权方式不正确" };
-  const tags = repoMcpTagsFromInput(value.tags ?? value.tags_text ?? "");
-  if (typeof tags === "string") return { ok: false, error: tags };
-  const category = typeof value.category === "string" ? value.category.trim() : "";
-  if (category.length > 40) return { ok: false, error: "分类过长" };
-  if (repoMcpHasControl(title) || repoMcpHasControl(endpoint) || repoMcpHasControl(category)) {
-    return { ok: false, error: "文本里不能包含控制字符" };
-  }
-  const groupId = typeof value.group_id === "string" ? value.group_id.trim() : "";
-  if (groupId.length > 64) return { ok: false, error: "分组不正确" };
-  const summaryText = typeof value.summary === "string" ? value.summary.trim() : "";
-  if (summaryText.length > 200) return { ok: false, error: "简介过长" };
-  let summary: string | null = null;
-  if (summaryText) {
-    summary = summaryText.replace(/[。．.]+$/u, "") || null;
-  } else if (existing && existing.summary_source === "ai" && existing.summary && existing.summary.trim()) {
-    summary = existing.summary;
-  }
-  let ttl = 86400;
-  if (value.ttl_seconds != null && value.ttl_seconds !== "") {
-    const parsed = Number(value.ttl_seconds);
-    if (!Number.isInteger(parsed) || parsed < 60 || parsed > 2592000) {
-      return { ok: false, error: "存活时间需要在 60 到 2592000 秒之间" };
-    }
-    ttl = parsed;
-  }
-  return {
-    ok: true,
-    input: {
-      name,
-      title,
-      description,
-      endpoint_url: endpoint,
-      transport,
-      auth_type: auth,
-      tags,
-      category,
-      group_id: groupId || null,
-      summary,
-      ttl_seconds: ttl,
-    },
-  };
-}
-
-async function repoMcpGroupExists(env: Env, groupId: string | null): Promise<boolean> {
-  if (!groupId) return true;
-  const group = await prepare(env.DB, "SELECT id FROM groups WHERE id = ? AND scope = 'mcp'", [groupId]).first<{ id: string }>();
-  return !!group;
-}
-
-async function repoMcpNameTaken(env: Env, name: string, exceptId: string | null): Promise<boolean> {
-  const rows = (await repoRowsOrNull(env, "mcp")) ?? [];
-  if (rows.some((row) => String(row.id) !== exceptId && mcpRowFromRepo(row).name === name)) return true;
-  const clash = await prepare(env.DB, "SELECT id FROM mcp_servers WHERE name = ?", [name]).first<{ id: string }>();
-  return !!clash && clash.id !== exceptId;
-}
-
-// mcp_create 的仓库版：公开字段先过同一套校验（名称格式、端点 URL、标签
-// 上限、分组等），再写仓库；D1 的 mcp_servers 不再写入，密钥字段一律不落仓库。
-async function repoMcpCreate(
-  env: Env,
-  id: unknown,
-  record: Record<string, unknown>,
-  actor: string,
-): Promise<Response> {
-  const parsed = readRepoMcpInput(record, null);
-  if (!parsed.ok) return toolResult(id, parsed.error, true);
-  const input = parsed.input;
-  if (!(await repoMcpGroupExists(env, input.group_id))) return toolResult(id, "分组不存在", true);
-  if (await repoMcpNameTaken(env, input.name, null)) return toolResult(id, "名称已存在", true);
-  const row = repoMcpRow({
-    id: "mcp_" + crypto.randomUUID().replace(/-/g, ""),
-    name: input.name,
-    title: input.title,
-    description: input.description,
-    endpoint_url: input.endpoint_url,
-    transport: input.transport,
-    auth_type: input.auth_type,
-    tags: input.tags,
-    category: input.category,
-    group_id: input.group_id,
-    summary: input.summary,
-  });
-  try {
-    await repoWrite(env, "mcp", row, actor);
-  } catch (error: any) {
-    throw repoWriteError(error);
-  }
-  const label = input.title || input.name;
-  await logOp(env.DB, {
-    actor,
-    module: "MCP",
-    action: "添加",
-    targetId: String(row.id),
-    targetName: label,
-    text: `添加了 MCP「${label}」`,
-  });
-  // 响应形状与 D1 路径同构：公开字段 + 运行态默认值。仓库模式不探活，
-  // ttl_seconds 也不在仓库格式里，按 D1 默认 86400 返回。
-  return toolResult(id, { server: repoMcpPublic({ ...mcpRowFromRepo(row), ttl_seconds: input.ttl_seconds }) });
-}
-
-// mcp_update / mcp_delete 的仓库版。写仓库只写公开字段；密钥字段（启动配置、
-// 配置模板）仍留在 D1 原路径，仓库这边不接收。
-async function repoMcpWrite(
-  env: Env,
-  id: unknown,
-  name: string,
-  args: Record<string, unknown>,
-  serverId: string,
-  serverName: string,
-  repoRows: any[],
-  actor: string,
-): Promise<Response> {
-  const found = repoMcpLocate(repoRows.map(mcpRowFromRepo), serverId, serverName);
-  if (!found) return toolResult(id, "未找到条目", true);
-  if (name === "mcp_delete") {
-    try {
-      await repoDelete(env, "mcp", found.id, actor);
-    } catch (error: any) {
-      throw repoWriteError(error);
-    }
-    const label = found.title || found.name;
-    await logOp(env.DB, {
-      actor,
-      module: "MCP",
-      action: "删除",
-      targetId: found.id,
-      targetName: label,
-      text: `删除了 MCP「${label}」`,
-    });
-    return toolResult(id, { server: repoMcpPublic(found), deleted: true });
-  }
-  // 启动配置 / 配置模板属于密钥载体，仓库不接收：请求里给出就明确报错，
-  // 而不是静默丢掉（密钥字段仍只由 D1 原路径维护）。
-  for (const key of ["launch_config_json", "config_json"]) {
-    const value = args[key];
-    if (typeof value === "string" && value.trim()) return toolResult(id, MCP_REPO_SECRET_NOTE, true);
-  }
-  const secret = await getServer(env.DB, found.id);
-  const current = mergeRepoMcp(found, secret);
-  const { server_id: _omitId, ...rest } = args;
-  const patch: Record<string, unknown> = { ...rest };
-  // 只用 name 定位时 name 是定位键而非新名（改名走 server_id + 新 name）。
-  if (!serverId) delete patch.name;
-  const has = (key: string) => Object.prototype.hasOwnProperty.call(patch, key);
-  const merged: Record<string, unknown> = {
-    name: has("name") ? patch.name : current.name,
-    title: has("title") ? patch.title : current.title,
-    description: has("description") ? patch.description : current.description,
-    endpoint_url: has("endpoint_url") ? patch.endpoint_url : current.endpoint_url,
-    transport: has("transport") ? patch.transport : current.transport,
-    launch_config_json: current.launch_config_json,
-    auth_type: has("auth_type") ? patch.auth_type : current.auth_type,
-    config_json: current.config_json,
-    tags: has("tags")
-      ? patch.tags
-      : parseStoredTags(current.tags_json)
-          .filter((tag) => tag.source === "human")
-          .map((tag) => tag.text),
-    category: has("category") ? patch.category : current.category,
-    group_id: has("group_id") ? patch.group_id : current.group_id,
-    summary: has("summary") ? patch.summary : current.summary_source === "human" ? (current.summary ?? "") : "",
-    status: has("status") ? patch.status : current.status,
-    ttl_seconds: has("ttl_seconds") ? patch.ttl_seconds : asServerNumber(current.ttl_seconds) ?? 86400,
-  };
-  const parsed = readRepoMcpInput(merged, current);
-  if (!parsed.ok) return toolResult(id, parsed.error, true);
-  const input = parsed.input;
-  if (!(await repoMcpGroupExists(env, input.group_id))) return toolResult(id, "分组不存在", true);
-  if (await repoMcpNameTaken(env, input.name, found.id)) return toolResult(id, "名称已存在", true);
-  const row = repoMcpRow({
-    id: found.id,
-    name: input.name,
-    title: input.title,
-    description: input.description,
-    endpoint_url: input.endpoint_url,
-    transport: input.transport,
-    auth_type: input.auth_type,
-    tags: input.tags,
-    category: input.category,
-    group_id: input.group_id,
-    summary: input.summary,
-  });
-  try {
-    await repoWrite(env, "mcp", row, actor);
-  } catch (error: any) {
-    throw repoWriteError(error);
-  }
-  const label = input.title || input.name;
-  await logOp(env.DB, {
-    actor,
-    module: "MCP",
-    action: "修改",
-    targetId: found.id,
-    targetName: label,
-    text: `修改了 MCP「${label}」`,
-  });
-  return toolResult(id, { server: repoMcpPublic(mergeRepoMcp(mcpRowFromRepo(row), secret)) });
 }
 
 async function callSoulTool(

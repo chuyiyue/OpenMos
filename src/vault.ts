@@ -84,7 +84,7 @@ export function reqText(body: Record<string, unknown>, key: string, max: number,
 
 // ---- secret sealing -------------------------------------------------------
 
-// JS callers (totp-http, vault-totp) check the key state before sealing or
+// JS callers check the key state before sealing or
 // opening; the value of VAULT_KEY decides whether a save/reveal is possible.
 export async function sealSecret(env: Env, plaintext: string): Promise<string> {
   const key = vaultKey(env);
@@ -95,8 +95,8 @@ export async function sealSecret(env: Env, plaintext: string): Promise<string> {
   return sealed;
 }
 
-// Exported so vault-totp.ts (codes, reveal, import) opens secrets through the
-// exact same envelope and error language as entries/gateways.
+// Exported so other modules open secrets through the exact same envelope and
+// error language as entries/gateways.
 export async function openSecret(env: Env, stored: string): Promise<string> {
   if (!stored) return "";
   const key = vaultKey(env);
@@ -107,25 +107,7 @@ export async function openSecret(env: Env, stored: string): Promise<string> {
   return plain;
 }
 
-// ---- groups (one pool shared by entries, gateways and TOTP entries) --------
-
-// TOTP rows live in the table added by migration 0033. Counting them here
-// keeps the group page honest without making the whole list fail on a database
-// where that migration has not been applied yet (local dev, older deploy):
-// the count just stays at what entries+gateways report.
-async function totpGroupCounts(db: D1Database): Promise<Map<string, number>> {
-  try {
-    const rows = rowsOf(
-      await prepare(
-        db,
-        "SELECT group_id, COUNT(*) AS total FROM vault_totp WHERE group_id IS NOT NULL GROUP BY group_id",
-      ).all<{ group_id: string; total: number }>(),
-    );
-    return new Map(rows.map((row) => [row.group_id, Number(row.total) || 0]));
-  } catch {
-    return new Map();
-  }
-}
+// ---- groups (one pool shared by entries and gateways) -------------------
 
 export function groupPublic(row: VaultGroupRow): Record<string, unknown> {
   return {
@@ -138,7 +120,7 @@ export function groupPublic(row: VaultGroupRow): Record<string, unknown> {
 }
 
 export async function getGroup(db: D1Database, id: string): Promise<VaultGroupRow | null> {
-  const row = await prepare(
+  return prepare(
     db,
     "SELECT id, name, created_at, sort_order, " +
       "(SELECT COUNT(*) FROM vault_entries WHERE group_id = vault_groups.id) + " +
@@ -146,12 +128,10 @@ export async function getGroup(db: D1Database, id: string): Promise<VaultGroupRo
       "FROM vault_groups WHERE id = ?",
     [id],
   ).first<VaultGroupRow>();
-  if (row) row.member_count = Number(row.member_count || 0) + ((await totpGroupCounts(db)).get(row.id) ?? 0);
-  return row;
 }
 
 export async function listGroups(db: D1Database): Promise<VaultGroupRow[]> {
-  const rows = rowsOf(
+  return rowsOf(
     await prepare(
       db,
       "SELECT id, name, created_at, sort_order, " +
@@ -160,9 +140,6 @@ export async function listGroups(db: D1Database): Promise<VaultGroupRow[]> {
         "FROM vault_groups ORDER BY sort_order ASC, created_at ASC, id ASC",
     ).all<VaultGroupRow>(),
   );
-  const totpCounts = await totpGroupCounts(db);
-  for (const row of rows) row.member_count = Number(row.member_count || 0) + (totpCounts.get(row.id) ?? 0);
-  return rows;
 }
 
 export async function createGroup(db: D1Database, body: Record<string, unknown>, now: number): Promise<VaultGroupRow> {
@@ -211,13 +188,6 @@ export async function deleteGroup(db: D1Database, id: string): Promise<VaultGrou
   if (!row) throw new VaultError("分组不存在", 404);
   await prepare(db, "UPDATE vault_entries SET group_id = NULL WHERE group_id = ?", [id]).run();
   await prepare(db, "UPDATE gateways SET group_id = NULL WHERE group_id = ?", [id]).run();
-  // Same delete semantics as entries/gateways: TOTP rows fall back to
-  // ungrouped, they are never deleted along with the group.
-  try {
-    await prepare(db, "UPDATE vault_totp SET group_id = NULL WHERE group_id = ?", [id]).run();
-  } catch {
-    // Migration 0033 not applied yet: nothing to ungroup.
-  }
   await prepare(db, "DELETE FROM vault_groups WHERE id = ?", [id]).run();
   return row;
 }
@@ -436,7 +406,6 @@ export interface RevealActor {
 const REVEAL_LABELS = {
   entry: "查看条目密码",
   gateway: "查看网关密钥",
-  totp: "查看验证码密钥",
 } as const;
 
 function revealLogText(kind: keyof typeof REVEAL_LABELS, name: string, agent: string | null): string {
@@ -453,7 +422,7 @@ export async function revealSecret(
 ): Promise<{ kind: string; id: string; name: string; value: string }> {
   const kind = body["kind"];
   const id = body["id"];
-  if (kind !== "entry" && kind !== "gateway" && kind !== "totp") throw new VaultError("类型不正确");
+  if (kind !== "entry" && kind !== "gateway") throw new VaultError("类型不正确");
   if (typeof id !== "string" || !id) throw new VaultError("缺少 id");
   let name = "";
   let stored = "";
@@ -467,18 +436,6 @@ export async function revealSecret(
     if (!row) throw new VaultError("网关不存在", 404);
     name = row.name;
     stored = row.key_enc;
-  } else if (kind === "totp") {
-    // The vault TOTP secret leaves as the canonical base32 string it was
-    // saved in. Name mirrors the panel label (issuer, plus account if set).
-    const row = await prepare(db, "SELECT id, issuer, account, secret_enc FROM vault_totp WHERE id = ?", [id]).first<{
-      id: string;
-      issuer: string;
-      account: string;
-      secret_enc: string;
-    }>();
-    if (!row) throw new VaultError("验证码条目不存在", 404);
-    name = row.account ? `${row.issuer}（${row.account}）` : row.issuer;
-    stored = row.secret_enc;
   }
   // Audit before plaintext is produced. A failed insert fails the reveal,
   // so the secret never leaves this function without a vault_access_log row.

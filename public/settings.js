@@ -1470,7 +1470,7 @@
     installed_unselected: ["warn", "待选择仓库"], ready: ["ok", "已就绪"],
     shared_readonly: ["warn", "共享只读"], public_blocked: ["danger", "仓库已公开"], error: ["danger", "异常"],
   };
-  var REPO_DOMAINS = [["skill", "Skill"], ["mcp", "MCP 端点"], ["soul", "Soul"], ["memory", "记忆"]];
+  var REPO_DOMAINS = [["skill", "Skill"], ["soul", "Soul"], ["memory", "记忆"]]; // MCP 只存 D1，不进仓库
   function repoReady() { return state.repoStatus && state.repoStatus.status === "ready"; }
   function repoErrorText(result, fallback) {
     var code = result && result.data && result.data.code;
@@ -1549,7 +1549,7 @@
     render();
   }
   function normalizeCutover(value) {
-    var aliases = { skills: "skill", mcp_servers: "mcp", mcp_endpoints: "mcp", souls: "soul", memories: "memory" };
+    var aliases = { skills: "skill", souls: "soul", memories: "memory" };
     var out = {};
     if (Array.isArray(value)) value.forEach(function (key) { out[aliases[key] || key] = true; });
     else if (value && typeof value === "object") Object.keys(value).forEach(function (key) { if (value[key]) out[aliases[key] || key] = true; });

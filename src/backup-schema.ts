@@ -58,7 +58,6 @@ export const BACKUP_BOARDS = [
   board("machine_keepalive", "保活设置", "machine_keepalive", "machines/keepalive", "machine_id", "machine_id mode timezone windows_json updated_at", "last_checked_at last_result"),
   board("vault_entries", "保险库条目", "vault_entries", "vault/entries", "id", "id name url username password_enc note group_id created_at updated_at"),
   board("vault_gateways", "保险库网关", "gateways", "vault/gateways", "id", "id name kind account base_url key_enc status group_id created_at updated_at"),
-  board("vault_totp", "验证码", "vault_totp", "vault/totp", "id", "id issuer account secret_enc algorithm digits period icon note group_id ai_read created_at updated_at"),
   board("backup_targets", "备份目标", "backup_targets", "settings/backup-targets", "id", "id enabled owner repo branch path_prefix token_enc base_url username password_enc remote_dir created_at updated_at", "last_test_at last_test_ok last_test_detail last_error"),
   board("agent_avatars", "Agent 头像", "agent_avatars", "agents/avatars", "agent_id", "agent_id content_type data updated_at"),
   board("cloudmail_grants", "云邮箱授权", "cloudmail_grants", "cloudmail/grants", "connection_id agent_id operation", "connection_id agent_id operation"),
@@ -113,7 +112,6 @@ export function backupColumn(board: BackupBoard, column: string): string {
 
 export function boardStateColumns(board: BackupBoard): string[] {
   if (board.key === "agents") return [...board.columns, "token_hash"];
-  if (board.key === "vault_totp") return [...board.columns, "secret_hash"];
   if (board.key === "cloudmail_connections") return [...board.columns, "edit_token", "version"];
   if (board.key === "repo_storage_config") return [...board.columns, "cutover_domains_json"];
   return board.columns;

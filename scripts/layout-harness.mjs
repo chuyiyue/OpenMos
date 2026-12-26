@@ -732,20 +732,6 @@ const SEED = {
       { label: "deepseek-v4-flash", tokens: 90000000, cost: 12.8 },
     ] } },
   }),
-  "/api/vault/totp": () => ({
-    ok: true,
-    entries: Array.from({ length: 9 }, (_, i) => ({
-      id: "totp_" + i,
-      issuer: ["GitHub", "Cloudflare", LONG_NOSPACE, "阿里云", "AWS", "Notion", "Stripe", "自建 Gitea", "Vercel"][i],
-      account: ["chuyiyue", LONG_EMAIL, "ops", "root", "backup", "notion-owner", "finance", "admin", "royechuyi"][i],
-      period: 30,
-      digits: 6,
-      algorithm: "SHA1",
-      tags: i % 3 === 0 ? ["工作", "重要"] : [],
-    })),
-    codes: {},
-  }),
-  "/api/vault/totp/codes": () => ({ ok: true, codes: [] }),
   "/api/vault/auth/entries": () => ({
     ok: true,
     sources: [{ sourceId: "src_1", name: "auth.oonn.me", type: "kv", mode: "mirror" }],

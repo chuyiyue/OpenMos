@@ -11,11 +11,11 @@
 // 覆盖：
 //   - cutover 关：面板列表/详情仍走 D1，仓库分支不生效
 //   - memory：列表读序与过滤、搜索口径、详情 404、新建/编辑/删除走 repoWrite
-//   - memory：ingest / tag-untagged / tags/merge / 提案批准 明确报错而不是假成功
-//   - soul：列表、详情、保存（正文变化 +1、改名不动版本）走仓库；版本写操作报错
-//   - mcp：集合/详情读仓库、公开字段装配、快照类写操作报错
-//   - skill：集合与编辑走仓库
-//   - overview：计数与 mcp 按 status 分组在 cutover 开时数仓库行
+//   - memory：ingest / tag-untagged / tags/merge / 提案批准 双存下走 D1 并同步仓库，不报错
+//   - soul：列表、详情、保存（正文变化 +1、改名不动版本）双写；版本操作走 D1 历史
+//   - mcp：只存 D1，仓库 mcp/*.json 不再被读
+//   - skill：集合与编辑双写
+//   - overview：记忆/Soul 数仓库行，MCP 数 D1 行
 
 import { createHash, webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -101,6 +101,14 @@ sqlite.exec(readFileSync(new URL("../migrations/0092_repo_storage.sql", import.m
 // 只有主表，向量环境自己补齐）。
 sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_cutover_shadow ON repo_shadow_index(domain, entity_id)");
 // 面板写路径会顺手写操作日志，这里给最小的 oplog 表。
+sqlite.exec(`CREATE TABLE IF NOT EXISTS souls (id TEXT PRIMARY KEY, agent_name TEXT NOT NULL UNIQUE, content TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL DEFAULT 1, ai_status TEXT, ai_summary TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
+sqlite.exec(`CREATE TABLE IF NOT EXISTS soul_versions (id TEXT PRIMARY KEY, soul_id TEXT NOT NULL, version INTEGER NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'panel', actor TEXT, created_at INTEGER NOT NULL, label TEXT, sort_order INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active', UNIQUE(soul_id, version))`);
+sqlite.exec(`CREATE TABLE IF NOT EXISTS skills (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'enabled', version TEXT NOT NULL DEFAULT '', used_by TEXT NOT NULL DEFAULT '', group_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
+sqlite.exec(`CREATE TABLE IF NOT EXISTS soul_audit (id TEXT PRIMARY KEY, soul_id TEXT, agent_name TEXT, actor TEXT NOT NULL, action TEXT NOT NULL, version INTEGER, created_at INTEGER NOT NULL)`);
+sqlite.exec(`CREATE TABLE IF NOT EXISTS soul_sections (id TEXT PRIMARY KEY, soul_id TEXT, title TEXT, content TEXT, sort_order INTEGER, created_at INTEGER, updated_at INTEGER)`);
+sqlite.exec(`CREATE TABLE IF NOT EXISTS soul_section_drafts (id TEXT PRIMARY KEY, soul_id TEXT, version INTEGER, title TEXT, content TEXT, sort_order INTEGER, created_at INTEGER, updated_at INTEGER)`);
+sqlite.exec(`CREATE TABLE IF NOT EXISTS memory_audit (id TEXT PRIMARY KEY, memory_id TEXT, actor TEXT NOT NULL, action TEXT NOT NULL, diff_json TEXT, created_at INTEGER NOT NULL)`);
+sqlite.exec(`CREATE TABLE IF NOT EXISTS memory_proposals (id TEXT PRIMARY KEY, type TEXT NOT NULL, payload_json TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, decided_at INTEGER, decided_by TEXT)`);
 sqlite.exec(`CREATE TABLE IF NOT EXISTS oplog (
   id TEXT PRIMARY KEY, actor TEXT, module TEXT, action TEXT, target_id TEXT,
   target_name TEXT, text TEXT, created_at INTEGER
@@ -320,7 +328,7 @@ const NOW = 1_700_000_000_000;
 // ---------------------------------------------------------------------------
 // 切读打开：memory
 
-await configure(["memory", "soul", "skill", "mcp"]);
+await configure(["memory", "soul", "skill"]);
 seed("memory", { id: "mem_a", title: "较早", scope: "全局", source: "panel", tags_json: '["工作"]', version: 2, created_at: NOW, updated_at: NOW - 1000, invalidated: 0, content: "alpha 正文" });
 seed("memory", { id: "mem_b", title: "较新", scope: "项目", source: "panel", tags_json: '["生活"]', version: 1, created_at: NOW, updated_at: NOW, invalidated: 0, content: "beta 正文" });
 seed("memory", { id: "mem_gone", title: "已失效", scope: "全局", source: "panel", tags_json: "[]", version: 3, created_at: NOW, updated_at: NOW + 5000, invalidated: 1, content: "不该出现" });
@@ -330,7 +338,7 @@ seed("memory", { id: "mem_gone", title: "已失效", scope: "全局", source: "p
   const body = await res.json();
   // mem_repo 是切读关闭那一节种进仓库的（切读关时面板读 D1，它读不到），现在
   // 切到仓库自然出现；mem_gone 的 invalidated=1 不该出现。
-  expect("cutover 开：列表读仓库、按 updated_at 降序、跳过失效行", body.memories.map((row) => row.id), ["mem_b", "mem_repo", "mem_a"]);
+  expect("双存开：列表合并仓库与 D1、按 updated_at 降序、跳过失效行", body.memories.map((row) => row.id), ["mem_b", "mem_d1", "mem_repo", "mem_a"]);
   expect("cutover 开：响应形状与 D1 同构（缺列补默认值）", Object.keys(body.memories[0]).sort(), [
     "access_count", "agent_name", "ai_pending_at", "ai_state", "ai_summary", "content", "created_at", "expired",
     "expires_at", "group_id", "id", "invalidated", "kind", "last_accessed_at", "pinned", "pinned_at", "scope",
@@ -357,7 +365,7 @@ seed("memory", { id: "mem_gone", title: "已失效", scope: "全局", source: "p
   const created = await handleMemoryRequest(post("/api/memory", { title: "新条目", scope: "全局", content: "正文", tags: ["新"] }), env, waitCtx, "/api/memory");
   const body = await created.json();
   expect("cutover 开：新建写入仓库", [created.status, body.ok, body.memory.title, body.memory.version], [201, true, "新条目", 1]);
-  expect("cutover 开：新建后 D1 旧表没有被写回", sqlite.prepare("SELECT COUNT(*) AS n FROM memories").get().n, 1);
+  expect("双存开：新建同步镜像到 D1", sqlite.prepare("SELECT COUNT(*) AS n FROM memories WHERE id=?").get(body.memory.id).n, 1);
 
   // 写之后的读：假仓库每次提交都是新快照，repo-storage 的列表会按 commit 缓存
   // 解码结果，所以这里先断言「文件真的落进了新快照」，再断言响应形状。
@@ -379,16 +387,17 @@ seed("memory", { id: "mem_gone", title: "已失效", scope: "全局", source: "p
 {
   const ingest = await handleMemoryRequest(post("/api/memory/ingest", { text: "一段要入库的内容" }), env, waitCtx, "/api/memory/ingest");
   const body = await ingest.json();
-  expect("cutover 开：ingest 明确报不支持，不静默成功", [ingest.status, body.ok, body.code], [409, false, "repository_mode_unsupported"]);
+  expect("双存开：ingest 走 D1 成功并同步仓库", [ingest.status, body.ok], [201, true]);
 
   const untagged = await handleMemoryRequest(post("/api/memory/tag-untagged", {}), env, waitCtx, "/api/memory/tag-untagged");
-  expect("cutover 开：批量补标签明确报不支持", [(await untagged.json()).code, untagged.status], ["repository_mode_unsupported", 409]);
+  expect("双存开：批量补标签不报仓库模式不支持", [(await untagged.json()).code ?? null, untagged.status], [null, 200]);
 
   const merge = await handleMemoryRequest(post("/api/memory/tags/merge", {}), env, waitCtx, "/api/memory/tags/merge");
-  expect("cutover 开：批量合并标签明确报不支持", [(await merge.json()).code, merge.status], ["repository_mode_unsupported", 409]);
+  expect("双存开：批量合并标签不报仓库模式不支持（AI 不可用是业务错误）", [(await merge.json()).code ?? null, merge.status !== 409], [null, true]);
 
   const approve = await handleMemoryRequest(post("/api/memory/proposals/pr_1/approve", {}), env, waitCtx, "/api/memory/proposals/pr_1/approve");
-  expect("cutover 开：提案批准明确报不支持", [(await approve.json()).code, approve.status], ["repository_mode_unsupported", 409]);
+  const approveBody = await approve.json();
+  expect("双存开：提案批准走 D1（不存在是业务错误，不是仓库模式不支持）", approveBody.code ?? null, null);
 }
 
 // ---------------------------------------------------------------------------
@@ -412,46 +421,46 @@ const soulSeed = seed("soul", { id: "soul_1", agent_name: "助手", version: 3, 
   expect("cutover 开：只改名不动版本号", [renamedBody.soul.agent_name, renamedBody.soul.version], ["新助手", 4]);
 
   const versions = await (await handleSoulRequest(request("/api/soul/soul_1/versions"), env, waitCtx, "/api/soul/soul_1/versions")).json();
-  expect("cutover 开：版本列表返回与仓库当前版一致的最小结果", [versions.current_version, versions.versions.map((row) => [row.version, row.status])], [4, [[4, "active"]]]);
+  expect("双存开：版本列表回 D1 镜像历史（含当前版）", [versions.current_version, versions.versions.map((row) => row.version).includes(4)], [4, true]);
 
-  const rollback = await handleSoulRequest(post("/api/soul/soul_1/rollback", { version: 1 }), env, waitCtx, "/api/soul/soul_1/rollback");
-  expect("cutover 开：回滚明确报不支持", [(await rollback.json()).code, rollback.status], ["repository_mode_unsupported", 409]);
+  const rollback = await handleSoulRequest(post("/api/soul/soul_1/rollback", { version: 3 }), env, waitCtx, "/api/soul/soul_1/rollback");
+  const rollbackBody = await rollback.json();
+  expect("双存开：回滚走 D1 版本历史成功", [rollback.status, rollbackBody.ok, rollbackBody.soul?.content], [200, true, "人格正文"]);
 
   const approve = await handleSoulRequest(post("/api/soul/soul_1/versions/5/approve", {}), env, waitCtx, "/api/soul/soul_1/versions/5/approve");
-  expect("cutover 开：批准草稿明确报不支持", [(await approve.json()).code, approve.status], ["repository_mode_unsupported", 409]);
+  expect("双存开：批准不存在的草稿是业务错误，不是仓库模式不支持", (await approve.json()).code ?? null, null);
 
-  expect("cutover 开：Soul 写入落在仓库文件上", (repo.files().get(soulSeed.path) ?? "").includes("新的人格正文"), true);
+  expect("双存开：Soul 回滚后仓库文件同步为回滚正文", (repo.files().get(soulSeed.path) ?? "").includes("人格正文"), true);
 }
 
 // ---------------------------------------------------------------------------
-// 切读打开：mcp
+// MCP 只存 D1：仓库里就算有 mcp/*.json 也不读，面板集合/详情/编辑全走 D1。
 
-seed("mcp", {
-  id: "mcp_one",
-  name: "one",
-  title: "第一个",
-  description: "说明",
-  endpoint_url: "https://mcp.example.com/sse",
-  transport: "sse",
-  tags_json: JSON.stringify([{ text: "工具", source: "human" }]),
-  category: "效率",
-  summary: "一句话",
-  group_id: null,
-  auth_type: "bearer",
-});
+sqlite.exec(`CREATE TABLE IF NOT EXISTS mcp_servers (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, title TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '', endpoint_url TEXT NOT NULL DEFAULT '',
+  transport TEXT NOT NULL DEFAULT 'http', launch_config_json TEXT,
+  auth_type TEXT NOT NULL DEFAULT 'none', config_json TEXT,
+  tags_json TEXT NOT NULL DEFAULT '[]', category TEXT NOT NULL DEFAULT '',
+  summary TEXT, summary_source TEXT, status TEXT NOT NULL DEFAULT 'active',
+  version INTEGER NOT NULL DEFAULT 1, ttl_seconds INTEGER NOT NULL DEFAULT 86400,
+  snapshot_json TEXT, snapshot_at INTEGER, snapshot_status TEXT NOT NULL DEFAULT 'none',
+  snapshot_error TEXT, content_hash TEXT NOT NULL DEFAULT '',
+  ai_status TEXT NOT NULL DEFAULT 'pending', embedding TEXT,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, group_id TEXT
+)`);
+sqlite.prepare(
+  "INSERT INTO mcp_servers(id,name,title,description,endpoint_url,transport,auth_type,tags_json,category,summary,created_at,updated_at) VALUES('mcp_one','one','第一个','说明','https://mcp.example.com/sse','sse','bearer',?,'效率','一句话',?,?)",
+).run(JSON.stringify([{ text: "工具", source: "human" }]), NOW, NOW);
+// 仓库里放一份同 id 的旧文件：面板绝不能读它。
+repo.seed({ "mcp/mcp_one.json": JSON.stringify({ id: "mcp_one", name: "one", title: "仓库旧标题", endpoint_url: "https://old.example.com" }) });
 
 {
   const list = await (await handleRegistryRequest(request("/api/mcp-servers"), env, waitCtx, "/api/mcp-servers")).json();
-  expect("cutover 开：MCP 集合读仓库", list.servers.map((row) => row.id), ["mcp_one"]);
-  expect("cutover 开：MCP 公开形状（标签、版本、快照缺省）", [
-    list.servers[0].tags,
-    list.servers[0].version,
-    list.servers[0].snapshot,
-    list.servers[0].snapshot_status,
-  ], [[{ text: "工具", source: "human" }], 1, null, "none"]);
+  expect("MCP 只存 D1：集合读 D1 不读仓库文件", list.servers.map((row) => [row.id, row.title]), [["mcp_one", "第一个"]]);
 
   const detail = await (await handleRegistryRequest(request("/api/mcp-servers/mcp_one"), env, waitCtx, "/api/mcp-servers/mcp_one")).json();
-  expect("cutover 开：MCP 详情读仓库", [detail.server.title, detail.server.config_json], ["第一个", null]);
+  expect("MCP 只存 D1：详情读 D1", [detail.server.title, detail.server.config_json], ["第一个", null]);
 
   const updated = await handleRegistryRequest(
     put("/api/mcp-servers/mcp_one", {
@@ -469,15 +478,11 @@ seed("mcp", {
     "/api/mcp-servers/mcp_one",
   );
   const updatedBody = await updated.json();
-  // 仓库文件按契约只存公开字段，没有 version 列：版本恒为 1，不假装 +1。
-  expect("cutover 开：MCP 编辑写仓库、标题落盘、版本不假装 +1", [updatedBody.ok, updatedBody.server.title, updatedBody.server.version], [true, "改过的标题", 1]);
-  expect("cutover 开：MCP 标题写进仓库文件", (repo.files().get("mcp/mcp_one.json") ?? "").includes("改过的标题"), true);
+  expect("MCP 只存 D1：编辑落 D1", [updatedBody.ok, updatedBody.server.title], [true, "改过的标题"]);
+  expect("MCP 只存 D1：仓库文件不被改写", (repo.files().get("mcp/mcp_one.json") ?? "").includes("仓库旧标题"), true);
 
   const snapshot = await handleRegistryRequest(put("/api/mcp-servers/mcp_one", { snapshot_json: '{"tools":[]}' }), env, waitCtx, "/api/mcp-servers/mcp_one");
-  expect("cutover 开：手动快照明确报不支持", [(await snapshot.json()).code, snapshot.status], ["repository_mode_unsupported", 409]);
-
-  const refresh = await handleRegistryRequest(post("/api/mcp-servers/mcp_one/refresh-snapshot", {}), env, waitCtx, "/api/mcp-servers/mcp_one/refresh-snapshot");
-  expect("cutover 开：探活刷新明确报不支持", [(await refresh.json()).code, refresh.status], ["repository_mode_unsupported", 409]);
+  expect("MCP 只存 D1：手动快照不再报仓库模式不支持", (await snapshot.json()).code ?? null, null);
 }
 
 // ---------------------------------------------------------------------------
@@ -496,34 +501,20 @@ const skillSeed = seed("skill", { id: "skill_1", name: "写作", description: "�
 }
 
 // ---------------------------------------------------------------------------
-// 切读打开：overview 计数
+// 双存打开：overview 计数
 
 {
-  seed("mcp", {
-    id: "mcp_two",
-    name: "two",
-    title: "第二个",
-    description: "",
-    endpoint_url: "https://mcp.example.com/http",
-    transport: "http",
-    tags_json: "[]",
-    category: "",
-    summary: null,
-    group_id: null,
-    auth_type: "none",
-  });
   sqlite.exec("CREATE TABLE IF NOT EXISTS machines (id TEXT PRIMARY KEY, kind TEXT, status TEXT)");
   sqlite.exec("CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, name TEXT, status TEXT)");
 
   const overview = await (await handleOverviewRequest(request("/api/overview"), env, waitCtx, "/api/overview")).json();
-  // memory 一节新建了一条又删掉（墓碑不进列表），活记忆是 mem_a、mem_b、mem_repo。
-  expect("cutover 开：overview 记忆数来自仓库", overview.stats.memories, 3);
-  expect("cutover 开：overview Soul 数来自仓库", overview.stats.souls, 1);
-  // 切读开着时 MCP 计数只认仓库行：mcp_two 只种进了 D1，不在仓库里，所以是 1。
-  expect("cutover 开：overview MCP 只数仓库行", [overview.stats.mcp_servers.total, overview.stats.mcp_servers.active], [1, 1]);
+  // 活记忆：mem_a、mem_b、mem_repo、mem_d1 + ingest 新建 1 条（新建又删的那条是墓碑）。
+  expect("双存开：overview 记忆数合并仓库与 D1", overview.stats.memories, 5);
+  expect("双存开：overview Soul 数来自仓库", overview.stats.souls, 1);
+  expect("MCP 只存 D1：overview MCP 数 D1 行", [overview.stats.mcp_servers.total, overview.stats.mcp_servers.active], [1, 1]);
 
   const stats = await buildOverviewStats(db, NOW);
-  expect("buildOverviewStats(db, now) 签名保持：只有 db 时走纯 D1 口径", [stats.memories, stats.souls], [1, 0]);
+  expect("buildOverviewStats(db, now) 签名保持：只有 db 时走纯 D1 口径", [stats.memories, stats.souls], [5, 1]);
 }
 
 console.log(`\ncutover panel vectors: ${checks - failures} passed, ${failures} failed`);

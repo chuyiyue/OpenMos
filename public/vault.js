@@ -404,6 +404,9 @@
   }
 
   function render() {
+    // 离开保险库后条目/分组的异步回调还会回来：不在保险库页时不许把内容
+    // 写进当前页的 #page（会顶掉别的页面），数据留在闭包里，回来再画。
+    if (location.pathname !== "/vault" && location.pathname !== "/vault/totp") return;
     var entriesBody = entriesGroupedBody();
     var vaultHtml =
       "<div class=\"stack\">" +
@@ -420,11 +423,12 @@
       '">验证码</button>' +
       '<a class="page-tab" href="/vault/password-managers">密码管理器</a>' +
       "</div>" +
-      '<div class="page-head-actions">' +
       (activeTab === "vault"
-        ? C.addBar({ addLabel: "添加条目", addAction: "add-secret", groupAction: "add-vgroup" })
-        : '<a class="button secondary" href="/settings/system/sources#auth">数据源</a>') +
-      "</div></div>";
+        ? '<div class="page-head-actions">' +
+          C.addBar({ addLabel: "添加条目", addAction: "add-secret", groupAction: "add-vgroup" }) +
+          "</div>"
+        : "") +
+      "</div>";
     C.mount(
       C.layout(
         head +
@@ -510,6 +514,31 @@
 
   var page = document.getElementById("page");
   page.addEventListener("click", handleClick);
+
+  // 顶栏切换条由 shell 共用组件把 .page-head 里的 .page-tabs 提升到右上角。
+  // 无刷新导航离开时 shell 把页签送回缓存页，但它的 MutationObserver 会立刻
+  // 再提升回顶栏，随后按「锚点已断开」把页签删掉——缓存页回来时切换条就
+  // 不见了（验证码页最明显，因为回来时还停在验证码页签）。回到本页或同页
+  // 子路径切换（/vault <-> /vault/totp）时按 URL 同步页签并重画，切换条随
+  // page-head 一起重新生成、再由共用组件提升，不自创顶栏结构。
+  window.__openmosVaultSync = function () {
+    if (location.pathname !== "/vault" && location.pathname !== "/vault/totp") return;
+    if (!document.querySelector("[data-panel]")) return;
+    activeTab = location.pathname === "/vault/totp" ? "totp" : "vault";
+    render();
+  };
+  if (!window.__openmosVaultSyncBound) {
+    window.__openmosVaultSyncBound = true;
+    window.addEventListener("popstate", function () {
+      if (window.__openmosVaultSync) window.__openmosVaultSync();
+    });
+    window.addEventListener("openmos:page-show", function (event) {
+      var path = event && event.detail && event.detail.path;
+      if (path === "/vault" || path === "/vault/totp") {
+        if (window.__openmosVaultSync) window.__openmosVaultSync();
+      }
+    });
+  }
 
   function handleClick(event) {
     var target = event.target;
