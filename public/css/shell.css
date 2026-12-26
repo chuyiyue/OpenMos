@@ -189,31 +189,6 @@
 
 .sidebar-empty { margin: 8px; color: var(--text-3); font-size: var(--fs-sm); }
 
-.device-item { position: relative; }
-.device-item .device-unpin {
-  position: absolute;
-  top: 50%;
-  right: 6px;
-  transform: translateY(-50%);
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--sidebar-text-strong);
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-}
-.device-item .device-unpin .icon { width: 14px; height: 14px; }
-.device-item:hover .device-unpin,
-.device-item:focus-within .device-unpin { opacity: 1; pointer-events: auto; }
-.device-item .device-unpin:hover { background: var(--surface-hover); }
-.device-item .device-unpin:disabled { opacity: .5; }
 
 .sidebar-footer {
   display: flex;
@@ -977,9 +952,9 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 :root[data-sidebar="collapsed"] .sidebar-page[data-sidebar-page-panel="agents"] { display: none; }
 :root[data-sidebar="collapsed"] .sidebar-page[data-sidebar-page-panel="overview"] { display: flex; }
 
-/* 大卡片：占满一页 4 格。活跃点阵最近两周 14 行 × 24 列，色阶
-   陶土单色 5 档（空档用边框色），行高随卡片高度自适应，一行/
-   两行小部件两种高度都不溢出、不跳高。卡面无标题，meta 右对齐。 */
+/* 大卡片：占满一页 4 格。近 7 天调用柱状图：标题与总次数在头行，
+   每根柱顶标次数、柱下周几/今日，今日陶土实色、其余陶土浅阶；
+   固定高度内自适应，一行/两行都不溢出、不跳高。 */
 .widget-tile-large {
   grid-column: 1 / -1;
   grid-row: 1 / -1;
@@ -987,115 +962,101 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   gap: 4px;
   padding: 10px 12px 8px;
 }
-.widget-pulse-head {
+.widget-activity { display: flex; flex-direction: column; }
+.widget-activity-head {
   display: flex;
   align-items: baseline;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 8px;
 }
-.widget-pulse { display: flex; flex-direction: column; }
-.widget-pulse-meta {
+.widget-activity-title {
+  color: var(--sidebar-text-strong);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.widget-activity-meta {
   color: var(--text-3);
   font-size: var(--fs-xs);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.widget-pulse-grid {
-  display: grid;
-  grid-template-columns: repeat(24, 1fr);
-  grid-template-rows: repeat(14, minmax(0, 1fr));
-  align-items: center;
-  gap: 1px 3px;
+.widget-activity-chart {
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+  gap: 6px;
   flex: 1 1 auto;
   min-height: 0;
 }
-.widget-pulse-day {
-  color: var(--text-3);
-  font-size: 10px;
-  line-height: 1;
-  text-align: center;
-}
-.widget-pulse-dot {
-  width: min(6px, 100%);
-  height: min(6px, 100%);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--border);
-  justify-self: center;
-}
-.widget-pulse-dot[data-level="1"] { background: color-mix(in srgb, var(--accent) 32%, var(--surface)); }
-.widget-pulse-dot[data-level="2"] { background: color-mix(in srgb, var(--accent) 55%, var(--surface)); }
-.widget-pulse-dot[data-level="3"] { background: color-mix(in srgb, var(--accent) 78%, var(--surface)); }
-.widget-pulse-dot[data-level="4"] { background: var(--accent); }
-.widget-pulse-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--text-3);
-  font-size: 10px;
-  line-height: 1;
-}
-.widget-pulse-axis {
-  display: flex;
-  justify-content: space-between;
-  flex: 1 1 auto;
-  font-variant-numeric: tabular-nums;
-}
-.widget-pulse-legend {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: none;
-}
-.widget-pulse-legend .widget-pulse-dot { width: 5px; height: 5px; }
-
-/* Agents 页：固定管理入口靠右，名单只放手动固定的 Agent */
-.sidebar-pin-row {
-  display: flex;
-  justify-content: flex-end;
-  padding: 2px 0 6px;
-}
-.sidebar-pin-manage {
-  min-height: 28px;
-  padding: 2px 10px;
-  font-size: var(--fs-sm);
-}
-.pin-manager-body { display: grid; gap: 2px; }
-.pin-manager-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 2px;
-  border-bottom: 1px solid var(--border);
-}
-.pin-manager-row:last-child { border-bottom: 0; }
-.pin-manager-name {
-  flex: 1 1 auto;
+.widget-activity-col {
+  flex: 1 1 0;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.widget-activity-value {
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.widget-activity-col.is-today .widget-activity-value {
+  color: var(--sidebar-text-strong);
   font-weight: 600;
 }
-.pin-manager-state {
-  flex: none;
+.widget-activity-barwrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 22px;
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--border-strong);
+}
+.widget-activity-bar {
+  display: block;
+  width: 100%;
+  min-height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--accent) 48%, var(--surface));
+}
+.widget-activity-col.is-today .widget-activity-bar { background: var(--accent); }
+.widget-activity-day {
   color: var(--text-3);
-  font-size: var(--fs-sm);
+  font-size: 11px;
+  line-height: 1.2;
   white-space: nowrap;
 }
-.pin-toggle { flex: none; min-width: 72px; }
-.pin-toggle.is-pinned {
-  border-color: var(--accent);
-  color: var(--accent-text);
+.widget-activity-col.is-today .widget-activity-day {
+  color: var(--accent-text, var(--accent));
+  font-weight: 600;
 }
+.widget-activity-day .day-short { display: none; }
+
 
 /* 一行模式：区域高度减半，每页 2 格，大卡片占满一行 */
 .sidebar-widgets[data-rows="1"] { height: 69px; }
 .sidebar-widgets[data-rows="1"] .widget-track { height: 55px; }
 .widget-page[data-rows="1"] { grid-template-rows: 1fr; }
 
-.sidebar-widgets[data-rows="1"] .widget-tile-large { padding: 6px 12px; gap: 2px; }
-.sidebar-widgets[data-rows="1"] .widget-pulse-foot { display: none; }
-.sidebar-widgets[data-rows="1"] .widget-pulse-grid { gap: 1px 3px; }
-.sidebar-widgets[data-rows="1"] .widget-pulse-head { display: none; }
-.sidebar-widgets[data-rows="1"] .widget-pulse-dot { width: 3px; height: 3px; }
+.sidebar-widgets[data-rows="1"] .widget-tile-large { padding: 4px 10px; gap: 8px; }
+/* 一行高度放不下头行+柱+标注三层：标题与总次数收成左侧竖排，
+   右侧柱状图保留柱顶次数与周几/今日标注。 */
+.sidebar-widgets[data-rows="1"] .widget-activity { flex-direction: row; align-items: stretch; }
+.sidebar-widgets[data-rows="1"] .widget-activity-head {
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+}
+.sidebar-widgets[data-rows="1"] .widget-activity-chart { gap: 4px; }
+.sidebar-widgets[data-rows="1"] .widget-activity-col { gap: 1px; }
+.sidebar-widgets[data-rows="1"] .widget-activity-value,
+.sidebar-widgets[data-rows="1"] .widget-activity-day { font-size: 10px; line-height: 1.1; }
+.sidebar-widgets[data-rows="1"] .widget-activity-day .day-full { display: none; }
+.sidebar-widgets[data-rows="1"] .widget-activity-day .day-short { display: inline; }
