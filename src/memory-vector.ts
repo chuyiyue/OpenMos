@@ -7,6 +7,7 @@
 // - memory_vectors.vector_json 是本地缓存（余弦相似度去重时免去再调 AI）。
 // - 绑定缺失（本地 dev）或 AI 不可用时，所有函数静默降级为“没有向量”。
 
+import { loadAiConfig } from "./ai-config";
 import { prepare } from "./registry";
 import type { D1Database, Env } from "./env";
 import { rowsOf } from "./util";
@@ -119,6 +120,9 @@ export function parseEmbeddingPayload(output: unknown, expected: number): number
 }
 
 export async function embedTexts(env: Env, texts: string[]): Promise<number[][] | null> {
+  // 嵌入固定 bge-m3（Vectorize 1024 维，换模型存量向量失效），
+  // 不跟聊天来源走；统一配置的总开关关闭时一并停。
+  if (!(await loadAiConfig(env)).enabled) return null;
   if (!env.AI || typeof env.AI.run !== "function" || texts.length === 0) return null;
   try {
     const output = await env.AI.run(VECTOR_MODEL, { text: texts });

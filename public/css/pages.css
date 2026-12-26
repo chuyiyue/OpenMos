@@ -540,7 +540,8 @@ img, svg, video, canvas { max-width: 100%; }
 @media (max-width: 639px) {
   /* Search and actions share the row; actions stay at the top right,
      sized by their labels — never stretched across the row. */
-  .page-head { gap: 8px; margin-bottom: 10px; }
+  .page-head { gap: 8px; margin-bottom: 10px; flex-wrap: nowrap; }
+  .page-head-actions, .page-head .add-bar { flex-wrap: nowrap; flex: none; }
   .page-head-search { flex: 1 1 140px; max-width: none; min-height: 44px; }
   .page-head-actions { margin-left: auto; margin-top: 0; flex-wrap: wrap; justify-content: flex-end; }
   .page-head-actions > button { flex: 0 0 auto; width: fit-content; padding-left: 14px; padding-right: 14px; }
@@ -652,6 +653,7 @@ html[data-settings-panel="sources-panel"] #sources-panel:not([hidden]),
 html[data-settings-panel="storage-panel"] #storage-panel:not([hidden]),
 html[data-settings-panel="backup-panel"] #backup-panel:not([hidden]),
 html[data-settings-panel="notifications-panel"] #notifications-panel:not([hidden]),
+html[data-settings-panel="ai-panel"] #ai-panel:not([hidden]),
 html[data-settings-panel="system-panel"] #system-panel:not([hidden]) { display: grid; }
 /* 静态 aria-selected 写死在管理员账号上，脚本接管前按首帧分区高亮，
    否则系统设置首帧会把隐藏的个人标签当选中态、当前标签不高亮。 */
@@ -665,6 +667,7 @@ html[data-settings-panel="sources-panel"] #settings-tabs .page-tab[data-tab="sou
 html[data-settings-panel="storage-panel"] #settings-tabs .page-tab[data-tab="storage-panel"],
 html[data-settings-panel="backup-panel"] #settings-tabs .page-tab[data-tab="backup-panel"],
 html[data-settings-panel="notifications-panel"] #settings-tabs .page-tab[data-tab="notifications-panel"],
+html[data-settings-panel="ai-panel"] #settings-tabs .page-tab[data-tab="ai-panel"],
 html[data-settings-panel="system-panel"] #settings-tabs .page-tab[data-tab="system-panel"] {
   background: var(--bg); color: var(--text); font-weight: 600; box-shadow: var(--shadow-1);
 }

@@ -6,7 +6,7 @@
 
 import { prepare } from "./registry";
 import type { D1Database, Env, WaitCtx } from "./env";
-import { readChatResponse, resolveAiModel } from "./ai-model";
+import { runChat } from "./ai-config";
 import type { D1Database, Env } from "./env";
 import { markMemoryVectorDirty, rrfFuse, vectorSearchIds } from "./memory-vector";
 import { rowsOf } from "./util";
@@ -1187,19 +1187,20 @@ const SUMMARY_INPUT_MAX = 4000;
 
 async function generateMemorySummary(env: Env, db: D1Database, row: MemoryRow): Promise<void> {
   try {
-    if (!env.AI || typeof env.AI.run !== "function") return;
     const content = row.content.trim();
     if (!content) return;
     const input = ("标题：" + row.title + "\n正文：" + content).slice(0, SUMMARY_INPUT_MAX);
-    const output = await env.AI.run(resolveAiModel(env), {
+    const result = await runChat(env, {
+      purpose: "memory_summary",
       messages: [
         { role: "system", content: "你负责给记忆条目写一句话摘要。只输出摘要本身，不要引号、不要前缀、不要解释。" },
         { role: "user", content: "用一句不超过 60 个汉字的中文概括下面这条记忆的核心内容：\n" + input },
       ],
       temperature: 0,
-      max_tokens: 200,
+      maxTokens: 200,
+      timeoutMs: 45000,
     });
-    const text = readChatResponse(output);
+    const text = result ? result.text : null;
     if (!text) return;
     const summary = text.replace(/\s+/g, " ").trim().slice(0, SUMMARY_MAX_CHARS);
     if (!summary) return;

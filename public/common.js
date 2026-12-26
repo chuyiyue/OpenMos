@@ -2102,7 +2102,7 @@
         anchor: ctrl.confirmSlot,
         title: "轮换令牌",
         text: "确认轮换「" + agent.name + "」的令牌吗？旧令牌会立即失效",
-        confirmLabel: "轮换",
+        confirmLabel: "轮换令牌",
         danger: true,
       }).then(function (yes) {
         if (!yes || busy) return;

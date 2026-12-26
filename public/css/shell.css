@@ -639,11 +639,20 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   .topbar {
     position: static;
     z-index: 20;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    min-height: var(--topbar-height);
+    column-gap: 8px;
+    /* 第一行定高：有无切换条，菜单/标题位置与顶栏高度都不变 */
+    min-height: calc(64px + env(safe-area-inset-top));
     padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
     background: var(--panel-bg);
   }
+  .topbar #menu-toggle { grid-column: 1; }
+  .topbar-title { grid-column: 2; margin-right: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar-tabs { grid-column: 3; justify-self: end; max-width: 58vw; }
+  .topbar-tabs .page-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .topbar-tabs .page-tabs::-webkit-scrollbar { display: none; }
   /* 移动端铺满全屏：不做内嵌边框/边距/圆角（Roye 2026-12-27），
      内嵌四角只保留桌面与平板。 */
   .main > .topbar, .main > .page {
