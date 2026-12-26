@@ -15,17 +15,11 @@ import { opStatement } from "./oplog";
 import { rowsOf } from "./util";
 import { canonicalSecret, secretFingerprint } from "./vault-totp";
 
-export const MAX_BACKUP_BYTES = 8 * 1024 * 1024;
-export const MAX_BACKUP_FILES = 4000;
+import { MAX_BACKUP_BYTES, MAX_BACKUP_FILES, validateBackupPath, storedZipSize } from "./backup-zip";
 const encoder = new TextEncoder();
 
 function invalid(message: string): never {
   throw new BackupError(message, 400);
-}
-
-export function validateBackupPath(path: string): void {
-  if (!/^[A-Za-z0-9_./~+-]{1,512}$/.test(path) ||
-      path.split("/").some((part) => part === "" || part === "." || part === "..")) invalid("备份含不安全的文件路径");
 }
 
 function object(text: string): Record<string, unknown> {
@@ -143,7 +137,7 @@ interface BoardPlan {
 }
 
 interface ColumnInfo { name: string; type: string; notnull: number; dflt_value: string | null }
-type Write = { board: BackupBoard; row: BackupRow };
+type Write = { board: BackupBoard; row: BackupRow; exists: boolean };
 
 function validateRow(board: BackupBoard, row: BackupRow, current: BackupRow | undefined, info: ColumnInfo[]): void {
   for (const column of info) {
@@ -246,7 +240,7 @@ async function prepareRestore(db: D1Database, files: ReadonlyMap<string, string>
       else {
         if (previous) counts.update++;
         else counts.insert++;
-        writes.push({ board, row });
+        writes.push({ board, row, exists: previous !== undefined });
       }
     }
     counts.reasons = [...reasons];
@@ -301,15 +295,20 @@ function stateGuards(db: D1Database, state: BackupState, missing: BackupBoard[])
   return checks;
 }
 
-function upsert(db: D1Database, { board, row }: Write): D1PreparedStatement {
+function upsert(db: D1Database, { board, row, exists }: Write): D1PreparedStatement {
   if (board.key === "cloudmail_connections") row = { ...row, edit_token: crypto.randomUUID() };
   const columns = Object.keys(row);
-  const update = columns.filter((column) => !board.pk.includes(column)).map((column) => `"${column}" = excluded."${column}"`);
-  if (board.key === "cloudmail_connections") update.push("version = cloudmail_connections.version + 1");
-  const parameters = columns.map((column) => board.key === "agent_avatars" && column === "data" ? "unhex(?)" : "?");
+  const parameter = (column: string) => board.key === "agent_avatars" && column === "data" ? "unhex(?)" : "?";
+  if (exists) {
+    const changed = columns.filter((column) => !board.pk.includes(column));
+    const update = changed.map((column) => `"${column}" = ${parameter(column)}`);
+    if (board.key === "cloudmail_connections") update.push("version = version + 1");
+    const where = board.pk.map((column) => `"${column}" = ?`).join(" AND ");
+    return db.prepare(`UPDATE ${board.table} SET ${update.join(", ")} WHERE ${where}`)
+      .bind(...[...changed, ...board.pk].map((column) => row[column]!));
+  }
   return db.prepare(
-    `INSERT INTO ${board.table} (${columns.map((column) => `"${column}"`).join(", ")}) VALUES (${parameters.join(", ")})` +
-    ` ON CONFLICT (${board.pk.join(", ")}) DO ${update.length ? "UPDATE SET " + update.join(", ") : "NOTHING"}`,
+    `INSERT INTO ${board.table} (${columns.map((column) => `"${column}"`).join(", ")}) VALUES (${columns.map(parameter).join(", ")})`,
   ).bind(...columns.map((column) => row[column]!));
 }
 
@@ -317,7 +316,7 @@ async function confirmedRestore(db: D1Database, files: ReadonlyMap<string, strin
   const prepared = await prepareRestore(db, files, env);
   if (code !== prepared.preview.confirmation_code) throw new BackupError("确认码已失效，请重新预览", 409);
   const snapshot = await buildBackupPackage(db, now, prepared.state);
-  if (snapshot.files.length > MAX_BACKUP_FILES || snapshot.source_bytes + 2048 > MAX_BACKUP_BYTES) {
+  if (snapshot.files.length > MAX_BACKUP_FILES || storedZipSize(snapshot.files) > MAX_BACKUP_BYTES) {
     throw new BackupError("恢复前快照超过大小上限", 413);
   }
   return { ...prepared, snapshot };

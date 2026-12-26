@@ -7,6 +7,7 @@
    是系统设置自己的分区。 */
 (function () {
   var C = window.HiveCommon;
+  var restore = { file: null, preview: null, snapshot: false, message: "", error: false, busy: false };
   var state = {
     accountError: "",
     accountPending: true,
@@ -1239,8 +1240,87 @@
         backupStatusBlock() +
         "</div>" +
         backupTargets() +
-        backupAutoPanel()
+        backupAutoPanel() +
+        backupRestorePanel()
     );
+  }
+
+  function backupRestorePanel() {
+    var preview = restore.preview;
+    var entries = preview ? Object.values(preview.plan) : [];
+    var rows = entries.map(function (board) {
+      var summary = "新增 " + board.insert + " · 更新 " + board.update + " · 相同 " + board.unchanged + " · 跳过 " + board.skip;
+      if (board.unreadable) summary += " · 无法解密 " + board.unreadable;
+      if (board.reasons.length) summary += " · " + board.reasons.join("；");
+      return [C.escapeHtml(board.label), C.escapeHtml(summary)];
+    });
+    var busy = restore.busy || state.busy;
+    var actions = '<button type="button" data-action="restore-dry-run"' + (busy || !restore.file ? " disabled" : "") + '>预览恢复</button>';
+    if (preview) {
+      actions += '<button type="button" data-action="restore-snapshot"' + (busy ? " disabled" : "") + '>下载恢复前快照</button>' +
+        '<button type="button" data-action="restore-apply"' + (busy || !restore.snapshot ? " disabled" : "") + '>确认恢复</button>';
+    }
+    return '<section class="stack inline-panel" aria-labelledby="backup-restore-heading">' +
+      '<h3 id="backup-restore-heading">恢复备份' + infoHint("上传 OpenMos 的未压缩 ZIP 备份。恢复按主键合并，库中其他记录会保留。请先保存恢复前快照") + '</h3>' +
+      '<label for="backup-restore-file">选择 ZIP 备份</label><input id="backup-restore-file" type="file" accept=".zip,application/zip"' +
+      (busy ? " disabled" : "") + '>' +
+      (restore.file ? '<p class="subtle">' + C.escapeHtml(restore.file.name) + '</p>' : '') +
+      (rows.length ? C.facts(rows) : preview ? '<p class="subtle">备份中没有可预览的记录</p>' : '') +
+      '<div class="row-actions">' + actions + '</div>' +
+      '<p role="status" class="' + (restore.error ? "callout danger" : "subtle") + '"' +
+      (restore.message ? "" : " hidden") + '>' + C.escapeHtml(restore.message) + '</p></section>';
+  }
+
+  async function runBackupRestore(step) {
+    if (restore.busy || state.busy || !restore.file || (step !== "dry-run" && !restore.preview) ||
+        (step === "apply" && !restore.snapshot)) return;
+    if (step === "dry-run") { restore.preview = null; restore.snapshot = false; }
+    restore.busy = true;
+    restore.error = false;
+    restore.message = step === "apply" ? "正在恢复" : step === "snapshot" ? "正在生成快照" : "正在检查备份";
+    render();
+    var headers = { "content-type": "application/zip" };
+    if (restore.preview) headers["x-backup-confirmation"] = restore.preview.confirmation_code;
+    try {
+      var response = await fetch("/api/backup/restore/" + step, {
+        method: "POST", credentials: "same-origin", headers: headers, body: restore.file
+      });
+      if (response.ok && step === "snapshot") {
+        var link = document.createElement("a");
+        var url = URL.createObjectURL(await response.blob());
+        link.href = url;
+        link.download = "openmos-before-restore.zip";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+        restore.snapshot = true;
+        restore.message = "已开始下载快照，保存后可确认恢复";
+      } else {
+        var data = await response.json();
+        if (loggedOut({ status: response.status, data: data })) return;
+        if (!response.ok || !data.ok) {
+          if (response.status === 409) { restore.preview = null; restore.snapshot = false; }
+          throw new Error(C.explain(data.error, "操作失败，请重试"));
+        }
+        if (step === "dry-run") {
+          restore.preview = data.preview;
+          restore.message = "预览完成";
+        } else {
+          restore.preview = null;
+          restore.snapshot = false;
+          restore.file = null;
+          restore.message = "恢复完成，共写入 " + data.result.changed + " 条记录";
+          refreshBackup().catch(function () {});
+        }
+      }
+    } catch (error) {
+      restore.error = true;
+      restore.message = error.message === "Failed to fetch" ? "网络异常，请重试" : error.message;
+    } finally {
+      restore.busy = false;
+      render();
+    }
   }
 
   // 仓库存储是记忆/Soul/Skill/MCP 端点的在线存储，面板直接读写仓库；
@@ -2222,6 +2302,15 @@
     page.addEventListener("submit", onSubmit);
     page.addEventListener("change", onAvatarFileChange);
     page.addEventListener("change", function (event) {
+      if (event.target.id !== "backup-restore-file") return;
+      restore.file = event.target.files[0] || null;
+      restore.preview = null;
+      restore.snapshot = false;
+      restore.message = "";
+      restore.error = false;
+      render();
+    });
+    page.addEventListener("change", function (event) {
       var taskSelect = event.target.closest ? event.target.closest("[data-cron-task]") : null;
       if (taskSelect) {
         state.cronTaskHours[taskSelect.getAttribute("data-cron-task")] = Number(taskSelect.value);
@@ -2418,6 +2507,9 @@
     else if (action === "toggle-backup-auto") toggleBackupAuto();
     else if (action === "set-backup-target") setBackupTarget(control);
     else if (action === "set-backup-tab") setBackupTab(control);
+    else if (action === "restore-dry-run") runBackupRestore("dry-run");
+    else if (action === "restore-snapshot") runBackupRestore("snapshot");
+    else if (action === "restore-apply") runBackupRestore("apply");
     else if (action === "backup-test") testBackupTarget(control.getAttribute("data-target") || "");
     else if (action === "backup-save") saveBackupTarget(control.getAttribute("data-target") || "");
     else if (action === "backup-run") runBackupNow(control.getAttribute("data-target") || "");
