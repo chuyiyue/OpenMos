@@ -614,10 +614,51 @@
       });
     }
     if (backdrop) backdrop.addEventListener("click", closeSidebar);
+    // 抽屉打开时主面板右移内嵌浮在侧栏上，点面板任意处关闭（菜单键
+    // 除外，它自己的开关逻辑处理）；捕获阶段拦截，避免误触面板内容。
+    var main = document.querySelector(".main");
+    if (main) {
+      main.addEventListener("click", function (event) {
+        if (!document.body.classList.contains("nav-open")) return;
+        if (event.target.closest && event.target.closest("#menu-toggle")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closeSidebar();
+      }, true);
+    }
     if (window.visualViewport) window.visualViewport.addEventListener("resize", alignDrawer);
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape") closeSidebar();
     });
+  }
+
+
+  // 未读通知角标：账号按钮右上角计数，通知中心已读/全部已读后经
+  // openmos:notifications-changed 事件刷新。拉取失败静默（不打扰）。
+  function paintNotifyBadge(count) {
+    var btn = document.querySelector(".account-btn");
+    if (!btn) return;
+    var badge = btn.querySelector(".notify-badge");
+    if (!count) { if (badge) badge.remove(); return; }
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "notify-badge";
+      btn.appendChild(badge);
+    }
+    badge.textContent = count > 99 ? "99+" : String(count);
+    badge.setAttribute("aria-label", count + " 条未读通知");
+  }
+  function refreshNotifyBadge() {
+    fetch("/api/notifications/unread", { headers: { accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) { if (data && data.ok) paintNotifyBadge(Number(data.unread) || 0); })
+      .catch(function () {});
+  }
+  function bindNotifyBadge() {
+    if (!document.querySelector(".account-btn")) return;
+    refreshNotifyBadge();
+    window.addEventListener("openmos:notifications-changed", refreshNotifyBadge);
+    window.addEventListener("openmos:page-show", refreshNotifyBadge);
   }
 
   function normalizeTheme(theme) {
@@ -714,6 +755,7 @@
     "/settings/system/sources": "/settings",
     "/settings/system/storage": "/settings",
     "/settings/system/backup": "/settings",
+    "/settings/system/notifications": "/settings",
     "/settings/system/info": "/settings",
   };
   var SHARED_SCRIPTS = {
@@ -798,6 +840,7 @@
     "/settings/system/sources": ["system", "sources-panel"],
     "/settings/system/storage": ["system", "storage-panel"],
     "/settings/system/backup": ["system", "backup-panel"],
+    "/settings/system/notifications": ["system", "notifications-panel"],
     "/settings/system/info": ["system", "system-panel"]
   };
   function settingsAttrsFor(url) {
@@ -1357,6 +1400,7 @@
   loadStorageUsage();
   bindRouter();
   bindDrawer();
+  bindNotifyBadge();
   bindTheme();
   bindAccountMenu();
   bindPrimaryTabs();

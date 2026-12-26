@@ -135,6 +135,42 @@ const SEED = {
     has_custom_avatar: false,
   }),
   "/api/version": () => ({ ok: true, build: "dev" }),
+  "/api/storage": () => ({
+    ok: true, used_bytes: 734003200, quota_bytes: 10737418240,
+    files: [
+      { id: "a".repeat(24), name: "openmos-backup-20261227.zip", category: "backup", size: 52428800, content_type: "application/zip", source: "backup", created_at: NOW - 2 * HOUR, expires_at: null, shared: false, share_expires_at: null, collect_id: null, collect_title: null, uploader_name: null, uploader_note: null },
+      { id: "b".repeat(24), name: "作业终版-小明.pdf", category: "collect", size: 2097152, content_type: "application/pdf", source: "collect", created_at: NOW - 30 * MIN, expires_at: null, shared: false, share_expires_at: null, collect_id: "c".repeat(24), collect_title: "交作业", uploader_name: "小明", uploader_note: "终版" },
+      { id: "d".repeat(24), name: "report.md", category: "artifact", size: 8192, content_type: "text/markdown", source: "upload", created_at: NOW - DAY, expires_at: null, shared: true, share_expires_at: NOW + 6 * DAY, collect_id: null, collect_title: null, uploader_name: null, uploader_note: null },
+    ],
+  }),
+  "/api/storage/usage": () => ({ ok: true, used_bytes: 734003200, quota_bytes: 10737418240 }),
+  "/api/storage/collections": () => ({
+    ok: true,
+    collections: [
+      { id: "c".repeat(24), title: "交作业", description: "传 PDF 或图片", enabled: true, has_password: true, expires_at: NOW + 6 * DAY, max_file_bytes: 15728640, max_total_bytes: 104857600, max_files: 50, file_count: 3, total_bytes: 6291456, created_at: NOW - DAY, updated_at: NOW - DAY, url: "https://mos.example/c/abcdefghijklmnopqrstuvwxyz0123456789ABCD" },
+      { id: "e".repeat(24), title: "收证件照", description: "", enabled: true, has_password: false, expires_at: null, max_file_bytes: 5242880, max_total_bytes: null, max_files: null, file_count: 0, total_bytes: 0, created_at: NOW - 2 * DAY, updated_at: NOW - 2 * DAY, url: "https://mos.example/c/0123456789abcdefghijklmnopqrstuvwxyzABCD" },
+    ],
+  }),
+  "/api/notifications": () => ({
+    ok: true, unread: 2,
+    notifications: [
+      { id: "f".repeat(24), event_type: "collect.upload", title: "文件收集「交作业」收到新文件", body: "作业终版-小明.pdf · 2.0 MB · 上传者 小明", link: "/storage#collect-" + "c".repeat(24), created_at: NOW - 30 * MIN, read_at: null, source: "存储空间", event_label: "文件收集上传成功" },
+      { id: "1".repeat(24), event_type: "collect.upload", title: "文件收集「交作业」收到新文件", body: "草稿.docx · 128 KB", link: "/storage#collect-" + "c".repeat(24), created_at: NOW - 3 * HOUR, read_at: NOW - 2 * HOUR, source: "存储空间", event_label: "文件收集上传成功" },
+    ],
+    events: [{ key: "collect.upload", label: "文件收集上传成功", source: "存储空间", description: "有人通过收集链接上传文件时通知管理员", enabled: true, channel_onpush: true }],
+    onpush: { base_url: "https://push.outtw.com", api_key: "harness-key", channel_ids: ["ch-cmcc"], updated_at: NOW - DAY },
+  }),
+  "/api/notifications/unread": () => ({ ok: true, unread: 2 }),
+  "/api/notifications/onpush/channels": () => ({
+    ok: true,
+    channels: [
+      { id: "ch-cmcc", name: "CMCC", type: "cmcc", status: "active" },
+      { id: "ch-qq", name: "QQ", type: "qq", status: "active" },
+      { id: "ch-bark", name: "Bark", type: "bark", status: "inactive" },
+    ],
+    channel_ids: ["ch-cmcc"],
+  }),
+
   "/api/sidebar/widgets": () => ({
     ok: true,
     widgets: { pages: [["pulse", null, null, null], ["mcp", "calls", "agents", "memories"]] },
@@ -875,7 +911,7 @@ function startServer(port) {
       "/settings/personal/account": "/settings", "/settings/personal/sessions": "/settings",
       "/settings/system/features": "/settings", "/settings/system/sources": "/settings",
       "/settings/system/storage": "/settings", "/settings/system/backup": "/settings",
-      "/settings/system/info": "/settings",
+      "/settings/system/notifications": "/settings", "/settings/system/info": "/settings",
     };
     const assetPath = PAGE_ASSETS[pathname] || pathname;
     let filePath = join(PUBLIC_DIR, normalize(assetPath).replace(/^(\.\.[/\\])+/, ""));
@@ -931,6 +967,8 @@ const PAGES = [
   { name: "settings-sources", path: "/settings/system/sources" },
   { name: "settings-storage", path: "/settings/system/storage" },
   { name: "settings-backup", path: "/settings/system/backup" },
+  { name: "settings-notifications", path: "/settings/system/notifications" },
+  { name: "storage", path: "/storage" },
   { name: "login", path: "/login" },
   { name: "notfound", path: "/this-page-does-not-exist" },
 ];

@@ -597,19 +597,42 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 }
 
 @media (max-width: 639px) {
-  /* 移动端侧栏抽屉 */
+  /* 移动端侧栏抽屉：抽屉收窄（390 宽时 264px，原 300px），导航文字
+     不截断、触控区不变。--drawer-width 同时驱动打开时主面板的右移量。 */
+  :root { --drawer-width: min(72vw, 264px); }
   .sidebar { overflow-y: auto; }
   body.nav-open { overflow: hidden; }
   .sidebar-nav { flex: 0 0 auto; overflow: visible; }
   .sidebar-footer { flex: none; }
   .sidebar {
-    width: min(84vw, 300px);
+    width: var(--drawer-width);
     padding: 18px 12px 12px;
     transform: translateX(-100%);
-    box-shadow: var(--shadow-3);
   }
   .sidebar.is-open { transform: translateX(0); }
-  .main { margin-left: 0; }
+  .main {
+    margin-left: 0;
+    position: relative;
+    z-index: 41;
+    transition: transform var(--dur-slow) var(--ease),
+      margin var(--dur-slow) var(--ease), height var(--dur-slow) var(--ease),
+      border-radius var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);
+  }
+  /* 打开抽屉：主面板整体右移、上下留边、左圆角，内嵌浮在侧栏之上
+     （Muse App 式，Roye 2026-12-27）；关闭恢复铺满全屏。右移量比
+     抽屉宽少 16px，面板左缘压住侧栏右缘，圆角与阴影看得出来。 */
+  body.nav-open .main {
+    transform: translateX(calc(var(--drawer-width) - 16px));
+    margin-top: 10px;
+    margin-bottom: 10px;
+    height: calc(100dvh - 20px);
+    border-radius: 20px 0 0 20px;
+    box-shadow: var(--shadow-3);
+  }
+  body.nav-open .main > .topbar { border-radius: 20px 0 0 0; }
+  body.nav-open .main > .page { border-radius: 0 0 0 20px; overflow: hidden; }
+  /* 遮罩只兜底接点击，视觉由面板右移承担，不再整屏压暗。 */
+  .sidebar-backdrop { background: transparent; }
   .topbar {
     position: static;
     z-index: 20;
@@ -1140,3 +1163,24 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 .sidebar-widgets[data-rows="1"] .widget-activity-day { font-size: 10px; line-height: 1.1; }
 .sidebar-widgets[data-rows="1"] .widget-activity-day .day-full { display: none; }
 .sidebar-widgets[data-rows="1"] .widget-activity-day .day-short { display: inline; }
+
+/* 未读通知角标：挂在侧栏账号按钮右上角，通知中心有未读时显示计数。 */
+.account-btn { position: relative; }
+.notify-badge {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  background: var(--danger);
+  color: var(--on-danger);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+:root[data-sidebar="collapsed"] .notify-badge { right: -2px; top: -2px; }

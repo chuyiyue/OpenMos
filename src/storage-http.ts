@@ -23,7 +23,7 @@ import { logOp, panelActor } from "./oplog";
 
 export const STORAGE_QUOTA_BYTES = 10 * 1024 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
-const CATEGORIES = new Set(["backup", "artifact", "attachment", "share"]);
+const CATEGORIES = new Set(["backup", "artifact", "attachment", "share", "collect"]);
 
 interface StorageRow {
   id: string;
@@ -36,6 +36,10 @@ interface StorageRow {
   created_at: number;
   expires_at: number | null;
   share_expires_at: number | null;
+  collect_id?: string | null;
+  collect_title?: string | null;
+  uploader_name?: string | null;
+  uploader_note?: string | null;
 }
 
 function publicFile(row: StorageRow, now: number) {
@@ -50,22 +54,26 @@ function publicFile(row: StorageRow, now: number) {
     expires_at: row.expires_at,
     shared: Boolean(row.share_expires_at && row.share_expires_at > now),
     share_expires_at: row.share_expires_at,
+    collect_id: row.collect_id ?? null,
+    collect_title: row.collect_title ?? null,
+    uploader_name: row.uploader_name ?? null,
+    uploader_note: row.uploader_note ?? null,
   };
 }
 
-function randomId(): string {
+export function randomId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(12));
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function randomToken(): string {
+export function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function usedBytes(env: Env): Promise<number> {
+export async function usedBytes(env: Env): Promise<number> {
   const row = await env.DB.prepare(
     "SELECT COALESCE(SUM(size), 0) AS total FROM storage_files",
   ).first<{ total: number }>();
@@ -87,7 +95,7 @@ async function purgeExpired(env: Env, now: number): Promise<void> {
 
 async function listFiles(env: Env, now: number): Promise<StorageRow[]> {
   const rows = await env.DB.prepare(
-    "SELECT id, r2_key, name, category, size, content_type, source, created_at, expires_at, share_expires_at FROM storage_files ORDER BY created_at DESC LIMIT 500",
+    "SELECT f.id, f.r2_key, f.name, f.category, f.size, f.content_type, f.source, f.created_at, f.expires_at, f.share_expires_at, f.collect_id, f.uploader_name, f.uploader_note, t.title AS collect_title FROM storage_files f LEFT JOIN collect_tasks t ON t.id = f.collect_id ORDER BY f.created_at DESC LIMIT 500",
   ).all<StorageRow>();
   return Array.isArray(rows) ? rows : rows.results || [];
 }
@@ -96,9 +104,10 @@ function noBucket(): Response {
   return json({ ok: false, error: "存储桶尚未绑定" }, 503);
 }
 
-async function storeBytes(
+export async function storeBytes(
   env: Env,
-  input: { name: string; category: string; contentType: string; source: string; bytes: Uint8Array; expiresAt: number | null },
+  input: { name: string; category: string; contentType: string; source: string; bytes: Uint8Array; expiresAt: number | null;
+    collectId?: string | null; uploaderName?: string | null; uploaderNote?: string | null },
 ): Promise<StorageRow> {
   if (!env.STORAGE) throw new Error("no bucket");
   const used = await usedBytes(env);
@@ -114,11 +123,14 @@ async function storeBytes(
     size: input.bytes.byteLength, content_type: input.contentType,
     source: input.source, created_at: now, expires_at: input.expiresAt,
     share_expires_at: null,
+    collect_id: input.collectId ?? null,
+    uploader_name: input.uploaderName ?? null,
+    uploader_note: input.uploaderNote ?? null,
   };
   try {
     await env.DB.prepare(
-      "INSERT INTO storage_files (id, r2_key, name, category, size, content_type, source, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ).bind(row.id, row.r2_key, row.name, row.category, row.size, row.content_type, row.source, row.created_at, row.expires_at).run();
+      "INSERT INTO storage_files (id, r2_key, name, category, size, content_type, source, created_at, expires_at, collect_id, uploader_name, uploader_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(row.id, row.r2_key, row.name, row.category, row.size, row.content_type, row.source, row.created_at, row.expires_at, row.collect_id ?? null, row.uploader_name ?? null, row.uploader_note ?? null).run();
   } catch (error) {
     await env.STORAGE.delete(key).catch(() => undefined);
     throw error;
@@ -126,7 +138,7 @@ async function storeBytes(
   return row;
 }
 
-function cleanName(raw: string): string {
+export function cleanName(raw: string): string {
   const base = raw.split(/[\\/]/).pop() || "";
   const cleaned = base.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 180);
   return cleaned || "file";
@@ -189,7 +201,7 @@ export async function handleStorageRequest(request: Request, env: Env, path: str
     const url = new URL(request.url);
     const name = cleanName(url.searchParams.get("name") || "file");
     const category = url.searchParams.get("category") || "artifact";
-    if (!CATEGORIES.has(category)) return json({ ok: false, error: "分类不正确" }, 400);
+    if (!CATEGORIES.has(category) || category === "collect") return json({ ok: false, error: "分类不正确" }, 400);
     const declared = Number(request.headers.get("content-length") || 0);
     if (declared > MAX_UPLOAD_BYTES) return json({ ok: false, error: "单文件不能超过 64 MB" }, 413);
     const bytes = new Uint8Array(await request.arrayBuffer());

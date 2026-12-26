@@ -44,6 +44,8 @@ import { handleSettingsRequest } from "./settings-http";
 import { handleMisubRequest } from "./misub-http";
 import { handleBackupRequest } from "./backup-http";
 import { handleStorageRequest, handleStorageShare } from "./storage-http";
+import { handleCollectAdmin, handleCollectPublic } from "./collect-http";
+import { handleNotifyRequest } from "./notify-http";
 import { maybeRunScheduledBackup } from "./backup";
 import { cronTaskDue, recordCronTaskRun, type CronTaskKey } from "./settings";
 import { runMisubSweep } from "./misub-store";
@@ -77,6 +79,7 @@ const PUBLIC_ASSETS = new Set([
   "/theme-boot.js",
   "/common.js",
   "/login.js",
+  "/collect.js",
   "/icons.svg",
   "/registry.js",
   "/shell.js",
@@ -111,6 +114,7 @@ const PAGE_ASSETS: Record<string, string> = {
   "/settings/system/sources": "/settings",
   "/settings/system/storage": "/settings",
   "/settings/system/backup": "/settings",
+  "/settings/system/notifications": "/settings",
   "/settings/system/info": "/settings",
 };
 
@@ -177,6 +181,18 @@ export default {
       const shareMatch = /^\/s\/([A-Za-z0-9_-]{20,})$/.exec(path);
       if (shareMatch && shareMatch[1]) return handleStorageShare(request, env, shareMatch[1]);
 
+      // 文件收集：链接令牌即凭据，收集页与公开上传接口都在会话门之前；
+      // 收集者只能看任务说明与上传，没有任何列文件/下载入口。
+      if (/^\/c\/[A-Za-z0-9_-]{20,}$/.test(path) && request.method.toUpperCase() === "GET") {
+        const assetUrl = new URL(request.url);
+        assetUrl.pathname = "/collect";
+        return env.ASSETS.fetch(new Request(assetUrl, request));
+      }
+      if (path.startsWith("/api/collect/")) {
+        const collected = await handleCollectPublic(request, env, path);
+        if (collected) return collected;
+      }
+
       // Agenda 只读聚合订阅 feed：令牌即凭据，会话门之前（同 login 口径）。
       const agendaFeed = /^\/agenda\/feed\/([A-Za-z0-9_-]+)\.ics$/.exec(path);
       if (agendaFeed && agendaFeed[1]) return handleAgendaFeed(request, env, agendaFeed[1]);
@@ -240,6 +256,10 @@ export default {
       // 同步与备份：目标配置、活体测试与手动备份。
       const backup = await handleBackupRequest(request, env, path);
       if (backup) return backup;
+      const collect = await handleCollectAdmin(request, env, path);
+      if (collect) return collect;
+      const notifications = await handleNotifyRequest(request, env, path);
+      if (notifications) return notifications;
       const storage = await handleStorageRequest(request, env, path);
       if (storage) return storage;
       const vault = await handleVaultRequest(request, env, wait, path);

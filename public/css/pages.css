@@ -651,6 +651,7 @@ html[data-settings-panel="features-panel"] #features-panel:not([hidden]),
 html[data-settings-panel="sources-panel"] #sources-panel:not([hidden]),
 html[data-settings-panel="storage-panel"] #storage-panel:not([hidden]),
 html[data-settings-panel="backup-panel"] #backup-panel:not([hidden]),
+html[data-settings-panel="notifications-panel"] #notifications-panel:not([hidden]),
 html[data-settings-panel="system-panel"] #system-panel:not([hidden]) { display: grid; }
 /* 静态 aria-selected 写死在管理员账号上，脚本接管前按首帧分区高亮，
    否则系统设置首帧会把隐藏的个人标签当选中态、当前标签不高亮。 */
@@ -663,6 +664,7 @@ html[data-settings-panel="features-panel"] #settings-tabs .page-tab[data-tab="fe
 html[data-settings-panel="sources-panel"] #settings-tabs .page-tab[data-tab="sources-panel"],
 html[data-settings-panel="storage-panel"] #settings-tabs .page-tab[data-tab="storage-panel"],
 html[data-settings-panel="backup-panel"] #settings-tabs .page-tab[data-tab="backup-panel"],
+html[data-settings-panel="notifications-panel"] #settings-tabs .page-tab[data-tab="notifications-panel"],
 html[data-settings-panel="system-panel"] #settings-tabs .page-tab[data-tab="system-panel"] {
   background: var(--bg); color: var(--text); font-weight: 600; box-shadow: var(--shadow-1);
 }
@@ -1650,3 +1652,93 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .storage-file { display: grid; gap: 2px; min-width: 0; }
 .storage-name { font-weight: 600; overflow-wrap: anywhere; }
 .storage-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---- 文件收集（管理面 + 公开收集页） ---- */
+.collect-admin { display: grid; gap: 10px; margin-bottom: 20px; }
+.collect-admin-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.collect-admin-head h2 { margin: 0; }
+.collect-row.is-highlight { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.collect-link { display: grid; gap: 12px; justify-items: stretch; }
+.collect-qr { width: min(240px, 70vw); margin: 0 auto; background: #fff; border-radius: var(--r-lg); padding: 8px; }
+.collect-qr svg { display: block; width: 100%; height: auto; }
+.collect-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.collect-check { display: flex; align-items: center; gap: 8px; }
+.collect-body { background: var(--app-bg); }
+.collect-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: start center;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+.collect-card {
+  width: min(560px, 100%);
+  display: grid;
+  gap: 14px;
+  padding: 28px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 20px;
+  box-sizing: border-box;
+}
+.collect-title { margin: 0; font-size: var(--fs-xl); overflow-wrap: anywhere; }
+.collect-desc { margin: 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.collect-rules { margin: 0; }
+.collect-loading { margin: 0; color: var(--text-3); }
+.collect-submit { width: 100%; }
+.collect-drop {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding: 32px 16px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--r-lg);
+  color: var(--text-2);
+  text-align: center;
+  cursor: pointer;
+}
+.collect-drop strong { color: var(--text); }
+.collect-drop.is-drag { border-color: var(--text); background: var(--bg-sunken); }
+.collect-queue { display: grid; gap: 8px; }
+.collect-file { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); }
+.collect-file-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.collect-file-name { font-weight: 600; overflow-wrap: anywhere; }
+.collect-file.is-done { border-color: var(--border-strong); }
+.collect-file.is-error .collect-file-head .subtle { color: var(--danger-text); }
+@media (max-width: 639px) {
+  /* 移动端收集页铺满宽度，无边距露底黑条（与主面板口径一致）。 */
+  .collect-page { padding: 0; place-items: stretch; }
+  .collect-card { width: 100%; min-height: 100dvh; border: 0; border-radius: 0; padding: calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); align-content: start; }
+}
+
+/* ---- 通知中心 ---- */
+.notify-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.notify-list { display: grid; gap: 8px; }
+.notify-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+  padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
+}
+.notify-row.is-unread { border-color: var(--border-strong); }
+.notify-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 240px; }
+.notify-title { font-weight: 600; overflow-wrap: anywhere; }
+.notify-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin-right: 8px; vertical-align: 1px; }
+.notify-section { display: grid; gap: 12px; }
+.notify-section h3 { margin: 0; }
+.notify-pref-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.notify-pref-main { display: grid; gap: 2px; min-width: 0; }
+.notify-switches { display: flex; flex-wrap: wrap; gap: 14px; }
+.notify-switch { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text-2); }
+.notify-channel-list { display: grid; gap: 8px; }
+.notify-channel {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer;
+}
+.notify-channel:has(input:checked) { border-color: var(--text); background: var(--bg-sunken); }
+.notify-channel-main { display: grid; gap: 1px; min-width: 0; }
+.notify-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.notify-tab-badge {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px;
+  padding: 0 5px; margin-left: 6px; border-radius: var(--r-pill);
+  background: var(--danger); color: var(--on-danger);
+  font-size: 11px; font-weight: 700; line-height: 1; vertical-align: 2px;
+}
