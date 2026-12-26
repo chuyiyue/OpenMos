@@ -79,7 +79,7 @@
       '<div class="add-bar"><button type="button" class="secondary add-group-button" data-action="' +
       escapeHtml(options.groupAction || "add-group") +
       '">' +
-      escapeHtml(options.groupLabel || "分组管理") +
+      escapeHtml(options.groupLabel || "分组") +
       '</button><button type="button" class="add-button" data-action="' +
       escapeHtml(options.addAction || "add") +
       '">' +

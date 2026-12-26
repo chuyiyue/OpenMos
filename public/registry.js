@@ -17,7 +17,8 @@ window.OPENMOS_MODULES = Object.freeze([
   Object.freeze({ key: "agenda", title: "日程与待办", href: "/agenda", icon: "icon-tasks", script: "/agenda.js" }),
   Object.freeze({ key: "vault", title: "保险库", href: "/vault", icon: "icon-lock", script: "/vault.js" }),
   Object.freeze({ key: "gateway", title: "模型网关", href: "/gateway", icon: "icon-gateway", script: "/gateway.js" }),
-  Object.freeze({ key: "storage", title: "存储空间", href: "/storage", icon: "icon-storage", script: "/storage.js" }),
+  // 存储空间不进导航：侧栏底部用量区就是入口（Roye 2026-12-27）
+  Object.freeze({ key: "storage", title: "存储空间", href: "/storage", icon: "icon-storage", script: "/storage.js", nav: false }),
   Object.freeze({ key: "settings", title: "设置", href: "/settings", icon: "icon-settings", script: "/settings.js", nav: false }),
   Object.freeze({ key: "login", title: "登录", href: "/login", icon: "icon-log-in", script: "/login.js", nav: false }),
 ]);

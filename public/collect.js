@@ -7,6 +7,7 @@
   var session = null;
   var queue = [];
   var uploading = false;
+  var burnedDone = false;
 
   function esc(value) {
     return String(value == null ? "" : value)
@@ -38,7 +39,8 @@
       (meta.description ? '<p class="collect-desc">' + esc(meta.description) + "</p>" : "") +
       '<p class="subtle collect-rules">可上传' + esc(meta.allowed_label) +
       "，单文件 " + fmtSize(meta.max_file_bytes) + " 以内，不能上传可执行文件" +
-      (meta.expires_at ? " · 有效期至 " + fmtTime(meta.expires_at) : "") + "</p>" +
+      (meta.expires_at ? " · 有效期至 " + fmtTime(meta.expires_at) : "") +
+      (meta.burn_after_upload ? " · 上传后链接即销毁" : "") + "</p>" +
       (needsPassword
         ? '<form class="form-grid" id="collect-verify">' +
           '<label>访问密码<input type="password" id="collect-password" autocomplete="current-password" required /></label>' +
@@ -100,12 +102,17 @@
         '<span class="subtle">' + fmtSize(item.file.size) + " · " + status + "</span></div>" +
         '<div class="storage-bar"><span style="width:' + (item.state === "done" ? 100 : item.progress) + '%"></span></div>' +
         "</div>";
-    }).join("");
+    }).join("") +
+      (burnedDone && !queue.some(function (entry) { return entry.state === "waiting" || entry.state === "uploading"; })
+        ? '<p class="callout ok" role="status">上传完成，这个收集链接已销毁</p>' : "");
   }
 
   function enqueue(files) {
+    if (burnedDone) return;
+    // 一次选择/拖放算一次提交：同批文件共用 batch，即焚只认这一批。
+    var batch = "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
     Array.prototype.forEach.call(files, function (file) {
-      queue.push({ file: file, state: "waiting", progress: 0, error: "" });
+      queue.push({ file: file, state: "waiting", progress: 0, error: "", batch: batch });
     });
     paintQueue();
     pump();
@@ -121,6 +128,7 @@
     var uploader = (document.getElementById("collect-uploader") || {}).value || "";
     var note = (document.getElementById("collect-note") || {}).value || "";
     var url = "/api/collect/" + token + "/upload?name=" + encodeURIComponent(item.file.name) +
+      "&batch=" + encodeURIComponent(item.batch || "") +
       "&uploader=" + encodeURIComponent(uploader.trim()) +
       "&note=" + encodeURIComponent(note.trim());
     var xhr = new XMLHttpRequest();
@@ -139,6 +147,7 @@
       if (xhr.status >= 200 && xhr.status < 300 && data.ok) {
         item.state = "done";
         item.progress = 100;
+        if (data.burned) burnedDone = true;
       } else {
         item.state = "error";
         item.error = data.error || "上传失败";

@@ -139,24 +139,24 @@
   function remindersSection() {
     var globals = rulesOfScope("global");
     var body =
-      (globals.length ? C.list(globals.map(ruleRow).join("")) : C.emptyState("还没有全局默认提醒", "")) +
-      '<div class="card-actions"><button type="button" class="secondary" data-action="add-global-rule">添加全局规则</button></div>';
-    var channelsBody =
-      (state.channels.length ? C.list(state.channels.map(channelRow).join("")) : C.emptyState("还没有 Webhook 渠道", "")) +
-      '<div class="card-actions"><button type="button" class="secondary" data-action="add-channel">添加 Webhook</button></div>';
+      (globals.length ? C.list(globals.map(ruleRow).join("")) : C.emptyState("还没有全局提醒", "")) +
+      (state.channels.length ? C.list(state.channels.map(channelRow).join("")) : C.emptyState("还没有 Webhook 渠道", ""));
     var jobsBody = state.jobs.length
       ? '<ol class="feed">' + state.jobs.slice(0, 12).map(function (job) {
           return "<li><time>" + C.escapeHtml(C.formatMinute(job.updated_at) || "") + "</time><span>提醒任务 · " + C.escapeHtml(job.status) + " · 第 " + job.attempts + " 次</span></li>";
         }).join("") + "</ol>"
-      : C.emptyState("还没有提醒任务", "规则配置并同步后，到期前的任务会出现在这里");
+      : C.emptyState("还没有提醒任务", "");
     return (
       C.section(
-        "提醒默认值",
+        "提醒",
         "",
-        body + channelsBody,
-        A.infoIcon("规则三级：单事项 > 数据源 > 全局；全天事件与日期型待办按配置时区的当地时间计算，默认 09:00")
+        body,
+        '<button type="button" class="secondary" data-action="add-global-rule">添加规则</button>' +
+        '<button type="button" class="secondary" data-action="add-channel">添加 Webhook</button>' +
+        A.infoIcon("规则三级：单事项 > 数据源 > 全局；全天事项按配置时区当地时间计算，默认 09:00")
       ) +
-      C.section("提醒追踪", "近期任务", jobsBody)
+      '<section class="panel"><details class="oauth-fold"><summary><span>提醒追踪</span>' +
+      '<span class="subtle">' + state.jobs.length + ' 条</span></summary>' + jobsBody + "</details></section>"
     );
   }
 

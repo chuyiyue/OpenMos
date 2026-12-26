@@ -23,7 +23,7 @@
 
   function accountCard(account) {
     var actions =
-      '<button type="button" class="secondary" data-account-sync="' + C.escapeHtml(account.id) + '">立即同步</button> ';
+      '<button type="button" class="secondary" data-account-sync="' + C.escapeHtml(account.id) + '">同步</button> ';
     if (account.provider === "google" || account.provider === "microsoft" || account.provider === "ticktick" || account.provider === "dida365") {
       actions += '<button type="button" class="secondary" data-account-authorize="' + C.escapeHtml(account.id) + '">授权</button> ';
     }
@@ -39,10 +39,7 @@
       status: account.enabled ? "enabled" : "paused",
       pillHtml: C.escapeHtml(PROVIDER_LABELS[account.provider] || account.provider),
       statusHtml: authPill(account.auth_status),
-      facts: [
-        ["集合", account.collection_count + " 个"],
-        ["远端身份", C.escapeHtml(account.remote_account_id || "")],
-      ],
+      facts: [["集合", account.collection_count + " 个"]],
       actions: actions,
     });
   }
@@ -50,30 +47,15 @@
   function collectionCard(source) {
     var account = A.accountById(source.account_id);
     var actions =
-      '<button type="button" class="secondary" data-collection-toggle="' + C.escapeHtml(source.collection_id) + '" data-field="visible">' + (source.visible ? "从视图隐藏" : "在视图显示") + "</button> " +
-      '<button type="button" class="secondary" data-collection-toggle="' + C.escapeHtml(source.collection_id) + '" data-field="enabled">' + (source.enabled ? "暂停同步" : "恢复同步") + "</button> " +
-      '<button type="button" class="secondary" data-collection-toggle="' + C.escapeHtml(source.collection_id) + '" data-field="reminder_enabled">' + (source.reminder_enabled ? "关闭提醒" : "开启提醒") + "</button>";
+      '<button type="button" class="secondary" data-collection-toggle="' + C.escapeHtml(source.collection_id) + '" data-field="visible">' + (source.visible ? "隐藏" : "显示") + "</button> " +
+      '<button type="button" class="secondary" data-collection-toggle="' + C.escapeHtml(source.collection_id) + '" data-field="enabled">' + (source.enabled ? "暂停" : "恢复") + "</button> " +
+      '<button type="button" class="secondary" data-collection-toggle="' + C.escapeHtml(source.collection_id) + '" data-field="reminder_enabled">' + (source.reminder_enabled ? "关提醒" : "开提醒") + "</button>";
     var facts = [
       ["账户", C.escapeHtml(source.account_label)],
       ["类型", source.kind === "todo" ? "清单" : "日历"],
       ["最后同步", source.last_synced_at ? C.escapeHtml(C.formatMinute(source.last_synced_at) || "未知") : "从未"],
     ];
     if (source.error_code) facts.push(["最近错误", C.escapeHtml(source.error_code + (source.error_message ? " · " + source.error_message : ""))]);
-    if (source.capability) {
-      try {
-        var cap = JSON.parse(source.capability);
-        var capText = cap.incremental ? (cap.mode === "sync-token" ? "增量（sync-token）" : "增量") : "全量 + ETag（无增量）";
-        if (cap.provider === "ticktick" || cap.provider === "dida365") capText = "全量快照（官方 API 无增量游标）";
-        if (cap.provider === "caldav") capText += cap.vtodo ? " · 含 VTODO" : " · 仅 VEVENT";
-        if (cap.webhook === false) capText += " · 无 webhook";
-        facts.push(["实际能力", capText]);
-      } catch (error) {
-        /* 能力记录不可解析就不展示，不影响其它事实 */
-      }
-    }
-    if (account && account.provider === "google" || account && account.provider === "microsoft") {
-      facts.push(["提醒", source.reminder_enabled ? "开" : "关"]);
-    }
     return C.record({
       icon: source.kind === "todo" ? "tasks" : "calendar",
       title: source.collection_name,
@@ -87,9 +69,9 @@
   function accountsSection() {
     var body = state.accounts.length
       ? C.list(state.accounts.map(accountCard).join(""))
-      : C.emptyState("还没有接入账户", "");
+      : C.emptyState("还没有账户", "");
     var add =
-      '<button type="button" data-action="add-account">添加数据源</button>';
+      '<button type="button" data-action="add-account">添加</button>';
     return C.section("账户", state.accounts.length ? state.accounts.length + " 个" : "", body, add);
   }
 
@@ -119,28 +101,27 @@
             facts: [
               ["范围", C.escapeHtml(names || "未选择")],
               ["模式", feed.mode === "busy" ? "仅忙闲" : feed.mode === "no_notes" ? "隐藏备注" : "完整"],
-              ["待办", feed.include_todos ? "包含" : "不含"],
-              ["最近拉取", feed.last_used_at ? C.escapeHtml(C.formatMinute(feed.last_used_at) || "未知") : "还没被拉取"],
+              ["最近拉取", feed.last_used_at ? C.escapeHtml(C.formatMinute(feed.last_used_at) || "未知") : "未拉取"],
             ],
             actions: feed.revoked ? "" : '<button type="button" class="danger" data-confirm-delete data-delete-name="日历订阅" data-delete-effect="此订阅地址将立即失效" data-feed-revoke="' + C.escapeHtml(feed.id) + '">吊销</button>',
           });
         }).join(""))
-      : C.emptyState("还没有只读订阅", "生成后把地址填进手机或电脑的日历订阅");
+      : C.emptyState("还没有订阅", "");
     return C.section(
       "订阅输出",
       state.feeds.length ? state.feeds.length + " 条" : "",
       body,
-      '<button type="button" class="secondary" data-action="add-feed">生成订阅</button>'
+      '<button type="button" class="secondary" data-action="add-feed">生成</button>'
     );
   }
 
   function settingsSection() {
     var body =
       '<label>显示时区<input name="display_timezone" value="' + C.escapeHtml(state.settings.display_timezone) + '" autocomplete="off" /></label>' +
-      '<label>全天事项提醒的默认当地时间<input name="default_local_time" value="' + C.escapeHtml(state.settings.default_local_time) + '" placeholder="HH:MM" autocomplete="off" /></label>' +
-      '<div class="card-actions"><button type="button" class="secondary" data-action="save-settings">保存显示设置</button></div>';
+      '<label>默认提醒时间<input name="default_local_time" value="' + C.escapeHtml(state.settings.default_local_time) + '" placeholder="HH:MM" autocomplete="off" /></label>' +
+      '<div class="card-actions"><button type="button" class="secondary" data-action="save-settings">保存</button></div>';
     return C.section(
-      "显示与提醒设置",
+      "显示与提醒",
       "",
       body,
       A.infoIcon("显示时区决定倒数日按哪里的自然日计算，也用于提醒的当地时间换算")
@@ -173,10 +154,7 @@
       status: account.enabled ? "enabled" : "paused",
       pillHtml: C.escapeHtml(PROVIDER_LABELS[account.provider] || account.provider),
       statusHtml: authPill(account.auth_status),
-      facts: [
-        ["集合", account.collection_count + " 个"],
-        ["远端身份", C.escapeHtml(account.remote_account_id || "")],
-      ],
+      facts: [["集合", account.collection_count + " 个"]],
     });
   }
 
@@ -202,7 +180,7 @@
     }
     var accounts = state.accounts.length
       ? C.list(state.accounts.map(displayAccountCard).join(""))
-      : C.emptyState("还没有接入账户", "");
+      : C.emptyState("还没有账户", "");
     var collections = state.sources.length
       ? C.list(state.sources.map(displayCollectionCard).join(""))
       : C.emptyState("还没有集合", "");

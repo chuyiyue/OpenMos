@@ -45,18 +45,25 @@
   }
 
   function oauthAppsSection() {
+    var done = OAUTH_PROVIDERS.filter(function (pair) {
+      return oauthApps[pair[0]] && oauthApps[pair[0]].client_id;
+    }).length;
     var rows = OAUTH_PROVIDERS.map(function (pair) {
       var app = oauthApps[pair[0]];
-      var status = !oauthLoaded ? "正在读取" : app && app.client_id ? "已登记" + (app.secret_configured ? " · 密钥已保存" : " · 未填密钥") : "未登记";
-      return C.record({
-        icon: "plug",
-        title: pair[1] + " OAuth 应用",
-        status: app && app.client_id ? "enabled" : "paused",
-        facts: [["状态", C.escapeHtml(status)], ["回调", "/api/agenda/oauth/" + pair[0] + "/callback"]],
-        actions: '<button type="button" class="secondary" data-oauth-app="' + pair[0] + '">' + (app && app.client_id ? "修改" : "登记") + "</button>",
-      });
+      var registered = Boolean(app && app.client_id);
+      var status = !oauthLoaded ? "读取中" : registered
+        ? (app.secret_configured ? "已登记" : "未填密钥") : "未登记";
+      return '<div class="oauth-row"><span class="oauth-name">' + C.escapeHtml(pair[1]) + "</span>" +
+        '<span class="status-indicator" data-status="' + (registered ? "ok" : "idle") + '">' + status + "</span>" +
+        '<button type="button" class="secondary small" data-oauth-app="' + pair[0] + '">' +
+        (registered ? "修改" : "登记") + "</button></div>";
     }).join("");
-    return C.section("OAuth 应用", "", C.list(rows), A.infoIcon("Google / Microsoft / TickTick / 嘀嗒清单授权前先登记应用，密钥加密保存、不会再次显示"));
+    // 登记界面默认折叠收纳，不平铺占版面；点开才看四家状态，表单在弹窗。
+    return '<section class="panel"><details class="oauth-fold">' +
+      '<summary><span>OAuth 应用</span>' +
+      '<span class="subtle">' + done + " / " + OAUTH_PROVIDERS.length + " 已登记</span>" +
+      A.infoIcon("授权前先登记应用，密钥加密保存、不会再次显示") + "</summary>" +
+      '<div class="oauth-rows">' + rows + "</div></details></section>";
   }
 
   function openOAuthAppDialog(provider) {

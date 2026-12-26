@@ -1636,8 +1636,6 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 }
 
 /* ---- 存储空间 ---- */
-.storage-usage { display: grid; gap: 10px; margin-bottom: 16px; }
-.storage-usage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .storage-note { margin: 0; }
 .storage-bar { display: block; height: 8px; border-radius: 999px; background: var(--bg-sunken); overflow: hidden; }
 .storage-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--text); transition: width var(--dur-base) var(--ease); }
@@ -1654,9 +1652,6 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .storage-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* ---- 文件收集（管理面 + 公开收集页） ---- */
-.collect-admin { display: grid; gap: 10px; margin-bottom: 20px; }
-.collect-admin-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.collect-admin-head h2 { margin: 0; }
 .collect-row.is-highlight { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
 .collect-link { display: grid; gap: 12px; justify-items: stretch; }
 .collect-qr { width: min(240px, 70vw); margin: 0 auto; background: #fff; border-radius: var(--r-lg); padding: 8px; }
@@ -1742,3 +1737,67 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
   background: var(--danger); color: var(--on-danger);
   font-size: 11px; font-weight: 700; line-height: 1; vertical-align: 2px;
 }
+
+/* 存储统一文件区：来源标签（产物/附件/备份/收集/分享）与即焚状态 */
+.file-tag {
+  display: inline-block;
+  vertical-align: 1px;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--bg-sunken);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.file-tag.is-burned { background: var(--danger-soft); color: var(--danger-text); }
+
+/* 文件收集面板（存储页右上角按钮打开，不与文件列表混排） */
+.collect-panel { display: grid; gap: 12px; }
+.collect-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* 数据源：日程卡整行，Auth/tokens.ci 按容器并排；标题行动作靠右 */
+.source-card.is-wide { grid-column: 1 / -1; max-width: none; }
+.source-card-actions { flex: none; margin-left: auto; }
+
+/* OAuth 应用折叠收纳与紧凑行 */
+.oauth-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.oauth-fold > summary::-webkit-details-marker { display: none; }
+.oauth-fold > summary::after {
+  content: "";
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--text-3);
+  border-bottom: 2px solid var(--text-3);
+  transform: rotate(-45deg);
+  transition: transform var(--dur-base) var(--ease);
+}
+.oauth-fold[open] > summary::after { transform: rotate(45deg); }
+.oauth-rows { display: grid; gap: 6px; margin-top: 12px; }
+.oauth-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.oauth-name { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+
+/* 通知接收地址/密钥复制行 */
+.copy-row { display: flex; gap: 8px; align-items: center; }
+.copy-row input { flex: 1 1 auto; min-width: 0; }
+.copy-row .button { flex: none; }

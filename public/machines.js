@@ -579,7 +579,7 @@
       '">云主机</button>' +
       '<button class="page-tab" type="button" role="tab" data-tab="edge" aria-selected="' +
       (activeTab === "edge" ? "true" : "false") +
-      '">边缘计算</button>' +
+      '">边缘</button>' +
       '<button class="page-tab" type="button" role="tab" data-tab="proxy" aria-selected="' +
       (activeTab === "proxy" ? "true" : "false") +
       '">代理</button>' +

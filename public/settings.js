@@ -27,6 +27,7 @@
     onpushError: "",
     onpushStatus: "",
     onpushBusy: false,
+    inbound: null,
     repoStatus: null,
     repoError: "",
     repoBusy: false,
@@ -645,63 +646,57 @@
     return render(state.system);
   }
 
+  var SERVICE_STATUS = {
+    ok: ["ok", "已连接"], gap: ["danger", "缺口"], warn: ["warn", "待处理"], off: ["idle", "未启用"],
+  };
   function systemPanel() {
+    if (state.systemError) return '<p class="callout danger" role="alert">读取系统状态失败</p>';
+    if (!state.system) return '<p class="subtle">正在读取</p>';
+    var sys = state.system;
+    var services = Array.isArray(sys.services) ? sys.services.slice() : [];
+    // 备份卡补自动备份实况（计划状态在 /api/backup，前端已加载）
+    services = services.map(function (svc) {
+      if (svc.key !== "backup" || !state.backup || !state.backup.schedule) return svc;
+      var sch = state.backup.schedule;
+      var extra = sch.auto_enabled ? "自动备份已开启" : "自动备份已关闭";
+      if (sch.last_success_at) extra += " · 上次成功 " + (C.formatMinute(sch.last_success_at) || "");
+      return Object.assign({}, svc, { summary: svc.summary + " · " + extra });
+    });
+    var gaps = services.filter(function (svc) { return svc.status === "gap" || svc.status === "warn"; }).length;
+    var cards = services.map(function (svc) {
+      var meta = SERVICE_STATUS[svc.status] || SERVICE_STATUS.warn;
+      var icons = { repo: "icon-memory", storage: "icon-storage", auth: "icon-lock", cloudmail: "icon-plug", onpush: "icon-tasks", agenda: "icon-calendar", gateway: "icon-gateway", backup: "icon-storage", tokens: "icon-overview" };
+      return sourceCard("status-" + svc.key, icons[svc.key] || "icon-plug", svc.label,
+        '<span class="status-indicator" data-status="' + meta[0] + '">' + meta[1] + "</span>",
+        '<p class="subtle">' + C.escapeHtml(svc.summary || "") + "</p>",
+        '<a class="button secondary small" href="' + C.escapeHtml(svc.href || "#") + '">配置</a>');
+    }).join("");
     function count(key) {
-      return systemFactValue(function (s) {
-        var value = s.counts ? s.counts[key] : null;
-        return value === null || value === undefined ? "—" : String(value);
-      });
+      var value = sys.counts ? sys.counts[key] : null;
+      return value === null || value === undefined ? "—" : String(value);
     }
-    var rows = [
-      ["版本", systemFactValue(function (s) { return s.version ? C.escapeHtml(s.version) : "未知"; })],
-      ["部署提交", systemFactValue(function (s) { return s.build_commit ? C.escapeHtml(s.build_commit) : "未知"; })],
-      ["运行环境", "Cloudflare Workers + D1"],
-      ["数据库", systemFactValue(function (s) { return C.escapeHtml(s.database_name || "未知"); })],
-      ["自定义域", systemFactValue(function (s) { return C.escapeHtml(s.domain || "未知"); })],
-      [
-        "MCP 工具",
-        systemFactValue(function (s) {
-          return (s.mcp_tools === null || s.mcp_tools === undefined ? "—" : String(s.mcp_tools)) + " 个";
-        }),
-      ],
-      ["Agent", count("agents")],
-      ["MCP 服务", count("mcp_servers")],
-      ["记忆", count("memories")],
-      ["Soul", count("souls")],
-      ["任务", count("tasks")],
-      ["日历", count("calendars")],
-      ["日程", count("events")],
-      ["云主机", count("machines")],
-      ["保险库条目", count("vault_entries")],
+    var cron = sys.cron || {};
+    var cronText = cronIntervalLabel(cron.interval_hours) + "执行";
+    if (cron.last_run_at) cronText += (cron.active ? " · 已生效" : " · 已超时") + " · 最近 " + (C.formatMinute(cron.last_run_at) || "");
+    else cronText += " · 尚未观察到运行";
+    var facts = [
+      ["版本", C.escapeHtml(sys.version || "未知") + " · " + C.escapeHtml(sys.build_commit || "未知")],
+      ["域名", C.escapeHtml(location.hostname)],
+      ["MCP 工具", String(sys.mcp_tools == null ? "—" : sys.mcp_tools) + " 个"],
+      ["Agent / MCP 服务", count("agents") + " / " + count("mcp_servers")],
+      ["记忆 / Soul", count("memories") + " / " + count("souls")],
+      ["日历 / 日程", count("calendars") + " / " + count("events")],
+      ["云主机 / 保险库", count("machines") + " / " + count("vault_entries")],
       ["登录会话", String(state.sessions.length)],
-      [
-        "定时任务",
-        systemFactValue(function (s) {
-          var cron = s.cron || {};
-          var head =
-            cronIntervalLabel(cron.interval_hours) +
-            "执行（" +
-            C.escapeHtml(cron.schedule || "0 * * * *") +
-            "，每小时检查）";
-          if (cron.last_run_at) {
-            var when = C.formatMinute(cron.last_run_at) || "未知时间";
-            return cron.active
-              ? head + "，已生效，最近运行 " + C.escapeHtml(when)
-              : head + "，最近运行 " + C.escapeHtml(when) + "，已超时未再运行";
-          }
-          return head + "，未生效：尚未观察到定时运行";
-        }),
-      ],
+      ["定时任务", C.escapeHtml(cronText)],
     ];
-    var body =
+    return (
+      '<p class="subtle">' + (gaps ? gaps + " 项待处理" : "全部服务已连接") + "</p>" +
+      '<div class="source-cards">' + cards + "</div>" +
       '<dl class="system-facts">' +
-      rows
-        .map(function (row) {
-          return "<div><dt>" + C.escapeHtml(row[0]) + "</dt><dd>" + row[1] + "</dd></div>";
-        })
-        .join("") +
-      "</dl>";
-    return body;
+      facts.map(function (row) { return "<div><dt>" + C.escapeHtml(row[0]) + "</dt><dd>" + row[1] + "</dd></div>"; }).join("") +
+      "</dl>"
+    );
   }
 
   function normalizeWidgetPages(widgets) {
@@ -789,7 +784,7 @@
       (!dirty || state.busy ? " disabled" : "") +
       ">保存功能设置</button><span id=\"features-dirty\" class=\"subtle\"" +
       (dirty ? "" : " hidden") +
-      ">有改动尚未保存</span></div>" +
+      ">未保存</span></div>" +
       "</form>";
     return body;
   }
@@ -915,7 +910,7 @@
       }
       state.featuresError = "";
       render();
-      // 系统信息里的「定时任务」行按新间隔重算，否则刚存完还显示旧频率
+      // 系统状态里的「定时任务」行按新间隔重算，否则刚存完还显示旧频率
       loadSystem();
       window.dispatchEvent(new CustomEvent("openmos:sidebar-refresh"));
       toast("功能设置已保存");
@@ -1121,8 +1116,8 @@
   function backupTargetSegment() {
     var options = [
       { value: "", label: "未选择" },
-      { value: "github", label: "GitHub 仓库" },
-      { value: "webdav", label: "WebDAV 网盘" },
+      { value: "github", label: "GitHub" },
+      { value: "webdav", label: "WebDAV" },
     ];
     return (
       '<div class="segmented" role="group" aria-label="自动备份目标">' +
@@ -1369,7 +1364,7 @@
       fieldError("tokens-error", state.tokensError, "callout danger") +
       '<div class="row-actions"><button type="submit"' +
       (!dirty || state.busy ? " disabled" : "") +
-      '>保存用量账号</button><span id="tokens-dirty" class="subtle"' +
+      '>保存</button><span id="tokens-dirty" class="subtle"' +
       (dirty ? "" : " hidden") +
       ">有改动尚未保存</span></div></form>"
     );
@@ -1409,8 +1404,8 @@
     if (state.authConnError) body = '<p class="callout danger" role="alert">' + C.escapeHtml(state.authConnError) + "</p>";
     else if (!state.authConn) body = '<p class="subtle">正在读取</p>';
     else if (state.authConn.configured) body = C.facts([["地址", C.escapeHtml(state.authConn.endpoint || "")]]);
-    else body = '<p class="subtle">还没有连接</p>';
-    return body + '<div class="row-actions"><button type="button" class="secondary" data-action="auth-settings">设置</button></div>';
+    else body = '<p class="subtle">未连接</p>';
+    return body;
   }
 
   function loadAuthConn() {
@@ -1429,13 +1424,14 @@
     });
   }
 
-  function sourceCard(id, icon, title, badge, body) {
+  function sourceCard(id, icon, title, badge, body, actions, wide) {
     return (
-      '<section class="source-card" id="' + id + '">' +
+      '<section class="source-card' + (wide ? " is-wide" : "") + '" id="' + id + '">' +
       '<div class="source-card-head">' +
       '<span class="source-card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="/icons.svg#' + icon + '"/></svg></span>' +
       '<h3 class="source-card-title">' + C.escapeHtml(title) + "</h3>" +
       (badge ? '<span class="source-card-badge">' + badge + "</span>" : "") +
+      (actions ? '<span class="source-card-actions">' + actions + "</span>" : "") +
       "</div>" +
       '<div class="source-card-body">' + body + "</div>" +
       "</section>"
@@ -1454,8 +1450,9 @@
       : "";
     return (
       '<div class="source-cards">' +
-      sourceCard("sources-agenda", "icon-calendar", "日程数据源", "", "<div data-agenda-config></div>") +
-      sourceCard("sources-auth", "icon-lock", "Auth 验证码", authBadge, authPanel()) +
+      sourceCard("sources-agenda", "icon-calendar", "日程", "", "<div data-agenda-config></div>", "", true) +
+      sourceCard("sources-auth", "icon-lock", "Auth 验证码", authBadge, authPanel(),
+        '<button type="button" class="secondary small" data-action="auth-settings">设置</button>') +
       sourceCard("sources-tokens", "icon-gateway", "模型用量 · tokens.ci", tokensBadge, tokensPanel()) +
       "</div>"
     );
@@ -2110,13 +2107,14 @@
       state.notifyEvents.map(function (event) {
         return '<div class="notify-pref-row"><div class="notify-pref-main">' +
           "<strong>" + C.escapeHtml(event.label) + "</strong>" +
-          '<span class="subtle">' + C.escapeHtml(event.source) + " · " + C.escapeHtml(event.description) + "</span></div>" +
+          '<span class="subtle">' + C.escapeHtml(event.source) + "</span></div>" +
           '<div class="notify-switches">' +
           '<label class="notify-switch"><input type="checkbox" data-notify-pref="' + event.key +
           '" data-pref-field="enabled"' + (event.enabled ? " checked" : "") + " /> 站内通知</label>" +
+          (event.key === "onpush.inbound" ? "" :
           '<label class="notify-switch"><input type="checkbox" data-notify-pref="' + event.key +
           '" data-pref-field="channel_onpush"' + (event.channel_onpush ? " checked" : "") +
-          (state.onpush ? "" : " disabled") + " /> OnPush 外发</label>" +
+          (state.onpush ? "" : " disabled") + " /> OnPush 外发</label>") +
           "</div></div>";
       }).join("") + "</div>";
 
@@ -2155,6 +2153,24 @@
       }
     }
     html += "</div>";
+
+    var inbound = state.inbound || {};
+    html += '<div class="notify-section"><h3>接收推送' + infoHint("把接收地址与密钥填进 OnPush 的 webhook，推送会进上面的通知列表") + "</h3>";
+    if (!inbound.configured) {
+      html += '<div class="notify-actions"><button type="button" class="button" data-action="inbound-rotate">生成密钥</button></div>';
+    } else {
+      html += '<div class="form-grid">' +
+        '<label>接收地址<span class="copy-row"><input type="text" readonly value="' + C.escapeHtml(inbound.url || "") + '" />' +
+        '<button type="button" class="button secondary small" data-action="inbound-copy" data-copy="' + C.escapeHtml(inbound.url || "") + '">复制</button></span></label>' +
+        '<label>密钥<span class="copy-row"><input type="text" readonly data-secret-input value="' + C.escapeHtml(inbound.secret || "") + '" />' +
+        '<button type="button" class="button secondary small" data-action="inbound-copy" data-copy="' + C.escapeHtml(inbound.secret || "") + '">复制</button></span></label>' +
+        '<div class="notify-actions">' +
+        '<label class="notify-switch"><input type="checkbox" data-inbound-enabled' + (inbound.enabled ? " checked" : "") + " /> 接收</label>" +
+        '<button type="button" class="button secondary" data-action="inbound-rotate">轮换密钥</button>' +
+        (inbound.last_received_at ? '<span class="subtle">最近收到 ' + fmtNotifyTime(inbound.last_received_at) + "</span>" : "") +
+        "</div></div>";
+    }
+    html += "</div>";
     return html;
   }
   function paintNotifyTabBadge() {
@@ -2174,6 +2190,7 @@
     state.notifyUnread = Number(data.unread) || 0;
     state.notifyEvents = Array.isArray(data.events) ? data.events : [];
     state.onpush = data.onpush || null;
+    state.inbound = data.inbound || null;
     if (state.onpush) {
       state.onpushBase = state.onpush.base_url || "";
       state.onpushKey = state.onpush.api_key || "";
@@ -2263,6 +2280,34 @@
         }
         render();
       });
+      return true;
+    }
+    if (action === "inbound-rotate") {
+      var rotate = function () {
+        C.api("POST", "/api/notifications/inbound/rotate", {}).then(function (result) {
+          if (result.data && result.data.ok) {
+            state.inbound = result.data.inbound;
+            state.onpushStatus = "接收密钥已生成，旧密钥已失效";
+            state.onpushError = "";
+          } else state.onpushError = (result.data && result.data.error) || "生成失败";
+          render();
+        });
+      };
+      if (state.inbound && state.inbound.configured) {
+        C.askConfirm({
+          title: "轮换接收密钥",
+          text: "旧密钥立即失效，OnPush 那边要换新密钥",
+          confirmLabel: "轮换",
+          onConfirm: rotate,
+        });
+      } else rotate();
+      return true;
+    }
+    if (action === "inbound-copy") {
+      var text = control.getAttribute("data-copy") || "";
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(function () { toast("已复制"); }, function () {});
+      }
       return true;
     }
     if (action === "onpush-unlink") {
@@ -2583,6 +2628,15 @@
             state.notifyError = (result.data && result.data.error) || "开关保存失败";
           }
           loadNotifications();
+        });
+        return;
+      }
+      var inboundToggle = event.target.closest ? event.target.closest("[data-inbound-enabled]") : null;
+      if (inboundToggle) {
+        C.api("PUT", "/api/notifications/inbound", { enabled: inboundToggle.checked }).then(function (result) {
+          if (result.data && result.data.ok) state.inbound = result.data.inbound;
+          else state.notifyError = (result.data && result.data.error) || "开关保存失败";
+          render();
         });
         return;
       }

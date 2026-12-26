@@ -223,6 +223,11 @@
     var usage = document.createElement("a");
     usage.className = "sidebar-storage";
     usage.href = "/storage";
+    usage.setAttribute("aria-label", "存储空间，查看文件");
+    if (canonicalPath(location.pathname) === "/storage") {
+      usage.classList.add("is-active");
+      usage.setAttribute("aria-current", "page");
+    }
     var cachedUsage = null;
     try { cachedUsage = JSON.parse(localStorage.getItem("openmos-storage-usage") || "null"); } catch (error) { cachedUsage = null; }
     var usedText = cachedUsage && cachedUsage.text ? cachedUsage.text : "— / 10 GB";

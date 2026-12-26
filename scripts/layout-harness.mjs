@@ -141,24 +141,30 @@ const SEED = {
       { id: "a".repeat(24), name: "openmos-backup-20261227.zip", category: "backup", size: 52428800, content_type: "application/zip", source: "backup", created_at: NOW - 2 * HOUR, expires_at: null, shared: false, share_expires_at: null, collect_id: null, collect_title: null, uploader_name: null, uploader_note: null },
       { id: "b".repeat(24), name: "作业终版-小明.pdf", category: "collect", size: 2097152, content_type: "application/pdf", source: "collect", created_at: NOW - 30 * MIN, expires_at: null, shared: false, share_expires_at: null, collect_id: "c".repeat(24), collect_title: "交作业", uploader_name: "小明", uploader_note: "终版" },
       { id: "d".repeat(24), name: "report.md", category: "artifact", size: 8192, content_type: "text/markdown", source: "upload", created_at: NOW - DAY, expires_at: null, shared: true, share_expires_at: NOW + 6 * DAY, collect_id: null, collect_title: null, uploader_name: null, uploader_note: null },
+      { id: "2".repeat(24), name: "config-backup.json", category: "attachment", size: 4096, content_type: "application/json", source: "upload", created_at: NOW - 3 * HOUR, expires_at: null, shared: false, share_expires_at: null, collect_id: null, collect_title: null, uploader_name: null, uploader_note: null },
+      { id: "3".repeat(24), name: "临时分享.zip", category: "share", size: 1048576, content_type: "application/zip", source: "upload", created_at: NOW - 5 * HOUR, expires_at: NOW + 2 * DAY, shared: true, share_expires_at: NOW + 2 * DAY, collect_id: null, collect_title: null, uploader_name: null, uploader_note: null },
     ],
   }),
   "/api/storage/usage": () => ({ ok: true, used_bytes: 734003200, quota_bytes: 10737418240 }),
   "/api/storage/collections": () => ({
     ok: true,
     collections: [
-      { id: "c".repeat(24), title: "交作业", description: "传 PDF 或图片", enabled: true, has_password: true, expires_at: NOW + 6 * DAY, max_file_bytes: 15728640, max_total_bytes: 104857600, max_files: 50, file_count: 3, total_bytes: 6291456, created_at: NOW - DAY, updated_at: NOW - DAY, url: "https://mos.example/c/abcdefghijklmnopqrstuvwxyz0123456789ABCD" },
-      { id: "e".repeat(24), title: "收证件照", description: "", enabled: true, has_password: false, expires_at: null, max_file_bytes: 5242880, max_total_bytes: null, max_files: null, file_count: 0, total_bytes: 0, created_at: NOW - 2 * DAY, updated_at: NOW - 2 * DAY, url: "https://mos.example/c/0123456789abcdefghijklmnopqrstuvwxyzABCD" },
+      { id: "c".repeat(24), title: "交作业", description: "传 PDF 或图片", enabled: true, has_password: true, expires_at: NOW + 6 * DAY, max_file_bytes: 15728640, max_total_bytes: 104857600, max_files: 50, file_count: 3, total_bytes: 6291456, burn_after_upload: true, burned_at: null, created_at: NOW - DAY, updated_at: NOW - DAY, url: "https://mos.example/c/abcdefghijklmnopqrstuvwxyz0123456789ABCD" },
+      { id: "e".repeat(24), title: "收证件照", description: "", enabled: true, has_password: false, expires_at: null, max_file_bytes: 5242880, max_total_bytes: null, max_files: null, file_count: 2, total_bytes: 2097152, burn_after_upload: true, burned_at: NOW - HOUR, created_at: NOW - 2 * DAY, updated_at: NOW - HOUR, url: null },
     ],
   }),
   "/api/notifications": () => ({
     ok: true, unread: 2,
     notifications: [
       { id: "f".repeat(24), event_type: "collect.upload", title: "文件收集「交作业」收到新文件", body: "作业终版-小明.pdf · 2.0 MB · 上传者 小明", link: "/storage#collect-" + "c".repeat(24), created_at: NOW - 30 * MIN, read_at: null, source: "存储空间", event_label: "文件收集上传成功" },
+      { id: "9".repeat(24), event_type: "onpush.inbound", title: "OnPush 推送测试", body: "经入站 webhook 进通知中心", link: null, created_at: NOW - 20 * MIN, read_at: null, source: "OnPush", event_label: "OnPush 推送" },
       { id: "1".repeat(24), event_type: "collect.upload", title: "文件收集「交作业」收到新文件", body: "草稿.docx · 128 KB", link: "/storage#collect-" + "c".repeat(24), created_at: NOW - 3 * HOUR, read_at: NOW - 2 * HOUR, source: "存储空间", event_label: "文件收集上传成功" },
     ],
-    events: [{ key: "collect.upload", label: "文件收集上传成功", source: "存储空间", description: "有人通过收集链接上传文件时通知管理员", enabled: true, channel_onpush: true }],
+    events: [
+      { key: "onpush.inbound", label: "OnPush 推送", source: "OnPush", description: "OnPush 经入站 webhook 推到 OpenMos 的通知", enabled: true, channel_onpush: true },
+      { key: "collect.upload", label: "文件收集上传成功", source: "存储空间", description: "有人通过收集链接上传文件时通知管理员", enabled: true, channel_onpush: true }],
     onpush: { base_url: "https://push.outtw.com", api_key: "harness-key", channel_ids: ["ch-cmcc"], updated_at: NOW - DAY },
+    inbound: { configured: true, enabled: true, secret: "harness-inbound-secret-0123456789abcdef", url: "https://mos.example/api/notifications/inbound", last_received_at: NOW - 20 * MIN, updated_at: NOW - DAY },
   }),
   "/api/notifications/unread": () => ({ ok: true, unread: 2 }),
   "/api/notifications/onpush/channels": () => ({
@@ -782,6 +788,17 @@ const SEED = {
     mcp_tools: 24,
     counts: { agents: 8, mcp_servers: 12, memories: 24, souls: 8, tasks: 37, calendars: 5, events: 128, machines: 9, vault_entries: 17 },
     cron: { interval_hours: 1, schedule: "0 * * * *", last_run_at: NOW - 12 * MIN, active: true },
+    services: [
+      { key: "repo", label: "仓库存储", status: "ok", summary: "chuyiyue/openmos-config · 切读 4/4", href: "/settings/system/storage" },
+      { key: "storage", label: "文件存储", status: "ok", summary: "12 个文件 · 700.0 MB / 10.0 GB", href: "/storage" },
+      { key: "auth", label: "Auth 验证码", status: "ok", summary: "https://auth.oonn.me", href: "/settings/system/sources" },
+      { key: "cloudmail", label: "CloudMail", status: "warn", summary: "1/1 个连接启用 · 失败 2 次", href: "/mcp-skills/api#cloudmail" },
+      { key: "onpush", label: "OnPush 通知", status: "ok", summary: "已链接 · 2 个渠道 · 接收已开启", href: "/settings/system/notifications" },
+      { key: "agenda", label: "日程数据源", status: "warn", summary: "3 个账户 · 1 个需重新授权 · OAuth 应用 1/4 已登记", href: "/settings/system/sources" },
+      { key: "gateway", label: "模型网关", status: "ok", summary: "3/4 个渠道启用", href: "/gateway" },
+      { key: "backup", label: "备份", status: "gap", summary: "没有启用的备份目标", href: "/settings/system/backup" },
+      { key: "tokens", label: "tokens.ci 用量", status: "ok", summary: "账号 chuyiyue", href: "/settings/system/sources" },
+    ],
   }),
   "/api/settings": () => ({
     ok: true,

@@ -204,7 +204,7 @@
     var usage = window.OpenMosUsage;
     var head =
       '<div class="page-head"><div class="page-tabs" role="tablist" aria-label="模型网关">' +
-      tabButton("usage", "用量统计") +
+      tabButton("usage", "用量") +
       tabButton("channels", "渠道") +
       tabButton("cli", "CLI") +
       "</div>" +

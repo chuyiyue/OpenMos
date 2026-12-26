@@ -151,7 +151,10 @@
   font-size: var(--fs-sm);
   text-decoration: none;
 }
+.sidebar-storage { cursor: pointer; }
 .sidebar-storage:hover { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
+.sidebar-storage:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sidebar-storage.is-active { background: var(--sidebar-active-bg); color: var(--sidebar-active-ink); font-weight: 600; }
 .sidebar-storage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .sidebar-storage-head [data-storage-text] { color: var(--sidebar-text-muted); font-size: var(--fs-xs); white-space: nowrap; }
 .sidebar-storage .storage-bar { height: 6px; }
@@ -1139,6 +1142,10 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   font-weight: 600;
 }
 .widget-activity-day .day-short { display: none; }
+/* 侧栏窄宽下周几只显单字（桌面 208px 两行模式每列约 17px，
+   「周五」全称必然叠压），今日显「今」。 */
+.sidebar .widget-activity-day .day-full { display: none; }
+.sidebar .widget-activity-day .day-short { display: inline; }
 
 
 /* 一行模式：区域高度减半，每页 2 格，大卡片占满一行 */
@@ -1159,7 +1166,7 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 }
 .sidebar-widgets[data-rows="1"] .widget-activity-chart { gap: 4px; }
 .sidebar-widgets[data-rows="1"] .widget-activity-col { gap: 1px; }
-.sidebar-widgets[data-rows="1"] .widget-activity-value,
+.sidebar-widgets[data-rows="1"] .widget-activity-value { font-size: 9px; line-height: 1.1; letter-spacing: -0.5px; }
 .sidebar-widgets[data-rows="1"] .widget-activity-day { font-size: 10px; line-height: 1.1; }
 .sidebar-widgets[data-rows="1"] .widget-activity-day .day-full { display: none; }
 .sidebar-widgets[data-rows="1"] .widget-activity-day .day-short { display: inline; }
@@ -1184,3 +1191,34 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   pointer-events: none;
 }
 :root[data-sidebar="collapsed"] .notify-badge { right: -2px; top: -2px; }
+
+/* 移动抽屉左右边距对称（Roye 2026-12-27 截图）：打开时主面板右移
+   抽屉宽减 16px、左缘压住抽屉右缘，可见抽屉条的右缘是主面板左缘，
+   不是抽屉自身右缘。抽屉右内边距因此多留这 16px（12+16=28），
+   内容左距与右距（到主面板左缘）同为 12px，字标/小部件/切换栏/
+   导航胶囊/存储用量/头像行全部齐平；头像行右端主题按钮不再内缩。 */
+@media (max-width: 639px) {
+  .sidebar,
+  :root[data-sidebar="collapsed"] .sidebar { padding: 18px 28px 12px 12px; }
+  :root:not([data-sidebar="collapsed"]) .sidebar-footer { padding-right: 0; }
+
+  /* 窄抽屉小部件不叠压：一行模式标题与图表分行（不再左右挤），
+     区域加高给柱子留高；两行模式周几收成单字、柱距收紧。 */
+  .sidebar-widgets[data-rows="1"] { height: 104px; }
+  .sidebar-widgets[data-rows="1"] .widget-tile-large { padding: 8px 12px; gap: 4px; }
+  .sidebar-widgets[data-rows="1"] .widget-activity { flex-direction: column; align-items: stretch; }
+  .sidebar-widgets[data-rows="1"] .widget-activity-head {
+    flex: none;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sidebar-widgets[data-rows="1"] .widget-activity-chart { gap: 4px; }
+  .sidebar-widgets[data-rows="1"] .widget-activity-value,
+  .sidebar-widgets[data-rows="1"] .widget-activity-day { font-size: 11px; line-height: 1.2; }
+  .sidebar .widget-activity-chart { gap: 4px; }
+  .sidebar .widget-activity-day .day-full { display: none; }
+  .sidebar .widget-activity-day .day-short { display: inline; }
+  .sidebar .widget-activity-barwrap { max-width: 18px; }
+}

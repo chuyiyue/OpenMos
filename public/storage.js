@@ -1,13 +1,13 @@
-/* 存储空间：R2 桶里的备份包、Agent 产物、配置文件附件、临时分享与
-   文件收集。用量按 R2 免费档 10 GB 展示；文件字节走 /api/storage/*，
-   分享链接 /s/:token、收集链接 /c/:token 过期即失效。 */
+/* 存储空间：统一文件列表（产物/附件/备份/收集/分享用来源标签区分、
+   可按标签筛选），用量只在侧栏底部展示、页内不再重复。文件收集管理
+   收在右上角按钮打开的面板里，不与文件列表混排。 */
 (function () {
   var C = window.HiveCommon;
   var state = {
     files: [], collections: [], used: 0, quota: 10 * 1024 * 1024 * 1024,
     filter: "all", error: "", busy: false,
   };
-  var CATS = { backup: "备份包", artifact: "产物", attachment: "附件", share: "分享", collect: "收集" };
+  var CATS = { backup: "备份", artifact: "产物", attachment: "附件", share: "分享", collect: "收集" };
 
   function fmtSize(bytes) {
     if (!bytes) return "0 KB";
@@ -25,6 +25,8 @@
 
   function collectionMeta(task) {
     var meta = [];
+    if (task.burned_at) meta.push("已焚毁 · 链接已销毁");
+    else if (task.burn_after_upload) meta.push("上传后即焚");
     if (!task.enabled) meta.push("已停用");
     else if (task.expires_at && task.expires_at <= Date.now()) meta.push("已过期");
     meta.push(task.expires_at ? "有效期至 " + fmtTime(task.expires_at) : "永久有效");
@@ -36,50 +38,68 @@
     return meta.join(" · ");
   }
 
+  function collectListHtml() {
+    if (!state.collections.length) {
+      return C.emptyState("还没有收集", "");
+    }
+    return '<div class="storage-list">' + state.collections.map(function (task) {
+      var burned = Boolean(task.burned_at);
+      return '<div class="storage-row collect-row" id="collect-' + task.id + '" data-collect-id="' + task.id + '">' +
+        '<div class="storage-file"><span class="storage-name">' + esc(task.title) +
+        (burned ? ' <span class="file-tag is-burned">已焚毁</span>'
+          : task.burn_after_upload ? ' <span class="file-tag">上传后即焚</span>' : "") + "</span>" +
+        (task.description ? '<span class="subtle">' + esc(task.description) + "</span>" : "") +
+        '<span class="subtle">' + esc(collectionMeta(task)) + "</span></div>" +
+        '<div class="storage-row-actions">' +
+        (burned ? "" : '<button type="button" class="button secondary small" data-collect-act="link">链接与二维码</button>') +
+        '<button type="button" class="button secondary small" data-collect-act="edit">编辑</button>' +
+        (burned ? "" : '<button type="button" class="button secondary small" data-collect-act="toggle">' + (task.enabled ? "停用" : "启用") + "</button>") +
+        '<button type="button" class="button secondary small" data-collect-act="rotate">' + (burned ? "轮换链接重新启用" : "轮换链接") + "</button>" +
+        '<button type="button" class="button secondary small" data-collect-act="delete">删除</button>' +
+        "</div></div>";
+    }).join("") + "</div>";
+  }
+
+  function collectPanelHtml() {
+    return '<div class="collect-panel">' +
+      '<div class="collect-panel-head"><span class="subtle">' +
+      (state.collections.length ? state.collections.length + " 个收集" : "") + "</span>" +
+      '<button type="button" class="button" id="collect-create-btn">新建收集</button></div>' +
+      collectListHtml() + "</div>";
+  }
+
+  var collectPanel = null;
+  function paintCollectPanel() {
+    if (!collectPanel) return;
+    collectPanel.setBody(collectPanelHtml());
+    bindCollect(collectPanel.dialog);
+  }
+  function openCollectPanel() {
+    collectPanel = C.openSidePanel({
+      title: "文件收集",
+      bodyHtml: collectPanelHtml(),
+      onClose: function () { collectPanel = null; },
+    });
+    bindCollect(collectPanel.dialog);
+  }
+
   function paint() {
     var host = page();
     if (!host) return;
-    var pct = Math.min(100, state.quota ? (state.used / state.quota) * 100 : 0);
     var rows = state.files.filter(function (f) { return state.filter === "all" || f.category === state.filter; });
     var html = "";
-    html += '<section class="storage-usage card"><div class="storage-usage-head"><strong>存储空间</strong>' +
-      '<span class="subtle">' + fmtSize(state.used) + " / 10 GB</span></div>" +
-      '<div class="storage-bar" role="progressbar" aria-valuenow="' + pct.toFixed(1) + '" aria-valuemin="0" aria-valuemax="100">' +
-      '<span style="width:' + Math.max(pct, state.used ? 0.6 : 0) + '%"></span></div>' +
-      '<p class="subtle storage-note">备份包、Agent 产物、配置文件附件、临时分享与收集到的文件都存在这里</p></section>';
-
-    html += '<section class="collect-admin" aria-label="文件收集">' +
-      '<div class="collect-admin-head"><h2>文件收集</h2>' +
-      '<button type="button" class="button" id="collect-create-btn">新建收集</button></div>' +
-      '<p class="subtle storage-note">创建收集链接发给别人，对方免登录上传文档、图片等不可执行文件（单文件 15 MB 以内），上传成功会通知你</p>';
-    if (!state.collections.length) {
-      html += C.emptyState("还没有收集", "新建一个收集，把链接或二维码发给对方即可");
-    } else {
-      html += '<div class="storage-list">' + state.collections.map(function (task) {
-        return '<div class="storage-row collect-row" id="collect-' + task.id + '" data-collect-id="' + task.id + '">' +
-          '<div class="storage-file"><span class="storage-name">' + esc(task.title) + "</span>" +
-          (task.description ? '<span class="subtle">' + esc(task.description) + "</span>" : "") +
-          '<span class="subtle">' + esc(collectionMeta(task)) + "</span></div>" +
-          '<div class="storage-row-actions">' +
-          '<button type="button" class="button secondary small" data-collect-act="link">链接与二维码</button>' +
-          '<button type="button" class="button secondary small" data-collect-act="edit">编辑</button>' +
-          '<button type="button" class="button secondary small" data-collect-act="toggle">' + (task.enabled ? "停用" : "启用") + "</button>" +
-          '<button type="button" class="button secondary small" data-collect-act="rotate">轮换链接</button>' +
-          '<button type="button" class="button secondary small" data-collect-act="delete">删除</button>' +
-          "</div></div>";
-      }).join("") + "</div>";
-    }
-    html += "</section>";
-
     html += '<div class="storage-actions">' +
-      '<div class="segmented" role="tablist" aria-label="分类">' +
-      [["all", "全部"], ["backup", "备份包"], ["artifact", "产物"], ["attachment", "附件"], ["share", "分享"], ["collect", "收集"]].map(function (item) {
+      '<div class="segmented" role="tablist" aria-label="来源">' +
+      [["all", "全部"], ["artifact", "产物"], ["attachment", "附件"], ["backup", "备份"], ["collect", "收集"], ["share", "分享"]].map(function (item) {
         return '<button type="button" class="segment" data-filter="' + item[0] +
           '" aria-pressed="' + (state.filter === item[0]) + '">' + item[1] + "</button>";
       }).join("") + "</div>" +
       '<div class="storage-buttons">' +
-      '<label class="storage-cat">上传为 <select id="storage-category">' +
-      '<option value="artifact">产物</option><option value="attachment">附件</option><option value="share">分享（7 天过期）</option>' +
+      '<button type="button" class="button secondary" id="collect-open-btn">文件收集' +
+      (state.collections.length ? "（" + state.collections.length + "）" : "") + "</button>" +
+      '<label class="storage-cat">来源 <select id="storage-category">' +
+      '<option value="attachment" selected>附件</option><option value="artifact">产物</option>' +
+      '<option value="share">分享（7 天过期）</option>' +
       "</select></label>" +
       '<button type="button" class="button secondary" id="storage-upload-btn"' + (state.busy ? " disabled" : "") + ">上传文件</button>" +
       '<input type="file" id="storage-file" hidden />' +
@@ -88,10 +108,10 @@
 
     if (state.error) html += '<p class="callout danger" role="alert">' + esc(state.error) + "</p>";
     if (!rows.length) {
-      html += C.emptyState("还没有文件", "上传产物或附件，或生成一个备份包存到这里");
+      html += C.emptyState("还没有文件", "");
     } else {
       html += '<div class="storage-list">' + rows.map(function (f) {
-        var meta = [CATS[f.category] || f.category, fmtSize(f.size), fmtTime(f.created_at)];
+        var meta = [fmtSize(f.size), fmtTime(f.created_at)];
         if (f.category === "collect") {
           if (f.collect_title) meta.push("来自收集「" + f.collect_title + "」");
           if (f.uploader_name) meta.push("上传者 " + f.uploader_name);
@@ -100,7 +120,8 @@
         if (f.expires_at) meta.push("过期 " + fmtTime(f.expires_at));
         if (f.shared) meta.push("已分享至 " + fmtTime(f.share_expires_at));
         return '<div class="storage-row" data-id="' + f.id + '">' +
-          '<div class="storage-file"><span class="storage-name">' + esc(f.name) + "</span>" +
+          '<div class="storage-file"><span class="storage-name">' + esc(f.name) +
+          ' <span class="file-tag">' + esc(CATS[f.category] || f.category) + "</span></span>" +
           '<span class="subtle">' + esc(meta.join(" · ")) + "</span></div>" +
           '<div class="storage-row-actions">' +
           '<a class="button secondary small" href="/api/storage/files/' + f.id + '/download">下载</a>' +
@@ -112,8 +133,10 @@
     }
     host.innerHTML = html;
     bind();
+    paintCollectPanel();
     var hash = String(location.hash || "").replace(/^#/, "");
-    if (hash.indexOf("collect-") === 0) {
+    if (hash.indexOf("collect-") === 0 && !collectPanel) {
+      openCollectPanel();
       var target = document.getElementById(hash);
       if (target) {
         target.classList.add("is-highlight");
@@ -157,13 +180,14 @@
       .catch(function () { state.busy = false; state.error = "上传失败"; paint(); });
   }
 
-  function showLinkDialog(task, url) {
+  function showLinkDialog(task, url, backToPanel) {
     var qrHtml = "";
     try {
       if (window.OpenMosQR) qrHtml = window.OpenMosQR.toSvg(url, 6);
     } catch (error) { qrHtml = ""; }
     var ctrl = C.openManageDialog({
       title: "收集链接 · " + task.title,
+      onClose: function () { if (backToPanel) openCollectPanel(); },
       bodyHtml:
         '<div class="collect-link">' +
         (qrHtml ? '<div class="collect-qr" aria-label="收集链接二维码">' + qrHtml + "</div>" : "") +
@@ -223,6 +247,9 @@
       (editing && task.has_password
         ? '<label class="collect-check"><input type="checkbox" id="collect-clear-password" /> 清除访问密码</label>'
         : "") +
+      '<label class="collect-check"><input type="checkbox" id="collect-burn"' +
+      (task && task.burn_after_upload ? " checked" : "") +
+      ' /> 上传后即焚<span class="subtle">首次上传完成后链接自动销毁，文件保留</span></label>' +
       '<p class="subtle">只能收文档、图片、压缩包等不可执行文件，单文件 15 MB 以内</p>' +
       '<p class="callout danger" id="collect-form-error" role="alert" hidden></p>' +
       '<div class="collect-dialog-actions">' +
@@ -237,7 +264,7 @@
       bodyHtml: taskFormHtml(task),
     });
     var root = ctrl.dialog;
-    root.querySelector("#collect-form-cancel").addEventListener("click", function () { ctrl.close(); });
+    root.querySelector("#collect-form-cancel").addEventListener("click", function () { ctrl.close(); openCollectPanel(); });
     root.querySelector("#collect-form").addEventListener("submit", function (event) {
       event.preventDefault();
       var errorEl = root.querySelector("#collect-form-error");
@@ -250,6 +277,7 @@
           ? null : Number(root.querySelector("#collect-max-total").value),
         max_files: root.querySelector("#collect-max-files").value === ""
           ? null : Number(root.querySelector("#collect-max-files").value),
+        burn_after_upload: root.querySelector("#collect-burn").checked,
       };
       if (daysValue === "permanent") payload.days = null;
       else if (daysValue !== "keep") payload.days = Number(daysValue);
@@ -267,8 +295,8 @@
           C.toast(task ? "收集已保存" : "收集已创建");
           load().then(function () {
             if (!task && result.data.collection && result.data.collection.url) {
-              showLinkDialog(result.data.collection, result.data.collection.url);
-            }
+              showLinkDialog(result.data.collection, result.data.collection.url, true);
+            } else openCollectPanel();
           });
         } else {
           errorEl.hidden = false;
@@ -295,7 +323,7 @@
         "</div></div>",
     });
     var root = ctrl.dialog;
-    root.querySelector("#collect-delete-cancel").addEventListener("click", function () { ctrl.close(); });
+    root.querySelector("#collect-delete-cancel").addEventListener("click", function () { ctrl.close(); openCollectPanel(); });
     root.querySelector("#collect-delete-confirm").addEventListener("click", function () {
       var deleteFiles = root.querySelector("#collect-delete-files").checked;
       C.api("DELETE", "/api/storage/collections/" + task.id + (deleteFiles ? "?delete_files=1" : ""))
@@ -303,16 +331,17 @@
           if (result.data && result.data.ok) {
             ctrl.close();
             C.toast(deleteFiles ? "收集与文件已删除" : "收集已删除，文件保留");
-            load();
+            load().then(openCollectPanel);
           } else C.toast((result.data && result.data.error) || "删除失败", "danger");
         });
     });
   }
 
-  function bindCollect() {
-    var createBtn = document.getElementById("collect-create-btn");
+  function bindCollect(root) {
+    root = root || document;
+    var createBtn = root.querySelector("#collect-create-btn");
     if (createBtn) createBtn.addEventListener("click", function () { openTaskDialog(null); });
-    page().querySelectorAll("[data-collect-id]").forEach(function (row) {
+    root.querySelectorAll("[data-collect-id]").forEach(function (row) {
       var id = row.getAttribute("data-collect-id");
       var task = state.collections.filter(function (item) { return item.id === id; })[0];
       if (!task) return;
@@ -320,7 +349,7 @@
         btn.addEventListener("click", function () {
           var act = btn.getAttribute("data-collect-act");
           if (act === "link") {
-            if (task.url) showLinkDialog(task, task.url);
+            if (task.url) showLinkDialog(task, task.url, true);
             else C.toast("链接无法回看，轮换链接可生成新的", "danger");
           } else if (act === "edit") {
             openTaskDialog(task);
@@ -338,7 +367,7 @@
                 C.api("POST", "/api/storage/collections/" + id + "/rotate", {}).then(function (result) {
                   if (result.data && result.data.ok) {
                     C.toast("链接已轮换");
-                    load().then(function () { showLinkDialog(task, result.data.url); });
+                    load().then(function () { showLinkDialog(task, result.data.url, true); });
                   } else C.toast((result.data && result.data.error) || "轮换失败", "danger");
                 });
               },
@@ -353,7 +382,8 @@
 
   function bind() {
     var host = page();
-    bindCollect();
+    var collectBtn = document.getElementById("collect-open-btn");
+    if (collectBtn) collectBtn.addEventListener("click", openCollectPanel);
     host.querySelectorAll("[data-filter]").forEach(function (btn) {
       btn.addEventListener("click", function () { state.filter = btn.getAttribute("data-filter"); paint(); });
     });

@@ -48,6 +48,9 @@ interface CollectRow {
   max_file_bytes: number;
   max_total_bytes: number | null;
   max_files: number | null;
+  burn_after_upload?: number;
+  burned_at?: number | null;
+  burn_batch_hash?: string | null;
   created_at: number;
   updated_at: number;
   file_count?: number;
@@ -72,6 +75,7 @@ async function sealToken(env: Env, token: string): Promise<string | null> {
 }
 
 async function taskUrl(request: Request, env: Env, row: CollectRow): Promise<string | null> {
+  if (row.burned_at) return null;
   if (!row.token_enc) return null;
   try {
     const token = await openSecret(env, row.token_enc);
@@ -93,6 +97,8 @@ async function publicTask(request: Request, env: Env, row: CollectRow) {
     max_file_bytes: row.max_file_bytes,
     max_total_bytes: row.max_total_bytes,
     max_files: row.max_files,
+    burn_after_upload: row.burn_after_upload === 1,
+    burned_at: row.burned_at ?? null,
     file_count: Number(row.file_count || 0),
     total_bytes: Number(row.total_bytes || 0),
     created_at: row.created_at,
@@ -110,6 +116,7 @@ interface TaskInput {
   maxFileBytes?: number;
   maxTotalBytes?: number | null;
   maxFiles?: number | null;
+  burnAfterUpload?: boolean;
 }
 
 function parseTaskInput(body: Record<string, unknown>, partial: boolean): TaskInput | string {
@@ -162,6 +169,7 @@ function parseTaskInput(body: Record<string, unknown>, partial: boolean): TaskIn
       out.maxFiles = count;
     }
   }
+  if (typeof body.burn_after_upload === "boolean") out.burnAfterUpload = body.burn_after_upload;
   return out;
 }
 
@@ -214,16 +222,19 @@ export async function handleCollectAdmin(
       max_file_bytes: Math.min(input.maxFileBytes || COLLECT_MAX_FILE_BYTES, COLLECT_MAX_FILE_BYTES),
       max_total_bytes: input.maxTotalBytes ?? null,
       max_files: input.maxFiles ?? null,
+      burn_after_upload: input.burnAfterUpload ? 1 : 0,
+      burned_at: null,
+      burn_batch_hash: null,
       created_at: now,
       updated_at: now,
       file_count: 0,
       total_bytes: 0,
     };
     await env.DB.prepare(
-      "INSERT INTO collect_tasks (id, title, description, token_hash, token_enc, password_hash, enabled, expires_at, max_file_bytes, max_total_bytes, max_files, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO collect_tasks (id, title, description, token_hash, token_enc, password_hash, enabled, expires_at, max_file_bytes, max_total_bytes, max_files, burn_after_upload, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ).bind(row.id, row.title, row.description, row.token_hash, row.token_enc, row.password_hash,
       row.enabled, row.expires_at, row.max_file_bytes, row.max_total_bytes, row.max_files,
-      row.created_at, row.updated_at).run();
+      row.burn_after_upload || 0, row.created_at, row.updated_at).run();
     await logOp(env.DB, {
       actor: await panelActor(request, env), module: "存储空间", action: "创建收集",
       targetId: id, targetName: row.title, text: `创建文件收集「${row.title}」`,
@@ -245,7 +256,7 @@ export async function handleCollectAdmin(
     if (gate) return gate;
     const token = randomToken();
     await env.DB.prepare(
-      "UPDATE collect_tasks SET token_hash = ?, token_enc = ?, updated_at = ? WHERE id = ?",
+      "UPDATE collect_tasks SET token_hash = ?, token_enc = ?, burned_at = NULL, burn_batch_hash = NULL, updated_at = ? WHERE id = ?",
     ).bind(await sha256Hex(token), await sealToken(env, token), Date.now(), id).run();
     await env.DB.prepare("DELETE FROM collect_sessions WHERE collect_id = ?").bind(id).run().catch(() => undefined);
     await logOp(env.DB, {
@@ -273,10 +284,12 @@ export async function handleCollectAdmin(
     if (input.maxFileBytes !== undefined) next.max_file_bytes = Math.min(input.maxFileBytes, COLLECT_MAX_FILE_BYTES);
     if (input.maxTotalBytes !== undefined) next.max_total_bytes = input.maxTotalBytes;
     if (input.maxFiles !== undefined) next.max_files = input.maxFiles;
+    if (input.burnAfterUpload !== undefined) next.burn_after_upload = input.burnAfterUpload ? 1 : 0;
     await env.DB.prepare(
-      "UPDATE collect_tasks SET title = ?, description = ?, password_hash = ?, enabled = ?, expires_at = ?, max_file_bytes = ?, max_total_bytes = ?, max_files = ?, updated_at = ? WHERE id = ?",
+      "UPDATE collect_tasks SET title = ?, description = ?, password_hash = ?, enabled = ?, expires_at = ?, max_file_bytes = ?, max_total_bytes = ?, max_files = ?, burn_after_upload = ?, updated_at = ? WHERE id = ?",
     ).bind(next.title, next.description, next.password_hash, next.enabled, next.expires_at,
-      next.max_file_bytes, next.max_total_bytes, next.max_files, next.updated_at, id).run();
+      next.max_file_bytes, next.max_total_bytes, next.max_files, next.burn_after_upload || 0,
+      next.updated_at, id).run();
     if (input.password !== undefined) {
       await env.DB.prepare("DELETE FROM collect_sessions WHERE collect_id = ?").bind(id).run().catch(() => undefined);
     }
@@ -324,11 +337,20 @@ export async function handleCollectAdmin(
 
 type TaskState = { row: CollectRow } | { error: string; status: number };
 
-async function taskByToken(env: Env, token: string): Promise<TaskState> {
+const BURN_BATCH_WINDOW_MS = 30 * 60 * 1000;
+
+async function taskByToken(env: Env, token: string, batchHash?: string | null): Promise<TaskState> {
   if (!/^[A-Za-z0-9_-]{20,}$/.test(token)) return { error: "收集链接不存在", status: 404 };
   const row = await env.DB.prepare("SELECT * FROM collect_tasks WHERE token_hash = ?")
     .bind(await sha256Hex(token)).first<CollectRow>();
   if (!row) return { error: "收集链接不存在或已轮换", status: 404 };
+  if (row.burned_at) {
+    // 即焚后链接已销毁；只有触发销毁的那一批上传（多文件同批）在
+    // 30 分钟窗口内还能把同批剩余文件传完，其余访问一律失效。
+    const sameBatch = Boolean(batchHash && row.burn_batch_hash && batchHash === row.burn_batch_hash &&
+      Date.now() - row.burned_at <= BURN_BATCH_WINDOW_MS);
+    if (!sameBatch) return { error: "这个收集链接已销毁", status: 410 };
+  }
   if (row.enabled === 0) return { error: "这个收集已停用", status: 410 };
   if (row.expires_at && row.expires_at <= Date.now()) return { error: "这个收集已过期", status: 410 };
   return { row };
@@ -477,7 +499,10 @@ export async function handleCollectPublic(
   const method = request.method.toUpperCase();
   const token = match[1];
   const suffix = match[2] || "";
-  const state = await taskByToken(env, token).catch(() => ({ error: "收集链接不存在", status: 404 } as TaskState));
+  const batchRaw = suffix === "/upload"
+    ? new URL(request.url).searchParams.get("batch") || "" : "";
+  const batchHash = /^[A-Za-z0-9_-]{8,64}$/.test(batchRaw) ? await sha256Hex(batchRaw) : null;
+  const state = await taskByToken(env, token, batchHash).catch(() => ({ error: "收集链接不存在", status: 404 } as TaskState));
   if ("error" in state) return json({ ok: false, error: state.error }, state.status);
   const task = state.row;
 
@@ -491,6 +516,7 @@ export async function handleCollectPublic(
         needs_password: Boolean(task.password_hash),
         expires_at: task.expires_at,
         max_file_bytes: Math.min(task.max_file_bytes, COLLECT_MAX_FILE_BYTES),
+        burn_after_upload: task.burn_after_upload === 1,
         allowed_label: COLLECT_ALLOWED_LABEL,
       },
     });
@@ -575,6 +601,28 @@ export async function handleCollectPublic(
     const status = (error as { status?: number }).status || 500;
     return json({ ok: false, error: error instanceof Error ? error.message : "上传失败" }, status);
   }
+  // 上传后即焚：首个成功文件落盘后原子认领销毁（同批后续文件凭
+  // batch 哈希在窗口内继续）；并发另一批抢先认领时本文件回滚删除。
+  let burned = Boolean(task.burned_at);
+  if (task.burn_after_upload === 1 && !task.burned_at) {
+    await env.DB.prepare(
+      "UPDATE collect_tasks SET burned_at = ?, burn_batch_hash = ?, token_enc = NULL, updated_at = ? WHERE id = ? AND burned_at IS NULL",
+    ).bind(Date.now(), batchHash, Date.now(), task.id).run().catch(() => undefined);
+    const after = await findTask(env, task.id).catch(() => null);
+    if (after && after.burned_at && (after.burn_batch_hash || null) !== batchHash) {
+      await env.STORAGE.delete(stored.r2_key).catch(() => undefined);
+      await env.DB.prepare("DELETE FROM storage_files WHERE id = ?").bind(stored.id).run().catch(() => undefined);
+      return json({ ok: false, error: "这个收集链接已销毁" }, 410);
+    }
+    burned = Boolean(after && after.burned_at);
+    if (burned) {
+      await logOp(env.DB, {
+        actor: uploader || "访客", module: "存储空间", action: "收集即焚",
+        targetId: task.id, targetName: task.title,
+        text: `文件收集「${task.title}」首次上传完成，链接已销毁（文件保留）`,
+      });
+    }
+  }
   await logOp(env.DB, {
     actor: uploader || "访客", module: "存储空间", action: "收集上传",
     targetId: stored.id, targetName: name,
@@ -583,8 +631,8 @@ export async function handleCollectPublic(
   await notify(env, {
     type: "collect.upload",
     title: `文件收集「${task.title}」收到新文件`,
-    body: `${name} · ${fmtSize(bytes.byteLength)}${uploader ? " · 上传者 " + uploader : ""}${note ? " · 备注：" + note : ""}`,
+    body: `${name} · ${fmtSize(bytes.byteLength)}${uploader ? " · 上传者 " + uploader : ""}${note ? " · 备注：" + note : ""}${burned ? " · 链接已销毁" : ""}`,
     link: "/storage#collect-" + task.id,
   }, fetchImpl).catch(() => undefined);
-  return json({ ok: true, file: { name, size: bytes.byteLength } });
+  return json({ ok: true, file: { name, size: bytes.byteLength }, burned, burn_after_upload: task.burn_after_upload === 1 });
 }

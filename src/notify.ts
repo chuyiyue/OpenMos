@@ -23,6 +23,12 @@ export interface NotificationEventDef {
 
 export const NOTIFICATION_EVENTS: NotificationEventDef[] = [
   {
+    key: "onpush.inbound",
+    label: "OnPush 推送",
+    source: "OnPush",
+    description: "OnPush 经入站 webhook 推到 OpenMos 的通知",
+  },
+  {
     key: "collect.upload",
     label: "文件收集上传成功",
     source: "存储空间",
@@ -69,6 +75,28 @@ export async function notificationPref(env: Env, type: string): Promise<{ enable
   }
 }
 
+// 只落站内通知、不外发：入站 webhook 用它，避免推回 OnPush 成环。
+export async function insertNotification(
+  env: Env,
+  input: NotifyInput,
+): Promise<string | null> {
+  const def = notificationEventDef(input.type);
+  if (!def) return null;
+  const id = randomId();
+  const title = String(input.title || def.label).slice(0, 200);
+  const body = String(input.body || "").slice(0, 1000);
+  const rawLink = input.link ? String(input.link).slice(0, 500) : null;
+  const link = rawLink && (rawLink.startsWith("/") || rawLink.startsWith("https://")) ? rawLink : null;
+  try {
+    await env.DB.prepare(
+      "INSERT INTO notifications (id, event_type, title, body, link, created_at, read_at) VALUES (?, ?, ?, ?, ?, ?, NULL)",
+    ).bind(id, input.type, title, body, link, Date.now()).run();
+    return id;
+  } catch {
+    return null;
+  }
+}
+
 export async function notify(
   env: Env,
   input: NotifyInput,
@@ -78,18 +106,11 @@ export async function notify(
   if (!def) return { delivered: false, id: null, onpush: "skipped" };
   const pref = await notificationPref(env, input.type);
   if (!pref.enabled) return { delivered: false, id: null, onpush: "skipped" };
-  const id = randomId();
-  const now = Date.now();
   const title = String(input.title || def.label).slice(0, 200);
   const body = String(input.body || "").slice(0, 1000);
   const link = input.link && input.link.startsWith("/") ? input.link.slice(0, 300) : null;
-  try {
-    await env.DB.prepare(
-      "INSERT INTO notifications (id, event_type, title, body, link, created_at, read_at) VALUES (?, ?, ?, ?, ?, ?, NULL)",
-    ).bind(id, input.type, title, body, link, now).run();
-  } catch {
-    return { delivered: false, id: null, onpush: "skipped" };
-  }
+  const id = await insertNotification(env, { type: input.type, title, body, link });
+  if (!id) return { delivered: false, id: null, onpush: "skipped" };
   let onpush: NotifyResult["onpush"] = "skipped";
   if (pref.onpush) {
     onpush = await sendViaOnPush(env, { title, body, link }, fetchImpl).catch(() => "failed" as const);

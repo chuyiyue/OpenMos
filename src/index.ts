@@ -45,7 +45,7 @@ import { handleMisubRequest } from "./misub-http";
 import { handleBackupRequest } from "./backup-http";
 import { handleStorageRequest, handleStorageShare } from "./storage-http";
 import { handleCollectAdmin, handleCollectPublic } from "./collect-http";
-import { handleNotifyRequest } from "./notify-http";
+import { handleNotifyInbound, handleNotifyRequest } from "./notify-http";
 import { maybeRunScheduledBackup } from "./backup";
 import { cronTaskDue, recordCronTaskRun, type CronTaskKey } from "./settings";
 import { runMisubSweep } from "./misub-store";
@@ -191,6 +191,12 @@ export default {
       if (path.startsWith("/api/collect/")) {
         const collected = await handleCollectPublic(request, env, path);
         if (collected) return collected;
+      }
+
+      // OnPush 入站 webhook：密钥即凭据，会话门之前，内部校验密钥与限速。
+      if (path === "/api/notifications/inbound" && request.method.toUpperCase() === "POST") {
+        const inbound = await handleNotifyInbound(request, env, path);
+        if (inbound) return inbound;
       }
 
       // Agenda 只读聚合订阅 feed：令牌即凭据，会话门之前（同 login 口径）。

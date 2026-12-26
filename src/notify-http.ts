@@ -14,12 +14,14 @@
 // 与其他面板密钥一致），只经管理员会话返回，永不进日志与通知文本。
 
 import type { Env } from "./env";
-import { json, methodNotAllowed, mutationGate, readJsonBody } from "./http";
+import { clientAddress, json, methodNotAllowed, mutationGate, readJsonBody } from "./http";
+import { sha256Hex } from "./auth";
 import { logOp, panelActor } from "./oplog";
 import {
   NOTIFICATION_EVENTS,
   listOnPushChannels,
   normalizeOnPushBase,
+  insertNotification,
   notificationEventDef,
   notificationPref,
   onpushToolCall,
@@ -66,6 +68,142 @@ async function onpushState(env: Env) {
   };
 }
 
+// ---- OnPush 入站 webhook -------------------------------------------------
+// POST /api/notifications/inbound（会话门之前，密钥即凭据）：
+// Authorization: Bearer <密钥>（或 X-OpenMos-Secret 头），JSON
+// {title, body|text, link|url}。落通知中心展示，不回环外发 OnPush。
+// 限速：单 IP 每分钟 30、每小时 300，台账只存 IP 哈希；接受与拒绝
+// 都落审计（不含密钥与正文全文）。
+
+interface InboundRow {
+  enabled: number;
+  secret_hash: string;
+  secret_enc: string | null;
+  last_received_at: number | null;
+  updated_at: number;
+}
+
+async function readInbound(env: Env): Promise<InboundRow | null> {
+  try {
+    const row = await env.DB.prepare(
+      "SELECT enabled, secret_hash, secret_enc, last_received_at, updated_at FROM notification_inbound WHERE id = 1",
+    ).first<InboundRow>();
+    return row ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function inboundState(request: Request, env: Env) {
+  const row = await readInbound(env);
+  const url = new URL(request.url).origin + "/api/notifications/inbound";
+  if (!row) return { configured: false, enabled: false, secret: "", url, last_received_at: null };
+  let secret = "";
+  if (row.secret_enc) {
+    try { secret = await openSecret(env, row.secret_enc); } catch { secret = ""; }
+  }
+  return {
+    configured: true,
+    enabled: row.enabled !== 0,
+    secret,
+    url,
+    last_received_at: row.last_received_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function randomSecret(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function rotateInboundSecret(env: Env): Promise<void> {
+  const secret = randomSecret();
+  const sealed = await sealSecret(env, secret).catch(() => null);
+  const existing = await readInbound(env);
+  await env.DB.prepare(
+    "INSERT INTO notification_inbound (id, enabled, secret_hash, secret_enc, last_received_at, updated_at) VALUES (1, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(id) DO UPDATE SET secret_hash = excluded.secret_hash, secret_enc = excluded.secret_enc, updated_at = excluded.updated_at",
+  ).bind(existing ? existing.enabled : 1, await sha256Hex(secret), sealed,
+    existing ? existing.last_received_at : null, Date.now()).run();
+}
+
+function hashEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export async function handleNotifyInbound(
+  request: Request,
+  env: Env,
+  path: string,
+): Promise<Response | null> {
+  if (path !== "/api/notifications/inbound") return null;
+  if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
+  const ipHash = (await sha256Hex(clientAddress(request) || "unknown")).slice(0, 32);
+  const now = Date.now();
+  const record = async (ok: boolean) => {
+    await env.DB.prepare(
+      "INSERT INTO notification_inbound_attempts (ip_hash, ok, at) VALUES (?, ?, ?)",
+    ).bind(ipHash, ok ? 1 : 0, now).run().catch(() => undefined);
+    await env.DB.prepare("DELETE FROM notification_inbound_attempts WHERE at < ?")
+      .bind(now - 86400000).run().catch(() => undefined);
+  };
+  const countSince = async (since: number) => {
+    const row = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM notification_inbound_attempts WHERE ip_hash = ? AND at >= ?",
+    ).bind(ipHash, since).first<{ total: number }>().catch(() => null);
+    return Number(row?.total || 0);
+  };
+  if (await countSince(now - 60000) >= 30 || await countSince(now - 3600000) >= 300) {
+    return json({ ok: false, error: "推送太频繁，请稍后再试" }, 429);
+  }
+  const row = await readInbound(env);
+  if (!row) { await record(false); return json({ ok: false, error: "接收端点尚未开启" }, 503); }
+  if (row.enabled === 0) { await record(false); return json({ ok: false, error: "接收端点已关闭" }, 403); }
+  const auth = request.headers.get("authorization") || "";
+  const presented = (auth.startsWith("Bearer ") ? auth.slice(7) : "") ||
+    request.headers.get("x-openmos-secret") || request.headers.get("x-webhook-secret") || "";
+  if (!presented || !hashEqual(await sha256Hex(presented.trim()), row.secret_hash)) {
+    await record(false);
+    await logOp(env.DB, {
+      actor: "OnPush", module: "设置", action: "入站推送拒绝",
+      text: "OnPush 入站 webhook 密钥校验失败，已拒绝",
+    });
+    return json({ ok: false, error: "密钥不正确" }, 401);
+  }
+  const body = await readJsonBody(request, 16384).catch(() => null);
+  if (!body || !body.ok) { await record(false); return json({ ok: false, error: "请求格式不正确" }, 400); }
+  const value = body.value as Record<string, unknown>;
+  const title = String(value.title || "").trim().slice(0, 200);
+  const text = String(value.body || value.text || value.content || "").trim().slice(0, 1000);
+  if (!title && !text) { await record(false); return json({ ok: false, error: "请填写标题或正文" }, 400); }
+  const rawLink = String(value.link || value.url || "").trim();
+  const link = rawLink.startsWith("/") || rawLink.startsWith("https://") ? rawLink.slice(0, 500) : null;
+  const pref = await notificationPref(env, "onpush.inbound");
+  await record(true);
+  if (!pref.enabled) return json({ ok: true, dropped: true });
+  const id = await insertNotification(env, {
+    type: "onpush.inbound",
+    title: title || "OnPush 推送",
+    body: text,
+    link,
+  });
+  if (!id) return json({ ok: false, error: "通知落库失败" }, 500);
+  await env.DB.prepare("UPDATE notification_inbound SET last_received_at = ? WHERE id = 1")
+    .bind(now).run().catch(() => undefined);
+  await logOp(env.DB, {
+    actor: "OnPush", module: "设置", action: "入站推送",
+    targetId: id, targetName: title || "OnPush 推送",
+    text: `OnPush 入站推送「${(title || text).slice(0, 80)}」已进通知中心`,
+  });
+  return json({ ok: true, id });
+}
+
 export async function handleNotifyRequest(
   request: Request,
   env: Env,
@@ -100,6 +238,7 @@ export async function handleNotifyRequest(
       })),
       events,
       onpush: await onpushState(env),
+      inbound: await inboundState(request, env),
     });
   }
 
@@ -243,6 +382,37 @@ export async function handleNotifyRequest(
       text: `通知中心向 OnPush ${channelIds.length} 个渠道发送测试通知`,
     });
     return json({ ok: true });
+  }
+
+  if (path === "/api/notifications/inbound") {
+    if (method !== "PUT") return methodNotAllowed("PUT");
+    const gate = await mutationGate(request);
+    if (gate) return gate;
+    const body = await readJsonBody(request, 4096).catch(() => null);
+    if (!body || !body.ok || typeof body.value.enabled !== "boolean") {
+      return json({ ok: false, error: "请求格式不正确" }, 400);
+    }
+    if (!(await readInbound(env))) await rotateInboundSecret(env);
+    await env.DB.prepare("UPDATE notification_inbound SET enabled = ?, updated_at = ? WHERE id = 1")
+      .bind(body.value.enabled ? 1 : 0, Date.now()).run();
+    await logOp(env.DB, {
+      actor: await panelActor(request, env), module: "设置",
+      action: body.value.enabled ? "开启入站接收" : "关闭入站接收",
+      text: `OnPush 入站接收已${body.value.enabled ? "开启" : "关闭"}`,
+    });
+    return json({ ok: true, inbound: await inboundState(request, env) });
+  }
+
+  if (path === "/api/notifications/inbound/rotate") {
+    if (method !== "POST") return methodNotAllowed("POST");
+    const gate = await mutationGate(request);
+    if (gate) return gate;
+    await rotateInboundSecret(env);
+    await logOp(env.DB, {
+      actor: await panelActor(request, env), module: "设置", action: "轮换入站密钥",
+      text: "OnPush 入站 webhook 密钥已轮换，旧密钥立即失效",
+    });
+    return json({ ok: true, inbound: await inboundState(request, env) });
   }
 
   return json({ ok: false, error: "未找到" }, 404);

@@ -20,12 +20,10 @@ import { buildOverviewStats } from "./overview-http";
 import { MCP_TOOL_COUNT } from "./mcp";
 import { CRON_LAST_RUN_KEY, HOUR_MS, readCronState } from "./settings";
 import { APP_VERSION, BUILD_COMMIT } from "./version";
+import { STORAGE_QUOTA_BYTES } from "./storage-http";
 
 // Constants that mirror wrangler.jsonc; the Worker cannot read its own
 // config at runtime, so they are restated here next to their source.
-const DATABASE_NAME = "hivemos"; // d1_databases[0].database_name
-const CUSTOM_DOMAIN = "mos.loko.pp.ua"; // routes[0].pattern
-const WORKERS_DEV_URL = "https://hivemos.lokfu.workers.dev"; // workers_dev subdomain
 const CRON_TRIGGER = "0 * * * *"; // triggers.crons[0]: hourly, gated by the interval
 
 // The trigger fires hourly and the sweep interval comes from 功能设置. Allow
@@ -60,10 +58,6 @@ async function buildSystemInfo(env: Env, now: number) {
   return {
     version: APP_VERSION,
     build_commit: deployedCommit(env),
-    runtime: "Cloudflare Workers + D1",
-    database_name: DATABASE_NAME,
-    domain: CUSTOM_DOMAIN,
-    workers_dev_url: WORKERS_DEV_URL,
     mcp_endpoint: "/mcp",
     mcp_tools: MCP_TOOL_COUNT,
     counts: {
@@ -84,6 +78,7 @@ async function buildSystemInfo(env: Env, now: number) {
       active:
         cronLastRun != null && now - cronLastRun <= cronState.interval_hours * HOUR_MS + CRON_STALE_GRACE_MS,
     },
+    services: await buildServices(db, now),
     generated_at: now,
   };
 }
@@ -120,4 +115,118 @@ export async function recordCronRun(db: D1Database, at: number): Promise<void> {
     )
     .bind(CRON_LAST_RUN_KEY, String(at))
     .run();
+}
+
+// 系统状态：逐功能列依赖服务的真实连接状态与缺口。全部实查 D1 配置表，
+// 不写死；单项查询失败只标该项「读取失败」，不拖垮整页。status 口径：
+// ok 已连接 / gap 缺口（未配置，功能不可用）/ warn 异常或待处理 / off 已关闭。
+type ServiceStatus = {
+  key: string; label: string; status: "ok" | "gap" | "warn" | "off";
+  summary: string; href: string;
+};
+
+async function buildServices(db: D1Database, now: number): Promise<ServiceStatus[]> {
+  const one = async <T,>(sql: string): Promise<T | null> => {
+    try { return await db.prepare(sql).first<T>(); } catch { return null; }
+  };
+  const all = async <T,>(sql: string): Promise<T[]> => {
+    try { const r = await db.prepare(sql).all<T>(); return r.results || []; } catch { return []; }
+  };
+  const out: ServiceStatus[] = [];
+
+  const repo = await one<{ status: string; repo_full_name: string | null; cutover_domains_json: string; last_error: string | null }>(
+    "SELECT status, repo_full_name, cutover_domains_json, last_error FROM repo_storage_config WHERE id = 1");
+  let cutover = 0;
+  try { const v = JSON.parse(repo?.cutover_domains_json || "[]"); if (Array.isArray(v)) cutover = v.length; } catch { /* 坏 JSON 按 0 */ }
+  out.push({
+    key: "repo", label: "仓库存储", href: "/settings/system/storage",
+    status: !repo || repo.status === "unconfigured" ? "gap" : repo.status === "ready" ? "ok" : "warn",
+    summary: !repo || repo.status === "unconfigured" ? "未绑定 GitHub 仓库"
+      : (repo.repo_full_name || "已配置应用") + " · 切读 " + cutover + "/4" + (repo.last_error ? " · " + repo.last_error : ""),
+  });
+
+  const storage = await one<{ total: number; n: number }>(
+    "SELECT COALESCE(SUM(size),0) AS total, COUNT(*) AS n FROM storage_files");
+  out.push({
+    key: "storage", label: "文件存储", href: "/storage", status: storage ? "ok" : "warn",
+    summary: storage ? storage.n + " 个文件 · " + fmtBytes(storage.total) + " / " + fmtBytes(STORAGE_QUOTA_BYTES) : "读取失败",
+  });
+
+  const auth = await one<{ endpoint: string; blocked_until: number }>(
+    "SELECT endpoint, blocked_until FROM vault_auth WHERE id = 1");
+  out.push({
+    key: "auth", label: "Auth 验证码", href: "/settings/system/sources",
+    status: !auth ? "gap" : auth.blocked_until > now ? "warn" : "ok",
+    summary: !auth ? "未连接" : auth.endpoint + (auth.blocked_until > now ? " · 暂时受限" : ""),
+  });
+
+  const mail = await one<{ total: number; enabled: number; failures: number }>(
+    "SELECT COUNT(*) AS total, COALESCE(SUM(enabled),0) AS enabled, COALESCE(SUM(failures),0) AS failures FROM cloudmail_connections");
+  out.push({
+    key: "cloudmail", label: "CloudMail", href: "/mcp-skills/api#cloudmail",
+    status: !mail || mail.total === 0 ? "gap" : mail.enabled === 0 ? "off" : mail.failures > 0 ? "warn" : "ok",
+    summary: !mail || mail.total === 0 ? "未连接邮箱" : mail.enabled + "/" + mail.total + " 个连接启用" + (mail.failures > 0 ? " · 失败 " + mail.failures + " 次" : ""),
+  });
+
+  const onpush = await one<{ base_url: string; channel_ids: string }>(
+    "SELECT base_url, channel_ids FROM onpush_link WHERE id = 1");
+  let channels = 0;
+  try { const v = JSON.parse(onpush?.channel_ids || "[]"); if (Array.isArray(v)) channels = v.length; } catch { /* 同上 */ }
+  const inbound = await one<{ enabled: number; last_received_at: number | null }>(
+    "SELECT enabled, last_received_at FROM notification_inbound WHERE id = 1");
+  out.push({
+    key: "onpush", label: "OnPush 通知", href: "/settings/system/notifications",
+    status: !onpush ? "gap" : channels === 0 ? "warn" : "ok",
+    summary: !onpush ? "未链接，事件不会外发"
+      : "已链接 · " + channels + " 个渠道 · 接收" + (inbound ? (inbound.enabled ? "已开启" : "已关闭") : "未开启"),
+  });
+
+  const apps = await one<{ n: number; with_secret: number }>(
+    "SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN client_secret_ref IS NOT NULL AND client_secret_ref != '' THEN 1 ELSE 0 END),0) AS with_secret FROM agenda_oauth_apps");
+  const accounts = await all<{ auth_status: string; n: number }>(
+    "SELECT auth_status, COUNT(*) AS n FROM agenda_accounts WHERE enabled = 1 GROUP BY auth_status");
+  const accTotal = accounts.reduce((a, r) => a + r.n, 0);
+  const accBad = accounts.filter((r) => r.auth_status !== "ok").reduce((a, r) => a + r.n, 0);
+  out.push({
+    key: "agenda", label: "日程数据源", href: "/settings/system/sources",
+    status: accTotal === 0 ? "gap" : accBad > 0 ? "warn" : "ok",
+    summary: accTotal === 0 ? "还没有日历账户"
+      : accTotal + " 个账户" + (accBad > 0 ? " · " + accBad + " 个需重新授权" : " · 全部正常")
+        + " · OAuth 应用 " + (apps ? apps.with_secret : 0) + "/4 已登记",
+  });
+
+  const gw = await one<{ total: number; active: number }>(
+    "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END),0) AS active FROM gateways");
+  out.push({
+    key: "gateway", label: "模型网关", href: "/gateway",
+    status: !gw || gw.total === 0 ? "gap" : gw.active === 0 ? "off" : "ok",
+    summary: !gw || gw.total === 0 ? "还没有渠道" : gw.active + "/" + gw.total + " 个渠道启用",
+  });
+
+  const targets = await all<{ id: string; enabled: number; last_test_ok: number; last_error: string }>(
+    "SELECT id, enabled, last_test_ok, last_error FROM backup_targets");
+  const enabledTargets = targets.filter((t) => t.enabled === 1);
+  out.push({
+    key: "backup", label: "备份", href: "/settings/system/backup",
+    status: enabledTargets.length === 0 ? "gap" : enabledTargets.some((t) => t.last_error) ? "warn" : "ok",
+    summary: enabledTargets.length === 0 ? "没有启用的备份目标"
+      : enabledTargets.map((t) => t.id === "github" ? "GitHub" : "WebDAV").join("、") + " 已启用",
+  });
+
+  const tokens = await one<{ value: string }>(
+    "SELECT value FROM schema_meta WHERE key = 'tokens_ci_user'");
+  out.push({
+    key: "tokens", label: "tokens.ci 用量", href: "/settings/system/sources",
+    status: tokens && tokens.value ? "ok" : "warn",
+    summary: tokens && tokens.value ? "账号 " + tokens.value : "未设置账号（用默认）",
+  });
+
+  return out;
+}
+
+function fmtBytes(n: number): string {
+  if (n >= 1024 * 1024 * 1024) return (n / (1024 * 1024 * 1024)).toFixed(1) + " GB";
+  if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
+  if (n >= 1024) return Math.round(n / 1024) + " KB";
+  return n + " B";
 }

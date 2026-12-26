@@ -20,7 +20,7 @@ register("data:text/javascript," + encodeURIComponent(`
   }`));
 
 const { handleCollectAdmin, handleCollectPublic, validateCollectFile } = await import("../src/collect-http.ts");
-const { handleNotifyRequest } = await import("../src/notify-http.ts");
+const { handleNotifyInbound, handleNotifyRequest } = await import("../src/notify-http.ts");
 const { handleStorageRequest } = await import("../src/storage-http.ts");
 
 let passed = 0, failed = 0;
@@ -265,6 +265,88 @@ res = await handleNotifyRequest(req("DELETE", "/api/notifications/onpush"), env,
 check("断开 OnPush", (await res.json()).ok);
 res = await handleNotifyRequest(req("GET", "/api/notifications"), env, "/api/notifications", fakeOnPush);
 check("断开后无链接状态", (await res.json()).onpush === null);
+
+// 上传后即焚：同批多文件算一次，首传后链接销毁、文件保留，轮换复活
+res = await handleCollectAdmin(jsonReq("POST", "/api/storage/collections",
+  { title: "即焚收集", days: 7, burn_after_upload: true }), env, "/api/storage/collections");
+data = await res.json();
+check("创建即焚收集", data.ok && data.collection.burn_after_upload === true && !data.collection.burned_at,
+  JSON.stringify(data.collection));
+const burnId = data.collection.id;
+const burnToken = data.collection.url.split("/c/")[1];
+res = await handleCollectPublic(req("GET", `/api/collect/${burnToken}`), env, `/api/collect/${burnToken}`);
+data = await res.json();
+check("即焚公开元信息标注", data.ok && data.collection.burn_after_upload === true, JSON.stringify(data));
+res = await handleCollectPublic(req("POST", `/api/collect/${burnToken}/upload?name=one.pdf&batch=batch-aaa1`, pdf,
+  { "content-type": "application/pdf" }), env, `/api/collect/${burnToken}/upload`);
+data = await res.json();
+check("即焚首传成功并销毁", res.status === 200 && data.ok && data.burned === true, JSON.stringify(data));
+res = await handleCollectPublic(req("POST", `/api/collect/${burnToken}/upload?name=two.pdf&batch=batch-aaa1`, pdf,
+  { "content-type": "application/pdf" }), env, `/api/collect/${burnToken}/upload`);
+check("同批第二文件仍可传", res.status === 200, String(res.status));
+res = await handleCollectPublic(req("GET", `/api/collect/${burnToken}`), env, `/api/collect/${burnToken}`);
+data = await res.json();
+check("销毁后访问失效", res.status === 410 && data.error.includes("已销毁"), JSON.stringify(data));
+res = await handleCollectPublic(req("POST", `/api/collect/${burnToken}/upload?name=three.pdf&batch=batch-bbb2`, pdf,
+  { "content-type": "application/pdf" }), env, `/api/collect/${burnToken}/upload`);
+check("销毁后新批上传拒绝", res.status === 410, String(res.status));
+res = await handleCollectAdmin(req("GET", "/api/storage/collections"), env, "/api/storage/collections");
+data = await res.json();
+const burnTask = data.collections.find((c) => c.id === burnId);
+check("管理列表标明已焚毁且文件保留", Boolean(burnTask) && burnTask.burned_at > 0 &&
+  burnTask.url === null && burnTask.file_count === 2, JSON.stringify(burnTask));
+res = await handleCollectAdmin(jsonReq("POST", `/api/storage/collections/${burnId}/rotate`, {}),
+  env, `/api/storage/collections/${burnId}/rotate`);
+data = await res.json();
+const burnToken2 = data.url.split("/c/")[1];
+res = await handleCollectPublic(req("GET", `/api/collect/${burnToken2}`), env, `/api/collect/${burnToken2}`);
+check("轮换后即焚链接复活", res.status === 200, String(res.status));
+// 编辑可关即焚
+res = await handleCollectAdmin(jsonReq("PATCH", `/api/storage/collections/${burnId}`,
+  { burn_after_upload: false }), env, `/api/storage/collections/${burnId}`);
+data = await res.json();
+check("编辑关闭即焚", data.ok && data.collection.burn_after_upload === false, JSON.stringify(data.collection));
+
+// OnPush 入站 webhook：生成密钥、错密钥拒绝、正确入通知中心、不回环外发、开关与轮换
+res = await handleNotifyInbound(jsonReq("POST", "/api/notifications/inbound",
+  { title: "太早了" }), env, "/api/notifications/inbound");
+check("未开启入站拒绝", res.status === 503, String(res.status));
+res = await handleNotifyRequest(jsonReq("POST", "/api/notifications/inbound/rotate", {}),
+  env, "/api/notifications/inbound/rotate", fakeOnPush);
+data = await res.json();
+check("生成入站密钥全量回显", data.ok && data.inbound.configured && data.inbound.secret.length >= 32 &&
+  data.inbound.url.endsWith("/api/notifications/inbound"), JSON.stringify(data.inbound));
+const inboundSecret = data.inbound.secret;
+res = await handleNotifyInbound(jsonReq("POST", "/api/notifications/inbound",
+  { title: "错密钥" }, { authorization: "Bearer wrong-secret" }), env, "/api/notifications/inbound");
+check("入站错密钥 401", res.status === 401, String(res.status));
+const sendsBeforeInbound = onpushCalls.filter((c) => c.tool === "send_push").length;
+res = await handleNotifyInbound(jsonReq("POST", "/api/notifications/inbound",
+  { title: "外部推送标题", text: "外部推送正文", url: "https://example.com/x" },
+  { authorization: "Bearer " + inboundSecret }), env, "/api/notifications/inbound");
+data = await res.json();
+check("入站推送成功", res.status === 200 && data.ok && data.id, JSON.stringify(data));
+res = await handleNotifyRequest(req("GET", "/api/notifications"), env, "/api/notifications", fakeOnPush);
+data = await res.json();
+check("入站进通知中心展示", data.notifications.some((n) => n.event_type === "onpush.inbound" &&
+  n.title === "外部推送标题" && n.source === "OnPush"), JSON.stringify(data.notifications[0]));
+check("入站不回环外发", onpushCalls.filter((c) => c.tool === "send_push").length === sendsBeforeInbound);
+check("通知列表带入站状态", data.inbound && data.inbound.secret === inboundSecret && data.inbound.enabled === true);
+res = await handleNotifyRequest(jsonReq("PUT", "/api/notifications/inbound", { enabled: false }),
+  env, "/api/notifications/inbound", fakeOnPush);
+check("关闭入站接收", (await res.json()).ok);
+res = await handleNotifyInbound(jsonReq("POST", "/api/notifications/inbound",
+  { title: "关了" }, { authorization: "Bearer " + inboundSecret }), env, "/api/notifications/inbound");
+check("关闭后入站拒绝", res.status === 403, String(res.status));
+await handleNotifyRequest(jsonReq("PUT", "/api/notifications/inbound", { enabled: true }),
+  env, "/api/notifications/inbound", fakeOnPush);
+res = await handleNotifyRequest(jsonReq("POST", "/api/notifications/inbound/rotate", {}),
+  env, "/api/notifications/inbound/rotate", fakeOnPush);
+data = await res.json();
+check("轮换入站密钥", data.ok && data.inbound.secret && data.inbound.secret !== inboundSecret);
+res = await handleNotifyInbound(jsonReq("POST", "/api/notifications/inbound",
+  { title: "旧密钥" }, { authorization: "Bearer " + inboundSecret }), env, "/api/notifications/inbound");
+check("轮换后旧密钥失效", res.status === 401, String(res.status));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
