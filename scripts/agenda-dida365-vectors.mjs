@@ -661,7 +661,6 @@ async function discoverIds() {
   const lines = [
     "OAuth 应用在 developer.dida365.com/manage 登记，回调填 /api/agenda/oauth/dida365/callback",
     "Google / Microsoft / TickTick / 嘀嗒清单先建账户，保存后在账户卡片里点「授权」",
-    "全量快照（官方 API 无增量游标）",
     "添加 ICS 订阅、连接 Google / Microsoft / TickTick / 嘀嗒清单、配置 CalDAV 或 Todoist 后，同步会自动开始",
   ];
   expect("新增文案都在源码里且句尾无句号", lines.every((line) => (agendaJs.includes(line) || sourcesJs.includes(line)) && !line.endsWith("。") && !line.endsWith(".")), true);

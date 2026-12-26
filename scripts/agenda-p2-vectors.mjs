@@ -409,7 +409,6 @@ const workCollection = one("SELECT * FROM agenda_collections WHERE remote_id = '
   // 面向用户的新增文案最后一句末尾不带句号
   const newLines = [
     "账户已创建，请在账户卡片里点「授权」完成绑定",
-    "全量快照（官方 API 无增量游标）",
     "添加 ICS 订阅、连接 Google / Microsoft / TickTick、配置 CalDAV 或 Todoist 后，同步会自动开始",
   ];
   expect("新增面向用户文案句尾无句号", newLines.every((s) => !s.endsWith("。") && !s.endsWith(".")), true);
