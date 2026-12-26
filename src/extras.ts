@@ -1,7 +1,8 @@
 // Extras core: the skills / apis tables behind the Skills / API tabs.
 // Panel REST lives in extras-http.ts; the skills MCP tools in mcp.ts call
-// the same functions so validation cannot drift. skills / apis rows hang
-// off the scope=mcp group pool shared with the MCP tab.
+// the same functions so validation cannot drift. Skills 与 API 各有独立
+// 分组池（scope=skills / scope=api），与 MCP 页签的 scope=mcp 互不相干
+// （存量共用分组由 migrations/0102 按引用复制迁移）。
 
 import { prepare } from "./registry";
 import type { D1Database } from "./env";
@@ -77,12 +78,12 @@ const SKILL_COLUMNS =
   "s.id, s.name, s.description, s.source, s.content, s.status, s.version, s.used_by, " +
   "CASE WHEN s.group_id IS NOT NULL AND g.id IS NULL THEN NULL ELSE s.group_id END AS group_id, " +
   "s.created_at, s.updated_at";
-const SKILL_FROM = "FROM skills AS s LEFT JOIN groups AS g ON g.id = s.group_id AND g.scope = 'mcp'";
+const SKILL_FROM = "FROM skills AS s LEFT JOIN groups AS g ON g.id = s.group_id AND g.scope = 'skills'";
 const API_COLUMNS =
   "a.id, a.name, a.base_url, a.auth_note, a.note, a.status, " +
   "CASE WHEN a.group_id IS NOT NULL AND g.id IS NULL THEN NULL ELSE a.group_id END AS group_id, " +
   "a.created_at, a.updated_at";
-const API_FROM = "FROM apis AS a LEFT JOIN groups AS g ON g.id = a.group_id AND g.scope = 'mcp'";
+const API_FROM = "FROM apis AS a LEFT JOIN groups AS g ON g.id = a.group_id AND g.scope = 'api'";
 
 // ---------------------------------------------------------------------------
 // Input reading. Panel and MCP share these so the same payload is judged the
@@ -115,14 +116,13 @@ function readStatus(input: Record<string, unknown>, allowed: string[]): string |
 }
 
 // Absent -> undefined (leave alone); null / "" -> null; otherwise the id
-// must name an existing scope=mcp group, the same rule the registry applies
-// to mcp_servers.
-async function readGroupId(db: D1Database, input: Record<string, unknown>): Promise<string | null | undefined> {
+// must name an existing group in the caller's own scope (skills / api).
+async function readGroupId(db: D1Database, input: Record<string, unknown>, scope: "skills" | "api"): Promise<string | null | undefined> {
   if (!Object.prototype.hasOwnProperty.call(input, "group_id")) return undefined;
   const value = input.group_id;
   if (value == null || value === "") return null;
   if (typeof value !== "string") throw new ExtraError(400, "分组不正确");
-  const group = await prepare(db, "SELECT id FROM groups WHERE id = ? AND scope = 'mcp'", [value]).first<{ id: string }>();
+  const group = await prepare(db, "SELECT id FROM groups WHERE id = ? AND scope = ?", [value, scope]).first<{ id: string }>();
   if (!group) throw new ExtraError(400, "分组不存在");
   return value;
 }
@@ -157,7 +157,7 @@ export async function createSkill(db: D1Database, input: Record<string, unknown>
   const version = readOptionalText(input, "version", 32, "版本") ?? "";
   const usedBy = readOptionalText(input, "used_by", 120, "引用") ?? "";
   const status = readStatus(input, ["enabled", "disabled"]) ?? "enabled";
-  const groupId = (await readGroupId(db, input)) ?? null;
+  const groupId = (await readGroupId(db, input, "skills")) ?? null;
   const id = newId("skill_");
   await prepare(
     db,
@@ -186,7 +186,7 @@ export async function updateSkill(db: D1Database, id: string, input: Record<stri
   if (usedBy !== undefined) next.used_by = usedBy;
   const status = readStatus(input, ["enabled", "disabled"]);
   if (status !== undefined) next.status = status;
-  const groupId = await readGroupId(db, input);
+  const groupId = await readGroupId(db, input, "skills");
   if (groupId !== undefined) next.group_id = groupId;
   await prepare(
     db,
@@ -296,7 +296,7 @@ export async function createApi(db: D1Database, input: Record<string, unknown>, 
   const authNote = readOptionalText(input, "auth_note", 64, "鉴权说明") ?? "";
   const note = readOptionalText(input, "note", 300, "说明") ?? "";
   const status = readStatus(input, ["active", "disabled"]) ?? "active";
-  const groupId = (await readGroupId(db, input)) ?? null;
+  const groupId = (await readGroupId(db, input, "api")) ?? null;
   const id = newId("api_");
   await prepare(db, "INSERT INTO apis (id, name, base_url, auth_note, note, status, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [
     id,
@@ -330,7 +330,7 @@ export async function updateApi(db: D1Database, id: string, input: Record<string
   if (note !== undefined) next.note = note;
   const status = readStatus(input, ["active", "disabled"]);
   if (status !== undefined) next.status = status;
-  const groupId = await readGroupId(db, input);
+  const groupId = await readGroupId(db, input, "api");
   if (groupId !== undefined) next.group_id = groupId;
   await prepare(db, "UPDATE apis SET name = ?, base_url = ?, auth_note = ?, note = ?, status = ?, group_id = ?, updated_at = ? WHERE id = ?", [
     next.name,

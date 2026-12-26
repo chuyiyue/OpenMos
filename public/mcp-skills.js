@@ -1,7 +1,7 @@
 /* MCP 与 Skills 合并板块。MCP 注册表走 /api/mcp-servers，Skills 与 API 走
-   /api/extras/skills 与 /api/extras/apis；三个页签的分组都走
-   /api/groups?scope=mcp 同一套分组池。三个页签共用同一套操作区、
-   分组分区、卡片与中央高级菜单组件 */
+   /api/extras/skills 与 /api/extras/apis；三个页签各有独立分组池
+   （scope=mcp / skills / api）。共用同一套操作区、分组分区、卡片与
+   中央高级菜单组件 */
 (function () {
   var C = window.HiveCommon;
   var repoGateStatus = null;
@@ -37,7 +37,7 @@
     servers: [],
     query: "",
     refreshing: new Set(),
-    groups: [],
+    groupsByScope: { mcp: [], skills: [], api: [] },
     audit: [],
     selectedId: "",
     mode: "create",
@@ -46,8 +46,8 @@
     notice: "",
     noticeKind: "danger",
     busy: false,
-    // Skills / API 页签的条目走 /api/extras/*（load 时拉取）；分组与 MCP
-    // 页签共用后端 scope=mcp 分组池（state.groups），这里只留条目数组
+    // Skills / API 页签的条目走 /api/extras/*（load 时拉取）；分组各页签
+    // 独立（state.groupsByScope），这里只留条目数组
     local: {
       seq: 0,
       skills: { groups: [], items: [] },
@@ -72,6 +72,14 @@
       status: "active",
       ttl_seconds: "86400",
     };
+  }
+
+  function groupsFor(scope) {
+    return state.groupsByScope[scope] || [];
+  }
+
+  function advancedFields(inner) {
+    return '<details class="form-advanced"><summary>高级</summary><div class="form-advanced-body">' + inner + "</div></details>";
   }
 
   function selected() {
@@ -213,7 +221,6 @@
       className: "mcp-project-card",
       icon: "plug",
       title: server.title,
-      corner: '<span class="mono subtle">v' + C.escapeHtml(String(server.version)) + "</span>",
       extra: '<div>' + pill(meta[0], meta[1]) + "</div>",
       actions:
         '<button type="button" class="secondary" data-action="refresh" data-id="' + id + '"' +
@@ -245,7 +252,6 @@
   function openServerManage(server, entry) {
     var id = C.escapeHtml(server.id);
     var meta = snapshotMeta(server);
-    var aiMap = { pending: "打标中", done: "已打标", failed: "打标失败", skipped: "未打标" };
     var tools = server.snapshot && server.snapshot.tools ? server.snapshot.tools : [];
     var toolList = tools.length
       ? '<ul class="tool-list">' +
@@ -316,10 +322,6 @@
         '<dl class="kv">' +
         kv("传输", C.escapeHtml(server.transport)) +
         kv("鉴权", C.escapeHtml(server.auth_type)) +
-        kv("分类", C.escapeHtml(server.category || "未分类")) +
-        kv("版本", '<span class="mono">v' + C.escapeHtml(String(server.version)) + "</span>") +
-        kv("存活", C.escapeHtml(String(server.ttl_seconds)) + " 秒") +
-        kv("AI 打标", aiMap[server.ai_status] || "未打标") +
         kv("快照状态", pill(meta[0], meta[1])) +
         snapshotTimeHtml(server) +
         (server.snapshot_error ? kv("检测失败原因", C.escapeHtml(server.snapshot_error)) : "") +
@@ -338,8 +340,11 @@
         '<button type="button" class="secondary" data-action="snapshot" data-id="' + id + '">手填快照</button>' +
         "</div></div>" +
         '<div class="stack-tight" data-mpanel="settings" hidden>' +
-        "<h3>配置</h3>" + copyBlock(server.config_json, "复制配置") +
-        "<h3>启动配置</h3>" + copyBlock(server.launch_config_json, "复制启动配置") +
+        field("分组", C.groupSelect("mcp_group", groupsFor("mcp"), server.group_id || "")) +
+        advancedFields(
+          "<h3>配置</h3>" + copyBlock(server.config_json, "复制配置") +
+          "<h3>启动配置</h3>" + copyBlock(server.launch_config_json, "复制启动配置")
+        ) +
         '<div class="manage-actions">' +
         '<button type="button" class="secondary" data-action="edit" data-id="' + id + '">编辑条目</button>' +
         '<button type="button" class="danger" data-confirm-delete data-action="delete" data-id="' + id + '">删除条目</button>' +
@@ -348,6 +353,10 @@
     ctrl.dialog.classList.add("mcp-project-dialog");
     wireDialog(ctrl);
     C.wireManageTabs(ctrl);
+    ctrl.dialog.addEventListener("change", function (event) {
+      var select = event.target.closest('[data-field="mcp_group"]');
+      if (select) moveServerGroup(server, select.value || null, select);
+    });
   }
 
   function snapshotTimeHtml(server) {
@@ -363,37 +372,35 @@
   }
 
   // Fields only: the dialog supplies the <form>, title and actions.
+  // 添加只填备注名（可中文）+ 端点 + 传输/鉴权/分组，名称与 id 由系统
+  // 生成；JSON 等低频项折进「高级」。
   function formFieldsHtml() {
     var draft = state.draft;
     var current = state.mode === "edit" ? selected() : null;
-    var aiHint = current && current.summary_source === "ai" && current.summary ? "当前 AI 简介：" + current.summary : "留空时由 AI 补一句，已有人工简介不会被覆盖";
-    // 登记只留常用字段，其余在编辑里补全。
-    if (state.mode !== "edit") {
-      return (
-        field("名称", input("name", draft.name, 'maxlength="64" spellcheck="false" autocomplete="off"'), "小写字母、数字、下划线或连字符") +
-        field("端点", input("endpoint_url", draft.endpoint_url, 'spellcheck="false" autocomplete="off"'), "http 与 sse 填 URL，stdio 填启动命令") +
-        field("传输", choices("transport", draft.transport, [["http", "http"], ["sse", "sse"], ["stdio", "stdio"]])) +
-        field("鉴权", choices("auth_type", draft.auth_type, [["none", "无"], ["bearer", "Bearer"], ["oauth", "OAuth"]])) +
-        field("配置 JSON", area("config_json", draft.config_json, 5), "密钥写成 {{vault://路径}} 占位，不要粘贴真实令牌") +
-        field("分组", C.groupSelect("group_id", state.groups, draft.group_id))
-      );
-    }
-    return (
-      field("名称", input("name", draft.name, 'maxlength="64" spellcheck="false" autocomplete="off"'), "小写字母、数字、下划线或连字符") +
-      field("标题", input("title", draft.title, 'maxlength="120"')) +
-      field("说明", area("description", draft.description, 3)) +
+    var aiHint = current && current.summary_source === "ai" && current.summary ? "当前 AI 简介：" + current.summary : "留空时由 AI 补一句";
+    var basics =
+      field("备注名", input("title", draft.title, 'maxlength="120" autocomplete="off"')) +
       field("端点", input("endpoint_url", draft.endpoint_url, 'spellcheck="false" autocomplete="off"'), "http 与 sse 填 URL，stdio 填启动命令") +
       field("传输", choices("transport", draft.transport, [["http", "http"], ["sse", "sse"], ["stdio", "stdio"]])) +
       field("鉴权", choices("auth_type", draft.auth_type, [["none", "无"], ["bearer", "Bearer"], ["oauth", "OAuth"]])) +
-      field("启动配置 JSON", area("launch_config_json", draft.launch_config_json, 4), "留空表示没有。需要时填 JSON") +
-      field("配置 JSON", area("config_json", draft.config_json, 5), "密钥写成 {{vault://路径}} 占位，不要粘贴真实令牌") +
-      field("标签", input("tags", draft.tags, 'placeholder="邮件, inbox"'), "逗号分隔，保存为人工标签") +
-      field("分类", input("category", draft.category, 'maxlength="40"')) +
-      field("分组", C.groupSelect("group_id", state.groups, draft.group_id)) +
-      field("简介", input("summary", draft.summary, 'maxlength="200"'), aiHint) +
+      field("分组", C.groupSelect("group_id", groupsFor("mcp"), draft.group_id));
+    if (state.mode !== "edit") {
+      return basics + advancedFields(
+        field("配置 JSON", area("config_json", draft.config_json, 5), "密钥写成 {{vault://路径}} 占位，不要粘贴真实令牌")
+      );
+    }
+    return basics +
       field("状态", choices("status", draft.status, [["active", "已启用"], ["disabled", "已停用"]])) +
-      field("存活秒数", input("ttl_seconds", draft.ttl_seconds, 'inputmode="numeric"'), "Agent 在这段时间内复用配置，过期后重新 mcp_get")
-    );
+      advancedFields(
+        field("名称", input("name", draft.name, 'maxlength="64" spellcheck="false" autocomplete="off"'), "系统生成，一般不用改") +
+        field("说明", area("description", draft.description, 3)) +
+        field("启动配置 JSON", area("launch_config_json", draft.launch_config_json, 4)) +
+        field("配置 JSON", area("config_json", draft.config_json, 5), "密钥写成 {{vault://路径}} 占位，不要粘贴真实令牌") +
+        field("标签", input("tags", draft.tags, 'placeholder="邮件, inbox"'), "逗号分隔") +
+        field("分类", input("category", draft.category, 'maxlength="40"')) +
+        field("简介", input("summary", draft.summary, 'maxlength="200"'), aiHint) +
+        field("存活秒数", input("ttl_seconds", draft.ttl_seconds, 'inputmode="numeric"'))
+      );
   }
 
   var TAB_PATHS = { mcp: "/mcp-skills", skills: "/mcp-skills/skills", api: "/mcp-skills/api" };
@@ -408,31 +415,25 @@
   // 分组 section 头操作在三个页签里是同一套渲染；差异只在 data-action 前缀
   // 与卡片内容。三个页签的分组都走后端 scope=mcp 分组池
 
-  // 分组头不再放按钮：三个页签共用后端 scope=mcp 分组池，分组的
+  // 分组头不再放按钮：每个页签管理自己的分组池（scope 与页签同名），
   // 排序/改名/删除/新建统一走页头「分组管理」按钮打开的
-  // C.openGroupManager 面板；成员数在 MCP 页签用服务端计数，
-  // Skills / API 页签按本页签条目计。
+  // C.openGroupManager 面板；成员数用服务端计数。
   function tabGroupCounts() {
     var counts = {};
-    if (activeTab === "skills" || activeTab === "api") {
-      state.local[activeTab].items.forEach(function (item) {
-        if (item.group_id) counts[item.group_id] = (counts[item.group_id] || 0) + 1;
-      });
-      return counts;
-    }
-    state.groups.forEach(function (g) {
+    groupsFor(activeTab).forEach(function (g) {
       counts[g.id] = g.member_count || 0;
     });
     return counts;
   }
 
   function openBackendGroupManager(btn) {
+    var scope = activeTab;
     C.openGroupManager({
       anchor: btn,
-      groups: state.groups,
+      groups: groupsFor(scope),
       counts: tabGroupCounts(),
-      onCreate: function () { openGroupDialog(); },
-      onRename: function (group) { openRenameGroupDialog(group); },
+      onCreate: function () { openGroupDialog(scope); },
+      onRename: function (group) { openRenameGroupDialog(scope, group); },
       onDelete: function (group, slot) {
         C.askConfirm({
           anchor: slot,
@@ -441,17 +442,17 @@
           confirmLabel: "删除",
           danger: true,
         }).then(function (yes) {
-          if (yes) deleteGroupFlow(group);
+          if (yes) deleteGroupFlow(scope, group);
         });
       },
       onReorder: function (ids) {
-        C.api("POST", "/api/groups/reorder", { scope: "mcp", ids: ids })
-          .then(function () { return refreshGroups(); })
+        C.api("POST", "/api/groups/reorder", { scope: scope, ids: ids })
+          .then(function () { return refreshGroups(scope); })
           .then(render)
-          .catch(function () { refreshGroups().then(render); });
+          .catch(function () { refreshGroups(scope).then(render); });
       },
       onSettled: function () {
-        return { groups: state.groups, counts: tabGroupCounts() };
+        return { groups: groupsFor(scope), counts: tabGroupCounts() };
       },
     });
   }
@@ -481,10 +482,7 @@
     var id = C.escapeHtml(item.id);
     var facts;
     if (scope === "skills") {
-      facts =
-        kv("版本", C.escapeHtml(item.version)) +
-        kv("引用", C.escapeHtml(item.used || "暂无")) +
-        kv("来源", C.escapeHtml(item.source || "未注明"));
+      facts = kv("备注", C.escapeHtml(item.description || "无"));
     } else {
       facts =
         kv("端点", C.escapeHtml(item.base)) +
@@ -498,7 +496,7 @@
         C.manageInfoHead({
           icon: scope === "skills" ? "puzzle" : "gateway",
           title: item.name,
-          sub: scope === "skills" ? (item.source || "未注明来源") + " · 技能" : (item.auth || "") + " · API",
+          sub: scope === "skills" ? "技能" : (item.auth || "") + " · API",
         }) +
         "<dl class=\"kv\">" + facts + "</dl>" +
         "<div class=\"manage-actions\">" +
@@ -515,11 +513,7 @@
       icon: "puzzle",
       title: item.name,
       status: item.status,
-      pill: item.source || "",
-      facts: [
-        ["版本", C.escapeHtml(item.version)],
-        ["引用", C.escapeHtml(item.used || "暂无")],
-      ],
+      facts: item.description ? [["备注", C.escapeHtml(item.description)]] : [],
       actions:
         "<button type=\"button\" class=\"secondary\" data-copy=\"" + C.escapeHtml(item.content || "") + "\" data-label=\"复制正文\">复制正文</button>",
       manage: "skills:" + item.id,
@@ -530,7 +524,7 @@
     var store = state.local.skills;
     return (
       '<div class="stack">' +
-      groupedHtml("skills", state.groups, store.items, skillsCard, "点上方「添加技能」登记第一个") +
+      groupedHtml("skills", groupsFor("skills"), store.items, skillsCard, "点上方「添加 Skill」登记第一个") +
       C.section("待审核", "", C.emptyState("没有待审核的技能", "")) +
       "</div>"
     );
@@ -566,7 +560,7 @@
     var store = state.local.api;
     return (
       '<div class="stack">' +
-      groupedHtml("api", state.groups, store.items, apiCard, "") +
+      groupedHtml("api", groupsFor("api"), store.items, apiCard, "") +
       cloudmailHost() +
       "</div>"
     );
@@ -598,7 +592,7 @@
   function projectListHtml() {
     var query = state.query.trim().toLowerCase();
     var items = state.servers;
-    var groups = state.groups;
+    var groups = groupsFor("mcp");
     if (query && items.length) {
       items = items.filter(function (server) {
         return [server.title, server.name].some(function (name) {
@@ -610,7 +604,7 @@
         return items.some(function (server) { return server.group_id === group.id; });
       });
     }
-    return groupedHtml("mcp", groups, items, card, "点上方「添加条目」登记第一条");
+    return groupedHtml("mcp", groups, items, card, "点上方「添加 MCP」登记第一条");
   }
 
   function render() {
@@ -790,9 +784,9 @@
   function openServerDialog() {
     var creating = state.mode !== "edit";
     var ctrl = C.openFormDialog({
-      title: creating ? "登记条目" : "编辑条目",
+      title: creating ? "添加 MCP" : "编辑 MCP",
       bodyHtml: formFieldsHtml(),
-      submitLabel: creating ? "登记条目" : "保存修改",
+      submitLabel: creating ? "添加" : "保存",
       size: creating ? "md" : "lg",
       onSubmit: function (c) {
         saveServer(c);
@@ -918,12 +912,13 @@
     var creating = state.mode !== "edit" || !state.selectedId;
     var url = creating ? "/api/mcp-servers" : "/api/mcp-servers/" + encodeURIComponent(state.selectedId);
     var body = payload();
-    // 登记弹窗不再问标题，后端又要求标题非空，用名称兜底。
-    if (creating && !body.title) body.title = body.name;
+    if (!body.title) { ctrl.setBusy(false); state.busy = false; ctrl.setError("请填写备注名"); return; }
+    // 名称与 id 由系统按备注名生成，添加时不传 name
+    if (creating) body.name = "";
     C.api(creating ? "POST" : "PUT", url, body)
       .then(function (result) {
         state.busy = false;
-        var ok = showResult(result, creating ? "已登记" : "已保存");
+        var ok = showResult(result, creating ? "已添加" : "已保存");
         if (!ok) {
           dialogFailure(ctrl);
           return;
@@ -1000,6 +995,40 @@
       });
   }
 
+  // 添加后改分组：设置面板里直接选，保存即生效（全量 PUT 沿用现值）
+  function moveServerGroup(server, groupId, select) {
+    if (state.busy) return;
+    state.busy = true;
+    if (select) select.disabled = true;
+    var keepDraft = state.draft;
+    var keepMode = state.mode;
+    state.draft = draftFrom(server);
+    state.draft.group_id = groupId || "";
+    var body = payload();
+    state.draft = keepDraft;
+    state.mode = keepMode;
+    C.api("PUT", "/api/mcp-servers/" + encodeURIComponent(server.id), body)
+      .then(function (result) {
+        state.busy = false;
+        if (authRedirect(result.status)) return;
+        if (!result.data || result.data.ok !== true) {
+          if (select) { select.disabled = false; select.value = server.group_id || ""; }
+          C.toast((result.data && result.data.error) || "没有改成分组，请重试", "danger");
+          return;
+        }
+        if (result.data.server) replaceServer(result.data.server);
+        else server.group_id = groupId;
+        C.toast("已改分组");
+        C.closeCurrentOverlay();
+        render();
+      })
+      .catch(function () {
+        state.busy = false;
+        if (select) { select.disabled = false; select.value = server.group_id || ""; }
+        C.toast("网络异常，请重试", "danger");
+      });
+  }
+
   function removeServer(id, srcEl) {
     var server = state.servers.find(function (item) {
       return item.id === id;
@@ -1041,18 +1070,12 @@
     
   }
 
-  // ---- MCP 分组（走后端 /api/groups?scope=mcp） ----
+  // ---- 分组（每页签独立 scope：mcp / skills / api） ----
 
-  function findGroup(id) {
-    return state.groups.find(function (group) {
-      return group.id === id;
-    });
-  }
-
-  function refreshGroups() {
-    return C.api("GET", "/api/groups?scope=mcp")
+  function refreshGroups(scope) {
+    return C.api("GET", "/api/groups?scope=" + scope)
       .then(function (result) {
-        if (result.data && result.data.ok === true) state.groups = result.data.groups || [];
+        if (result.data && result.data.ok === true) state.groupsByScope[scope] = result.data.groups || [];
       })
       .catch(function () {});
   }
@@ -1071,7 +1094,7 @@
     return input ? input.value.trim() : "";
   }
 
-  function openGroupDialog() {
+  function openGroupDialog(scope) {
     if (state.busy) return;
     C.openFormDialog({
       title: "添加分组",
@@ -1085,7 +1108,7 @@
         }
         state.busy = true;
         ctrl.setBusy(true);
-        C.api("POST", "/api/groups", { scope: "mcp", name: name })
+        C.api("POST", "/api/groups", { scope: scope, name: name })
           .then(function (result) {
             state.busy = false;
             if (authRedirect(result.status)) return;
@@ -1097,7 +1120,7 @@
             state.notice = "已添加分组";
             state.noticeKind = "ok";
             ctrl.close();
-            refreshGroups().then(render);
+            refreshGroups(scope).then(render);
           })
           .catch(function () {
             state.busy = false;
@@ -1108,7 +1131,7 @@
     });
   }
 
-  function openRenameGroupDialog(group) {
+  function openRenameGroupDialog(scope, group) {
     if (state.busy) return;
     C.openFormDialog({
       title: "分组改名",
@@ -1134,7 +1157,7 @@
             state.notice = "已改名";
             state.noticeKind = "ok";
             ctrl.close();
-            refreshGroups().then(render);
+            refreshGroups(scope).then(render);
           })
           .catch(function () {
             state.busy = false;
@@ -1145,8 +1168,7 @@
     });
   }
 
-  function deleteGroupFlow(group) {
-    var slotScope = activeTab === "skills" || activeTab === "api" ? activeTab : "mcp";
+  function deleteGroupFlow(scope, group) {
     
       state.busy = true;
       C.api("DELETE", "/api/groups/" + encodeURIComponent(group.id))
@@ -1159,17 +1181,19 @@
             render();
             return;
           }
-          state.groups = state.groups.filter(function (item) {
+          state.groupsByScope[scope] = groupsFor(scope).filter(function (item) {
             return item.id !== group.id;
           });
-          state.servers = state.servers.map(function (server) {
-            if (server.group_id !== group.id) return server;
-            var copy = Object.assign({}, server);
-            copy.group_id = null;
-            return copy;
-          });
-          ["skills", "api"].forEach(function (scope) {
-            var store = state.local[scope];
+          if (scope === "mcp") {
+            state.servers = state.servers.map(function (server) {
+              if (server.group_id !== group.id) return server;
+              var copy = Object.assign({}, server);
+              copy.group_id = null;
+              return copy;
+            });
+          }
+          [scope].forEach(function (localScope) {
+            var store = state.local[localScope];
             if (!store) return;
             store.items = store.items.map(function (entry) {
               if (entry.group_id !== group.id) return entry;
@@ -1194,7 +1218,7 @@
 
   // ---- MCP 卡片动作（展开区按钮直达，逻辑与原菜单一致） ----
 
-  // ---- Skills / API 页签（条目走 /api/extras/*，分组共用后端池） ----
+  // ---- Skills / API 页签（条目走 /api/extras/*，分组各页签独立） ----
 
   function localStore(scope) {
     return state.local[scope] || null;
@@ -1209,8 +1233,10 @@
   }
 
   
-  function authOptions(current) {
-    return ["无", "Bearer 令牌", "Bearer API Key", "API Key", "Admin Token", "OAuth"]
+  function authOptions(current, withCloudMail) {
+    var options = ["无", "Bearer 令牌", "Bearer API Key", "API Key", "Admin Token", "OAuth"];
+    if (withCloudMail) options.push("CloudMail");
+    return options
       .map(function (option) {
         return (
           '<option value="' +
@@ -1229,9 +1255,6 @@
     return {
       id: row.id,
       name: row.name,
-      version: row.version || "",
-      source: row.source || "",
-      used: row.used_by || "",
       status: row.status || "enabled",
       group_id: row.group_id || null,
       description: row.description || "",
@@ -1258,35 +1281,45 @@
     var editing = !!item;
     var bodyHtml;
     if (scope === "skills") {
+      // 纯存储条目：只存名称、正文、备注、分组
       bodyHtml =
         field("名称", input("name", editing ? item.name : "", 'maxlength="64" autocomplete="off"')) +
-        field("版本", input("version", editing ? item.version : "", 'maxlength="32" placeholder="1.0.0"')) +
-        field("来源", input("source", editing ? item.source : "", 'maxlength="64" placeholder="官方注册表"')) +
-        field("说明", area("description", editing ? item.description || "" : "", 2)) +
-        field("正文", area("content", editing ? item.content || "" : "", 6), "技能正文，Agent 用 skills_get 取到的就是这一份") +
-        field("分组", C.groupSelect("group_id", state.groups, editing ? item.group_id || "" : ""));
+        field("正文", area("content", editing ? item.content || "" : "", 6)) +
+        field("分组", C.groupSelect("group_id", groupsFor("skills"), editing ? item.group_id || "" : "")) +
+        advancedFields(field("备注", area("description", editing ? item.description || "" : "", 2)));
     } else {
+      // CloudMail 是预设鉴权方式：选中后切换为连接字段并自动填端点，
+      // 提交走 CloudMail 连接创建，不再有单独的添加入口
       bodyHtml =
         field("名称", input("name", editing ? item.name : "", 'maxlength="64" autocomplete="off"')) +
+        field("鉴权方式", '<select data-field="auth" name="auth">' + authOptions(editing ? item.auth : "Bearer API Key", !editing) + "</select>") +
+        '<div data-api-normal>' +
         field("端点", input("base", editing ? item.base : "", 'spellcheck="false" autocomplete="off" placeholder="https://"')) +
-        field("鉴权方式", '<select data-field="auth" name="auth">' + authOptions(editing ? item.auth : "Bearer <redacted> Key") + "</select>") +
-        field("说明", area("note", editing ? item.note || "" : "", 2)) +
-        field("分组", C.groupSelect("group_id", state.groups, editing ? item.group_id || "" : "")) +
-        (editing ? '<p class="subtle">创建时间 · ' + C.escapeHtml(item.createdAt ? C.formatMinute(item.createdAt) : "无记录") + "</p>" : "");
+        field("分组", C.groupSelect("group_id", groupsFor("api"), editing ? item.group_id || "" : "")) +
+        advancedFields(
+          field("备注", area("note", editing ? item.note || "" : "", 2)) +
+          (editing ? '<p class="subtle">创建时间 · ' + C.escapeHtml(item.createdAt ? C.formatMinute(item.createdAt) : "无记录") + "</p>" : "")
+        ) +
+        "</div>" +
+        '<div data-api-cloudmail hidden>' +
+        field("地址", input("cm_base", "", 'spellcheck="false" autocomplete="off" placeholder="mail.example.com"')) +
+        field("登录邮箱", input("cm_email", "", 'type="email" autocomplete="off"')) +
+        field("密码", '<input data-field="cm_password" name="cm_password" type="password" autocomplete="new-password" />') +
+        "</div>";
     }
-    C.openFormDialog({
-      title: (editing ? "编辑" : "添加") + (scope === "skills" ? "技能" : " API"),
+    var ctrl = C.openFormDialog({
+      title: (editing ? "编辑" : "添加") + (scope === "skills" ? " Skill" : " API"),
       bodyHtml: bodyHtml,
-      submitLabel: editing ? "保存" : scope === "skills" ? "添加技能" : "添加",
+      submitLabel: editing ? "保存" : "添加",
       size: scope === "skills" ? "md" : "sm",
-      onSubmit: function (ctrl) {
+      onSubmit: function (dialogCtrl) {
         var read = function (name) {
-          var el = ctrl.form.querySelector('[data-field="' + name + '"]');
+          var el = dialogCtrl.form.querySelector('[data-field="' + name + '"]');
           return el ? el.value.trim() : "";
         };
         var name = read("name");
         if (!name) {
-          ctrl.setError("请填写名称");
+          dialogCtrl.setError("请填写名称");
           return;
         }
         var groupId = read("group_id") || null;
@@ -1294,29 +1327,50 @@
         if (scope === "skills") {
           payload = {
             name: name,
-            version: read("version") || (editing ? item.version : "0.1.0"),
-            source: read("source") || (editing ? item.source : "工作区"),
             description: read("description"),
             content: read("content"),
             group_id: groupId,
           };
+        } else if (!editing && read("auth") === "CloudMail") {
+          if (!window.CloudMailSection || !window.CloudMailSection.create) {
+            dialogCtrl.setError("CloudMail 接入区没有加载，请刷新页面重试");
+            return;
+          }
+          dialogCtrl.setBusy(true);
+          window.CloudMailSection.create({
+            name: name,
+            base: read("cm_base"),
+            email: read("cm_email"),
+            password: read("cm_password"),
+          }).then(function (result) {
+            if (!result.ok) {
+              dialogCtrl.setBusy(false);
+              dialogCtrl.setError(result.error || "没有添加成功，请重试");
+              return;
+            }
+            state.notice = "已添加";
+            state.noticeKind = "ok";
+            dialogCtrl.close();
+            render();
+          });
+          return;
         } else {
           var base = read("base");
           if (!base) {
-            ctrl.setError("请填写端点");
+            dialogCtrl.setError("请填写端点");
             return;
           }
           payload = { name: name, base_url: base, auth_note: read("auth"), note: read("note"), group_id: groupId };
         }
         var collection = scope === "skills" ? "/api/extras/skills" : "/api/extras/apis";
-        ctrl.setBusy(true);
+        dialogCtrl.setBusy(true);
         C.api(editing ? "PATCH" : "POST", editing ? collection + "/" + encodeURIComponent(item.id) : collection, payload)
           .then(function (result) {
             if (authRedirect(result.status)) return;
             var saved = result.data && (scope === "skills" ? result.data.skill : result.data.api);
             if (!result.data || result.data.ok !== true || !saved) {
-              ctrl.setBusy(false);
-              ctrl.setError((result.data && result.data.error) || "没有保存成功，请重试");
+              dialogCtrl.setBusy(false);
+              dialogCtrl.setError((result.data && result.data.error) || "没有保存成功，请重试");
               return;
             }
             var mapped = scope === "skills" ? mapSkillRow(saved) : mapApiRow(saved);
@@ -1329,15 +1383,37 @@
             }
             state.notice = editing ? "已保存" : "已添加";
             state.noticeKind = "ok";
-            ctrl.close();
+            dialogCtrl.close();
             render();
           })
           .catch(function () {
-            ctrl.setBusy(false);
-            ctrl.setError("网络异常，请重试");
+            dialogCtrl.setBusy(false);
+            dialogCtrl.setError("网络异常，请重试");
           });
       },
     });
+    if (scope === "api" && !editing) {
+      var authSelect = ctrl.form.querySelector('[data-field="auth"]');
+      var normalBox = ctrl.form.querySelector("[data-api-normal]");
+      var cloudmailBox = ctrl.form.querySelector("[data-api-cloudmail]");
+      authSelect.addEventListener("change", function () {
+        var isCloudMail = authSelect.value === "CloudMail";
+        normalBox.hidden = isCloudMail;
+        cloudmailBox.hidden = !isCloudMail;
+        if (!isCloudMail) return;
+        // 预设自动填：名称、地址（已有连接的域名）、端点字段
+        var preset = window.CloudMailSection && window.CloudMailSection.preset ? window.CloudMailSection.preset() : {};
+        var nameInput = ctrl.form.querySelector('[data-field="name"]');
+        var baseInput = ctrl.form.querySelector('[data-field="base"]');
+        var cmBase = ctrl.form.querySelector('[data-field="cm_base"]');
+        var cmEmail = ctrl.form.querySelector('[data-field="cm_email"]');
+        if (!nameInput.value.trim()) nameInput.value = "CloudMail";
+        if (!cmBase.value.trim() && preset.baseUrl) cmBase.value = preset.baseUrl.replace(/^https?:\/\//i, "").replace(/\/api\/?$/i, "");
+        if (!cmEmail.value.trim() && preset.email) cmEmail.value = preset.email;
+        var host = cmBase.value.trim() || "mail.example.com";
+        baseInput.value = "https://" + host + "/api";
+      });
+    }
   }
 
   function openLocalGroupDialog(scope, group) {
@@ -1407,6 +1483,8 @@
       C.api("GET", "/api/mcp-servers"),
       C.api("GET", "/api/mcp-audit"),
       C.api("GET", "/api/groups?scope=mcp"),
+      C.api("GET", "/api/groups?scope=skills"),
+      C.api("GET", "/api/groups?scope=api"),
       C.api("GET", "/api/extras/skills"),
       C.api("GET", "/api/extras/apis"),
     ])
@@ -1420,12 +1498,15 @@
         }
         state.servers = results[0].data.servers || [];
         state.audit = results[1].data && results[1].data.ok === true ? results[1].data.audit || [] : [];
-        state.groups = results[2].data && results[2].data.ok === true ? results[2].data.groups || [] : [];
-        if (results[3].data && results[3].data.ok === true) {
-          state.local.skills.items = (results[3].data.skills || []).map(mapSkillRow);
+        ["mcp", "skills", "api"].forEach(function (scope, index) {
+          var result = results[2 + index];
+          state.groupsByScope[scope] = result.data && result.data.ok === true ? result.data.groups || [] : [];
+        });
+        if (results[5].data && results[5].data.ok === true) {
+          state.local.skills.items = (results[5].data.skills || []).map(mapSkillRow);
         }
-        if (results[4].data && results[4].data.ok === true) {
-          state.local.api.items = (results[4].data.apis || []).map(mapApiRow);
+        if (results[6].data && results[6].data.ok === true) {
+          state.local.api.items = (results[6].data.apis || []).map(mapApiRow);
         }
         var hash = "";
         try {

@@ -29,6 +29,7 @@ import {
   setAgentAvatar,
   rotateAgentToken,
   saveManualSnapshot,
+  slugFromTitle,
   updateAgent,
   updateServer,
 } from "./registry";
@@ -36,10 +37,10 @@ import { logOp, panelActor } from "./oplog";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
-const GROUP_SCOPE_LABELS: Record<string, string> = { agent: "Agent", mcp: "MCP", machines: "云主机" };
+const GROUP_SCOPE_LABELS: Record<string, string> = { agent: "Agent", mcp: "MCP", skills: "Skills", api: "API", machines: "云主机" };
 
 async function findGroup(env: Env, id: string): Promise<{ scope: string; name: string } | null> {
-  for (const scope of ["agent", "mcp", "machines"]) {
+  for (const scope of ["agent", "mcp", "skills", "api", "machines"]) {
     try {
       const groups = await listGroups(env.DB, scope);
       const found = groups.find((group) => group.id === id);
@@ -234,11 +235,13 @@ interface RepoMcpInput {
 function readRepoMcpInput(value: unknown, existing: Record<string, any> | null): RepoMcpInput {
   if (!value || typeof value !== "object") throw new Error("请求格式不正确");
   const body = value as Record<string, unknown>;
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  if (!name) throw new Error("请填写名称");
-  if (!MCP_NAME_RE.test(name)) throw new Error("名称只能使用小写字母、数字、下划线和连字符");
-  const title = typeof body.title === "string" ? body.title.trim() : "";
-  if (!title) throw new Error("请填写标题");
+  let name = typeof body.name === "string" ? body.name.trim() : "";
+  if (name && !MCP_NAME_RE.test(name)) throw new Error("名称只能使用小写字母、数字、下划线和连字符");
+  let title = typeof body.title === "string" ? body.title.trim() : "";
+  if (!title && existing) title = String(existing.title ?? "");
+  if (!title && name) title = name;
+  if (!title) throw new Error("请填写备注名");
+  if (!name) name = existing ? String(existing.name ?? "") : slugFromTitle(title);
   if (title.length > 120) throw new Error("标题过长");
   const description = typeof body.description === "string" ? body.description.trim() : "";
   if (description.length > 4000) throw new Error("说明过长");
@@ -316,7 +319,13 @@ async function repoCreateMcpServer(
     return { ok: false, status: 400, error: (error as Error).message };
   }
   const rows = await mcpServerRows(env);
-  if (rows.some((row) => row.name === input.name)) return { ok: false, status: 409, error: "名称已存在" };
+  const rawName = body && typeof body === "object" ? (body as Record<string, unknown>).name : null;
+  if (!(typeof rawName === "string" && rawName.trim())) {
+    const base = input.name;
+    for (let n = 2; rows.some((row) => row.name === input.name); n++) {
+      input.name = (base.slice(0, 60) + "-" + n).slice(0, 64);
+    }
+  } else if (rows.some((row) => row.name === input.name)) return { ok: false, status: 409, error: "名称已存在" };
   const row = mcpServerFile({
     ...input,
     id: "mcp_" + crypto.randomUUID().replace(/-/g, "").slice(0, 12),
@@ -884,7 +893,7 @@ function readScope(request: Request, value: unknown): string | null {
   if (fromQuery === "agent" || fromQuery === "mcp" || fromQuery === "machines") return fromQuery;
   if (value && typeof value === "object") {
     const scope = (value as { scope?: unknown }).scope;
-    if (scope === "agent" || scope === "mcp" || scope === "machines") return scope;
+    if (scope === "agent" || scope === "mcp" || scope === "skills" || scope === "api" || scope === "machines") return scope;
   }
   return null;
 }

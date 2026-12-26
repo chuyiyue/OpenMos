@@ -570,14 +570,42 @@ function optionalJson(value: unknown, label: string): { ok: true; text: string |
   return { ok: true, text: trimmed };
 }
 
+// 备注名（title，可中文）转写成合规 MCP 名称：拉丁字母去音标小写、
+// 非字母数字折成连字符；含中文等无法转写的字符时附备注名哈希后缀，
+// 纯中文备注名则用 mcp-<哈希>。同名去重在 createServer 里加 -2/-3。
+export function slugFromTitle(title: string): string {
+  let hash = 0x811c9dc5;
+  for (const ch of title) {
+    hash ^= ch.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  const suffix = hash.toString(36).slice(0, 6);
+  const ascii = title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/g, "");
+  const hasUntranscribed = /[^\x00-\x7f]/.test(title.normalize("NFKD").replace(/[\u0300-\u036f]/g, ""));
+  if (!ascii) return "mcp-" + suffix;
+  const base = /^[0-9]/.test(ascii) ? "mcp-" + ascii : ascii;
+  return hasUntranscribed ? base + "-" + suffix : base;
+}
+
 function readServerInput(value: unknown, existing: ServerRow | null): { ok: true; input: ServerInput } | Failure {
   if (!value || typeof value !== "object") return { ok: false, status: 400, error: "请求格式不正确" };
   const body = value as Record<string, unknown>;
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  if (!name) return { ok: false, status: 400, error: "请填写名称" };
-  if (!NAME_RE.test(name)) return { ok: false, status: 400, error: "名称只能使用小写字母、数字、下划线和连字符" };
-  const title = typeof body.title === "string" ? body.title.trim() : "";
-  if (!title) return { ok: false, status: 400, error: "请填写标题" };
+  // 名称可留空：新建时由备注名生成，编辑时沿用存量名称（兼容旧调用方
+  // 显式传 name 的写法，传了仍按原规则校验）。
+  let name = typeof body.name === "string" ? body.name.trim() : "";
+  if (name && !NAME_RE.test(name)) return { ok: false, status: 400, error: "名称只能使用小写字母、数字、下划线和连字符" };
+  let title = typeof body.title === "string" ? body.title.trim() : "";
+  if (!title && existing) title = existing.title ?? "";
+  if (!title && name) title = name;
+  if (!title) return { ok: false, status: 400, error: "请填写备注名" };
+  if (!name) name = existing ? existing.name : slugFromTitle(title);
   if (title.length > 120) return { ok: false, status: 400, error: "标题过长" };
   const description = typeof body.description === "string" ? body.description.trim() : "";
   if (description.length > 4000) return { ok: false, status: 400, error: "说明过长" };
@@ -1047,6 +1075,15 @@ export async function createServer(env: Env, ctx: WaitCtx, value: unknown): Prom
     const group = await getGroup(env.DB, input.group_id);
     if (!group || group.scope !== "mcp") return { ok: false, status: 400, error: "分组不存在" };
   }
+  // 系统生成的名称与存量撞名时加序号去重；显式传名的旧调用方保持
+  // 原样，撞名仍走唯一约束报「名称已存在」。
+  const rawName = value && typeof value === "object" ? (value as Record<string, unknown>).name : null;
+  if (!(typeof rawName === "string" && rawName.trim())) {
+    const base = input.name;
+    for (let n = 2; await getServerByName(env.DB, input.name); n++) {
+      input.name = (base.slice(0, 60) + "-" + n).slice(0, 64);
+    }
+  }
   const now = Date.now();
   const id = newId("mcp_");
   const hash = await hashIdentity(contentIdentity(input.name, input.title, input.description, input.config_json, []));
@@ -1294,7 +1331,7 @@ export async function listAudit(db: D1Database): Promise<AuditItem[]> {
   }));
 }
 
-// ---- Groups (scope: agent | mcp) ----
+// ---- Groups (scope: agent | mcp | skills | api | machines) ----
 
 function toPublicGroup(row: GroupRow): PublicGroup {
   return {
@@ -1307,7 +1344,7 @@ function toPublicGroup(row: GroupRow): PublicGroup {
   };
 }
 
-const GROUP_MEMBER_TABLES: Record<string, string> = { agent: "agents", mcp: "mcp_servers", machines: "machines" };
+const GROUP_MEMBER_TABLES: Record<string, string> = { agent: "agents", mcp: "mcp_servers", skills: "skills", api: "apis", machines: "machines" };
 
 export async function getGroup(db: D1Database, id: string): Promise<GroupRow | null> {
   return prepare(db, "SELECT id, scope, name, created_at, sort_order FROM groups WHERE id = ?", [id]).first<GroupRow>();
@@ -1387,6 +1424,8 @@ export async function deleteGroup(db: D1Database, id: string): Promise<{ ok: tru
   try {
     await prepare(db, "UPDATE agents SET group_id = NULL WHERE group_id = ?", [id]).run();
     await prepare(db, "UPDATE mcp_servers SET group_id = NULL WHERE group_id = ?", [id]).run();
+    await prepare(db, "UPDATE skills SET group_id = NULL WHERE group_id = ?", [id]).run();
+    await prepare(db, "UPDATE apis SET group_id = NULL WHERE group_id = ?", [id]).run();
     await prepare(db, "UPDATE machines SET group_id = NULL WHERE group_id = ?", [id]).run();
     await prepare(db, "DELETE FROM groups WHERE id = ?", [id]).run();
   } catch {
