@@ -1791,6 +1791,16 @@ export async function deleteAgent(
   } catch {
     return dbFailure();
   }
+  // OAuth 连接随 Agent 一起清掉：令牌与未用授权码不留孤儿。表在迁移
+  // 0104 之前不存在，失败静默（令牌校验 join agents 本就会拒绝）。
+  try {
+    await db.batch([
+      prepare(db, "DELETE FROM mcp_oauth_tokens WHERE agent_id = ?", [id]),
+      prepare(db, "DELETE FROM mcp_oauth_codes WHERE agent_id = ?", [id]),
+    ]);
+  } catch {
+    // best-effort: pre-0104 databases have no OAuth tables yet
+  }
   return { ok: true, name: row.name };
 }
 

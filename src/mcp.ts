@@ -1,11 +1,22 @@
-// POST /mcp is a stateless JSON-RPC registry. tools/call checks the agent
-// bearer. Search and list never return endpoint or config; mcp_get does,
-// and only after the fetch audit row is written.
+// POST /mcp is a stateless JSON-RPC registry. Every method (initialize
+// included) requires a bearer first: either a legacy Agent token or an
+// OAuth access token bound to an Agent (src/mcp-oauth.ts). Unauthenticated
+// requests get a 401 WWW-Authenticate challenge carrying resource_metadata
+// so MCP clients can discover the authorization server. Search and list
+// never return endpoint or config; mcp_get does, and only after the fetch
+// audit row is written.
 
 import { boundedJson, CloudMailError } from "./cloudmail/transport";
 import { callCloudMail, cloudMailTools, isCloudMailToolName } from "./cloudmail/service";
 import { listPasswordManagersForMcp } from "./password-managers";
 import { json } from "./http";
+import {
+  authenticateOAuthAccess,
+  corsPreflight,
+  isOAuthAccessToken,
+  wwwAuthenticateChallenge,
+} from "./mcp-oauth";
+import type { McpAuthResult } from "./mcp-oauth";
 import { repoCutoverOn, repoDelete, repoGetEntity, repoListEntities, repoWrite, repoWriteGate } from "./repo-storage";
 import type { Env, WaitCtx } from "./env";
 import {
@@ -943,8 +954,55 @@ export const MCP_TOOL_COUNT = TOOLS.length;
 
 
 export async function handleMcp(request: Request, env: Env, ctx: WaitCtx): Promise<Response> {
-  if (request.method.toUpperCase() !== "POST") {
-    return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "只接受 POST" } }, 405, { allow: "POST" });
+  const response = await handleMcpInner(request, env, ctx);
+  // Bearer-only endpoint (no cookies): permissive CORS lets browser MCP
+  // clients read the 401 challenge and call tools. It grants nothing by
+  // itself; every request still needs a valid token.
+  try {
+    response.headers.set("access-control-allow-origin", "*");
+    response.headers.set("access-control-expose-headers", "www-authenticate, mcp-session-id");
+  } catch {
+    // Header mutation is best-effort; the response itself stands.
+  }
+  return response;
+}
+
+// One auth gate for every /mcp method: legacy Agent bearer and OAuth
+// access token resolve to the same Agent identity and live permissions.
+async function authenticateMcp(
+  request: Request,
+  env: Env,
+): Promise<{ ok: true; auth: Extract<McpAuthResult, { ok: true }> } | { ok: false; hadToken: boolean; error: string }> {
+  const presented = bearerToken(request);
+  if (!presented) return { ok: false, hadToken: false, error: "缺少 Bearer 令牌" };
+  if (isOAuthAccessToken(presented.token)) {
+    // OAuth tokens are header-only (bearer_methods_supported: ["header"]);
+    // a query-string copy must not authenticate.
+    if (presented.viaQuery) return { ok: false, hadToken: true, error: "令牌无效或已过期" };
+    const auth = await authenticateOAuthAccess(env.DB, request, presented.token, Date.now());
+    if (!auth.ok) return { ok: false, hadToken: true, error: auth.error };
+    return { ok: true, auth };
+  }
+  const auth = await authenticateAgent(env.DB, presented.token, Date.now());
+  if (!auth.ok) return { ok: false, hadToken: true, error: auth.error };
+  return { ok: true, auth };
+}
+
+function unauthorized(request: Request, id: unknown, hadToken: boolean, error: string): Response {
+  return rpcError(id, -32001, error, 401, {
+    "www-authenticate": wwwAuthenticateChallenge(request, hadToken),
+  });
+}
+
+async function handleMcpInner(request: Request, env: Env, ctx: WaitCtx): Promise<Response> {
+  const method = request.method.toUpperCase();
+  if (method === "OPTIONS") return corsPreflight("POST, GET, DELETE, OPTIONS");
+  if (method !== "POST") {
+    // No SSE stream on this stateless endpoint: authenticated GET/DELETE
+    // answer 405, unauthenticated ones still get the discovery challenge.
+    const gate = await authenticateMcp(request, env);
+    if (!gate.ok) return unauthorized(request, null, gate.hadToken, gate.error);
+    return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "只接受 POST" } }, 405, { allow: "POST, OPTIONS" });
   }
   const body = await readBody(request);
   if (!body.ok) return rpcError(null, body.code, body.message, body.status);
@@ -955,18 +1013,24 @@ export async function handleMcp(request: Request, env: Env, ctx: WaitCtx): Promi
   const record = message as { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown };
   if (record.jsonrpc != null && record.jsonrpc !== "2.0") return rpcError(idOf(record), -32600, "请求格式不正确");
   if (typeof record.method !== "string" || !record.method) return rpcError(idOf(record), -32600, "请求格式不正确");
-  if (!Object.prototype.hasOwnProperty.call(record, "id") || record.id === undefined) {
+  const hasId = Object.prototype.hasOwnProperty.call(record, "id") && record.id !== undefined;
+  const id = hasId ? record.id : null;
+  if (id !== null && typeof id !== "string" && typeof id !== "number") return rpcError(null, -32600, "请求格式不正确");
+  // Auth before dispatch, initialize and notifications included: an MCP
+  // client discovers OAuth from this 401, so nothing answers 200 first.
+  const gate = await authenticateMcp(request, env);
+  if (!gate.ok) return unauthorized(request, id, gate.hadToken, gate.error);
+  if (!hasId) {
     return new Response(null, { status: 202, headers: { "cache-control": "no-store" } });
   }
-  const id = record.id;
-  if (id !== null && typeof id !== "string" && typeof id !== "number") return rpcError(null, -32600, "请求格式不正确");
   try {
     if (record.method === "initialize") return initialize(id, record.params);
     if (record.method === "notifications/initialized") return rpcResult(id, {});
-    if (record.method === "tools/list") return await listTools(request, env, id);
+    if (record.method === "ping") return rpcResult(id, {});
+    if (record.method === "tools/list") return await listTools(env, id, gate.auth);
     // 这里必须 await：try 里 return 一个 Promise 只是把它交出去，不 await，
     // 之后 reject 的仓库读取错误会绕过下面的 catch 直接抛给调用方。
-    if (record.method === "tools/call") return await callTool(request, env, ctx, id, record.params);
+    if (record.method === "tools/call") return await callTool(request, env, ctx, id, record.params, gate.auth);
     return rpcError(id, -32601, "方法不存在");
   } catch (error) {
     // 仓库切读开但未 ready 时 repoListEntities / repoWrite 会抛：转成工具
@@ -991,24 +1055,25 @@ function initialize(id: unknown, params: unknown): Response {
 
 // tools/list 只返回当前身份有效权限覆盖的工具：域的开关键或 advanced
 // 开关没给，工具直接不出现（纯高级域工具如 agents_list、vault_2fa_list
-// 只看 advanced）。鉴权走
-// Agent 令牌用基础权限。
-// 无 Bearer 的请求保持历史行为（返回全部工具）；Bearer 认证失败与
-// tools/call 一样报错。
-async function listTools(request: Request, env: Env, id: unknown): Promise<Response> {
-  const token = bearerToken(request);
-  if (!token) return rpcResult(id, { tools: TOOLS });
-  const auth = await authenticateAgent(env.DB, token, Date.now());
-  if (!auth.ok) return rpcError(id, -32001, auth.error, 401);
+// 只看 advanced）。鉴权已在 handleMcpInner 统一完成（旧 Agent 令牌与
+// OAuth 访问令牌同路），未授权请求到不了这里。
+async function listTools(
+  env: Env,
+  id: unknown,
+  auth: Extract<McpAuthResult, { ok: true }>,
+): Promise<Response> {
   const tools = TOOLS.filter((tool) => toolVisibleToAgent(tool.name, auth.permissions));
   return rpcResult(id, { tools: [...tools, ...await cloudMailTools(env.DB, auth)] });
 }
 
-async function callTool(request: Request, env: Env, ctx: WaitCtx, id: unknown, params: unknown): Promise<Response> {
-  const token = bearerToken(request);
-  if (!token) return rpcError(id, -32001, "缺少 Bearer 令牌", 401);
-  const auth = await authenticateAgent(env.DB, token, Date.now());
-  if (!auth.ok) return rpcError(id, -32001, auth.error, 401);
+async function callTool(
+  request: Request,
+  env: Env,
+  ctx: WaitCtx,
+  id: unknown,
+  params: unknown,
+  auth: Extract<McpAuthResult, { ok: true }>,
+): Promise<Response> {
   if (!params || typeof params !== "object") return rpcError(id, -32602, "参数不正确");
   const name = (params as { name?: unknown }).name;
   const args = (params as { arguments?: unknown }).arguments;
@@ -2746,19 +2811,21 @@ function readString(value: unknown): string | null {
   return value;
 }
 
-function bearerToken(request: Request): string | null {
+function bearerToken(request: Request): { token: string; viaQuery: boolean } | null {
   const header = request.headers.get("authorization");
   if (header) {
     const match = /^Bearer\s+(\S+)\s*$/i.exec(header);
-    if (match?.[1]) return match[1];
+    if (match?.[1]) return { token: match[1], viaQuery: false };
   }
   // The panel hands out endpoint URLs with the token in the query string
-  // (.../mcp?token=...), so a bare URL is enough to configure a client.
-  // The Authorization header stays the primary channel and wins whenever
-  // it carries a usable Bearer token; the query value goes through the
-  // exact same authenticateAgent check as a header token.
+  // so a bare URL is enough to configure a client. The Authorization
+  // header stays the primary channel and wins whenever it carries a
+  // usable bearer; the query value goes through the exact same
+  // authenticateAgent check as a header token. OAuth access tokens are
+  // the exception: header-only, query copies are refused in
+  // authenticateMcp.
   const fromQuery = new URL(request.url).searchParams.get("token");
-  return fromQuery ? fromQuery : null;
+  return fromQuery ? { token: fromQuery, viaQuery: true } : null;
 }
 
 function idOf(record: { id?: unknown }): unknown {
@@ -2769,8 +2836,13 @@ function rpcResult(id: unknown, result: unknown, status = 200): Response {
   return json({ jsonrpc: "2.0", id, result }, status);
 }
 
-function rpcError(id: unknown, code: number, message: string, status = 200): Response {
-  const headers = status === 401 ? { "www-authenticate": "Bearer" } : undefined;
+function rpcError(
+  id: unknown,
+  code: number,
+  message: string,
+  status = 200,
+  headers?: HeadersInit,
+): Response {
   return json({ jsonrpc: "2.0", id, error: { code, message } }, status, headers);
 }
 
