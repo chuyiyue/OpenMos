@@ -27,15 +27,12 @@ h3 {
   letter-spacing: -0.01em;
 }
 
-h1, h2, .empty-title, .modal-title, .brand-name, .auth-title {
-  font-family: var(--font-serif-title);
-  font-weight: 400;
-  font-synthesis: none;
+h1, h2, .empty-title, .modal-title, .auth-title {
+  font-family: var(--font-sans);
+  font-weight: 600;
   line-height: var(--lh-tight);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
-
-h2, .empty-title { letter-spacing: -0.01em; }
 
 html:lang(zh) :is(h1, h2, h3, .empty-title, .modal-title, .brand-name, .auth-title, .topbar-title) {
   letter-spacing: 0;
@@ -58,7 +55,7 @@ body .manage-info-name {
 }
 
 h1 { font-size: var(--fs-xl); margin: 0; }
-h2 { font-size: var(--fs-xl); margin: 0 0 8px; }
+h2 { font-size: var(--fs-lg); margin: 0 0 8px; }
 h3 { font-size: var(--fs-md); margin: 0; }
 
 p { margin: 0 0 12px; }
@@ -149,7 +146,7 @@ a.button { text-decoration: none; }
   flex: none;
   stroke: currentColor;
   fill: none;
-  stroke-width: 1.8;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -185,3 +182,20 @@ code, .mono, pre {
 
 /* Never let one oversized element scroll the whole page sideways. */
 html { overflow-x: clip; }
+
+/* Global scrollbars: thin, rounded, blended into the gray palette,
+   only clearly visible on hover. Both engines, both themes via tokens. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border: 2px solid transparent;
+  border-radius: var(--r-pill);
+  background-clip: padding-box;
+}
+*:hover::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb-hover); background-clip: padding-box; }
+*::-webkit-scrollbar-corner { background: transparent; }

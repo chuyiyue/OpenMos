@@ -1137,9 +1137,8 @@ article.mcp-project-card {
 .mcp-project-card .record-info { flex: 1; }
 .mcp-project-card .record-head { align-items: baseline; }
 .mcp-project-card .record-name {
-  font-family: var(--font-serif-title);
-  font-weight: 400;
-  font-synthesis: none;
+  font-family: var(--font-sans);
+  font-weight: 600;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -1164,9 +1163,8 @@ article.mcp-project-card .card-actions {
 .mcp-project-dialog [data-mpanel][hidden] { display: none; }
 
 .mcp-project-dialog :is(.manage-info-name, h3) {
-  font-family: var(--font-serif-title);
-  font-weight: 400;
-  font-synthesis: none;
+  font-family: var(--font-sans);
+  font-weight: 600;
 }
 
 /* CloudMail 接入区（MCP 与 Skills → API 页签）。
@@ -1233,7 +1231,7 @@ html.hint-js .cm-i::after { content: none; }
 .cm-form { display: grid; gap: 24px; }
 .cm-block { min-width: 0; }
 .cm-block-head { margin-bottom: 12px; }
-.cm-block-head h3 { margin: 0; font-family: var(--font-serif-title); font-size: var(--fs-lg); font-weight: 400; font-synthesis: none; }
+.cm-block-head h3 { margin: 0; font-family: var(--font-sans); font-size: var(--fs-lg); font-weight: 600; }
 .cm-block-head p { margin: 4px 0 0; }
 .perm-row.cm-setting-row { min-height: 48px; gap: 12px; }
 .cm-setting-row > input, .cm-password-control { width: min(60%, 320px); min-width: 0; }

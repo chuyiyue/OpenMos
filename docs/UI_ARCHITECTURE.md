@@ -8,32 +8,32 @@
 
 - **外壳先行。** 每个业务页都有同一套侧栏和顶栏。导航从 `public/registry.js` 读出，由 `public/shell.js` 画进空的 `nav.sidebar-nav`，页面 HTML 不手写导航链接。
 - **类名平移。** 沿用 SMSinBox 的 `.app-layout`、`.sidebar`、`.sidebar-nav`、`.sidebar-devices`、`.sidebar-footer`、`.main`、`.topbar`、`.page`、`.card`、`.panel`、`.callout`、`.empty-state`、`.status-indicator`。侧栏里的 Agent 轨复用 `.device-link`，避免另起一套轨。
-- **主题由 token 驱动。** 共用变量沿用 SMSinBox 的名称与语义，浮层、表单和焦点使用各自的 token。浅色是暖纸，深色是本征灰（Eigengrau，`#16161D` 锚点）蓝紫色相四档阶梯——背景/卡片/浮层/悬浮态各一档，陶土用于品牌标志、主按钮家族和焦点色相。导航选中项使用中性色底与主文字色。侧栏跟随主题，不拼色，没有渐变，没有彩色装饰条。
+- **主题由 token 驱动。** 共用变量沿用 SMSinBox 的名称与语义，浮层、表单和焦点使用各自的 token。浅色是腾讯网盘式中性灰阶——浅灰底与侧栏同档、白色内嵌面板、浅灰卡片、近黑文字；深色是同一阶梯的中性灰，不带蓝紫色相。陶土只作克制点缀，用于品牌标志、主按钮家族和焦点色相。导航选中项是浅灰胶囊与主文字色，侧栏功能平铺不分组，总览 / Agents 归顶部切换栏管、展开侧栏不出独立按钮。没有渐变，没有彩色装饰条。全局滚动条细圆角、与灰阶融合、悬停才明显。
 - **扁平、可复制。** 关键字段直接铺在卡片上，不用折叠面板藏内容，不用 `alert`、`confirm`、`prompt` 或 `<select>`。按 2026-11-13 已落地的决策，服务商凭据、MiSub 令牌、SSH 密码与私钥、保险库条目、模型网关凭据、边缘 API 令牌、备份凭据及 TOTP 弹窗中的凭据，按界面明文展示并可点击复制，或在编辑时通过 reveal 预填明文。机器卡片上的 Worker 令牌同样全量明文展示并可复制。
 - **空状态与有数据同时在场。** 每页主列表用静态示例画成真实卡片；列表之外另有一块此刻为空的区域，空态文案说明这里以后会出现什么。
 - **整页加载。** 注册表里的 `script` 字段记下该页脚本，供以后做成 SMSinBox 那种壳内换页。这一阶段每个 HTML 自己引入脚本，点击导航是一次完整跳转。
 
 ## 2. 配色 token
 
-`public/css/tokens.css` 的浅色值声明在 `:root`。纸色用于页面与容器，羊皮纸色用于叶子卡片，输入框使用独立的底色和边框 token。暗色显式主题与系统暗色分支使用同一组声明。
+`public/css/tokens.css` 的浅色值声明在 `:root`。浅灰用于页面底与侧栏，白色用于内嵌面板，浅灰用于叶子卡片，输入框使用独立的底色和边框 token。暗色显式主题与系统暗色分支使用同一组声明。
 
 ### 2.1 表面、边界与文字
 
 | Token | 浅色 | 暗色 |
 | --- | --- | --- |
-| `--bg` | `#FAF9F5` | `#16161D` |
-| `--bg-sunken` | `#E6DFD0` | `#101017` |
-| `--surface` | `#EFE9DE` | `#1E1E28` |
-| `--surface-hover` | `#E8E1D3` | `#2E2E40` |
-| `--surface-raised` | `#FAF9F5` | `#262633` |
-| `--field-bg` | `#FAF9F5` | `#101017` |
-| `--overlay` | `rgba(20,20,19,.42)` | `rgba(10, 10, 20, 0.62)` |
-| `--border` | `#DDD5C4` | `#2E2E44` |
-| `--border-strong` | `#CFC6B3` | `#3C3C58` |
-| `--field-border` | `#857E6D` | `#7A7A96` |
-| `--text` | `#141413` | `#E9E9F2` |
-| `--text-2` | `#4D4A42` | `#C3C3D6` |
-| `--text-3` | `#625E53` | `#9E9EBC` |
+| `--bg` | `#FFFFFF` | `#1F1F21` |
+| `--bg-sunken` | `#F0F0F3` | `#171719` |
+| `--surface` | `#F7F7F8` | `#28282B` |
+| `--surface-hover` | `#EFEFF1` | `#313134` |
+| `--surface-raised` | `#FFFFFF` | `#2E2E31` |
+| `--field-bg` | `#FFFFFF` | `#232325` |
+| `--overlay` | `rgba(24, 24, 27, 0.42)` | `rgba(0, 0, 0, 0.6)` |
+| `--border` | `#E7E7EB` | `#333336` |
+| `--border-strong` | `#D9D9DF` | `#45454A` |
+| `--field-border` | `#A8A8B2` | `#76767F` |
+| `--text` | `#1B1B1E` | `#F2F2F3` |
+| `--text-2` | `#54545B` | `#C7C7CC` |
+| `--text-3` | `#73737C` | `#9B9BA3` |
 
 ### 2.2 陶土与焦点
 
@@ -44,8 +44,8 @@
 | `--accent-button` | `#B5573A` | `#D97757` |
 | `--accent-button-hover` | `#A04A30` | `#E08A6C` |
 | `--accent-button-active` | `#8F4128` | `#C9694A` |
-| `--on-accent` | `#FFFFFF` | `#16161D` |
-| `--accent-soft` | `#F1DDD2` | `#33334E` |
+| `--on-accent` | `#FFFFFF` | `#1B1B1E` |
+| `--accent-soft` | `#F6E7DF` | `#3A2E2A` |
 | `--accent-text` | `#9C4A30` | `#E7A08A` |
 | `--focus` | `#A94F34` | `#E7A08A` |
 | `--focus-ring` | `rgba(204,120,92,.30)` | `rgba(217, 119, 87, 0.40)` |
@@ -54,19 +54,19 @@
 
 | Token | 浅色 | 暗色 |
 | --- | --- | --- |
-| `--success` | `#5E7F3B` | `#86B26A` |
-| `--success-text` | `#3E5F25` | `#A5C98B` |
-| `--success-soft` | `#E3E9CF` | `rgba(134, 178, 106, 0.16)` |
-| `--warning` | `#A8731B` | `#D9A441` |
-| `--warning-text` | `#7A5210` | `#E3BE72` |
-| `--warning-soft` | `#F2E3BE` | `rgba(217, 164, 65, 0.16)` |
-| `--danger` | `#B3382B` | `#E8776A` |
-| `--danger-text` | `#9A2E22` | `#F0968B` |
-| `--danger-soft` | `#F3D9D2` | `rgba(232, 119, 106, 0.16)` |
-| `--info` | `#4F6D8A` | `#8FB0CC` |
-| `--info-text` | `#38556E` | `#A9C4DB` |
-| `--info-soft` | `#DCE5EB` | `rgba(143, 176, 204, 0.16)` |
-| `--on-danger` | `#FFFFFF` | `#16161D` |
+| `--success` | `#4F7A3E` | `#8AB573` |
+| `--success-text` | `#3C612C` | `#A9CC96` |
+| `--success-soft` | `#E9F0E2` | `rgba(138, 181, 115, 0.16)` |
+| `--warning` | `#9A6B14` | `#D9A441` |
+| `--warning-text` | `#7A5410` | `#E3BE72` |
+| `--warning-soft` | `#F5ECD6` | `rgba(217, 164, 65, 0.16)` |
+| `--danger` | `#BE3A2B` | `#E8776A` |
+| `--danger-text` | `#9E2F22` | `#F0968B` |
+| `--danger-soft` | `#F9E7E3` | `rgba(232, 119, 106, 0.16)` |
+| `--info` | `#4A6B8A` | `#93B4CF` |
+| `--info-text` | `#3A5872` | `#B2C9DE` |
+| `--info-soft` | `#E7EDF2` | `rgba(147, 180, 207, 0.16)` |
+| `--on-danger` | `#FFFFFF` | `#1B1B1E` |
 | `--danger-bg` | `var(--danger-soft)` | `var(--danger-soft)` |
 | `--ok-bg` | `var(--success-soft)` | `var(--success-soft)` |
 | `--warn-bg` | `var(--warning-soft)` | `var(--warning-soft)` |
@@ -75,29 +75,29 @@
 
 | Token | 浅色 | 暗色 |
 | --- | --- | --- |
-| `--switch-knob` | `#FAF9F5` | `#E9E9F2` |
-| `--toast-bg` | `#141413` | `#E9E9F2` |
-| `--toast-ink` | `#FAF9F5` | `#16161D` |
-| `--sidebar-bg` | `#FAF9F5` | `#16161D` |
-| `--sidebar-bg-hover` | `#EFE9DE` | `#1E1E28` |
-| `--sidebar-active-bg` | `#E6DFD0` | `#2E2E40` |
-| `--sidebar-border` | `#DDD5C4` | `#2E2E44` |
-| `--sidebar-text` | `#4D4A42` | `#C3C3D6` |
-| `--sidebar-text-strong` | `#141413` | `#E9E9F2` |
-| `--sidebar-text-muted` | `#625E53` | `#9E9EBC` |
-| `--sidebar-icon` | `#625E53` | `#9E9EBC` |
-| `--sidebar-active-ink` | `#141413` | `#E9E9F2` |
+| `--switch-knob` | `#FFFFFF` | `#F2F2F3` |
+| `--toast-bg` | `#1B1B1E` | `#F2F2F3` |
+| `--toast-ink` | `#FFFFFF` | `#1B1B1E` |
+| `--sidebar-bg` | `#F5F5F7` | `#19191B` |
+| `--sidebar-bg-hover` | `#ECECF0` | `#242426` |
+| `--sidebar-active-bg` | `#E4E4EA` | `#303033` |
+| `--sidebar-border` | `#E7E7EB` | `#333336` |
+| `--sidebar-text` | `#3F3F46` | `#C7C7CC` |
+| `--sidebar-text-strong` | `#1B1B1E` | `#F2F2F3` |
+| `--sidebar-text-muted` | `#73737C` | `#9B9BA3` |
+| `--sidebar-icon` | `#6E6E77` | `#9B9BA3` |
+| `--sidebar-active-ink` | `#1B1B1E` | `#FFFFFF` |
 | `--sidebar-mark-bg` | `transparent` | `transparent` |
 | `--sidebar-mark-border` | `transparent` | `transparent` |
-| `--avatar-1` | `#F7E8E0` | `#23233A` |
-| `--avatar-2` | `#E7E4D8` | `#1F1F30` |
-| `--avatar-3` | `#E3E8DE` | `#292942` |
-| `--avatar-4` | `#E8E2D6` | `#26263E` |
-| `--avatar-5` | `#EDE6DC` | `#2C2C46` |
-| `--avatar-6` | `#E2E0D4` | `#202031` |
-| `--shadow-1` | `0 1px 1px rgba(20, 20, 19, 0.04)` | `0 1px 1px rgba(6, 6, 14, 0.30)` |
-| `--shadow-2` | `0 4px 16px rgba(20, 20, 19, 0.08)` | `0 8px 24px rgba(6, 6, 14, 0.45)` |
-| `--shadow-3` | `0 12px 40px rgba(20, 20, 19, 0.14)` | `0 16px 48px rgba(6, 6, 14, 0.60)` |
+| `--avatar-1` | `#EFEFF1` | `#2A2A2D` |
+| `--avatar-2` | `#E9E9ED` | `#262629` |
+| `--avatar-3` | `#F2F0EC` | `#2E2E31` |
+| `--avatar-4` | `#ECEEF0` | `#29292C` |
+| `--avatar-5` | `#F0ECEA` | `#2C2C2F` |
+| `--avatar-6` | `#E8EAEC` | `#252528` |
+| `--shadow-1` | `0 1px 1px rgba(24, 24, 27, 0.04)` | `0 1px 1px rgba(0, 0, 0, 0.30)` |
+| `--shadow-2` | `0 4px 16px rgba(24, 24, 27, 0.08)` | `0 8px 24px rgba(0, 0, 0, 0.45)` |
+| `--shadow-3` | `0 12px 40px rgba(24, 24, 27, 0.14)` | `0 16px 48px rgba(0, 0, 0, 0.60)` |
 
 ### 2.5 主题怎么切换
 
