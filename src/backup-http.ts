@@ -73,6 +73,16 @@ export async function handleBackupRequest(request: Request, env: Env, path: stri
   return null;
 }
 
+function nextDueAt(
+  schedule: { last_success_at: number | null; next_attempt_at: number | null; auto_stopped_at: number | null },
+  intervalHours: number,
+): number | null {
+  if (schedule.auto_stopped_at !== null) return null;
+  const intervalDue = schedule.last_success_at === null ? null : schedule.last_success_at + cronIntervalMs(intervalHours);
+  if (schedule.next_attempt_at === null) return intervalDue;
+  return intervalDue === null ? schedule.next_attempt_at : Math.max(intervalDue, schedule.next_attempt_at);
+}
+
 function fail(error: unknown): Response {
   if (error instanceof BackupError) return json({ ok: false, error: error.message }, error.status);
   return json({ ok: false, error: "同步与备份暂时不可用，请确认已经应用数据库迁移" }, 503);
@@ -91,7 +101,7 @@ async function readState(env: Env): Promise<Response> {
         targets,
         schedule,
         interval_hours: intervalHours,
-        next_due_at: schedule.last_success_at === null ? null : schedule.last_success_at + cronIntervalMs(intervalHours),
+        next_due_at: nextDueAt(schedule, intervalHours),
         due: gate.due,
       },
     });
@@ -131,7 +141,7 @@ async function updateSettings(request: Request, env: Env): Promise<Response> {
       ok: true,
       schedule: saved,
       interval_hours: intervalHours,
-      next_due_at: saved.last_success_at === null ? null : saved.last_success_at + cronIntervalMs(intervalHours),
+      next_due_at: nextDueAt(saved, intervalHours),
     });
   } catch (error) {
     return fail(error);

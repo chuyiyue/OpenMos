@@ -1167,7 +1167,10 @@
     rows.push(["执行间隔", C.escapeHtml(cronIntervalLabel(state.backup.interval_hours || state.savedCronInterval))]);
     var next = "";
     if (!schedule.auto_enabled) next = "自动备份已关闭";
+    else if (schedule.auto_stopped_at) next = "连续失败已停损，手动备份成功或改配置后恢复";
     else if (!schedule.target) next = "还没有选择备份目标";
+    else if (schedule.next_attempt_at && schedule.next_attempt_at > Date.now())
+      next = "上次失败后退避中，下次不早于 " + (C.formatMinute(schedule.next_attempt_at) || "未知时间");
     else if (schedule.last_success_at === null || schedule.last_success_at === undefined) next = "还没有成功备份，下次定时任务会执行";
     else if (state.backup.next_due_at) next = "下次不早于 " + (C.formatMinute(state.backup.next_due_at) || "未知时间");
     else next = "等待下次定时任务";
