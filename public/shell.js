@@ -379,6 +379,7 @@
     pages.forEach(function (page) {
       var pageEl = document.createElement("div");
       pageEl.className = "widget-page";
+      pageEl.setAttribute("data-rows", String(rows));
       var largeId = null;
       page.forEach(function (id) {
         if (id && largeIds[id]) largeId = id;
@@ -388,7 +389,6 @@
         track.append(pageEl);
         return;
       }
-      pageEl.setAttribute("data-rows", String(rows));
       for (var i = 0; i < slots; i++) {
         var id = page[i] || null;
         var tile = document.createElement("div");

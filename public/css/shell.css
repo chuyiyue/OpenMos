@@ -837,6 +837,8 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
    切换栏与侧栏其他板块按钮等宽、居中（例外于分段选条自适应口径）。 */
 .sidebar-widgets {
   position: relative;
+  display: flex;
+  flex-direction: column;
   flex: none;
   width: 100%;
   height: 132px;
@@ -844,14 +846,17 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 }
 .widget-track {
   display: flex;
-  height: 118px;
+  flex: 1 1 auto;
+  min-height: 0;
   transition: transform var(--dur-base) var(--ease);
 }
 .widget-page {
   flex: 0 0 100%;
+  min-width: 0;
+  min-height: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 8px;
   padding: 0 0 2px;
 }
@@ -861,7 +866,9 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   justify-content: center;
   gap: 2px;
   min-width: 0;
-  padding: 8px 12px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--surface);
@@ -870,6 +877,7 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 .widget-label {
   color: var(--text-3);
   font-size: var(--fs-xs);
+  line-height: 1.2;
   letter-spacing: 0.04em;
   white-space: nowrap;
   overflow: hidden;
@@ -879,16 +887,15 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   color: var(--sidebar-text-strong);
   font-size: var(--fs-lg);
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 换页指示器独立一行：常驻预留 14px，悬停只改透明度，
+   不绝对定位盖卡片，单页时也占位保证几何不变。 */
 .widget-dots {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  flex: none;
   height: 14px;
   display: flex;
   align-items: center;
@@ -897,8 +904,9 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   opacity: 0;
   transition: opacity var(--dur-base) var(--ease);
 }
-.sidebar-widgets:hover .widget-dots,
-.sidebar-widgets:focus-within .widget-dots { opacity: 1; }
+.widget-dots[hidden] { display: flex; visibility: hidden; }
+.sidebar-widgets:hover .widget-dots:not([hidden]),
+.sidebar-widgets:focus-within .widget-dots:not([hidden]) { opacity: 1; }
 @media (hover: none) {
   .widget-dots { opacity: 0.85; }
 }
@@ -992,6 +1000,7 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 .widget-activity-col {
   flex: 1 1 0;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1040,8 +1049,8 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 
 /* 一行模式：区域高度减半，每页 2 格，大卡片占满一行 */
 .sidebar-widgets[data-rows="1"] { height: 69px; }
-.sidebar-widgets[data-rows="1"] .widget-track { height: 55px; }
-.widget-page[data-rows="1"] { grid-template-rows: 1fr; }
+.sidebar-widgets[data-rows="1"] .widget-page,
+.widget-page[data-rows="1"] { grid-template-rows: minmax(0, 1fr); }
 
 .sidebar-widgets[data-rows="1"] .widget-tile-large { padding: 4px 10px; gap: 8px; }
 /* 一行高度放不下头行+柱+标注三层：标题与总次数收成左侧竖排，
