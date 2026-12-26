@@ -752,6 +752,15 @@
     "/settings/system/backup": "/settings",
     "/notifications": "/notifications",
     "/settings/system/info": "/settings",
+    "/settings/system/ai": "/settings",
+    "/storage": "/storage",
+  };
+  var ROUTE_TITLES = {
+    "/": "总览", "/agents": "Agents", "/machines": "云计算资源",
+    "/memory-soul": "记忆与 Soul", "/mcp-skills": "MCP 与 Skills",
+    "/agenda": "日程与待办聚合", "/vault": "保险库",
+    "/vault/password-managers": "保险库", "/gateway": "模型网关",
+    "/notifications": "通知中心", "/storage": "存储空间",
   };
   var NAV_ROOTS = {
     "/vault/password-managers": "/vault",
@@ -764,6 +773,7 @@
   var pageCache = {};
   var currentRoot = null;
   var navigating = false;
+  var pendingNav = null;
 
   function routeRoot(pathname) {
     return ROUTE_ROOTS[canonicalPath(pathname)] || null;
@@ -785,6 +795,7 @@
         restorePrimaryTabs(actions);
       });
     }
+    page.setAttribute("data-openmos-root", currentRoot);
     var titleEl = document.querySelector(".topbar-title");
     pageCache[currentRoot] = {
       pageEl: page,
@@ -796,9 +807,14 @@
   }
 
   function applyRouteChrome(root, entry) {
-    if (entry && entry.title) document.title = entry.title;
+    var canonicalTitle = root === "/settings"
+      ? (document.documentElement.getAttribute("data-settings-scope") === "system" ? "系统设置" : "个人设置")
+      : ROUTE_TITLES[root];
+    if (canonicalTitle) document.title = canonicalTitle + " · OpenMos";
+    else if (entry && entry.title) document.title = entry.title;
     var titleEl = document.querySelector(".topbar-title");
-    if (titleEl && entry && entry.topbarTitle) titleEl.textContent = entry.topbarTitle;
+    if (titleEl && canonicalTitle) titleEl.textContent = canonicalTitle;
+    else if (titleEl && entry && entry.topbarTitle) titleEl.textContent = entry.topbarTitle;
     var navRoot = NAV_ROOTS[root] || root;
     document.querySelectorAll(".sidebar-nav a[data-nav-key]").forEach(function (link) {
       var href = canonicalPath(new URL(link.href).pathname);
@@ -845,7 +861,8 @@
     "/settings/system/sources": ["system", "sources-panel"],
     "/settings/system/storage": ["system", "storage-panel"],
     "/settings/system/backup": ["system", "backup-panel"],
-    "/settings/system/info": ["system", "system-panel"]
+    "/settings/system/info": ["system", "system-panel"],
+    "/settings/system/ai": ["system", "ai-panel"]
   };
   function settingsAttrsFor(url) {
     var route = SETTINGS_ROUTE_ATTRS[canonicalPath(url.pathname)];
@@ -875,6 +892,7 @@
       var pageEl = document.createElement("div");
       pageEl.className = fetchedPage.className || "page";
       pageEl.id = "page";
+      pageEl.setAttribute("data-openmos-root", routeRoot(url.pathname) || "");
       pageEl.innerHTML = fetchedPage.innerHTML;
       var titleEl = doc.querySelector(".topbar-title");
       // 设置页静态标题含个人/系统两个 span，textContent 会拼成一串；
@@ -900,6 +918,11 @@
   }
 
   function afterNavigate(url, root, entry, cached) {
+    var shown = document.getElementById("page");
+    if (shown && shown.getAttribute("data-openmos-root") && shown.getAttribute("data-openmos-root") !== root) {
+      location.assign(url.href);
+      return;
+    }
     applyRouteChrome(root, entry);
     var scroller = document.getElementById("page");
     if (url.hash) {
@@ -926,10 +949,8 @@
       return;
     }
     var root = routeRoot(url.pathname);
-    if (!root || navigating) {
-      if (!root) location.assign(url.href);
-      return;
-    }
+    if (!root) { location.assign(url.href); return; }
+    if (navigating) { pendingNav = { target: url.href, push: push }; return; }
     closeSidebar();
     closeAccountMenu(false);
     if (root === currentRoot) {
@@ -948,11 +969,13 @@
     var fresh = cached && Date.now() - cached.at < PAGE_CACHE_TTL_MS;
     var done = function (entry, wasCached) {
       navigating = false;
+      if (pendingNav) { var next = pendingNav; pendingNav = null; setTimeout(function () { navigateTo(next.target, next.push); }, 0); }
       currentRoot = root;
       if (wasCached && push !== false) history.pushState(null, "", url.pathname + url.search + url.hash);
       afterNavigate(url, root, entry, wasCached);
     };
     if (root === "/settings") applySettingsAttrs(url);
+    if (fresh && cached.pageEl.getAttribute("data-openmos-root") !== root) fresh = false;
     if (fresh && swapPage(cached)) {
       done(cached, true);
       return;
@@ -980,6 +1003,7 @@
     currentRoot = root;
     var page = document.getElementById("page");
     if (page) {
+      page.setAttribute("data-openmos-root", root);
       var titleEl = document.querySelector(".topbar-title");
       pageCache[root] = {
         pageEl: page,
@@ -1084,7 +1108,34 @@
     main.classList.toggle("has-page-tabs", !!(slot && slot.querySelector(".page-tabs")));
   }
 
+  var TAB_ICONS = [
+    [/服务器|云主机|主机/, "icon-monitor"], [/边缘/, "icon-plug"], [/代理|渠道|网关/, "icon-gateway"],
+    [/记忆/, "icon-memory"], [/Soul/i, "icon-soul"], [/Skills/i, "icon-puzzle"],
+    [/MCP|API/, "icon-plug"], [/日历|倒数/, "icon-calendar"], [/待办|任务/, "icon-tasks"],
+    [/验证码|密码|保险|密钥/, "icon-lock"], [/用量|调用|概览|总览/, "icon-overview"],
+    [/CLI|会话|记录|日志/, "icon-monitor"], [/数据源|仓库|备份|存储|文件/, "icon-storage"],
+    [/AI/, "icon-bot"], [/账号|Agents/i, "icon-bot"], [/通知/, "icon-bell"],
+    [/功能|设置|高级|权限|分组/, "icon-settings"], [/状态/, "icon-monitor"]
+  ];
+  function decorateTabs(tabs) {
+    tabs.querySelectorAll(".page-tab").forEach(function (tab) {
+      if (tab.dataset.tabDecorated) return;
+      var label = tab.textContent.trim();
+      if (!label) return;
+      tab.dataset.tabDecorated = "1";
+      tab.setAttribute("aria-label", label);
+      tab.title = label;
+      var iconId = "icon-layout";
+      for (var i = 0; i < TAB_ICONS.length; i++) if (TAB_ICONS[i][0].test(label)) { iconId = TAB_ICONS[i][1]; break; }
+      var span = document.createElement("span");
+      span.className = "page-tab-label";
+      span.textContent = label;
+      tab.replaceChildren(svgIcon(iconId), span);
+    });
+  }
+
   function hoistTabs(tabs, slot) {
+    decorateTabs(tabs);
     slot = slot || tabSlot();
     if (!slot) return;
     if (tabs.parentElement === slot) {
@@ -1111,18 +1162,23 @@
   }
 
   function placePrimaryTabs() {
+    // 换页进行中不挪页签：stash 已把页签送回缓存页，观察器此时再挪回
+    // 顶栏会在换页后被清理误删，标题与内容随之串页。
+    if (navigating) return;
     var slot = tabSlot();
     var page = document.getElementById("page");
     if (!slot || !page) return;
     Array.prototype.forEach.call(slot.querySelectorAll(".page-tabs"), function (tabs) {
       var anchor = tabs.__openmosAnchor;
-      if (!anchor || !anchor.isConnected) tabs.remove();
+      if (!anchor) tabs.remove();
+      else if (!anchor.isConnected) restorePrimaryTabs(tabs);
     });
     var actions = actionSlot();
     if (actions) {
       Array.prototype.forEach.call(actions.querySelectorAll(".page-head-actions"), function (node) {
         var anchor = node.__openmosAnchor;
-        if (!anchor || !anchor.isConnected) node.remove();
+        if (!anchor) node.remove();
+        else if (!anchor.isConnected) restorePrimaryTabs(node);
       });
     }
     var nodes = page.querySelectorAll(".page-tabs");
@@ -1341,7 +1397,9 @@
       option.className = "segment";
       option.setAttribute("data-theme-choice", value);
       option.setAttribute("aria-pressed", "false");
-      option.textContent = THEME_LABELS[value];
+      option.setAttribute("aria-label", THEME_LABELS[value]);
+      option.title = THEME_LABELS[value];
+      option.append(svgIcon(THEME_ICONS[value]));
       themeBar.append(option);
     });
     themeGroup.append(themeLabel, themeBar);

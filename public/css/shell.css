@@ -1296,3 +1296,22 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   .sidebar .widget-activity-day .day-short { display: inline; }
   .sidebar .widget-activity-barwrap { max-width: 18px; }
 }
+
+/* 选页条图标化（Roye 2026-12-27）：桌面图标加文字；手机端仿
+   SubPanel 移动底栏——未选中只图标、选中胶囊图标加文字，与标题
+   同行省一整行高，装不下条内横滑不溢出。 */
+.topbar-tabs .page-tab { display: inline-flex; align-items: center; gap: 6px; }
+.topbar-tabs .page-tab .icon { width: 17px; height: 17px; flex: none; }
+.account-menu-theme .segment { display: inline-grid; place-items: center; }
+.account-menu-theme .segment .icon { width: 18px; height: 18px; }
+@media (max-width: 639px) {
+  .topbar { grid-template-columns: auto minmax(0, auto) minmax(0, 1fr); min-height: calc(52px + env(safe-area-inset-top)); padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 8px; row-gap: 6px; }
+  .topbar-title { grid-column: 2; grid-row: 1; }
+  .topbar-tabs { grid-column: 3; grid-row: 1; justify-self: end; min-width: 0; max-width: 100%; }
+  .topbar-actions { grid-column: 1 / -1; grid-row: 2; }
+  .topbar-tabs .page-tabs { padding: 3px; gap: 2px; border-radius: var(--r-pill); background: var(--bg-sunken); }
+  .topbar-tabs .page-tab { min-height: 30px; padding: 0 8px; border-radius: var(--r-pill); color: var(--text-2); }
+  .topbar-tabs .page-tab .page-tab-label { display: none; }
+  .topbar-tabs .page-tab[aria-selected="true"] { background: var(--text); color: var(--bg); font-weight: 600; padding: 0 12px 0 10px; }
+  .topbar-tabs .page-tab[aria-selected="true"] .page-tab-label { display: inline; }
+}
