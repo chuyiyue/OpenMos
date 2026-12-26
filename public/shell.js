@@ -215,38 +215,12 @@
             has_custom_avatar: !!agent.has_custom_avatar,
           },
           onChanged: function () {
-            pinCandidates = null;
             loadSidebarAgents();
           },
         });
       }
     });
     item.append(link);
-    if (pinned) {
-      var unpin = document.createElement("button");
-      unpin.type = "button";
-      unpin.className = "device-unpin";
-      unpin.title = "取消固定";
-      unpin.setAttribute("aria-label", "取消固定 " + agent.name);
-      unpin.append(svgIcon("icon-pin"));
-      unpin.addEventListener("click", function () {
-        unpin.disabled = true;
-        fetch("/api/agents/" + encodeURIComponent(agent.id), {
-          method: "PATCH",
-          headers: { "content-type": "application/json", accept: "application/json" },
-          body: JSON.stringify({ pinned: false }),
-        })
-          .then(function (response) {
-            if (!response.ok) throw new Error("unpin failed");
-            pinCandidates = null;
-            loadSidebarAgents();
-          })
-          .catch(function () {
-            unpin.disabled = false;
-          });
-      });
-      item.append(unpin);
-    }
     return item;
   }
 
@@ -255,8 +229,8 @@
     renderAllAgents();
   }
 
-  // 第二页：只显示手动固定的 Agent（与第一页底部同一份数据、同一套
-  // 行样式）。没有固定时空态引导去固定，不默认全显。
+  // 第二页：只显示手动固定的 Agent。固定/取消固定在右侧 Agents
+  // 页卡片的图钉上操作，侧栏只展示；没有固定时如实空态。
   function renderAllAgents() {
     var box = document.getElementById("sidebar-all-agents");
     if (!box) return;
@@ -270,142 +244,6 @@
     }
     sidebarAgents.forEach(function (agent) {
       box.append(agentRow(agent));
-    });
-  }
-
-  // 固定管理弹窗：全部 Agent 一行一个，右侧固定/取消固定开关。
-  // 候选名单只在开弹窗时拉，30 秒内复用。
-  var pinCandidates = null;
-  var pinCandidatesAt = 0;
-  function loadPinCandidates() {
-    if (pinCandidates && Date.now() - pinCandidatesAt < 30000) {
-      return Promise.resolve(pinCandidates);
-    }
-    return fetch("/api/agents", { headers: { accept: "application/json" }, cache: "no-store" })
-      .then(function (response) {
-        return response.ok ? response.json() : null;
-      })
-      .then(function (data) {
-        if (!data || data.ok !== true || !Array.isArray(data.agents)) return null;
-        pinCandidates = data.agents;
-        pinCandidatesAt = Date.now();
-        return pinCandidates;
-      })
-      .catch(function () {
-        return null;
-      });
-  }
-
-  function openPinManager() {
-    var existing = document.querySelector("dialog.pin-manager");
-    if (existing) existing.remove();
-    var dialog = document.createElement("dialog");
-    dialog.className = "modal size-md pin-manager";
-    dialog.setAttribute("aria-label", "固定 Agent");
-    var card = document.createElement("div");
-    card.className = "modal-card";
-    var title = document.createElement("h2");
-    title.className = "modal-title";
-    title.textContent = "固定 Agent";
-    var body = document.createElement("div");
-    body.className = "modal-body pin-manager-body";
-    var loading = document.createElement("p");
-    loading.className = "sidebar-empty";
-    loading.textContent = "正在读取";
-    body.append(loading);
-    var actions = document.createElement("div");
-    actions.className = "modal-actions";
-    var close = document.createElement("button");
-    close.type = "button";
-    close.className = "secondary";
-    close.textContent = "完成";
-    close.addEventListener("click", function () {
-      dialog.close();
-    });
-    actions.append(close);
-    card.append(title, body, actions);
-    dialog.append(card);
-    document.body.append(dialog);
-    dialog.addEventListener("close", function () {
-      dialog.remove();
-    });
-    dialog.addEventListener("click", function (event) {
-      if (event.target === dialog) dialog.close();
-    });
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
-
-    loadPinCandidates().then(function (agents) {
-      if (!dialog.isConnected) return;
-      body.replaceChildren();
-      if (!agents) {
-        var fail = document.createElement("p");
-        fail.className = "sidebar-empty";
-        fail.textContent = "读取失败，请重试";
-        body.append(fail);
-        return;
-      }
-      if (!agents.length) {
-        var none = document.createElement("p");
-        none.className = "sidebar-empty";
-        none.textContent = "还没有 Agent";
-        body.append(none);
-        return;
-      }
-      agents.forEach(function (agent) {
-        body.append(pinManagerRow(agent));
-      });
-    });
-  }
-
-  function pinManagerRow(agent) {
-    var pinned = !!(agent.pinned || agent.pinned_at);
-    var row = document.createElement("div");
-    row.className = "pin-manager-row";
-    var name = document.createElement("span");
-    name.className = "pin-manager-name";
-    name.textContent = agent.name;
-    var state = document.createElement("span");
-    state.className = "pin-manager-state";
-    state.textContent = relativeSeenText(agent.last_seen_at);
-    var toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = pinned ? "secondary pin-toggle is-pinned" : "secondary pin-toggle";
-    toggle.textContent = pinned ? "已固定" : "固定";
-    toggle.setAttribute("aria-pressed", pinned ? "true" : "false");
-    toggle.setAttribute("aria-label", (pinned ? "取消固定 " : "固定 ") + agent.name);
-    toggle.addEventListener("click", function () {
-      var next = !(agent.pinned || agent.pinned_at);
-      toggle.disabled = true;
-      fetch("/api/agents/" + encodeURIComponent(agent.id), {
-        method: "PATCH",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ pinned: next }),
-      })
-        .then(function (response) {
-          if (!response.ok) throw new Error("pin failed");
-          agent.pinned = next;
-          agent.pinned_at = next ? Date.now() : null;
-          toggle.textContent = next ? "已固定" : "固定";
-          toggle.classList.toggle("is-pinned", next);
-          toggle.setAttribute("aria-pressed", next ? "true" : "false");
-          toggle.setAttribute("aria-label", (next ? "取消固定 " : "固定 ") + agent.name);
-          loadSidebarAgents();
-        })
-        .catch(function () {})
-        .finally(function () {
-          toggle.disabled = false;
-        });
-    });
-    row.append(name, state, toggle);
-    return row;
-  }
-
-  function bindPinManager() {
-    document.addEventListener("click", function (event) {
-      var target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest("[data-pin-manage]")) openPinManager();
     });
   }
 
@@ -457,54 +295,61 @@
       dot.setAttribute("aria-current", i === widgetPage ? "true" : "false");
     });
   }
-  // 大卡片：活跃点阵。14 行（最近两周）× 24 列（小时），色阶按两周
-  // 峰值归一到 5 档；无数据时点阵全空档、右上如实标注暂无调用。
-  // 卡面不写标题，只留右上范围与次数。
+  // 大卡片：近 7 天调用柱状图。标题写明数据口径，右上给 7 天总次数，
+  // 每根柱顶标当天次数、柱下标周几（最后一根是今日，陶土实色）；
+  // 悬停给完整日期。无数据时柱全贴底、右上如实标注暂无调用。
   function pulseTile(pulse) {
     var tile = document.createElement("div");
-    tile.className = "widget-tile widget-tile-large widget-pulse";
-    var head = document.createElement("div");
-    head.className = "widget-pulse-head";
-    var meta = document.createElement("span");
-    meta.className = "widget-pulse-meta";
+    tile.className = "widget-tile widget-tile-large widget-activity";
     var total = pulse && Number(pulse.total) > 0 ? Number(pulse.total) : 0;
-    meta.textContent = total > 0 ? "近 14 天 " + formatWidgetValue(total) + " 次" : "近 14 天暂无调用";
-    head.append(meta);
+    var head = document.createElement("div");
+    head.className = "widget-activity-head";
+    var title = document.createElement("span");
+    title.className = "widget-activity-title";
+    title.textContent = "近 7 天调用";
+    var meta = document.createElement("span");
+    meta.className = "widget-activity-meta";
+    meta.textContent = total > 0 ? "共 " + formatWidgetValue(total) + " 次" : "暂无调用";
+    head.append(title, meta);
     tile.append(head);
-    var grid = document.createElement("div");
-    grid.className = "widget-pulse-grid";
-    grid.setAttribute("role", "img");
-    grid.setAttribute("aria-label", "近 14 天按小时活跃程度，" + meta.textContent);
-    var days = pulse && Array.isArray(pulse.days) ? pulse.days : [];
+    var days = pulse && Array.isArray(pulse.days) ? pulse.days.slice(-7) : [];
     var max = pulse && Number(pulse.max) > 0 ? Number(pulse.max) : 0;
-    for (var d = 0; d < 14; d++) {
-      var day = days[d] || { date: "", weekday: -1, cells: [] };
-      for (var h = 0; h < 24; h++) {
-        var n = Number((day.cells || [])[h]) || 0;
-        var dot = document.createElement("span");
-        var level = n <= 0 || max <= 0 ? 0 : Math.max(1, Math.ceil((n / max) * 4));
-        dot.className = "widget-pulse-dot";
-        dot.setAttribute("data-level", String(level));
-        if (day.date) dot.title = day.date + " " + (h < 10 ? "0" : "") + h + ":00 · " + n + " 次";
-        grid.append(dot);
+    var weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    var chart = document.createElement("div");
+    chart.className = "widget-activity-chart";
+    chart.setAttribute("role", "img");
+    var summary = [];
+    for (var d = 0; d < 7; d++) {
+      var day = days[d] || { date: "", weekday: -1, total: 0 };
+      var n = Number(day.total) || 0;
+      var isToday = d === 6;
+      var label = isToday ? "今日" : weekdays[day.weekday] || "";
+      var dateText = "";
+      if (/^\d{4}-\d{2}-\d{2}$/.test(day.date || "")) {
+        dateText = Number(day.date.slice(5, 7)) + "月" + Number(day.date.slice(8, 10)) + "日";
       }
+      summary.push((dateText ? dateText + " " : "") + label + " " + n + " 次");
+      var col = document.createElement("div");
+      col.className = "widget-activity-col" + (isToday ? " is-today" : "");
+      col.title = (dateText ? dateText + " " : "") + (weekdays[day.weekday] || label) + " · " + n + " 次";
+      var value = document.createElement("span");
+      value.className = "widget-activity-value";
+      value.textContent = formatWidgetValue(n);
+      var wrap = document.createElement("span");
+      wrap.className = "widget-activity-barwrap";
+      var bar = document.createElement("span");
+      bar.className = "widget-activity-bar";
+      bar.style.height = (max > 0 && n > 0 ? Math.max(8, Math.round((n / max) * 100)) : 4) + "%";
+      wrap.append(bar);
+      var dayLabel = document.createElement("span");
+      dayLabel.className = "widget-activity-day";
+      dayLabel.innerHTML = "<span class=\"day-full\">" + label + "</span><span class=\"day-short\">" +
+        (isToday ? "今" : label.slice(1)) + "</span>";
+      col.append(value, wrap, dayLabel);
+      chart.append(col);
     }
-    tile.append(grid);
-    var foot = document.createElement("div");
-    foot.className = "widget-pulse-foot";
-    var axis = document.createElement("span");
-    axis.className = "widget-pulse-axis";
-    axis.innerHTML = "<span>00</span><span>06</span><span>12</span><span>18</span><span>23</span>";
-    var legend = document.createElement("span");
-    legend.className = "widget-pulse-legend";
-    legend.innerHTML =
-      "Low" +
-      [0, 1, 2, 3, 4].map(function (level) {
-        return '<span class="widget-pulse-dot" data-level="' + level + '"></span>';
-      }).join("") +
-      "High";
-    foot.append(axis, legend);
-    tile.append(foot);
+    chart.setAttribute("aria-label", "近 7 天每日调用次数：" + summary.join("，"));
+    tile.append(chart);
     return tile;
   }
 
@@ -1468,7 +1313,6 @@
   }
 
   window.addEventListener("openmos:sidebar-refresh", function () {
-    pinCandidates = null;
     loadSidebarAgents();
     loadWidgets();
   });
@@ -1483,7 +1327,6 @@
   renderAgents();
   loadSidebarAgents();
   bindSidebarSwitch();
-  bindPinManager();
   bindWidgets();
   loadWidgets();
   bindRouter();

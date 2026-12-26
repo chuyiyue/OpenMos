@@ -163,14 +163,20 @@
     if (firstPage) firstPage.forEach(function (id) { if (id && largeIds[id]) largeId = id; });
     var tiles = "";
     if (largeId) {
-      var dots = "";
-      for (var d = 0; d < 14 * 24; d++) dots += '<span class="widget-pulse-dot" data-level="0"></span>';
+      var weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+      var cols = "";
+      for (var d = 6; d >= 0; d--) {
+        var label = d === 0 ? "今日" : weekdays[new Date(Date.now() - d * 86400000).getDay()];
+        cols = '<div class="widget-activity-col' + (d === 0 ? " is-today" : "") + '">' +
+          '<span class="widget-activity-value">&nbsp;</span>' +
+          '<span class="widget-activity-barwrap"><span class="widget-activity-bar" style="height:4%"></span></span>' +
+          '<span class="widget-activity-day">' + label + "</span></div>" + cols;
+      }
       tiles =
-        '<div class="widget-tile widget-tile-large widget-pulse">' +
-        '<div class="widget-pulse-head"><span class="widget-pulse-meta">近 14 天</span></div>' +
-        '<div class="widget-pulse-grid" aria-hidden="true">' + dots + "</div>" +
-        '<div class="widget-pulse-foot"><span class="widget-pulse-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></span></div>' +
-        "</div>";
+        '<div class="widget-tile widget-tile-large widget-activity">' +
+        '<div class="widget-activity-head"><span class="widget-activity-title">近 7 天调用</span>' +
+        '<span class="widget-activity-meta">—</span></div>' +
+        '<div class="widget-activity-chart" aria-hidden="true">' + cols + "</div></div>";
     } else {
       for (var i = 0; i < rows * 2; i++) {
         var id = firstPage ? firstPage[i] : null;
@@ -208,11 +214,8 @@
     var pageAgents = document.createElement("div");
     pageAgents.className = "sidebar-page";
     pageAgents.setAttribute("data-sidebar-page-panel", "agents");
-    // Agents 页只显示手动固定的 Agent；固定管理走右上按钮开弹窗。
-    pageAgents.innerHTML =
-      '<div class="sidebar-label-row sidebar-pin-row">' +
-      '<button type="button" class="secondary sidebar-pin-manage" data-pin-manage>固定 Agent</button></div>' +
-      '<div id="sidebar-all-agents" class="device-list"></div>';
+    // Agents 页只显示手动固定的 Agent；固定在右侧卡片图钉上操作。
+    pageAgents.innerHTML = '<div id="sidebar-all-agents" class="device-list"></div>';
 
     sidebar.insertBefore(widgets, nav);
     sidebar.insertBefore(switcher, nav);

@@ -140,22 +140,12 @@ const SEED = {
     widgets: { pages: [["pulse", null, null, null], ["mcp", "calls", "agents", "memories"]] },
     values: { mcp: 12, calls: 128456, agents: 8, memories: 24, souls: 8, machines: 9, vault: 17, todos: 12, events7d: 19 },
     pulse: (() => {
-      const days = [];
-      let total = 0;
-      let max = 0;
-      for (let d = 0; d < 7; d++) {
-        const cells = [];
-        for (let h = 0; h < 24; h++) {
-          const wave = Math.max(0, Math.sin(((h - 6) / 24) * Math.PI * 2));
-          const n = Math.round(wave * wave * (6 + d * 3) + ((d * 7 + h * 3) % 5 === 0 ? 4 : 0));
-          cells.push(n);
-          total += n;
-          if (n > max) max = n;
-        }
+      const counts = [12, 30, 8, 44, 26, 58, 37];
+      const days = counts.map((total, d) => {
         const date = new Date(NOW - (6 - d) * DAY);
-        days.push({ date: date.toISOString().slice(0, 10), weekday: date.getUTCDay(), cells });
-      }
-      return { days, total, max };
+        return { date: date.toISOString().slice(0, 10), weekday: date.getUTCDay(), total };
+      });
+      return { days, total: counts.reduce((a, b) => a + b, 0), max: Math.max(...counts) };
     })(),
   }),
   "/api/sidebar/agents": () => ({

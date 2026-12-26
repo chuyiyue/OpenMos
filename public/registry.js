@@ -9,7 +9,7 @@
 //   script view file for this href
 //   nav    set false to keep a module routable but out of the sidebar
 window.OPENMOS_MODULES = Object.freeze([
-  Object.freeze({ key: "overview", title: "总览", href: "/", icon: "icon-layout", script: "/index.js" }),
+  Object.freeze({ key: "overview", title: "总览", href: "/", icon: "icon-overview", script: "/index.js" }),
   Object.freeze({ key: "agents", title: "Agents", href: "/agents", icon: "icon-bot", script: "/agents.js" }),
   Object.freeze({ key: "machines", title: "云计算资源", href: "/machines", icon: "icon-monitor", script: "/machines.js" }),
   Object.freeze({ key: "memory-soul", title: "记忆与 Soul", href: "/memory-soul", icon: "icon-memory", script: "/memory-soul.js" }),
@@ -35,5 +35,5 @@ window.OPENMOS_WIDGETS = Object.freeze([
   Object.freeze({ id: "todos", label: "待办" }),
   Object.freeze({ id: "events7d", label: "近 7 天日程" }),
   Object.freeze({ id: "tokens", label: "Token 用量" }),
-  Object.freeze({ id: "pulse", label: "活跃点阵", size: "large" }),
+  Object.freeze({ id: "pulse", label: "近 7 天调用", size: "large" }),
 ]);

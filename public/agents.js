@@ -55,7 +55,7 @@
   function pinCorner(agent) {
     var pinned = !!agent.pinned_at;
     return (
-      "<button type=\"button\" class=\"pin-btn\" data-action=\"pin\" data-id=\"" +
+      "<button type=\"button\" class=\"pin-btn" + (pinned ? " is-pinned" : "") + "\" data-action=\"pin\" data-id=\"" +
       C.escapeHtml(agent.id) +
       "\" aria-pressed=\"" +
       (pinned ? "true" : "false") +
@@ -429,25 +429,30 @@
   }
 
   function togglePin(agent) {
-    if (state.busy) return;
-    state.busy = true;
-    C.api("PATCH", "/api/agents/" + encodeURIComponent(agent.id), { pinned: !agent.pinned_at })
+    if (agent.pinBusy) return;
+    agent.pinBusy = true;
+    var wasPinned = !!agent.pinned_at;
+    // 即时反馈：先翻图钉态再发请求，失败翻回并提示。
+    agent.pinned_at = wasPinned ? null : Date.now();
+    state.notice = wasPinned ? "已取消固定" : "已固定到侧边栏";
+    state.noticeKind = "ok";
+    render();
+    C.api("PATCH", "/api/agents/" + encodeURIComponent(agent.id), { pinned: !wasPinned })
       .then(function (result) {
-        state.busy = false;
+        agent.pinBusy = false;
         if (authRedirect(result.status)) return;
         if (!result.data || result.data.ok !== true) {
+          agent.pinned_at = wasPinned ? Date.now() : null;
           state.notice = (result.data && result.data.error) || "没有保存，请重试";
           state.noticeKind = "danger";
           render();
           return;
         }
-        state.notice = agent.pinned_at ? "已取消固定" : "已固定到侧边栏";
-        state.noticeKind = "ok";
         window.dispatchEvent(new CustomEvent("openmos:sidebar-refresh"));
-        loadAll();
       })
       .catch(function () {
-        state.busy = false;
+        agent.pinBusy = false;
+        agent.pinned_at = wasPinned ? Date.now() : null;
         state.notice = "网络异常，请重试";
         state.noticeKind = "danger";
         render();
