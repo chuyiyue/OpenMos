@@ -723,7 +723,7 @@
       pageEl: page,
       title: document.title,
       topbarTitle: titleEl ? titleEl.textContent : "",
-      scrollY: window.scrollY || 0,
+      scrollY: page.scrollTop || 0,
       at: Date.now(),
     };
   }
@@ -833,12 +833,13 @@
 
   function afterNavigate(url, root, entry, cached) {
     applyRouteChrome(root, entry);
+    var scroller = document.getElementById("page");
     if (url.hash) {
       var target = document.getElementById(decodeURIComponent(url.hash.slice(1)));
       if (target) target.scrollIntoView();
-      else window.scrollTo(0, entry.scrollY || 0);
-    } else {
-      window.scrollTo(0, cached ? entry.scrollY || 0 : 0);
+      else if (scroller) scroller.scrollTop = entry.scrollY || 0;
+    } else if (scroller) {
+      scroller.scrollTop = cached ? entry.scrollY || 0 : 0;
     }
     // 同页子路径（页签/分区）靠页面自己的 popstate 处理选页签。
     window.dispatchEvent(new PopStateEvent("popstate"));

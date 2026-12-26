@@ -65,6 +65,13 @@ const LOGIN_BODY_BYTES = 8 * 1024;
 const PUBLIC_ASSETS = new Set([
   "/login",
   "/logo-mark.png",
+  "/logo.svg",
+  "/favicon.ico",
+  "/apple-touch-icon.png",
+  "/manifest.webmanifest",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable-512.png",
   "/style.css",
   "/theme-boot.js",
   "/common.js",

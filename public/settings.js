@@ -2166,6 +2166,8 @@
   // 分区深链只选中标签并回到页顶；分区内部的锚点仍滚到那个节点。
   function pinSettingsTop() {
     if (hashId(location.hash)) return;
+    var scroller = document.getElementById("page");
+    if (scroller) scroller.scrollTop = 0;
     window.scrollTo(0, 0);
   }
 

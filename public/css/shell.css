@@ -1,6 +1,6 @@
 /* SMSinBox shell layout: fixed sidebar, responsive topbar, 64px icon rail, mobile drawer.
    Colors come only from tokens. */
-.app-layout { min-height: 100dvh; }
+.app-layout { height: 100dvh; }
 
 .sidebar {
   position: fixed;
@@ -35,7 +35,7 @@
   align-items: center;
   gap: 4px;
   margin-bottom: 12px;
-  padding: 2px 4px 0 8px;
+  padding: 2px 0 0;
 }
 
 .sidebar-brand-row .brand {
@@ -61,10 +61,15 @@
   border: 1px solid var(--sidebar-mark-border);
 }
 
-.mark { background: none; border: 0; overflow: hidden; }
+.mark { background: none; border: 0; overflow: hidden; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--border); }
 .mark img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .sidebar-nav { display: grid; gap: 2px; align-content: start; }
+
+/* 侧栏左右空隙对称：滚动条不占宽（仍可滚），导航/设备胶囊右空隙与左同为 12px，
+   与小部件、切换栏齐平。 */
+.sidebar, .sidebar-page { scrollbar-width: none; }
+.sidebar::-webkit-scrollbar, .sidebar-page::-webkit-scrollbar { display: none; }
 
 .sidebar-nav a {
   position: relative;
@@ -297,15 +302,17 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 .main {
   margin-left: var(--sidebar-width);
   min-width: 0;
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--app-bg);
   transition: margin-left var(--dur-base) var(--ease);
 }
 
-/* Tencent-drive frame: the whole main area is one inset rounded panel.
-   .topbar is its head, .page its body; same fill, shared side borders. */
+/* Tencent-drive frame: the whole main area is one inset rounded panel
+   fixed inside the viewport (all four corners always visible); .topbar is
+   its head, .page its body and the only scroller. */
 .main > .topbar,
 .main > .page {
   margin-left: 14px;
@@ -315,12 +322,16 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   border-right: 1px solid var(--panel-border);
 }
 .main > .topbar {
+  flex: none;
   margin-top: 14px;
   border-top: 1px solid var(--panel-border);
   border-radius: 20px 20px 0 0;
 }
 .main > .page {
   flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin-bottom: 14px;
   border-bottom: 1px solid var(--panel-border);
   border-radius: 0 0 20px 20px;
@@ -621,7 +632,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   :root[data-sidebar="collapsed"] .sidebar { padding: 18px 12px 12px; }
   /* 移动抽屉是展开形态：切换栏在，独立按钮继续藏 */
   :root[data-sidebar="collapsed"] .sidebar-nav a.nav-switcher-item { display: none; }
-  :root[data-sidebar="collapsed"] .sidebar-brand-row { gap: 4px; padding: 2px 4px 0 8px; }
+  :root[data-sidebar="collapsed"] .sidebar-brand-row { gap: 4px; padding: 2px 0 0; }
   :root[data-sidebar="collapsed"] .brand { justify-content: flex-start; padding: 0; }
   :root[data-sidebar="collapsed"] .brand-name,
   :root[data-sidebar="collapsed"] .nav-label,
@@ -875,9 +886,11 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   flex-direction: column;
   flex: none;
   width: 100%;
-  height: 132px;
+  height: 130px;
   overflow: hidden;
 }
+/* 指示器在小部件上方时品牌行不再留大下边距 */
+.sidebar:has(> .sidebar-widgets) .sidebar-brand-row { margin-bottom: 2px; }
 .widget-track {
   display: flex;
   flex: 1 1 auto;
@@ -926,11 +939,13 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 换页指示器独立一行：常驻预留 14px，悬停只改透明度，
-   不绝对定位盖卡片，单页时也占位保证几何不变。 */
+/* 换页指示器在小部件上方独立一行（Roye 2026-12-26：挪到上面，
+   底下空隙收掉）：常驻预留 12px，悬停只改透明度，不盖卡片，
+   单页时也占位保证两页同高不跳。 */
 .widget-dots {
+  order: -1;
   flex: none;
-  height: 14px;
+  height: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1082,7 +1097,7 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 
 
 /* 一行模式：区域高度减半，每页 2 格，大卡片占满一行 */
-.sidebar-widgets[data-rows="1"] { height: 69px; }
+.sidebar-widgets[data-rows="1"] { height: 67px; }
 .sidebar-widgets[data-rows="1"] .widget-page,
 .widget-page[data-rows="1"] { grid-template-rows: minmax(0, 1fr); }
 
