@@ -28,6 +28,7 @@ import { handleTotpAccount, startTotpChallenge, verifyTotpLogin } from "./totp-h
 import type { Env, ScheduledEvent, WaitCtx } from "./env";
 import { clientAddress, isCrossSite, json, methodNotAllowed, readCookie, readJsonLimited } from "./http";
 import { handleMcp } from "./mcp";
+import { handleOAuthRequest } from "./mcp-oauth";
 import { handleRegistryRequest } from "./registry-http";
 import { handleMemoryRequest } from "./memory-http";
 import { runMemoryMaintenance } from "./memory-jobs";
@@ -144,8 +145,14 @@ function canonicalRedirect(request: Request, url: URL, path: string): Response |
   } else if (LEGACY_REDIRECTS[path]) {
     target = LEGACY_REDIRECTS[path];
   } else if (path === "/mcp") {
-    // POST /mcp 是 MCP 端点；GET 是人打开的，送去 MCP 与 Skills 页。
-    target = "/mcp-skills";
+    // POST /mcp 是 MCP 端点；GET 只有真人浏览器（Accept 含 text/html
+    // 且没带 Authorization）才送去 MCP 与 Skills 页。MCP 客户端的
+    // GET（SSE 探测）与带令牌的请求落到 handleMcp，未授权回 401
+    // 挑战供 OAuth 发现，不能被 301 到面板页吞掉。
+    const accept = request.headers.get("accept") ?? "";
+    if (accept.includes("text/html") && !request.headers.get("authorization")) {
+      target = "/mcp-skills";
+    }
   } else if (path === "/settings" && !url.searchParams.has("scope") && !url.searchParams.has("github")) {
     target = "/settings/personal/account";
   }
@@ -176,9 +183,20 @@ export default {
         if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
         return verifyTotpLogin(request, env);
       }
-      // Agents POST JSON-RPC here with their own bearer. GET stays on the session
-      // gate; GET /mcp is redirected to the panel page above.
-      if (path === "/mcp" && request.method.toUpperCase() === "POST") return handleMcp(request, env, wait);
+      // Agents POST JSON-RPC here with their own bearer (legacy Agent
+      // token or OAuth access token). Every method goes to handleMcp:
+      // unauthenticated requests get the 401 OAuth discovery challenge,
+      // authenticated non-POST gets 405. Human GET /mcp was redirected
+      // to the panel page above.
+      if (path === "/mcp") return handleMcp(request, env, wait);
+
+      // MCP OAuth: discovery metadata, dynamic registration, authorize,
+      // token and revoke all sit ahead of the session gate by design
+      // (clients are not logged in). The authorize handler does its own
+      // admin-session check and bounces to /login when needed; the
+      // well-known documents are public JSON and must never redirect.
+      const oauth = await handleOAuthRequest(request, env, path);
+      if (oauth) return oauth;
 
       // 存储空间临时分享链接：令牌即凭据，会话门之前，过期即 404。
       const shareMatch = /^\/s\/([A-Za-z0-9_-]{20,})$/.exec(path);

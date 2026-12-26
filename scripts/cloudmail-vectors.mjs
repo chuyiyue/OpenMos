@@ -453,7 +453,11 @@ try {
   for (const extra of [derived.id, dup.id, dup2.id, cjk.id, explicitClash.id, legacyAlias.id]) {
     await admin("DELETE", "/connections/" + extra);
   }
-  check("无 Bearer 不泄露动态工具", (await rpc("tools/list", {}, null)).result.tools.some((x) => x.name.startsWith("test_")), false);
+  // OAuth 线后未授权 tools/list 直接 401 挑战（HTTP 层断言在
+  // mcp-oauth-vectors），这里只验不回工具列表、不泄露动态工具。
+  const unauthList = await rpc("tools/list", {}, null);
+  check("无 Bearer 不泄露动态工具", unauthList.result?.tools?.some((x) => x.name.startsWith("test_")) ?? false, false);
+  check("无 Bearer tools/list 回鉴权错误", typeof unauthList.error?.message, "string");
   check("逐操作授权发现", (await rpc("tools/list", {})).result.tools.filter((x) => x.name.startsWith("test_")).length, 17);
   check("未授权发现", (await rpc("tools/list", {}, "other")).result.tools.some((x) => x.name.startsWith("test_")), false);
   check("未授权直调", await call("identity", {}, "other"), "tool_denied");
