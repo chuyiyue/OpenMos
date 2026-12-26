@@ -611,17 +611,23 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   .sidebar.is-open { transform: translateX(0); }
   .main { margin-left: 0; }
   .topbar {
-    position: sticky;
-    top: 8px;
+    position: static;
     z-index: 20;
     align-items: center;
     min-height: var(--topbar-height);
     padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
     background: var(--panel-bg);
   }
-  .main > .topbar, .main > .page { margin-left: 8px; margin-right: 8px; }
-  .main > .topbar { margin-top: 8px; border-radius: 16px 16px 0 0; }
-  .main > .page { margin-bottom: 8px; border-radius: 0 0 16px 16px; }
+  /* 移动端铺满全屏：不做内嵌边框/边距/圆角（Roye 2026-12-27），
+     内嵌四角只保留桌面与平板。 */
+  .main > .topbar, .main > .page {
+    margin: 0;
+    border-left: 0;
+    border-right: 0;
+    border-radius: 0;
+  }
+  .main > .topbar { border-top: 0; }
+  .main > .page { border-bottom: 0; }
   .topbar-title { font-size: var(--fs-lg); }
   #menu-toggle, #search-toggle { display: inline-grid; }
   .search-wrap { display: none; }
