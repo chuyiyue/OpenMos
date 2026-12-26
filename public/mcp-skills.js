@@ -277,8 +277,8 @@
           .join("") +
         "</ul>"
       : C.emptyState("还没有获取记录", "");
-    var scrollX = window.scrollX;
-    var scrollY = window.scrollY;
+    var scroller = document.getElementById("page");
+    var scrollY = scroller ? scroller.scrollTop : 0;
     var ctrl = C.openManageDialog({
       size: "lg",
       hideHead: true,
@@ -290,7 +290,7 @@
         }
         var currentEntry = serverEntry(server.id) || entry;
         if (currentEntry) currentEntry.focus({ preventScroll: true });
-        window.scrollTo(scrollX, scrollY);
+        if (scroller) scroller.scrollTop = scrollY;
       },
       bodyHtml:
         C.manageInfoHead({

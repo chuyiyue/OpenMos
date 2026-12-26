@@ -483,7 +483,8 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 ### 8.1 品牌标志（`.brand` `.mark` `.brand-name`）
 
 - 现状：`<span class="mark"><img src="/logo.png" alt=""></span>`（10 个页面 HTML 都有：`404 agenda agents index login machines mcp-skills memory-soul settings vault`，`src/oauth-http.ts` 授权页头部也有），`logo.png` 是黑底白点阵 512×512。
-- 目标：标志用陶土色点阵、透明底。已生成参考文件：`/workspace/hivemos-design/assets/logo-mark.png`（512×512，53,988 B）和 `logo-mark-128.png`（128×128，18,707 B）——就是把现有 `logo.png` 的亮度当 alpha、颜色填 `#CC785C`，**图形没动，只改色**。agent 复制 128 版到 `public/logo-mark.png`，把各页 `.mark img` 的 `src` 换成 `/logo-mark.png`（`sed` 一遍），并把 `/logo-mark.png` 加进 `src/index.ts` 的 `PUBLIC_ASSETS`（登录页要用）。
+- 目标（2026-12-26 Roye 改令）：标志用 ChatGPT 配色——近黑 `#0D0D0D` 圆角底 + 白色点阵 + 中央两点墨绿 `#10A37F`，矢量主版 `public/logo.svg`，favicon/apple-touch/manifest 图标同源。旧陶土版作废。
+- 旧目标：标志用陶土色点阵、透明底。已生成参考文件：`/workspace/hivemos-design/assets/logo-mark.png`（512×512，53,988 B）和 `logo-mark-128.png`（128×128，18,707 B）——就是把现有 `logo.png` 的亮度当 alpha、颜色填 `#CC785C`，**图形没动，只改色**。agent 复制 128 版到 `public/logo-mark.png`，把各页 `.mark img` 的 `src` 换成 `/logo-mark.png`（`sed` 一遍），并把 `/logo-mark.png` 加进 `src/index.ts` 的 `PUBLIC_ASSETS`（登录页要用）。
 - 重新生成的命令（Pillow）：`Image.open('public/logo.png').convert('L')` 作 alpha，新建 `(0xCC,0x78,0x5C)` 的 RGBA 图 `putalpha(L)`，缩到 128 保存。
 - favicon（`<link rel="icon" href="/logo.png">`）可以先不动。
 - **这是品牌决策**。如果用户不同意改标志：保留 `logo.png`，只给 `.mark` 加 `border-radius: var(--r-md)` 和 1px `--border` 描边，并在 §13 验收里去掉“标志陶土色”一条。
