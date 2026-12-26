@@ -503,8 +503,13 @@ img, svg, video, canvas { max-width: 100%; }
   flex: 1 1 200px;
   min-width: 0;
   max-width: 360px;
-  min-height: 38px;
+  min-height: 40px;
+  padding-left: 16px;
+  border-color: transparent;
+  border-radius: var(--r-pill);
+  background: var(--search-bg);
 }
+.page-head-search:focus { border-color: var(--focus); background: var(--panel-bg); }
 .page-head-actions {
   margin-left: auto;
   display: flex;
@@ -524,7 +529,7 @@ img, svg, video, canvas { max-width: 100%; }
   flex: 0 0 auto;
   min-height: 38px;
   padding: 0 18px;
-  border-radius: var(--r-md);
+  border-radius: var(--r-pill);
   font-size: var(--fs-md);
   font-weight: 500;
   white-space: nowrap;

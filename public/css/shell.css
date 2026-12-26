@@ -10,10 +10,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px 12px 12px;
+  padding: 20px 14px 14px;
   background: var(--sidebar-bg);
   color: var(--sidebar-text);
-  border-right: 1px solid var(--sidebar-border);
   overflow: auto;
   transform: translateX(0);
   transition: width var(--dur-base) var(--ease), padding var(--dur-base) var(--ease),
@@ -65,16 +64,26 @@
 .mark { background: none; border: 0; overflow: hidden; }
 .mark img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
-.sidebar-nav { display: grid; gap: 4px; align-content: start; }
+.sidebar-nav { display: grid; gap: 2px; align-content: start; }
+
+.sidebar-group-label {
+  padding: 14px 14px 5px;
+  color: var(--sidebar-text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.sidebar-group-label:first-child { padding-top: 4px; }
+:root[data-sidebar="collapsed"] .sidebar-group-label { display: none; }
 
 .sidebar-nav a {
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 40px;
-  padding: 8px 12px;
-  border-radius: var(--r-md);
+  min-height: 42px;
+  padding: 9px 14px;
+  border-radius: var(--r-pill);
   color: var(--sidebar-text);
   text-decoration: none;
 }
@@ -151,10 +160,10 @@
   align-items: center;
   width: 100%;
   margin: 2px 0;
-  padding: 6px 12px;
+  padding: 6px 14px;
   min-height: 36px;
   border: 0;
-  border-radius: var(--r-md);
+  border-radius: var(--r-pill);
   background: transparent;
   color: var(--text-2);
   text-align: left;
@@ -195,8 +204,7 @@
   align-items: center;
   gap: 4px;
   margin-top: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
+  padding-top: 10px;
 }
 
 .account-btn {
@@ -206,12 +214,12 @@
   min-width: 0;
   justify-content: flex-start;
   gap: 10px;
-  padding: 0 10px;
-  min-height: 40px;
+  padding: 4px 10px;
+  min-height: 44px;
   background: transparent;
   color: var(--sidebar-text);
   border: 0;
-  border-radius: var(--r-md);
+  border-radius: var(--r-pill);
   text-decoration: none;
 }
 
@@ -294,8 +302,32 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   margin-left: var(--sidebar-width);
   min-width: 0;
   min-height: 100dvh;
-  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  background: var(--app-bg);
   transition: margin-left var(--dur-base) var(--ease);
+}
+
+/* Tencent-drive frame: the whole main area is one inset rounded panel.
+   .topbar is its head, .page its body; same fill, shared side borders. */
+.main > .topbar,
+.main > .page {
+  margin-left: 14px;
+  margin-right: 14px;
+  background: var(--panel-bg);
+  border-left: 1px solid var(--panel-border);
+  border-right: 1px solid var(--panel-border);
+}
+.main > .topbar {
+  margin-top: 14px;
+  border-top: 1px solid var(--panel-border);
+  border-radius: 20px 20px 0 0;
+}
+.main > .page {
+  flex: 1 1 auto;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--panel-border);
+  border-radius: 0 0 20px 20px;
 }
 
 .topbar {
@@ -339,9 +371,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 
   .topbar {
     align-items: center;
-    width: min(1080px, calc(100% - 64px));
-    margin: 0 auto;
-    padding: 11.5px 0 14px;
+    padding: 20px 28px 12px;
   }
 
   .topbar-title {
@@ -360,9 +390,13 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 .topbar-search, .search-wrap .topbar-search {
   width: 100%;
   max-width: none;
+  min-height: 40px;
+  padding-left: 16px;
+  border-color: transparent;
   border-radius: var(--r-pill);
-  background: var(--field-bg);
+  background: var(--search-bg);
 }
+.topbar-search:focus { border-color: var(--focus); background: var(--panel-bg); }
 
 .q-count {
   position: absolute;
@@ -409,9 +443,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 .live-status.is-danger .live-dot { background: var(--danger); }
 
 .page {
-  width: min(1080px, calc(100% - 64px));
-  margin: 0 auto;
-  padding: 16px 0 56px;
+  padding: 10px 28px 48px;
 }
 
 .page-head {
@@ -438,7 +470,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   place-items: center;
   min-height: 100dvh;
   padding: 32px 16px;
-  background: var(--bg);
+  background: var(--app-bg);
   position: relative;
   overflow: hidden;
 }
@@ -447,9 +479,9 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   position: relative;
   width: min(400px, 100%);
   padding: 32px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 20px;
 }
 
 .auth-card .brand { padding: 0; }
@@ -535,7 +567,10 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
     color: var(--bg);
     z-index: 50;
   }
-  .page, .topbar { width: min(1080px, calc(100% - 40px)); }
+  .sidebar-group-label { display: none; }
+  .main > .topbar, .main > .page { margin-left: 10px; margin-right: 10px; }
+  .main > .topbar { margin-top: 10px; padding: 16px 20px 10px; }
+  .main > .page { margin-bottom: 10px; padding: 8px 20px 40px; }
 }
 
 @media (max-width: 639px) {
@@ -546,7 +581,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   .sidebar-footer { flex: none; }
   .sidebar {
     width: min(84vw, 320px);
-    padding: 16px 12px 12px;
+    padding: 20px 14px 14px;
     transform: translateX(-100%);
     box-shadow: var(--shadow-3);
   }
@@ -554,14 +589,16 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   .main { margin-left: 0; }
   .topbar {
     position: sticky;
-    top: 0;
+    top: 8px;
     z-index: 20;
     align-items: center;
     min-height: var(--topbar-height);
     padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
-    background: var(--bg);
-    border-bottom: 1px solid var(--border);
+    background: var(--panel-bg);
   }
+  .main > .topbar, .main > .page { margin-left: 8px; margin-right: 8px; }
+  .main > .topbar { margin-top: 8px; border-radius: 16px 16px 0 0; }
+  .main > .page { margin-bottom: 8px; border-radius: 0 0 16px 16px; }
   .topbar-title { font-size: var(--fs-lg); }
   #menu-toggle, #search-toggle { display: inline-grid; }
   .search-wrap { display: none; }
@@ -573,12 +610,11 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
     top: 100%;
     max-width: none;
     padding: 8px 16px 12px;
-    background: var(--bg);
-    border-bottom: 1px solid var(--border);
+    background: var(--panel-bg);
+    border-bottom: 1px solid var(--panel-border);
   }
   .page {
-    width: min(100% - 32px, 1080px);
-    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    padding: 8px 16px calc(24px + env(safe-area-inset-bottom));
   }
   .sidebar-backdrop { display: block; }
   .sidebar-collapse { display: none; }
@@ -586,7 +622,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 
   /* The mobile drawer always renders the expanded chrome, even when the
      desktop collapse preference is persisted. */
-  :root[data-sidebar="collapsed"] .sidebar { padding: 16px 12px 12px; }
+  :root[data-sidebar="collapsed"] .sidebar { padding: 20px 14px 14px; }
   :root[data-sidebar="collapsed"] .sidebar-brand-row { gap: 4px; padding: 2px 4px 0 8px; }
   :root[data-sidebar="collapsed"] .brand { justify-content: flex-start; padding: 0; }
   :root[data-sidebar="collapsed"] .brand-name,
@@ -672,8 +708,8 @@ button.account-btn {
   min-height: 0;
   padding: 0;
   border: 0;
-  border-radius: 10px;
-  background: var(--bg-sunken);
+  border-radius: 50%;
+  background: var(--sidebar-bg-hover);
   color: var(--sidebar-text-muted);
   box-shadow: none;
   cursor: pointer;

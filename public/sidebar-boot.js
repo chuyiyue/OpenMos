@@ -46,8 +46,15 @@
     var active = canonicalPath(location.pathname);
     var items = window.OPENMOS_MODULES || [];
     nav.replaceChildren();
+    var groups = { overview: "概览", "mcp-skills": "工具" };
     items.forEach(function (item) {
       if (item.nav === false) return;
+      if (groups[item.key]) {
+        var heading = document.createElement("div");
+        heading.className = "sidebar-group-label";
+        heading.textContent = groups[item.key];
+        nav.append(heading);
+      }
       var icon = /^icon-[a-z0-9-]+$/.test(item.icon || "") ? item.icon : "icon-layout";
       var link = document.createElement("a");
       link.href = item.href;

@@ -151,7 +151,12 @@
 :root {
   color-scheme: light;
 
-  /* Surfaces */
+  /* Surfaces. Tencent-drive shell layering: app backdrop deepest,
+     sidebar a step lighter, main panel warm paper, cards parchment. */
+  --app-bg: #E9E3D3;
+  --panel-bg: #FAF9F5;
+  --panel-border: #DDD5C4;
+  --search-bg: #EFE9DE;
   --bg: #FAF9F5;
   --bg-sunken: #E6DFD0;
   --surface: #EFE9DE;
@@ -214,9 +219,9 @@
   --toast-ink: #FAF9F5;
 
   /* Sidebar follows the page theme. Selected item uses the sunken surface. */
-  --sidebar-bg: #FAF9F5;
-  --sidebar-bg-hover: #EFE9DE;
-  --sidebar-active-bg: #E6DFD0;
+  --sidebar-bg: #F2EEE2;
+  --sidebar-bg-hover: #E9E3D3;
+  --sidebar-active-bg: #E0D8C4;
   --sidebar-border: #DDD5C4;
   --sidebar-text: #4D4A42;
   --sidebar-text-strong: #141413;
@@ -297,11 +302,15 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
+  --app-bg: #101017;
+  --panel-bg: #1E1E28;
+  --panel-border: #2E2E44;
+  --search-bg: #262633;
   --bg: #16161D;
   --bg-sunken: #101017;
-  --surface: #1E1E28;
-  --surface-hover: #2E2E40;
-  --surface-raised: #262633;
+  --surface: #262633;
+  --surface-hover: #36364C;
+  --surface-raised: #2E2E40;
   --field-bg: #101017;
   --overlay: rgba(10, 10, 20, 0.62);
 
@@ -374,11 +383,15 @@
   :root:not([data-theme]) {
     color-scheme: dark;
 
+    --app-bg: #101017;
+    --panel-bg: #1E1E28;
+    --panel-border: #2E2E44;
+    --search-bg: #262633;
     --bg: #16161D;
     --bg-sunken: #101017;
-    --surface: #1E1E28;
-    --surface-hover: #2E2E40;
-    --surface-raised: #262633;
+    --surface: #262633;
+    --surface-hover: #36364C;
+    --surface-raised: #2E2E40;
     --field-bg: #101017;
     --overlay: rgba(10, 10, 20, 0.62);
 
