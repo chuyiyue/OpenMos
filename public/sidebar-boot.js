@@ -219,12 +219,24 @@
     // Agents 页只显示手动固定的 Agent；固定在右侧卡片图钉上操作。
     pageAgents.innerHTML = '<div id="sidebar-all-agents" class="device-list"></div>';
 
+    // 侧栏底部存储用量条：首帧占位（缓存值），shell.js 拉 /api/storage/usage 回填。
+    var usage = document.createElement("a");
+    usage.className = "sidebar-storage";
+    usage.href = "/storage";
+    var cachedUsage = null;
+    try { cachedUsage = JSON.parse(localStorage.getItem("openmos-storage-usage") || "null"); } catch (error) { cachedUsage = null; }
+    var usedText = cachedUsage && cachedUsage.text ? cachedUsage.text : "— / 10 GB";
+    var usedPct = cachedUsage && cachedUsage.pct ? cachedUsage.pct : 0;
+    usage.innerHTML = '<span class="sidebar-storage-head"><span>存储空间</span><span data-storage-text>' +
+      usedText + '</span></span><span class="storage-bar"><span data-storage-bar style="width:' + usedPct + '%"></span></span>';
+
     sidebar.insertBefore(widgets, nav);
     sidebar.insertBefore(switcher, nav);
     sidebar.insertBefore(pages, footer);
     pageOverview.append(nav);
     // 第一页只留导航，固定 Agents 只在第二页展示。
     pages.append(pageOverview, pageAgents);
+    sidebar.insertBefore(usage, footer);
   }
 
   renderNav();

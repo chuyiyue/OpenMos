@@ -468,6 +468,27 @@
     }, { passive: true });
   }
 
+  function loadStorageUsage() {
+    if (!document.querySelector(".sidebar-storage")) return;
+    fetch("/api/storage/usage", { headers: { accept: "application/json" }, cache: "no-store" })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (data) {
+        if (!data || data.ok !== true) return;
+        var used = data.used_bytes || 0;
+        var quota = data.quota_bytes || 10737418240;
+        var text = (used < 1048576 ? Math.round(used / 1024) + " KB" :
+          used < 1073741824 ? (used / 1048576).toFixed(1) + " MB" :
+          (used / 1073741824).toFixed(2) + " GB") + " / 10 GB";
+        var pct = Math.min(100, quota ? (used / quota) * 100 : 0);
+        var textEl = document.querySelector("[data-storage-text]");
+        var barEl = document.querySelector("[data-storage-bar]");
+        if (textEl) textEl.textContent = text;
+        if (barEl) barEl.style.width = Math.max(pct, used ? 0.6 : 0) + "%";
+        try { localStorage.setItem("openmos-storage-usage", JSON.stringify({ text: text, pct: pct })); } catch (error) {}
+      })
+      .catch(function () {});
+  }
+
   function loadSidebarAgents() {
     fetch("/api/sidebar/agents", { headers: { accept: "application/json" }, cache: "no-store" })
       .then(function (response) {
@@ -1333,6 +1354,7 @@
   bindSidebarSwitch();
   bindWidgets();
   loadWidgets();
+  loadStorageUsage();
   bindRouter();
   bindDrawer();
   bindTheme();

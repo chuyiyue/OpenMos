@@ -36,6 +36,18 @@ export interface VectorizeIndex {
   deleteByIds(ids: string[]): Promise<unknown>;
 }
 
+// R2 存储桶的最小接口（存储空间：备份包/产物/附件/分享）。本地 dev
+// 未绑定时缺省，存储接口直接回 503，不影响其他板块。
+export interface R2ObjectBody {
+  body: ReadableStream;
+  size: number;
+}
+export interface R2Bucket {
+  put(key: string, value: Uint8Array, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  get(key: string): Promise<R2ObjectBody | null>;
+  delete(key: string): Promise<void>;
+}
+
 export interface Env {
   ASSETS: {
     fetch(input: Request | string): Promise<Response>;
@@ -44,6 +56,7 @@ export interface Env {
   AI?: AiBinding;
   // 记忆向量索引（hivemos-memories）。本地 dev 不绑定，搜索与回填自动降级。
   MEMORY_VECTORS?: VectorizeIndex;
+  STORAGE?: R2Bucket;
   ADMIN_USERNAME?: string;
   BUILD_ID?: string;
   ADMIN_PASSWORD?: string;

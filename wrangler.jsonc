@@ -16,6 +16,9 @@
     "not_found_handling": "404-page",
     "run_worker_first": ["/*"]
   },
+  "r2_buckets": [
+    { "binding": "STORAGE", "bucket_name": "openmos-storage" }
+  ],
   "ai": {
     "binding": "AI"
   },

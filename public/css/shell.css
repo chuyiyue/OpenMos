@@ -142,6 +142,21 @@
 }
 /* 折叠图标栏里账号区吸收空间贴底 */
 :root[data-sidebar="collapsed"] .sidebar-footer { margin-top: auto; }
+.sidebar-storage {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  color: var(--sidebar-text);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+.sidebar-storage:hover { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
+.sidebar-storage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sidebar-storage-head [data-storage-text] { color: var(--sidebar-text-muted); font-size: var(--fs-xs); white-space: nowrap; }
+.sidebar-storage .storage-bar { height: 6px; }
+:root[data-sidebar="collapsed"] .sidebar-storage { display: none; }
+
 
 .sidebar-label-row {
   display: flex;
@@ -529,6 +544,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 .sidebar-note { margin: 12px 8px 0; color: var(--text-3); font-size: var(--fs-xs); }
 
 @media (min-width: 640px) and (max-width: 1023px) {
+  .sidebar-storage { display: none; }
   .sidebar { width: 64px; padding-left: 2px; padding-right: 2px; }
   .main { margin-left: 64px; }
   .sidebar-brand-row { gap: 0; padding: 2px 0 0; }

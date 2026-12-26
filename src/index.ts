@@ -43,6 +43,7 @@ import { handleSystemRequest, recordCronRun } from "./system-http";
 import { handleSettingsRequest } from "./settings-http";
 import { handleMisubRequest } from "./misub-http";
 import { handleBackupRequest } from "./backup-http";
+import { handleStorageRequest, handleStorageShare } from "./storage-http";
 import { maybeRunScheduledBackup } from "./backup";
 import { cronTaskDue, recordCronTaskRun, type CronTaskKey } from "./settings";
 import { runMisubSweep } from "./misub-store";
@@ -172,6 +173,10 @@ export default {
       // gate; GET /mcp is redirected to the panel page above.
       if (path === "/mcp" && request.method.toUpperCase() === "POST") return handleMcp(request, env, wait);
 
+      // 存储空间临时分享链接：令牌即凭据，会话门之前，过期即 404。
+      const shareMatch = /^\/s\/([A-Za-z0-9_-]{20,})$/.exec(path);
+      if (shareMatch && shareMatch[1]) return handleStorageShare(request, env, shareMatch[1]);
+
       // Agenda 只读聚合订阅 feed：令牌即凭据，会话门之前（同 login 口径）。
       const agendaFeed = /^\/agenda\/feed\/([A-Za-z0-9_-]+)\.ics$/.exec(path);
       if (agendaFeed && agendaFeed[1]) return handleAgendaFeed(request, env, agendaFeed[1]);
@@ -235,6 +240,8 @@ export default {
       // 同步与备份：目标配置、活体测试与手动备份。
       const backup = await handleBackupRequest(request, env, path);
       if (backup) return backup;
+      const storage = await handleStorageRequest(request, env, path);
+      if (storage) return storage;
       const vault = await handleVaultRequest(request, env, wait, path);
       if (vault) return vault;
       // 保险库外部连接「纯指引」：连接目录与指引的管理面（面板子层），

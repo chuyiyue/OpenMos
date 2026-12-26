@@ -21,6 +21,7 @@ export const OPLOG_BOARDS = [
   { key: "memory-soul", label: "记忆与 Soul", modules: ["记忆", "Soul"] },
   { key: "agenda", label: "日程与待办", modules: ["日程与待办", "任务", "日历"] },
   { key: "vault", label: "保险库", modules: ["保险库"] },
+  { key: "storage", label: "存储空间", modules: ["存储空间"] },
   { key: "settings", label: "设置", modules: ["设置", "账号"] },
   { key: "groups", label: "分组", modules: ["分组"] },
 ] as const;
@@ -45,6 +46,7 @@ export const OPLOG_MODULES = [
   "云主机",
   "网络节点",
   "保险库",
+  "存储空间",
   "分组",
   "设置",
   "账号",
