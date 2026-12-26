@@ -3,7 +3,7 @@
 
 import { sha256Hex } from "./auth";
 import { decryptString, resolveContentKey, sealString } from "./crypto";
-import { readChatResponse, resolveAiModel } from "./ai-model";
+import { loadAiConfig, runChat } from "./ai-config";
 import type { D1Database, Env, WaitCtx } from "./env";
 import { permissionsFromInput, parsePermissions, serializePermissions } from "./permissions";
 import type { AgentPermissions } from "./permissions";
@@ -804,25 +804,20 @@ async function runTagJob(env: Env, id: string, hash: string): Promise<void> {
   try {
     const row = await getServer(env.DB, id);
     if (!row || row.content_hash !== hash) return;
-    if (!env.AI || typeof env.AI.run !== "function") {
-      await setAiStatus(env.DB, id, "skipped", hash);
-      return;
-    }
-    const output = await withTimeout(
-      env.AI.run(resolveAiModel(env), {
-        messages: [
-          {
-            role: "system",
-            content: "你只输出一个 JSON 对象，不要其他文字。格式为 {\"tags\":[\"标签\"],\"summary\":\"一句话\"}。tags 给 3 到 6 个中文或英文短标签。summary 用一句中文，结尾不要句号",
-          },
-          { role: "user", content: buildTagPrompt(row) },
-        ],
-        temperature: 0,
-        max_tokens: 400,
-      }),
-      AI_TIMEOUT_MS,
-    );
-    const suggestion = parseAiPayload(readChatResponse(output));
+    const result = await runChat(env, {
+      purpose: "mcp_tag",
+      messages: [
+        {
+          role: "system",
+          content: "你只输出一个 JSON 对象，不要其他文字。格式为 {\"tags\":[\"标签\"],\"summary\":\"一句话\"}。tags 给 3 到 6 个中文或英文短标签。summary 用一句中文，结尾不要句号",
+        },
+        { role: "user", content: buildTagPrompt(row) },
+      ],
+      temperature: 0,
+      maxTokens: 400,
+      timeoutMs: AI_TIMEOUT_MS,
+    });
+    const suggestion = parseAiPayload(result ? result.text : null);
     if (!suggestion) throw new Error("unparsed");
     await applySuggestion(env.DB, id, hash, suggestion);
   } catch {
@@ -837,7 +832,7 @@ async function runTagJob(env: Env, id: string, hash: string): Promise<void> {
 export async function considerAi(env: Env, ctx: WaitCtx, id: string, previousHash: string): Promise<void> {
   const row = await getServer(env.DB, id);
   if (!row || row.content_hash === previousHash) return;
-  if (!env.AI || typeof env.AI.run !== "function") {
+  if (!(await loadAiConfig(env)).enabled) {
     await setAiStatus(env.DB, id, "skipped", row.content_hash);
     return;
   }
@@ -854,21 +849,6 @@ export async function considerAi(env: Env, ctx: WaitCtx, id: string, previousHas
   );
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("timeout")), ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error instanceof Error ? error : new Error("failed"));
-      },
-    );
-  });
-}
 
 async function probeTools(endpoint: string): Promise<RegistryTool[]> {
   const init = await postRpc(endpoint, 1, "initialize", {

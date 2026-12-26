@@ -1,5 +1,5 @@
-// One chat model serves MCP auto-tagging. The id comes from the AI_MODEL
-// Worker var when it is set, matching SMSinBox, and otherwise the default below.
+// Workers AI 缺省模型。统一配置（ai-config）未保存时，模型取 AI_MODEL
+// Worker var，缺省用下面这个；保存后以面板「AI 功能」页为准。
 
 export const DEFAULT_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 

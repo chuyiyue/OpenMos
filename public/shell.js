@@ -428,7 +428,7 @@
       fetch("/api/vault/gateway-usage?period=all", { headers: { accept: "application/json" }, cache: "no-store" })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (usage) {
-          var total = usage && usage.data && usage.data.stats ? usage.data.stats.totalTokens : null;
+          var total = usage && usage.stats && usage.stats.data && usage.stats.data.stats ? usage.stats.data.stats.totalTokens : null;
           host.querySelectorAll('[data-widget-value="tokens"]').forEach(function (node) {
             node.textContent = formatWidgetValue(total);
           });
@@ -1469,4 +1469,11 @@
   bindAccountMenu();
   bindPrimaryTabs();
   paintAccount();
+})();
+
+// AI 助手抽屉：全站悬浮入口，脚本自带防重复。
+(function () {
+  var script = document.createElement("script");
+  script.src = "/ai-assistant.js";
+  document.body.appendChild(script);
 })();

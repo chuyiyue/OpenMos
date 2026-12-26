@@ -4,6 +4,7 @@
 @import url("/css/shell.css");
 @import url("/css/pages.css");
 @import url("/css/agenda.css");
+@import url("/css/ai.css");
 
 [hidden] { display: none !important; }
 

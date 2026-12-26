@@ -1,0 +1,134 @@
+// 系统设置「AI 功能」页：统一配置（助手与全项目 AI 用途共用）+ 用量。
+// 保存当场校验由服务端试调用完成，通不过不落库。
+(function () {
+  var C = window.HiveCommon;
+  var panel = document.getElementById("ai-panel");
+  if (!C || !panel) return;
+  var host = panel.querySelector(".settings-section-content");
+  if (!host) return;
+
+  var PURPOSE_LABELS = {
+    assistant: "助手",
+    memory_split: "记忆拆分/打标",
+    memory_summary: "记忆摘要",
+    tag_merge: "标签合并",
+    mcp_tag: "MCP 打标",
+    probe: "校验",
+  };
+
+  host.innerHTML =
+    '<form class="ai-settings-form" data-ai-form>' +
+    '<div class="ai-settings-row"><span>启用</span>' +
+    '<button type="button" class="switch" role="switch" aria-checked="true" data-ai-enabled aria-label="启用"><span class="switch-knob"></span></button></div>' +
+    '<label>来源<select data-ai-source>' +
+    '<option value="workers">Workers AI</option>' +
+    '<option value="custom">自定义 API</option>' +
+    "</select></label>" +
+    '<div data-ai-custom hidden>' +
+    '<label>地址<input data-ai-base-url type="url" placeholder="https://api.example.com/v1" autocomplete="off"></label>' +
+    '<label>密钥<span class="ai-key-row"><input data-ai-api-key type="text" autocomplete="off" spellcheck="false">' +
+    '<button type="button" class="secondary" data-ai-copy-key>复制</button></span></label>' +
+    "</div>" +
+    '<label>模型<input data-ai-model type="text" autocomplete="off" spellcheck="false"></label>' +
+    '<details class="ai-advanced"><summary>高级</summary><div class="ai-advanced-body">' +
+    '<label>温度<input data-ai-temperature type="number" min="0" max="2" step="0.1"></label>' +
+    '<label>输出上限<input data-ai-max-tokens type="number" min="64" max="32768" step="1"></label>' +
+    '<label>每日上限（0 不限）<input data-ai-daily-limit type="number" min="0" step="1000"></label>' +
+    "</div></details>" +
+    '<div><button type="submit" data-ai-save>保存</button></div>' +
+    "</form>" +
+    "<h3>用量（14 天）</h3>" +
+    '<div data-ai-usage><span class="subtle">加载中</span></div>';
+
+  var form = host.querySelector("[data-ai-form]");
+  var enabledBtn = host.querySelector("[data-ai-enabled]");
+  var sourceEl = host.querySelector("[data-ai-source]");
+  var customEl = host.querySelector("[data-ai-custom]");
+  var baseUrlEl = host.querySelector("[data-ai-base-url]");
+  var apiKeyEl = host.querySelector("[data-ai-api-key]");
+  var modelEl = host.querySelector("[data-ai-model]");
+  var temperatureEl = host.querySelector("[data-ai-temperature]");
+  var maxTokensEl = host.querySelector("[data-ai-max-tokens]");
+  var dailyLimitEl = host.querySelector("[data-ai-daily-limit]");
+  var usageEl = host.querySelector("[data-ai-usage]");
+
+  function syncSource() {
+    customEl.hidden = sourceEl.value !== "custom";
+  }
+  sourceEl.addEventListener("change", syncSource);
+  enabledBtn.addEventListener("click", function () {
+    enabledBtn.setAttribute("aria-checked", enabledBtn.getAttribute("aria-checked") === "true" ? "false" : "true");
+  });
+  host.querySelector("[data-ai-copy-key]").addEventListener("click", function () {
+    C.copyText(apiKeyEl.value).then(function () { C.toast("已复制"); });
+  });
+
+  function renderUsage(rows) {
+    if (!rows.length) {
+      usageEl.innerHTML = '<span class="subtle">暂无用量</span>';
+      return;
+    }
+    var html = '<table class="ai-usage-table"><thead><tr><th>日期</th><th>用途</th><th>次数</th><th>Token</th></tr></thead><tbody>';
+    rows.forEach(function (row) {
+      html +=
+        "<tr><td>" + C.escapeHtml(row.day) + "</td><td>" +
+        C.escapeHtml(PURPOSE_LABELS[row.purpose] || row.purpose) + "</td><td>" +
+        row.calls + "</td><td>" + (row.prompt_tokens + row.completion_tokens) + "</td></tr>";
+    });
+    usageEl.innerHTML = html + "</tbody></table>";
+  }
+
+  function load() {
+    C.api("GET", "/api/ai/config").then(function (result) {
+      var config = result.data && result.data.config;
+      if (!config) return;
+      enabledBtn.setAttribute("aria-checked", config.enabled ? "true" : "false");
+      sourceEl.value = config.source;
+      baseUrlEl.value = config.base_url || "";
+      apiKeyEl.value = config.api_key || "";
+      modelEl.value = config.model || "";
+      temperatureEl.value = config.temperature;
+      maxTokensEl.value = config.max_tokens;
+      dailyLimitEl.value = config.daily_token_limit;
+      syncSource();
+    });
+    C.api("GET", "/api/ai/usage").then(function (result) {
+      renderUsage((result.data && result.data.usage) || []);
+    });
+  }
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var saveBtn = host.querySelector("[data-ai-save]");
+    saveBtn.disabled = true;
+    saveBtn.textContent = "校验中";
+    C.api("PUT", "/api/ai/config", {
+      enabled: enabledBtn.getAttribute("aria-checked") === "true",
+      source: sourceEl.value,
+      base_url: baseUrlEl.value.trim(),
+      api_key: apiKeyEl.value.trim(),
+      model: modelEl.value.trim(),
+      temperature: Number(temperatureEl.value),
+      max_tokens: Number(maxTokensEl.value),
+      daily_token_limit: Number(dailyLimitEl.value),
+    }, { timeoutMs: 60000 }).then(
+      function (result) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "保存";
+        if (result.data && result.data.ok) {
+          C.toast("已保存");
+          load();
+        } else {
+          C.toast((result.data && result.data.error) || "保存失败", "danger");
+        }
+      },
+      function () {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "保存";
+        C.toast("保存失败，请重试", "danger");
+      },
+    );
+  });
+
+  load();
+})();

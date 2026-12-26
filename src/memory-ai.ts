@@ -5,7 +5,7 @@
 // 模型口径与注册表打标一致：AI_MODEL 变量可配，缺省 gemma-4-26b-a4b-it，
 // 只输出 JSON、解析容错。
 
-import { readChatResponse, resolveAiModel } from "./ai-model";
+import { runChat } from "./ai-config";
 import type { Env, WaitCtx } from "./env";
 import { prepare } from "./registry";
 import {
@@ -50,46 +50,28 @@ interface Channel {
   auditReads: boolean;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("timeout")), ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error instanceof Error ? error : new Error("failed"));
-      },
-    );
-  });
-}
 
+// 统一 AI 配置层（ai-config）：来源/模型/开关/限额与助手共用。
+// 后台任务温度固定 0（结构化输出要稳），不跟助手温度走。
 async function runAi(
   env: Env,
+  purpose: string,
   system: string,
   user: string,
   maxTokens: number,
   timeoutMs: number,
 ): Promise<string | null> {
-  if (!env.AI || typeof env.AI.run !== "function") return null;
-  try {
-    const output = await withTimeout(
-      env.AI.run(resolveAiModel(env), {
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-        temperature: 0,
-        max_tokens: maxTokens,
-      }),
-      timeoutMs,
-    );
-    return readChatResponse(output);
-  } catch {
-    return null;
-  }
+  const result = await runChat(env, {
+    purpose,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+    temperature: 0,
+    maxTokens,
+    timeoutMs,
+  });
+  return result ? result.text : null;
 }
 
 const TAG_NAME_MAX = 32;
@@ -220,7 +202,7 @@ function tagSystem(base: string, existing: string[]): string {
 export async function splitAndTag(env: Env, text: string, existing: string[]): Promise<SplitPoint[] | null> {
   // 输入太长时截断喂给 AI 的部分（落库退化路径仍存全文）
   const feed = text.length > 8000 ? text.slice(0, 8000) : text;
-  const raw = await runAi(env, tagSystem(SPLIT_SYSTEM, existing), feed, SPLIT_MAX_TOKENS, SPLIT_TIMEOUT_MS);
+  const raw = await runAi(env, "memory_split", tagSystem(SPLIT_SYSTEM, existing), feed, SPLIT_MAX_TOKENS, SPLIT_TIMEOUT_MS);
   return parseSplitPayload(raw, existing);
 }
 
@@ -231,7 +213,7 @@ export async function suggestTags(
   existing: string[] = [],
 ): Promise<string[] | null> {
   const user = "标题：" + title + "\n内容：" + (content || "").slice(0, 1200);
-  const raw = await runAi(env, tagSystem(TAG_SYSTEM, existing), user, TAG_MAX_TOKENS, TAG_TIMEOUT_MS);
+  const raw = await runAi(env, "memory_tag", tagSystem(TAG_SYSTEM, existing), user, TAG_MAX_TOKENS, TAG_TIMEOUT_MS);
   return parseTagsPayload(raw, existing);
 }
 
@@ -239,6 +221,7 @@ export async function suggestTags(
 export async function summarizeMemory(env: Env, title: string, content: string): Promise<string | null> {
   const raw = await runAi(
     env,
+    "memory_summary",
     SUMMARY_SYSTEM,
     "标题：" + title + "\n内容：" + (content || "").slice(0, 1200),
     SUMMARY_MAX_TOKENS,
@@ -353,7 +336,7 @@ export async function processPendingMemories(
   splitFn: PendingSplitFn = splitAndTag,
 ): Promise<PendingProcessResult> {
   const result: PendingProcessResult = { scanned: 0, split: 0, tagged: 0, failed: 0 };
-  if (!env.AI || typeof env.AI.run !== "function") return result;
+  // AI 未启用/不可用时 splitFn 返回 null，pending 原样保留下一轮再试。
   const rows = await listPendingAiMemories(env.DB, limit);
   result.scanned = rows.length;
   if (!rows.length) return result;
@@ -524,7 +507,7 @@ export function parseMergePayload(text: string | null): Record<string, string> |
 export async function askMergeMapping(env: Env, stats: MemoryTagStat[]): Promise<Record<string, string> | null> {
   const user = "标签清单（括号内是使用条数）：\n" + stats.map((stat) => stat.name + "（" + stat.count + " 条）").join("\n");
   const system = stats.length > MAX_MEMORY_TAGS ? MERGE_CONVERGE_SYSTEM : MERGE_SYSTEM;
-  const raw = await runAi(env, system, user, MERGE_MAX_TOKENS, MERGE_TIMEOUT_MS);
+  const raw = await runAi(env, "tag_merge", system, user, MERGE_MAX_TOKENS, MERGE_TIMEOUT_MS);
   return parseMergePayload(raw);
 }
 

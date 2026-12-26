@@ -460,7 +460,7 @@
   }
 
 
-  // ---- 卡片动作：复制密钥 / 轮换密钥 / 管理Agent 菜单 ----
+  // ---- 卡片动作：复制密钥 / 轮换令牌 / 管理Agent 菜单 ----
 
   function flashButton(button, text, restore) {
     if (!button || !document.body.contains(button)) return;
@@ -487,9 +487,9 @@
     var anchor = button.closest("article") || button;
     C.askConfirm({
       anchor: anchor,
-      title: "轮换密钥",
+      title: "轮换令牌",
       text: "确认轮换「" + agent.name + "」的密钥吗？旧密钥会立即失效",
-      confirmLabel: "轮换",
+      confirmLabel: "轮换令牌",
       danger: true,
     }).then(function (yes) {
       if (!yes || state.busy) return;
@@ -504,7 +504,7 @@
             render();
             return;
           }
-          state.notice = "已轮换密钥";
+          state.notice = "已轮换令牌";
           state.noticeKind = "ok";
           showTokenDialog("新密钥", result.data.token, "新密钥已经生效，旧密钥立即失效。也可在 Agent 设置复制接入地址");
           loadAll();
@@ -585,7 +585,7 @@
         },
       },
       {
-        label: "轮换密钥",
+        label: "轮换令牌",
         onSelect: function () {
           rotateToken(agent, button);
         },

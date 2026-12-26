@@ -2340,6 +2340,7 @@
     { panel: "storage-panel", scope: "system", path: "/settings/system/storage" },
     { panel: "backup-panel", scope: "system", path: "/settings/system/backup" },
     { panel: "notifications-panel", scope: "system", path: "/settings/system/notifications" },
+    { panel: "ai-panel", scope: "system", path: "/settings/system/ai" },
     { panel: "system-panel", scope: "system", path: "/settings/system/info" },
   ];
   var SETTINGS_TABS = SETTINGS_ROUTES.map(function (route) { return route.panel; });
@@ -2347,7 +2348,7 @@
   // （功能、数据源、仓库存储、备份、系统信息），两个入口是两个页面。
   var SETTINGS_SCOPES = {
     personal: { title: "个人设置", tabs: ["account-panel", "sessions-panel"] },
-    system: { title: "系统设置", tabs: ["features-panel", "sources-panel", "storage-panel", "backup-panel", "notifications-panel", "system-panel"] }
+    system: { title: "系统设置", tabs: ["features-panel", "sources-panel", "storage-panel", "backup-panel", "notifications-panel", "ai-panel", "system-panel"] }
   };
   function routeForPanel(panelId) {
     for (var i = 0; i < SETTINGS_ROUTES.length; i++) {
@@ -2391,7 +2392,7 @@
       "storage-panel": "storage-panel", "connections-repo": "storage-panel",
       "repo-storage-panel": "storage-panel", "repo-panel": "storage-panel",
       "backup-panel": "backup-panel", "connections-backup": "backup-panel",
-      "notifications-panel": "notifications-panel",
+      "notifications-panel": "notifications-panel", "ai-panel": "ai-panel",
     }[id] || "";
     var route = routeForPath(location.pathname);
     var params = new URLSearchParams(location.search);
@@ -2545,9 +2546,9 @@
     applySettingsScope();
     var panelId = currentPanelId() || SETTINGS_SCOPES[settingsScope()].tabs[0];
     if (SETTINGS_SCOPES[settingsScope()].tabs.indexOf(panelId) < 0) panelId = SETTINGS_SCOPES[settingsScope()].tabs[0];
-    [accountPanel, sessionsPanel, featuresPanel, sourcesPanel, repoPanel, backupPanel, notificationsPanel, systemPanel].forEach(function (renderPanel, index) {
+    [accountPanel, sessionsPanel, featuresPanel, sourcesPanel, repoPanel, backupPanel, notificationsPanel, null, systemPanel].forEach(function (renderPanel, index) {
       var section = settingsSections[index];
-      if (!section) return;
+      if (!section || !renderPanel) return;
       var slot = section.querySelector(".settings-section-content");
       if (slot) slot.innerHTML = renderPanel();
     });
