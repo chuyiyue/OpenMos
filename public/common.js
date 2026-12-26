@@ -868,6 +868,21 @@
         ' aria-label="' + escapeHtml(label) + '" /></label>'
       );
     }
+    function pairCheck(attr, key, op, on, label, text) {
+      return (
+        '<label class="perm-check perm-pair-check"><span class="perm-pair-text">' + text + '</span><input type="checkbox" ' + attr + '="' + key +
+        '" data-perm-op="' + op + '"' + (on ? " checked" : "") +
+        ' aria-label="' + escapeHtml(label) + '" /></label>'
+      );
+    }
+    function pair(attr, key, cell, name) {
+      return (
+        '<span class="perm-pair">' +
+        pairCheck(attr, key, "read", cell.read, name + " 读取", "读") +
+        pairCheck(attr, key, "write", cell.write, name + " 写入", "写") +
+        "</span>"
+      );
+    }
     function row(name, desc, control) {
       return (
         '<div class="perm-srow"><span class="perm-sname">' + escapeHtml(name) +
@@ -888,12 +903,12 @@
     // Agent 基础读取后端默认放行；OAuth 应用没有这条，读取仍要手动勾。
     var basicSection = forAgent
       ? permSection("默认开启", "基础读取，接入即有，不用授权", '<div class="perm-basic-cloud">' + basic + "</div>")
-      : permSection("读取权限", "", [
+      : permSection("读取权限", "", '<div class="perm-single-grid">' + [
           ["mcp", "MCP"], ["skills", "Skills"], ["api", "API"], ["memory", "记忆"],
           ["soul", "Soul"], ["tasks", "任务"], ["calendar", "日历"], ["agenda", "日程聚合"],
         ].map(function (entry) {
           return row(entry[1], "", check("data-perm-cell", entry[0], "read", perms[entry[0]].read, entry[1] + " 读取"));
-        }).join(""));
+        }).join("") + "</div>");
     var writeRows = [
       ["mcp", "MCP 连接", "添加、修改、删除 MCP 连接"],
       ["skills", "Skills", "添加、修改、删除技能"],
@@ -911,34 +926,28 @@
       row("保险库明文", "读取条目和模型网关的明文密钥",
         check("data-perm-cell", "vault", "read", perms.vault.read, "读取保险库明文")) +
       row("云计算资源凭据", "读取机器列表和明文登录凭据",
-        check("data-perm-cell", "machines", "read", perms.machines.read, "读取云计算资源凭据")) +
-      row("外部执行", "使用外部连接工具的第一道门，具体操作还要在连接里逐项授权",
-        '<span class="perm-pair">' +
-        check("data-perm-cell", "external", "read", perms.external.read, "外部执行 读取") +
-        check("data-perm-cell", "external", "write", perms.external.write, "外部执行 写入") +
-        "</span>");
+        check("data-perm-cell", "machines", "read", perms.machines.read, "读取云计算资源凭据"));
     var adv = perms.advanced;
-    var advancedRows =
-      row("操作其他 Agent", "查看其他 Agent 和取令牌 / 轮换令牌、启停",
-        '<span class="perm-pair">' +
-        check("data-perm-adv", "agents_other", "read", adv.agents_other.read, "操作其他 Agent 读取") +
-        check("data-perm-adv", "agents_other", "write", adv.agents_other.write, "操作其他 Agent 写入") +
-        "</span>") +
-      row("操作其他 Soul", "读取 / 修改其他 Agent 的 Soul",
-        '<span class="perm-pair">' +
-        check("data-perm-adv", "soul_other", "read", adv.soul_other.read, "操作其他 Soul 读取") +
-        check("data-perm-adv", "soul_other", "write", adv.soul_other.write, "操作其他 Soul 写入") +
-        "</span>") +
+    var advancedSingleRows =
       row("验证码取码", "读取保险库验证码和当前验证码",
         check("data-perm-adv", "totp", "read", adv.totp.read, "验证码取码")) +
       row("日程提醒", "读取日程提醒规则",
         check("data-perm-adv", "agenda_reminders", "read", adv.agenda_reminders.read, "读取日程提醒"));
+    // 需要读写分别授权的条目统一放下面，单勾选条目在上面两列排
+    var pairRows =
+      row("外部执行", "使用外部连接工具的第一道门，具体操作还要在连接里逐项授权",
+        pair("data-perm-cell", "external", perms.external, "外部执行")) +
+      row("操作其他 Agent", "查看其他 Agent 和取令牌 / 轮换令牌、启停",
+        pair("data-perm-adv", "agents_other", adv.agents_other, "操作其他 Agent")) +
+      row("操作其他 Soul", "读取 / 修改其他 Agent 的 Soul",
+        pair("data-perm-adv", "soul_other", adv.soul_other, "操作其他 Soul"));
     return (
       '<div class="perm-matrix" data-perm-matrix>' +
       basicSection +
-      permSection("写入权限", "改动数据才需要", writeRows) +
-      permSection("敏感读取", "涉及密钥和凭据", sensitiveRows) +
-      permSection("高级权限", "操作别人的资源", advancedRows) +
+      permSection("写入权限", "改动数据才需要", '<div class="perm-single-grid">' + writeRows + "</div>") +
+      permSection("敏感读取", "涉及密钥和凭据", '<div class="perm-single-grid">' + sensitiveRows + "</div>") +
+      permSection("高级权限", "操作别人的资源", '<div class="perm-single-grid">' + advancedSingleRows + "</div>") +
+      permSection("读写权限", "读取与写入分别授权", pairRows) +
       '<div class="perm-foot"><button type="button" class="secondary perm-clear" data-perm-clear>全部关闭</button><button type="button" class="secondary perm-save" data-perm-save disabled>保存权限</button></div>' +
       "</div>"
     );

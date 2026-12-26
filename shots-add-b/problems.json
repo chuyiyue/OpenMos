@@ -1,0 +1,104 @@
+{
+  "generatedAt": "2026-12-24T10:30:00.000Z",
+  "base": "http://127.0.0.1:37851",
+  "widths": [
+    1280,
+    390
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "pages": [
+    "agents",
+    "mcp",
+    "mcp-skills",
+    "mcp-apis"
+  ],
+  "shots": [
+    "agents-1280-light.png",
+    "agents-dialog-1280-light.png",
+    "mcp-1280-light.png",
+    "mcp-skills-1280-light.png",
+    "mcp-apis-1280-light.png",
+    "agents-390-light.png",
+    "agents-dialog-390-light.png",
+    "mcp-390-light.png",
+    "mcp-skills-390-light.png",
+    "mcp-apis-390-light.png",
+    "agents-1280-dark.png",
+    "agents-dialog-1280-dark.png",
+    "mcp-1280-dark.png",
+    "mcp-skills-1280-dark.png",
+    "mcp-apis-1280-dark.png",
+    "agents-390-dark.png",
+    "agents-dialog-390-dark.png",
+    "mcp-390-dark.png",
+    "mcp-skills-390-dark.png",
+    "mcp-apis-390-dark.png"
+  ],
+  "problems": [
+    {
+      "page": "agents",
+      "path": "/agents",
+      "width": 390,
+      "theme": "light",
+      "errors": [],
+      "dialog": {
+        "menus": [
+          {
+            "selector": "dialog.modal.manage-dialog.size-lg[值守 · precheck-rollback-v]",
+            "opensDown": null,
+            "insideViewport": true,
+            "height": 463
+          }
+        ],
+        "overflowX": 0,
+        "offenders": [],
+        "leftOffenders": []
+      },
+      "issues": [
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px"
+      ]
+    },
+    {
+      "page": "agents",
+      "path": "/agents",
+      "width": 390,
+      "theme": "dark",
+      "errors": [],
+      "dialog": {
+        "menus": [
+          {
+            "selector": "dialog.modal.manage-dialog.size-lg[值守 · precheck-rollback-v]",
+            "opensDown": null,
+            "insideViewport": true,
+            "height": 463
+          }
+        ],
+        "overflowX": 0,
+        "offenders": [],
+        "leftOffenders": []
+      },
+      "issues": [
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px",
+        "文本被裁 dd[MCPSkillsAPI记忆Soul日程聚合云计] +6px"
+      ]
+    }
+  ]
+}

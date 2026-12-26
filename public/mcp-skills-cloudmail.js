@@ -553,10 +553,12 @@
     var basics = field("名称", "name", draft.name, 'maxlength="80" autocomplete="off"') +
       field(caption("地址", "填写邮局域名", "地址"), "baseUrl", draft.baseUrl, 'spellcheck="false" placeholder="mail.example.com"') +
       field("登录邮箱", "email", draft.email, 'type="email" autocomplete="off"') + credentials +
+      enabled +
+      '<details class="form-advanced"><summary>高级</summary><div class="form-advanced-body">' +
       field(caption("限速", "每分钟最多调用次数", "限速"), "rateLimit", draft.rateLimit, 'type="number" min="1" max="120"') +
-      enabled;
-    if (editing) basics += '<div class="perm-row cm-setting-row"><span class="perm-meta"><strong>创建时间</strong></span>' +
-      '<span class="subtle">' + C.escapeHtml(draft.createdAt ? C.formatMinute(draft.createdAt) : "无记录") + '</span></div>';
+      (editing ? '<div class="perm-row cm-setting-row"><span class="perm-meta"><strong>创建时间</strong></span>' +
+        '<span class="subtle">' + C.escapeHtml(draft.createdAt ? C.formatMinute(draft.createdAt) : "无记录") + '</span></div>' : "") +
+      "</div></details>";
     return section("连接设置", "登录与调用限制", basics) +
       section("邮箱范围", "选择 Agent 可访问的邮箱", '<div data-cm-scope-box>' + scopeHtml(draft) + '</div>') +
       section("授权 Agent", "邮件正文随只读分类授权", '<div data-cm-grant-box>' + grantHtml(draft) + '</div>');
@@ -781,15 +783,10 @@
 
   // ---- 分区渲染 ----
 
+  // 添加入口已融合进「添加 API」的 CloudMail 预设鉴权方式，这里只列
+  // 已有连接供设置/测试/启停/删除
   function html() {
-    return (
-      C.section(
-        "CloudMail",
-        "",
-        rowsHtml(),
-        '<button type="button" class="add-button" data-cm-act="add">添加</button>',
-      )
-    );
+    return C.section("CloudMail", "", rowsHtml());
   }
 
   function paint() {
@@ -813,7 +810,6 @@
       ], { down: true });
       return;
     }
-    if (target.closest('[data-cm-act="add"]')) openDialog(null);
   }
 
   function render(host) {
@@ -824,8 +820,46 @@
     host.addEventListener("click", onClick);
   }
 
+  // 「添加 API」选中 CloudMail 预设时自动填端点：已有连接的地址与
+  // 登录邮箱作预填，没有则留空由用户填域名
+  function preset() {
+    var row = state.rows[0];
+    return row ? { baseUrl: row.baseUrl, email: row.email } : {};
+  }
+
+  // 预设添加只收名称/地址/登录邮箱/密码，其余系统默认（启用、限速
+  // 30、并发 2、邮箱范围与授权保存后在设置里选）
+  function create(input) {
+    var name = (input.name || "").trim();
+    var base = (input.base || "").trim();
+    var email = (input.email || "").trim();
+    if (!name) return Promise.resolve({ ok: false, error: "请填写名称" });
+    var addressError = addressProblem(base);
+    if (addressError) return Promise.resolve({ ok: false, error: addressError });
+    if (!email) return Promise.resolve({ ok: false, error: "请填写登录邮箱" });
+    if (!input.password) return Promise.resolve({ ok: false, error: "请填写密码" });
+    return C.api("POST", PATH, {
+      name: name,
+      base: base,
+      email: email,
+      password: input.password,
+      accounts: [],
+      enabled: true,
+      rate: 30,
+      concurrent: 2,
+      grants: [],
+    }).then(function (result) {
+      if (result.status >= 400) return { ok: false, error: explain(result.data && result.data.error, "没有添加成功") };
+      return refresh().then(function () { return { ok: true }; });
+    }, function () {
+      return { ok: false, error: "没有添加成功：网络错误" };
+    });
+  }
+
   window.CloudMailSection = {
     render: render,
+    preset: preset,
+    create: create,
     // 分类表由服务端下发：测试与调试用它核对面板渲染的是不是同一份口径。
     classes: function () { return CLASSES.map(function (item) { return item.key; }); },
     load: function () {

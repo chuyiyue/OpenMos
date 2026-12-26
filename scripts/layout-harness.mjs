@@ -292,8 +292,10 @@ const SEED = {
       agent: base,
       machines: [{ id: "grp_machines_cn", name: "国内节点" }, { id: "grp_machines_os", name: "海外节点" }],
       mcp: [{ id: "grp_mcp_official", name: "官方注册表" }],
+      skills: [{ id: "grp_skills_official", name: "技能分组" }],
+      api: [{ id: "grp_api_official", name: "接口分组" }],
     };
-    const list = scope === "mcp" ? map.mcp : scope === "machines" ? map.machines : base;
+    const list = map[scope] || base;
     return { ok: true, groups: list.map((g) => ({ ...g, member_count: scope === "mcp" ? 4 : 3 })) };
   },
   "/api/machines": () => ({
@@ -491,7 +493,7 @@ const SEED = {
       source: ["官方注册表", "自建", "官方注册表"][i % 3],
       used_by: ["编排、研究、值守", LONG_NOSPACE, "网关"][i % 3],
       status: i === 2 ? "disabled" : "enabled",
-      group_id: i < 2 ? "grp_mcp_official" : null,
+      group_id: i < 2 ? "grp_skills_official" : null,
       description: LONG_ZH.slice(0, 48),
       content: LONG_ZH,
     })),
@@ -505,7 +507,7 @@ const SEED = {
       auth_note: "Authorization: Bearer " + LONG_TOKEN.slice(0, 40),
       status: i === 2 ? "disabled" : "active",
       note: LONG_ZH.slice(0, 30),
-      group_id: i < 2 ? "grp_mcp_official" : null,
+      group_id: i < 2 ? "grp_api_official" : null,
       created_at: NOW - i * DAY,
     })),
   }),
