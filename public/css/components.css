@@ -93,7 +93,7 @@ input:focus, textarea:focus, select:focus {
   padding: 20px;
 }
 
-.panel { background: var(--bg); padding: 24px; }
+.panel { background: var(--panel-bg); padding: 24px; }
 
 .callout {
   display: flex;

@@ -6,10 +6,10 @@ html, body {
   min-height: 100dvh;
 }
 
-html { background: var(--bg); }
+html { background: var(--app-bg); }
 
 body {
-  background: var(--bg);
+  background: var(--app-bg);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--fs-base);
