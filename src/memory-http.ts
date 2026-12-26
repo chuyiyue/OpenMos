@@ -1,4 +1,4 @@
-import { repoCutoverOn, repoDelete, repoGetEntity, repoListEntities, repoWrite, repoWriteGate } from "./repo-storage";
+import { repoCutoverOn, repoDelete, repoGetEntity, repoListEntities, repoWrite, repoWriteGate, syncDomainToRepo } from "./repo-storage";
 // Panel REST for the memory board. Routes sit behind the admin session gate
 // (the caller in index.ts has already authenticated); mutations additionally
 // pass the cross-site check here, same as calendar-http.
@@ -63,10 +63,10 @@ export async function handleMemoryRequest(request: Request, env: Env, ctx: WaitC
 }
 
 // ---------------------------------------------------------------------------
-// 切读（线 C）：memory 域 cutover 打开时，面板的读路径改成仓库行，写路径改
-// 成 repoWrite/repoDelete，D1 旧表不再读写（旧行已经删空，写回去就是复活）。
-// 切读关着时 repoListEntities 返回 null，所有分支原样走下面的 D1 老路，响应
-// 形状一个字节都不变。
+// 双存（Roye 02:26）：memory 域 cutover 打开时读路径优先仓库行并镜像 D1，
+// 写路径 repoWrite/repoDelete 双写；依赖 D1 行的批处理（智能录入/提案落地/
+// 批量打标/合并标签）先镜像、走 D1 老路、再同步回仓库，仓库模式不报错。
+// 仓库不可用或 cutover 关时 repoListEntities 返回 null，回落 D1 老路。
 //
 // 仓库行比 D1 缺不少列（ai_state、pinned_at、weight、access_count…），memoryPublic
 // 对这些列有默认值，所以仓库行直接喂给同一个 shaping 函数就得到同构响应。
@@ -398,20 +398,10 @@ async function ingest(request: Request, env: Env, ctx: WaitCtx): Promise<Respons
   const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
   if (!parsed.ok) return parsed.response;
   const body = parsed.value;
-  // 智能录入（ingest）依赖 D1 记忆行做 AI 拆分与后台补全队列（memory-jobs 扫
-  // memories）。切读后这条批处理没有等价实现，所以明确报错而不是对着空表
-  // 假装保存成功——用户在面板"保存"时丢的是一整段新内容，静默成功最糟。
-  if (await repoCutoverOn(env, "memory")) {
-    return json(
-      {
-        ok: false,
-        error: "仓库模式下智能录入暂不支持，请改用普通添加记忆",
-        code: "repository_mode_unsupported",
-      },
-      409,
-    );
-  }
+  // 双存：智能录入走 D1（AI 拆分与补全队列都在 D1），完成后同步仓库。
+  await repoListEntities(env, "memory").catch(() => null);
   const result = await ingestMemories(env, body, CHANNEL, Date.now(), ctx);
+  await syncDomainToRepo(env, "memory", CHANNEL.actor);
   await logOp(env.DB, {
     actor: await panelActor(request, env),
     module: "记忆",
@@ -465,11 +455,8 @@ async function proposalsList(request: Request, env: Env): Promise<Response> {
   });
 }
 
-// 提案的落地动作（失效/合并/摘要/改标签）全部实现在 memory.ts 与
-// memory-ai.ts 里，读写的是 D1 记忆行。切读后那两张表没有行，批准只会对着
-// 空表操作——所以批准返回明确错误；拒绝只改 memory_proposals 的状态，与记忆
-// 表无关，仓库模式下照旧可用。
-const PROPOSAL_REPO_ERROR = "仓库模式下记忆整理提案暂不支持落地，请先切回 D1 或手工处理";
+// 提案落地读写 D1 记忆行：双存下先镜像仓库行到 D1，落地后同步回仓库
+// （失效/删除的条目由 prune 摘除仓库文件），仓库模式照常可用。
 
 async function proposalActOne(request: Request, env: Env, id: string, action: string): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") {
@@ -478,10 +465,9 @@ async function proposalActOne(request: Request, env: Env, id: string, action: st
   const actor = await panelActor(request, env);
   const now = Date.now();
   if (action === "approve") {
-    if (await repoCutoverOn(env, "memory")) {
-      return json({ ok: false, error: PROPOSAL_REPO_ERROR, code: "repository_mode_unsupported" }, 409);
-    }
+    await repoListEntities(env, "memory").catch(() => null);
     const result = await approveProposal(env, id, actor, now);
+    await syncDomainToRepo(env, "memory", actor);
     await logOp(env.DB, {
       actor,
       module: "记忆",
@@ -511,17 +497,9 @@ async function tagUntagged(request: Request, env: Env): Promise<Response> {
   const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
   if (!parsed.ok) return parsed.response;
   const body = parsed.value;
-  // 补打标扫的是 D1 记忆行（tagUntaggedMemories 自己 SELECT memories），切读
-  // 后没有行可扫。等价实现要么读仓库再逐条 ensure 标签（会改 memory.ts 的落
-  // 库路径，超出本线文件范围），要么明确报错：这里选后者，不返回「扫描 0 条」
-  // 的假成功。
-  if (await repoCutoverOn(env, "memory")) {
-    return json(
-      { ok: false, error: "仓库模式下批量补标签暂不支持，请在单条记忆上打标", code: "repository_mode_unsupported" },
-      409,
-    );
-  }
+  await repoListEntities(env, "memory").catch(() => null);
   const result = await tagUntaggedMemories(env, body.limit, CHANNEL, Date.now());
+  await syncDomainToRepo(env, "memory", CHANNEL.actor);
   if (result.tagged > 0) {
     await logOp(env.DB, {
       actor: await panelActor(request, env),
@@ -539,15 +517,9 @@ async function mergeTags(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") {
     return json({ ok: false, error: "方法不允许" }, 405, { allow: "POST" });
   }
-  // 近义合并的落地（applyTagPlan → rewriteMemoryTags）是 D1 批量 UPDATE，
-  // 切读后无处可改，明确报错而不是回一个空映射。
-  if (await repoCutoverOn(env, "memory")) {
-    return json(
-      { ok: false, error: "仓库模式下批量合并标签暂不支持，请逐条编辑记忆的标签", code: "repository_mode_unsupported" },
-      409,
-    );
-  }
+  await repoListEntities(env, "memory").catch(() => null);
   const result = await mergeSimilarTags(env, CHANNEL, Date.now());
+  await syncDomainToRepo(env, "memory", CHANNEL.actor);
   const merged = Object.keys(result.mapping).length;
   if (merged > 0) {
     // 完整映射进系统日志，方便事后核对哪几个标签被并到了哪里。

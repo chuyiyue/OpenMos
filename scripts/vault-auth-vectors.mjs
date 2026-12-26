@@ -121,7 +121,7 @@ CREATE TABLE agents (
   id TEXT, name TEXT, status TEXT, token_hash TEXT, permissions TEXT, last_seen_at INTEGER, call_count INTEGER DEFAULT 0
 );
 CREATE TABLE mcp_fetch_audit (id TEXT, agent_id TEXT, server_id TEXT, status TEXT, detail TEXT, created_at INTEGER);`);
-for (const migration of ["0033_vault_totp.sql", "0091_vault_auth.sql"]) {
+for (const migration of ["0033_vault_totp.sql", "0091_vault_auth.sql", "0101_drop_vault_totp.sql"]) {
   db.exec(readFileSync(new URL("../migrations/" + migration, import.meta.url), "utf8"));
 }
 const env = {
@@ -142,9 +142,8 @@ const env = {
 const agentToken = crypto.randomUUID();
 db.prepare("INSERT INTO agents (id,name,status,token_hash,permissions) VALUES (?,?,?,?,?)")
   .run("agent", "测试 Agent", "active", await sha256Hex(agentToken), '{"advanced":{"totp":{"read":true}}}');
-const legacySecret = await sealSecret(env, "JBSWY3DPEHPK3PXP");
-db.prepare(`INSERT INTO vault_totp (id,issuer,account,secret_enc,secret_hash,ai_read,created_at,updated_at)
-  VALUES ('legacy','遗留服务','demo',?,'fixture',1,1,1)`).run(legacySecret);
+// 遗留本地验证码已整删（0101）：vault_totp 表不存在，只留 Auth 拉取。
+assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='vault_totp'").get(), undefined);
 
 const path = "/api/vault/auth/";
 const ctx = { waitUntil() {} };
@@ -335,29 +334,24 @@ try {
     }
   });
   for (const [method, route, body] of [
-    ["POST", "/totp", {}], ["PATCH", "/totp/legacy", {}], ["DELETE", "/totp/legacy"],
+    ["GET", "/totp", undefined], ["POST", "/totp", {}], ["PATCH", "/totp/legacy", {}], ["DELETE", "/totp/legacy"],
+    ["GET", "/totp/codes?id=legacy", undefined],
     ["POST", "/totp/import/preview", {}], ["POST", "/totp/import/confirm", {}],
-    ["POST", "/totp/export", {}], ["GET", "/totp/export"], ["POST", "/reveal", { kind: "totp", id: "legacy" }],
+    ["POST", "/totp/export", {}], ["GET", "/totp/export"],
   ]) {
-    await check("legacy route closed " + method + " " + route, async () => {
+    await check("legacy local totp route removed " + method + " " + route, async () => {
       const result = await panel("/api/vault" + route, method, body);
-      assert.equal(result.status, 410);
-      assert.match((await result.json()).error, /切换到 Auth/);
+      assert.equal(result, null, "本地验证码路由整删，面板只剩 Auth 拉取");
     });
   }
-  await check("legacy panel remains read-only and can show current code", async () => {
-    const entries = (await (await panel("/api/vault/totp")).json()).entries;
-    assert.equal(entries.length, 1);
-    assert.equal(entries[0].id, "legacy");
-    const result = (await (await panel("/api/vault/totp/codes?id=legacy")).json()).entries;
-    assert.match(result[0].code, /^\d{6}$/);
-    assert.equal(result[0].nextCode, undefined);
+  await check("reveal kind=totp rejected", async () => {
+    const result = await panel("/api/vault/reveal", "POST", { kind: "totp", id: "legacy" });
+    assert.equal(result.status, 400);
   });
-  await check("disconnect only removes config; local encrypted row is intact", async () => {
+  await check("disconnect only removes config; vault_totp table stays dropped", async () => {
     assert.equal((await panel(path + "settings", "DELETE")).status, 200);
     assert.equal((await (await panel(path + "settings")).json()).configured, false);
-    assert.deepEqual({ ...db.prepare("SELECT id,secret_enc,ai_read FROM vault_totp").get() },
-      { id: "legacy", secret_enc: legacySecret, ai_read: 1 });
+    assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='vault_totp'").get(), undefined);
   });
 } finally {
   globalThis.fetch = originalFetch;

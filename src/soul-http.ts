@@ -1,4 +1,4 @@
-import { repoCutoverOn, repoDelete, repoGetEntity, repoListEntities, repoWrite, repoWriteGate } from "./repo-storage";
+import { repoCutoverOn, repoDelete, repoGetEntity, repoListEntities, repoWrite, repoWriteGate, syncDomainToRepo } from "./repo-storage";
 // Panel REST for the Soul tab. The caller in index.ts has already checked
 // the admin session; mutations additionally pass the cross-site gate, same
 // as the registry and calendar boards.
@@ -56,21 +56,11 @@ export async function handleSoulRequest(request: Request, env: Env, ctx: WaitCtx
 
 
 // ---------------------------------------------------------------------------
-// 切读（线 C）：soul 域 cutover 打开时，面板的 Soul 列表/详情/新建/保存/删除
-// 走仓库（soul/<safeId>/index.md），D1 的 souls 旧表不再读写。
-//
-// 版本历史（soul_versions：草稿批准、回滚、版本改名/删除/排序）的数据不在仓
-// 库里，仓库文件只保留「当前版」。所以：
-//   - 列表读接口返回与仓库当前版一致的最小结果（本文档即 v{version}），
-//     形状与 D1 的版本列表同构，前端不用改；
-//   - 写类版本操作无法等价实现，返回明确错误，不假装成功。
-// 切读关着时 repoListEntities 返回 null，下面每一条都原样走 D1 老路。
-
-const SOUL_VERSION_UNSUPPORTED = "仓库模式下 Soul 版本历史暂不支持，请先在设置里把 Soul 切回 D1";
-
-function soulCutoverError(message: string): Response {
-  return json({ ok: false, error: message, code: "repository_mode_unsupported" }, 409);
-}
+// 双存（Roye 02:26）：soul 域 cutover 打开时列表/详情/新建/保存/删除走仓库
+// （soul/<safeId>/index.md）并镜像 D1；版本历史（soul_versions）只存 D1，
+// 版本操作先镜像仓库当前版到 D1、再走 D1 老路、最后同步当前版回仓库，
+// 仓库模式下功能不报错。仓库不可用时 repoListEntities/repoGetEntity 返回
+// null/undefined，全部回落 D1。
 
 function soulNum(value: unknown, fallback: number): number {
   const number = typeof value === "number" ? value : Number(value);
@@ -320,9 +310,13 @@ async function versionsRoute(request: Request, env: Env, id: string): Promise<Re
   const repoRow = await repoGetEntity(env, "soul", id);
   if (repoRow !== undefined) {
     if (!repoRow) return json({ ok: false, error: "Soul 不存在" }, 404);
-    // 仓库里只有当前版：回一条与它一致的版本行（version = souls.version），
-    // 形状与 D1 的 versions 列表同构，前端照常渲染一条。
+    // 双存：版本历史在 D1（镜像保证当前版在内），优先回 D1 真实历史；
+    // D1 还没有行时回一条与仓库当前版一致的版本行兜底。
     const row = soulRepoRow(repoRow, Date.now());
+    const versions = await listVersions(env.DB, id).catch(() => []);
+    if (versions.length) {
+      return json({ ok: true, current_version: row.version, versions: versions.map(soulVersionPublic) });
+    }
     return json({ ok: true, current_version: row.version, versions: [soulCurrentVersionView(row)] });
   }
   return wrap(async () => {
@@ -335,10 +329,10 @@ async function versionsRoute(request: Request, env: Env, id: string): Promise<Re
 
 async function versionOneRoute(request: Request, env: Env, id: string, rawVersion: string): Promise<Response> {
   const method = request.method.toUpperCase();
+  await repoListEntities(env, "soul").catch(() => null);
   if (method === "PATCH") {
     const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
-    if (await repoCutoverOn(env, "soul")) return soulCutoverError(SOUL_VERSION_UNSUPPORTED);
     return wrap(async () => {
       const version = pathVersion(rawVersion);
       const updated = await updateSoulVersion(env.DB, id, version, body.value, Date.now());
@@ -355,11 +349,11 @@ async function versionOneRoute(request: Request, env: Env, id: string, rawVersio
             : `修改了 Soul（${updated.soul.agent_name}）的历史版本 v${updated.version.version}`,
         });
       }
+      await syncDomainToRepo(env, "soul", ACTOR);
       return json({ ok: true, version: soulVersionPublic(updated.version), soul: soulDetail(updated.soul) });
     }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
   }
   if (method === "DELETE") {
-    if (await repoCutoverOn(env, "soul")) return soulCutoverError(SOUL_VERSION_UNSUPPORTED);
     return wrap(async () => {
       const version = pathVersion(rawVersion);
       const removed = await deleteSoulVersion(env.DB, id, version);
@@ -371,6 +365,7 @@ async function versionOneRoute(request: Request, env: Env, id: string, rawVersio
         targetName: removed.agentName,
         text: `删除了 Soul（${removed.agentName}）的历史版本 v${removed.version}`,
       });
+      await syncDomainToRepo(env, "soul", ACTOR);
       return json({ ok: true });
     }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
   }
@@ -379,12 +374,13 @@ async function versionOneRoute(request: Request, env: Env, id: string, rawVersio
 
 async function versionMoveRoute(request: Request, env: Env, id: string, rawVersion: string): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
+  await repoListEntities(env, "soul").catch(() => null);
   const body = await readJsonBody(request, MAX_BODY_BYTES);
   if (!body.ok) return body.response;
-  if (await repoCutoverOn(env, "soul")) return soulCutoverError(SOUL_VERSION_UNSUPPORTED);
   return wrap(async () => {
     const version = pathVersion(rawVersion);
     const moved = await moveSoulVersion(env.DB, id, version, body.value.direction);
+    await syncDomainToRepo(env, "soul", ACTOR);
     return json({
       ok: true,
       current_version: moved.currentVersion,
@@ -395,7 +391,7 @@ async function versionMoveRoute(request: Request, env: Env, id: string, rawVersi
 
 async function versionApproveRoute(request: Request, env: Env, id: string, rawVersion: string): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
-  if (await repoCutoverOn(env, "soul")) return soulCutoverError(SOUL_VERSION_UNSUPPORTED);
+  await repoListEntities(env, "soul").catch(() => null);
   return wrap(async () => {
     const version = pathVersion(rawVersion);
     const updated = await approveSoulVersion(env.DB, id, version, ACTOR, Date.now());
@@ -407,13 +403,14 @@ async function versionApproveRoute(request: Request, env: Env, id: string, rawVe
       targetName: updated.agent_name,
       text: `批准了 Soul（${updated.agent_name}）的待批准草稿 v${version}`,
     });
+    await syncDomainToRepo(env, "soul", ACTOR);
     return json({ ok: true, soul: soulDetail(updated) });
   }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
 }
 
 async function versionRejectRoute(request: Request, env: Env, id: string, rawVersion: string): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
-  if (await repoCutoverOn(env, "soul")) return soulCutoverError(SOUL_VERSION_UNSUPPORTED);
+  await repoListEntities(env, "soul").catch(() => null);
   return wrap(async () => {
     const version = pathVersion(rawVersion);
     const rejected = await rejectSoulVersion(env.DB, id, version, ACTOR, Date.now());
@@ -431,9 +428,9 @@ async function versionRejectRoute(request: Request, env: Env, id: string, rawVer
 
 async function rollbackRoute(request: Request, env: Env, id: string): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
+  await repoListEntities(env, "soul").catch(() => null);
   const body = await readJsonBody(request, MAX_BODY_BYTES);
   if (!body.ok) return body.response;
-  if (await repoCutoverOn(env, "soul")) return soulCutoverError(SOUL_VERSION_UNSUPPORTED);
   return wrap(async () => {
     const updated = await rollbackSoul(env.DB, id, body.value.version, ACTOR, Date.now());
     await logOp(env.DB, {
@@ -444,6 +441,7 @@ async function rollbackRoute(request: Request, env: Env, id: string): Promise<Re
       targetName: updated.agent_name,
       text: `把 Soul（${updated.agent_name}）回滚到旧版本`,
     });
+    await syncDomainToRepo(env, "soul", ACTOR);
     return json({ ok: true, soul: soulDetail(updated) });
   }, "暂时无法读写 Soul。请确认已经创建 D1 并应用迁移");
 }

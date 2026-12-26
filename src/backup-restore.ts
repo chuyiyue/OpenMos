@@ -13,7 +13,6 @@ import { decryptString, vaultKeyOf } from "./crypto";
 import type { D1Database, D1PreparedStatement } from "./env";
 import { opStatement } from "./oplog";
 import { rowsOf } from "./util";
-import { canonicalSecret, secretFingerprint } from "./vault-totp";
 
 import { MAX_BACKUP_BYTES, MAX_BACKUP_FILES, validateBackupPath, storedZipSize } from "./backup-zip";
 const encoder = new TextEncoder();
@@ -91,8 +90,12 @@ export function validateBackup(files: ReadonlyMap<string, string>): BackupState 
     used.add("settings/system.json");
   }
 
+  // 遗留本地验证码已整删：旧备份包里的 vault/totp/*.json 直接跳过，
+  // 不恢复、不整包拒绝（其余板块照常恢复）。
+  let legacyTotpFiles = 0;
   for (const [path, text] of files) {
     if (used.has(path) || !path.endsWith(".json")) continue;
+    if (/^vault\/totp\/[^/]+\.json$/.test(path)) { legacyTotpFiles += 1; used.add(path); continue; }
     const dir = path.slice(0, path.lastIndexOf("/"));
     const board = path.startsWith("soul/") && path.endsWith("/meta.json")
       ? BACKUP_BOARDS.find(({ key }) => key === "souls")
@@ -115,6 +118,10 @@ export function validateBackup(files: ReadonlyMap<string, string>): BackupState 
   }
   if (used.size !== files.size) invalid("备份含未知文件或未配对的正文");
   for (const [key, count] of Object.entries(counts)) {
+    if (key === "vault_totp") {
+      if (!Number.isSafeInteger(count) || count !== legacyTotpFiles) invalid("备份板块条数与清单不一致");
+      continue;
+    }
     if (!BACKUP_BOARDS.some((board) => board.key === key)) invalid("备份清单含未知板块");
     if (!Number.isSafeInteger(count) || count !== (state.get(key)?.length ?? 0)) invalid("备份板块条数与清单不一致");
   }
@@ -189,22 +196,19 @@ async function prepareRestore(db: D1Database, files: ReadonlyMap<string, string>
       for (const [column, value] of sealed) {
         const clear = key.state === "on" ? await decryptString(key.raw, String(value)) : null;
         if (clear === null) { counts.unreadable++; unreadable = true; }
-        if ((board.key === "agents" && column === "token_enc") ||
-            (board.key === "vault_totp" && column === "secret_enc")) credential = clear;
+        if (board.key === "agents" && column === "token_enc") credential = clear;
       }
       if (unreadable) reasons.add("部分凭据无法使用当前密钥解开，相关记录已跳过");
       const skip = board.skip || (!current && "目标库缺少此表") || (unreadable && "凭据无法解密");
       if (skip) { counts.skip++; reasons.add(skip); continue; }
 
-      if (board.key === "agents" || board.key === "vault_totp") {
-        const secret = board.key === "agents" ? credential : canonicalSecret(credential);
-        if (!secret) {
+      if (board.key === "agents") {
+        if (!credential) {
           counts.skip++;
           reasons.add("缺少可用凭据，无法重建必填摘要");
           continue;
         }
-        if (board.key === "agents") row.token_hash = await sha256Hex(secret);
-        else row.secret_hash = await secretFingerprint(secret);
+        row.token_hash = await sha256Hex(credential);
       }
       if (board.key === "cloudmail_grants" && !state.get("agents")?.some((agent) => agent.id === row.agent_id) &&
           !writes.some((write) => write.board.key === "agents" && write.row.id === row.agent_id)) {

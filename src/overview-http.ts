@@ -108,7 +108,7 @@ function actorLabel(actor: string, agentNames: Map<string, string>): string {
 }
 // ---- stats -----------------------------------------------------------------
 
-// 四域切读后，D1 的 memories/souls/mcp_servers 都是空表，直接 COUNT 会数出 0。
+// 双存下记忆/Soul 优先读仓库行计数（仓库不可用回落 D1 镜像），MCP 只存 D1。
 // 所以每个受影响的计数先问仓库：repoListEntities 返回 null（cutover 关）就
 // 走原来的 SQL，返回行数组（cutover 开）就按行统计，口径与旧 SQL 对齐
 // （memories 只数未删除的活记忆，mcp_servers 按 status 分组）。
@@ -122,21 +122,14 @@ export async function buildOverviewStats(db: D1Database, now: number) {
 }
 
 export async function overviewStatsFor(env: Env | null, db: D1Database, now: number) {
-  const [repoMemories, repoSouls, repoMcp] = env === null
-    ? [null, null, null]
+  const [repoMemories, repoSouls] = env === null
+    ? [null, null]
     : await Promise.all([
         repoListEntities(env, "memory"),
         repoListEntities(env, "soul"),
-        repoListEntities(env, "mcp"),
       ]);
   const agentGroups = await groupCounts(db, "agents", "status");
-  const serverGroups = repoMcp === null
-    ? await groupCounts(db, "mcp_servers", "status")
-    : repoMcp.reduce((map, row) => {
-        const key = String(row.status ?? "active");
-        map.set(key, (map.get(key) ?? 0) + 1);
-        return map;
-      }, new Map<string, number>());
+  const serverGroups = await groupCounts(db, "mcp_servers", "status");
   const machineKinds = await groupCounts(db, "machines", "kind");
   const machineStatuses = await groupCounts(db, "machines", "status");
   const sum = (map: Map<string, number>) => [...map.values()].reduce((a, b) => a + b, 0);

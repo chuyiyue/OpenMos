@@ -22,9 +22,7 @@ import {
   revealSecret,
   updateEntry,
   updateGateway,
-  vaultKey,
 } from "./vault";
-import { listTotpCodes, listTotpEntries, totpPublic } from "./vault-totp";
 import { logOp, panelActor } from "./oplog";
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -48,12 +46,6 @@ export async function handleVaultRequest(request: Request, env: Env, ctx: WaitCt
     if (groupOne && groupOne[1]) return await groupOneHandler(request, env, groupOne[1]);
     if (path === "/api/vault/reveal") return await reveal(request, env);
     if (path.startsWith("/api/vault/auth/")) return await handleVaultAuth(request, env, path);
-    if (request.method === "GET" && path === "/api/vault/totp") {
-      return json({ ok: true, entries: (await listTotpEntries(env.DB)).map(totpPublic),
-        vaultKeySet: vaultKey(env).state === "on" });
-    }
-    if (request.method === "GET" && path === "/api/vault/totp/codes") return await totpCodes(request, env);
-    if (path === "/api/vault/totp" || path.startsWith("/api/vault/totp/")) return legacyReadOnly();
     return null;
   } catch (error) {
     // VaultError may carry machine-readable detail (duplicate id/issuer on a
@@ -255,28 +247,10 @@ async function reveal(request: Request, env: Env): Promise<Response> {
   const parsed = await readJsonBody(request, MAX_BODY_BYTES, "请求体格式不正确");
   if (!parsed.ok) return parsed.response;
   const body = parsed.value;
-  if (body.kind === "totp") return legacyReadOnly();
   const result = await revealSecret(env.DB, env, body, Date.now(), {
     panel: await panelActor(request, env),
     // 面板路径没有 Agent 归属。
     agent: null,
   });
   return json({ ok: true, reveal: result });
-}
-
-// ---- 验证码（TOTP） ---------------------------------------------------------
-
-function legacyReadOnly() {
-  return json({ ok: false, error: "验证码已切换到 Auth，遗留条目只能查看当前码" }, 410);
-}
-
-async function totpCodes(request: Request, env: Env): Promise<Response> {
-  if (request.method.toUpperCase() !== "GET") {
-    return json({ ok: false, error: "方法不允许" }, 405, { allow: "GET" });
-  }
-  const now = Date.now();
-  const id = new URL(request.url).searchParams.get("id");
-  const entries = await listTotpCodes(env.DB, env, now, id);
-  // json() 已经带 cache-control: no-store：验证码不能被任何缓存留住。
-  return json({ ok: true, serverNow: now, entries: entries.map(({ id, code, remaining }) => ({ id, code, remaining })) });
 }

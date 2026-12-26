@@ -27,7 +27,6 @@ const { validateBackup, dryRunRestore, applyRestore, backupFileMap } = await imp
 const { zipStore, readStoredZip } = await import("../src/backup-zip.ts");
 const { resolveContentKey, sealString } = await import("../src/crypto.ts");
 const { sha256Hex } = await import("../src/auth.ts");
-const { canonicalSecret, secretFingerprint } = await import("../src/vault-totp.ts");
 const backup = await import("../src/backup.ts");
 
 let passed = 0;
@@ -95,20 +94,29 @@ sqlite.prepare(
 sqlite.prepare(
   "INSERT INTO vault_entries (id, name, url, username, password_enc, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 ).run("vlt_1", "示例站", "https://example.com", "roye", await sealString(key, "hunter2-secret"), "", NOW, NOW);
-sqlite.prepare(
-  "INSERT INTO vault_totp (id, issuer, account, secret_enc, secret_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-).run("totp_1", "Example", "roye", await sealString(key, totpSecret),
-  await secretFingerprint(canonicalSecret(totpSecret)), NOW, NOW);
+check("遗留本地验证码表已随迁移删除", !one("SELECT name FROM sqlite_master WHERE type='table' AND name='vault_totp'"));
 
 // ---- 导出 + zip 往返 ---------------------------------------------------------
 const pkg = await buildBackupPackage(db, NOW);
 const files = backupFileMap(pkg.files);
 check("导出含 manifest 与各板块", pkg.manifest.format === "openmos.backup" && pkg.counts.agents === 1 && pkg.counts.vault_entries === 1);
+check("导出不再含 vault_totp 板块", !("vault_totp" in pkg.counts) && ![...files.keys()].some((path) => path.startsWith("vault/totp/")));
 check("导出无明文机密", ![...files.values()].some((text) => text.includes(agentToken) || text.includes("hunter2-secret") || text.includes(totpSecret)));
 const zipFiles = readStoredZip(zipStore(pkg.files, new Date(NOW)));
 check("zip 往返文件一致", zipFiles.size === files.size && [...files].every(([path, text]) => zipFiles.get(path) === text));
 validateBackup(zipFiles);
 check("校验通过", true);
+{
+  // 旧备份包兼容：带 vault/totp 文件与计数时跳过该板块，其余照常校验。
+  const legacy = new Map(zipFiles);
+  legacy.set("vault/totp/totp_1.json", JSON.stringify({ id: "totp_1", issuer: "Example", secret_enc: "enc1:legacy" }));
+  const manifest = JSON.parse(legacy.get("manifest.json"));
+  manifest.file_count = legacy.size;
+  manifest.counts.vault_totp = 1;
+  legacy.set("manifest.json", JSON.stringify(manifest));
+  const state = validateBackup(legacy);
+  check("旧包 vault/totp 被跳过不整包拒绝", !state.has("vault_totp") && state.get("agents")?.length === 1);
+}
 
 // ---- 改坏副本 ---------------------------------------------------------------
 sqlite.exec(`
