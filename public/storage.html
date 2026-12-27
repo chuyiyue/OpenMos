@@ -34,20 +34,43 @@
             <span class="account-avatar" aria-hidden="true">管</span>
             <span class="account-name btn-label">管理员</span>
           </button>
-          <a class="theme-cycle notify-entry" href="/notifications" aria-label="通知中心" title="通知中心"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-bell"/></svg></a>
+          <a class="notify-entry" href="/notifications" aria-label="通知中心" title="通知中心"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-bell"/></svg></a>
         </div>
         <script src="/registry.js"></script>
         <script src="/sidebar-boot.js"></script>
       </aside>
-      <div class="main">
+      <div class="main has-page-tabs">
         <header class="topbar">
           <button id="menu-toggle" class="ghost icon-btn" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-panel-left"/></svg>
           </button>
           <h1 class="topbar-title">存储空间</h1>
-          <div class="topbar-tabs" data-topbar-tabs></div>
+          <div class="topbar-actions" data-topbar-actions>
+            <div class="page-head-actions" id="storage-actions" data-initial-head>
+              <button type="button" class="button secondary refresh-btn" id="storage-refresh-btn" title="刷新" aria-label="刷新"><svg class="icon record-icon" aria-hidden="true"><use href="/icons.svg#icon-refresh"/></svg></button>
+              <button type="button" class="button secondary" id="storage-layout" title="宫格布局" aria-label="宫格布局"><svg class="icon record-icon" aria-hidden="true"><use href="/icons.svg#icon-grid"/></svg></button>
+              <button type="button" class="button" id="collect-open-btn">文件收集</button>
+              <button type="button" class="button secondary storage-cat" id="storage-category" aria-label="上传来源" title="上传来源" aria-haspopup="menu">附件</button>
+              <button type="button" class="button secondary" id="storage-upload-btn">上传文件</button>
+            </div>
+          </div>
+          <div class="topbar-tabs" data-topbar-tabs>
+            <div class="page-tabs" role="tablist" aria-label="来源筛选" id="storage-filters" data-initial-head>
+              <button type="button" class="page-tab" role="tab" data-filter="all" aria-selected="true" aria-label="全部" title="全部" data-tab-decorated="1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-grid"/></svg><span class="page-tab-label">全部</span></button>
+              <button type="button" class="page-tab" role="tab" data-filter="artifact" aria-selected="false" aria-label="产物" title="产物" data-tab-decorated="1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-box"/></svg><span class="page-tab-label">产物</span></button>
+              <button type="button" class="page-tab" role="tab" data-filter="attachment" aria-selected="false" aria-label="附件" title="附件" data-tab-decorated="1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-clip"/></svg><span class="page-tab-label">附件</span></button>
+              <button type="button" class="page-tab" role="tab" data-filter="backup" aria-selected="false" aria-label="备份" title="备份" data-tab-decorated="1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-archive"/></svg><span class="page-tab-label">备份</span></button>
+              <button type="button" class="page-tab" role="tab" data-filter="collect" aria-selected="false" aria-label="收集" title="收集" data-tab-decorated="1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-inbox"/></svg><span class="page-tab-label">收集</span></button>
+              <button type="button" class="page-tab" role="tab" data-filter="share" aria-selected="false" aria-label="分享" title="分享" data-tab-decorated="1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-share"/></svg><span class="page-tab-label">分享</span></button>
+            </div>
+          </div>
         </header>
-        <div class="page" id="page"></div>
+        <div class="page" id="page">
+          <div class="page-head">
+            <input type="file" id="storage-file" multiple hidden />
+          </div>
+          <div data-storage-body aria-live="polite">正在加载文件…</div>
+        </div>
       </div>
     </div>
     <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>

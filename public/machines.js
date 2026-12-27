@@ -15,6 +15,8 @@
    hourly cron 按连接间隔和手动「同步」（5 分钟冷却）；凭据明文显示，点文字复制。 */
 (function () {
   var C = window.HiveCommon;
+  var ownerPage = document.getElementById("page");
+  var mountPage = C.mount.bind(null, ownerPage);
   var TAB_PATHS = { servers: "/machines", hosts: "/machines/hosts", edge: "/machines/edge", proxy: "/machines/proxy" };
   function tabFromUrl() {
     var seg = location.pathname.replace(/^\/machines\/?/, "");
@@ -601,7 +603,7 @@
               ? '<button type="button" class="add-button" data-add="host">添加云主机</button>'
               : '<button type="button" class="add-button edge-add-conn" data-add="worker">添加服务商</button>')) +
       "</div></div>";
-    C.mount(
+    mountPage(
       C.layout(
         head +
           "<div data-panel=\"servers\"" + (activeTab === "servers" ? "" : " hidden") + ">" + serverHtml + "</div>" +
@@ -1776,7 +1778,7 @@
     var symbol = HMIcons.match(provider) || HMIcons.match(label);
     if (symbol) return symbol;
     if (provider === "mcp") return "icon-gateway";
-    return "icon-layout";
+    return "icon-cloud";
   }
 
   function connDeviceCount(conn) {
@@ -3102,7 +3104,7 @@
         (item.last_error ? '<p class="callout danger" role="alert">' + C.escapeHtml(item.last_error) + "</p>" : ""),
       facts: facts,
       actions: misubConfig().refresh_enabled
-        ? '<button type="button" class="secondary" data-mssub-refresh="' + C.escapeHtml(item.id) + '">让 MiSub 刷新</button>'
+        ? C.refreshButton('data-mssub-refresh="' + C.escapeHtml(item.id) + '"', "让 MiSub 刷新")
         : "",
     });
   }
@@ -3134,7 +3136,7 @@
       statusHtml: item.enabled === false ? C.badge("已停用", "warn") : "",
       facts: facts,
       actions: misubConfig().refresh_enabled
-        ? '<button type="button" class="secondary" data-msrefresh data-id="' + C.escapeHtml(item.id) + '">让 MiSub 刷新</button>'
+        ? C.refreshButton('data-msrefresh data-id="' + C.escapeHtml(item.id) + '"', "让 MiSub 刷新")
         : "",
     });
   }
@@ -3656,7 +3658,16 @@
     return false;
   }
 
-  var page = document.getElementById("page");
+  window.addEventListener("popstate", function () {
+    if (!ownerPage.isConnected || !location.pathname.startsWith("/machines")) return;
+    var next = tabFromUrl();
+    if (activeTab === next) return;
+    activeTab = next;
+    render();
+    maybeLoadMisubSnapshot();
+  });
+
+  var page = ownerPage;
   page.addEventListener("click", handleClick);
   page.addEventListener("submit", handleSubmit);
   page.addEventListener("input", function (event) {

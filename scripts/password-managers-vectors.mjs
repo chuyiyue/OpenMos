@@ -178,18 +178,65 @@ await rejectsWith(
   "跨源重定向",
 );
 
+const orgId = crypto.randomUUID();
+const jwt = "x." + Buffer.from(JSON.stringify({organization:orgId})).toString("base64url") + ".x";
+for (const [prefix, scope, path] of [["user.","api","sync"],["organization.","api.organization","public/collections"],["","api.secrets","organizations/"+orgId+"/projects"]]) {
+  const pair = {provider:"bitwarden",name:"Test",base_url:"https://vw.example.com", client_id:prefix+orgId,client_secret:crypto.randomUUID()};
+  const mock = async (url, init) => {
+    if (init.method === "POST") {
+      const params = new URLSearchParams(init.body);
+      assert(url.endsWith("/identity/connect/token") && params.get("scope") === scope &&
+        params.get("client_id") === pair.client_id && params.get("client_secret") === pair.client_secret);
+      return Response.json({access_token:jwt});
+    }
+    assert(url === pair.base_url + "/api/" + path && init.headers.authorization === "Bearer " + jwt);
+    return Response.json({[prefix==="user."?"ciphers":"data"]:[{name:pair.client_secret}]});
+  };
+  const entry = await createPasswordManager(db,key,pair,now,mock);
+  ok(scope+" count",entry.detail.item_count,1);
+  const stored = sqlite.prepare("SELECT credential_enc FROM password_managers WHERE id=?").get(entry.id).credential_enc;
+  ok(scope+" separate seals",stored.split("|").filter(x=>x.startsWith("enc1:")).length,2);
+  const revealed = await revealPasswordManagerDetail(db,key,entry.id);
+  ok(scope+" detail",revealed.client_id===pair.client_id && revealed.client_secret===pair.client_secret);
+  ok(scope+" list",![pair.client_id,pair.client_secret,jwt].some(v=>JSON.stringify(entry).includes(v)));
+  ok(scope+" recheck",(await checkPasswordManager(db,key,entry.id,now,mock)).ok);
+  if(prefix==="user.") {
+    for(const [status,label] of [[400,"凭据无效"],[401,"认证失败"],[403,"权限不足"],[404,"接口不存在"],[503,"暂不可用"],[302,"跨源"],[200,"1 MiB"]]) {
+      await rejectsWith("BW "+status,()=>createPasswordManager(db,key,pair,now,async(url,init)=>
+        init.method==="POST" && status!==400 ? mock(url,init) :
+        new Response(status===200?"x".repeat(1048577):"",{status,headers:{location:"https://other.example.com/"}})),502,label);
+    }
+    await rejectsWith("BW timeout",()=>createPasswordManager(db,key,pair,now,async(url,init)=>
+      new Promise((_,reject)=>init.signal.addEventListener("abort",()=>reject(Error())))),504,"超时");
+  }
+  await deletePasswordManager(db,entry.id);
+}
+
 // 8. Bitwarden Secrets Manager 校验（不发送 :<key>）
 let bwBodySent = "";
 const bwFetcher = async (url, init) => {
+  if (init.method === "GET") return Response.json({data:[]});
   assert.equal(url, "https://identity.bitwarden.com/connect/token");
   bwBodySent = String(init.body || "");
-  return new Response(JSON.stringify({ access_token: "short-lived-jwt", expires_in: 3600 }), { status: 200 });
+  return new Response(JSON.stringify({ access_token: jwt, expires_in: 3600 }), { status: 200 });
 };
 const bwCreated = await createPasswordManager(db, key, {
   provider: "bitwarden", name: "Bitwarden SM", base_url: "https://api.bitwarden.com", credential: bwToken,
 }, now, bwFetcher);
 ok("Bitwarden Secrets Manager 已连接", bwCreated.status, "connected");
 ok("请求体不含 encryptionKey 段", bwBodySent.includes("encKeyMustNotBeSent"), false);
+
+if (process.env.BW_OFFICIAL_NEGATIVE === "1") {
+  const fake = { provider: "bitwarden", name: "Negative", base_url: "https://api.bitwarden.com",
+    client_id: "organization." + crypto.randomUUID(), client_secret: crypto.randomUUID() };
+  await rejectsWith("官方身份端点拒绝随机凭据", () => createPasswordManager(db, key, fake, now), 502, "凭据无效");
+}
+
+const legacy = await createPasswordManager(db,key,{provider:"bitwarden",name:"Legacy",
+  base_url:"https://vw.example.com",credential:crypto.randomUUID()},now,
+  async url=>{assert(url.endsWith("/api/accounts/profile")); return Response.json({});});
+ok("旧 Bearer 连接兼容",legacy.detail.mode,"bearer");
+await deletePasswordManager(db,legacy.id);
 
 // 9. 401 失败不落库
 const fail401 = async () => new Response("nope", { status: 401 });

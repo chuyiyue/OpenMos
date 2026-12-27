@@ -5,6 +5,8 @@
    密钥在弹窗里经受审计的 reveal 读取，全量明文并可复制。 */
 (function () {
   var C = window.HiveCommon;
+  var ownerPage = document.getElementById("page");
+  var mountPage = C.mount.bind(null, ownerPage);
   var GROUPS = null;
   var GATEWAYS = null;
   var loadErrors = {};
@@ -215,7 +217,7 @@
           '<button type="button" class="add-button" data-action="add-gateway" data-kind="' + kind + '">' + addLabel(kind) + "</button>" +
           "</div></div>") +
       "</div>";
-    C.mount(
+    mountPage(
       C.layout(
         head +
           '<div data-panel="usage"' + (usageOn ? "" : " hidden") + ">" +
@@ -383,7 +385,7 @@
     });
   }
 
-  var page = document.getElementById("page");
+  var page = ownerPage;
   if (page) page.addEventListener("click", handleClick);
 
   function handleClick(event) {
@@ -421,6 +423,7 @@
   }
 
   function syncTabFromUrl() {
+    if (!ownerPage.isConnected || !location.pathname.startsWith("/gateway")) return;
     var next = tabFromUrl();
     if (next === activeTab) return;
     activeTab = next;

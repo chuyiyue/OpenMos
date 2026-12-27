@@ -471,10 +471,46 @@
     return !!(el && el.closest && el.closest("#login-form, #totp-form"));
   }
 
+  function refreshButton(attrs, label, busy) {
+    return '<button type="button" class="button secondary refresh-btn" ' + attrs +
+      ' title="' + escapeHtml(label) + '" aria-label="' + escapeHtml(label) + '"' +
+      (busy ? ' disabled aria-busy="true"' : '') + '>' + iconSvg("refresh") + '</button>';
+  }
+
+  function secretEye(field) {
+    if (field.parentElement && field.parentElement.classList.contains("secret-field")) return;
+    if (!field.parentNode) return;
+    var wrap = document.createElement("span");
+    wrap.className = "secret-field";
+    var eye = document.createElement("button");
+    eye.type = "button";
+    eye.className = "secret-eye";
+    if (field.id === "password") eye.id = "password-toggle";
+    field.before(wrap);
+    wrap.append(field, eye);
+    function reveal(show) {
+      if (field.tagName === "INPUT") field.type = show ? "text" : "password";
+      else field.classList.toggle("secret-masked", !show);
+      eye.title = show ? "隐藏密码" : "显示密码";
+      eye.setAttribute("aria-label", eye.title);
+      eye.setAttribute("aria-pressed", String(show));
+      eye.innerHTML = iconSvg(show ? "eye-off" : "eye");
+    }
+    reveal(field.hasAttribute("data-secret-visible"));
+    eye.addEventListener("mousedown", function (event) { event.preventDefault(); });
+    eye.addEventListener("click", function () {
+      var start = field.selectionStart, end = field.selectionEnd;
+      reveal(eye.getAttribute("aria-pressed") !== "true");
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(start, end);
+    });
+  }
+
   function hardenInput(el) {
     if (!el || el.hasAttribute("data-autofill-done")) return;
     var tag = el.tagName;
     if (tag !== "INPUT" && tag !== "TEXTAREA") return;
+    if (el.matches('input[type="password"], [data-secret-input]')) secretEye(el);
     if (isLoginSurface(el)) return;
     var type = tag === "INPUT" ? (el.getAttribute("type") || "text").toLowerCase() : "textarea";
     if (AUTOFILL_SKIP_TYPES[type]) {
@@ -517,7 +553,7 @@
 
   // 对话框之外的页面级渲染（设置页整页、各页搜索框、内联小表单）靠
   // 观察器兜底；静态内容在脚本执行时与 DOMContentLoaded 各扫一遍。
-  if (!(document.body && document.body.classList.contains("auth-body"))) {
+  if (window.MutationObserver) {
     var autofillObserver = new MutationObserver(function (records) {
       for (var i = 0; i < records.length; i++) {
         var added = records[i].addedNodes;
@@ -1163,8 +1199,15 @@
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "pop-menu-item" + (item.danger ? " danger" : "");
-      btn.setAttribute("role", "menuitem");
+      btn.setAttribute("role", typeof item.checked === "boolean" ? "menuitemradio" : "menuitem");
+      if (typeof item.checked === "boolean") btn.setAttribute("aria-checked", String(item.checked));
       btn.textContent = item.label || "";
+      if (item.checked === true) {
+        var check = document.createElement("span");
+        check.setAttribute("aria-hidden", "true");
+        check.textContent = "✓";
+        btn.append(check);
+      }
       if (item.disabled) btn.disabled = true;
       btn.addEventListener("click", function () {
         state.restoreFocus = false;
@@ -2441,8 +2484,7 @@
     return body;
   }
 
-  function mount(html) {
-    var page = document.getElementById("page");
+  function mount(page, html) {
     if (!page) return;
     if (html === undefined) return;
     page.innerHTML = html;
@@ -3719,6 +3761,33 @@
     copyLine: copyLine,
     layout: layout,
     mount: mount,
+    vaultPicker: function (choose) {
+      var choices = [["secret","保险库条目"],["connection","密码管理器连接"],["provider","指引服务商"],["entry","指引条目"],["grant","指引授权"]];
+      var ctrl = openFormDialog({
+        title: "选择添加类型",
+        bodyHtml: choices.map(function (item) {
+          return '<button class="secondary" type="button" data-vault-choice="' + item[0] + '">' + item[1] + '</button>';
+        }).join("")
+      });
+      ctrl.form.querySelector('[type="submit"]').hidden = true;
+      ctrl.form.addEventListener("click", function (event) {
+        var btn = event.target.closest("[data-vault-choice]");
+        if (!btn) return;
+        var kind = btn.dataset.vaultChoice;
+        ctrl.close();
+        var dest = kind === "secret" ? "/vault" : "/vault/password-managers";
+        if (location.pathname === dest) choose(kind);
+        else location.assign(dest + "?add=" + kind);
+      });
+    },
+    consumeVaultChoice: function (choices, choose) {
+      var url = new URL(location.href);
+      var kind = url.searchParams.get("add");
+      if (choices.indexOf(kind) < 0) return;
+      url.searchParams.delete("add");
+      history.replaceState(null, "", url);
+      choose(kind);
+    },
     safeNext: safeNext,
     currentUser: currentUser,
     currentMe: currentMe,
@@ -3751,6 +3820,7 @@
     emptyPerms: emptyPerms,
     metaGrid: metaGrid,
     iconSvg: iconSvg,
+    refreshButton: refreshButton,
     agentAvatarHtml: agentAvatarHtml,
     addBar: addBar,
     pageSearch: pageSearch,

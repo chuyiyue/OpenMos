@@ -71,6 +71,8 @@ export interface PublicPasswordManager {
 
 export interface PasswordManagerDetail extends PublicPasswordManager {
   credential: string;
+  client_id?: string;
+  client_secret?: string;
 }
 
 export interface VerifyOutcome {
@@ -203,7 +205,7 @@ async function safeCheckFetch(
   allowedOrigin: string,
   init: RequestInit,
   fetcher: typeof fetch,
-): Promise<Response> {
+): Promise<{ ok: boolean; status: number; data: unknown }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PM_TIMEOUT_MS);
   try {
@@ -222,19 +224,30 @@ async function safeCheckFetch(
         },
       },
     );
-    return response;
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      return { ok: false, status: response.status, data: null };
+    }
+    // Keep the abort signal active until the last byte, including on redirects.
+    const raw = await readBoundedBytes(response, PM_MAX_RESPONSE_BYTES);
+    try {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+      return { ok: true, status: response.status, data: JSON.parse(text) };
+    } catch {
+      throw new PasswordManagerError("服务未返回有效 JSON，请确认接口地址", 502);
+    }
   } catch (error) {
     if (error instanceof PasswordManagerError) throw error;
     if (controller.signal.aborted) {
       throw new PasswordManagerError("连接超时，请检查服务地址与网络后重试", 504);
     }
     if (error instanceof AgendaError) {
+      if (error.code === "parse") throw new PasswordManagerError("响应超过 1 MiB，请检查地址与库大小", 502);
       if (error.code === "ssrf") {
+        if (error.message.includes("重定向")) throw new PasswordManagerError("重定向次数过多，请检查地址", 502);
         throw new PasswordManagerError("仅允许 HTTPS 公网地址，禁止内网、回环、IP 与元数据地址", 400);
       }
-      if (error.code === "redirect") {
-        throw new PasswordManagerError("重定向次数过多或目标不安全，已中止校验", 502);
-      }
+
       if (error.code === "rate_limited") {
         throw new PasswordManagerError("对方请求限流，请稍后再试", 429);
       }
@@ -246,20 +259,14 @@ async function safeCheckFetch(
   }
 }
 
-async function readJsonCapped(response: Response): Promise<unknown> {
-  const raw = await readBoundedBytes(response, PM_MAX_RESPONSE_BYTES);
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
-  return JSON.parse(text) as unknown;
-}
-
 export async function verifyPasswordManagerConnection(
   provider: PmProvider,
   rawBaseUrl: string,
-  credential: string,
+  credential: Credential,
   fetcher: typeof fetch = fetch,
 ): Promise<VerifyOutcome> {
   const baseUrl = normalizePmBaseUrl(rawBaseUrl);
-  const secret = credential.trim();
+  const secret = typeof credential === "string" ? credential.trim() : credential.clientSecret;
   if (!secret) throw new PasswordManagerError("请填写凭据 / 访问令牌");
   if (secret.length > CRED_MAX) throw new PasswordManagerError("凭据内容太长了");
 
@@ -285,15 +292,9 @@ export async function verifyPasswordManagerConnection(
       fetcher,
     );
     if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
       throw new PasswordManagerError(humanHttpError("1password", response.status), 502);
     }
-    let data: unknown;
-    try {
-      data = await readJsonCapped(response);
-    } catch {
-      throw new PasswordManagerError("1Password 返回内容不是有效的 JSON，请确认 Connect Server 地址", 502);
-    }
+    const data = response.data;
     if (!Array.isArray(data)) {
       throw new PasswordManagerError("1Password 返回格式不符合预期（需要库列表），请确认 Connect Server 地址", 502);
     }
@@ -304,13 +305,16 @@ export async function verifyPasswordManagerConnection(
   }
 
   // Bitwarden：自动识别 Secrets Manager Access Token 与 Bearer / API 令牌。
-  const sm = parseBitwardenAccessToken(secret);
+  const sm = typeof credential === "string" ? parseBitwardenAccessToken(secret) : credential;
   if (sm) {
+    const personal = sm.clientId.startsWith("user.");
+    const org = sm.clientId.startsWith("organization.");
     const tokenUrl = bitwardenIdentityUrl(baseUrl);
     const tokenOrigin = new URL(tokenUrl).origin;
     const body = new URLSearchParams({
       grant_type: "client_credentials",
-      scope: "api.secrets",
+      scope: personal ? "api" : org ? "api.organization" : "api.secrets",
+      ...(personal ? { deviceType: "14", deviceName: "OpenMos", deviceIdentifier: crypto.randomUUID() } : {}),
       client_id: sm.clientId,
       client_secret: sm.clientSecret,
     }).toString();
@@ -328,25 +332,48 @@ export async function verifyPasswordManagerConnection(
       fetcher,
     );
     if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
       if (response.status === 400 || response.status === 401) {
-        throw new PasswordManagerError("认证失败：Bitwarden 访问令牌无效或已撤销", 502);
+        throw new PasswordManagerError("认证失败：Bitwarden 客户端凭据无效或已撤销，请重新配置", 502);
       }
       throw new PasswordManagerError(humanHttpError("bitwarden", response.status), 502);
     }
-    let data: unknown;
-    try {
-      data = await readJsonCapped(response);
-    } catch {
-      throw new PasswordManagerError("Bitwarden 认证服务返回内容无法解析", 502);
-    }
+    const data = response.data;
     if (!data || typeof data !== "object" || typeof (data as Record<string, unknown>).access_token !== "string") {
       throw new PasswordManagerError("Bitwarden 认证响应缺少令牌，请检查访问令牌权限", 502);
     }
-    return {
-      ok: true,
-      detail: { mode: "secrets_manager", identity_host: hostOfUrl(tokenUrl) },
-    };
+    const access = (data as { access_token: string }).access_token.trim();
+    if (!access) throw new PasswordManagerError("认证令牌为空，请重新配置", 502);
+    const api = /^https:\/\/api\.bitwarden\.(com|eu)$/.test(baseUrl) || baseUrl.endsWith("/api")
+      ? baseUrl : baseUrl + "/api";
+    let path = personal ? "/sync" : "/public/collections";
+    if (!org && !personal) {
+      // Only a path component, never use token claims to select the origin.
+      try {
+        const part = access.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const id = JSON.parse(atob(part)).organization;
+        if (typeof id !== "string" || !UUID.test(id)) throw Error();
+        path = "/organizations/" + id + "/projects";
+      } catch {
+        throw new PasswordManagerError("无法识别机器账号的组织，请检查 Secrets Manager 配置", 502);
+      }
+    }
+    const sync = await safeCheckFetch(api + path, new URL(api).origin, {
+      method: "GET", headers: { authorization: "Bearer " + access, accept: "application/json" },
+    }, fetcher);
+    if (!sync.ok) {
+      throw new PasswordManagerError(humanHttpError("bitwarden", sync.status), 502);
+    }
+    try {
+      const result = sync.data as Record<string, unknown>;
+      const items = personal ? result.ciphers ?? result.Ciphers : result.data ?? result.Data;
+      if (!Array.isArray(items)) throw Error();
+      return { ok: true, detail: {
+        mode: personal ? "personal" : org ? "organization" : "secrets_manager",
+        item_count: items.length, identity_host: hostOfUrl(tokenUrl),
+      } };
+    } catch {
+      throw new PasswordManagerError("同步响应格式不正确，请检查服务地址", 502);
+    }
   }
 
   // Bearer / API 令牌模式（Vaultwarden / Bitwarden 自托管 / 代理接口）。
@@ -365,15 +392,9 @@ export async function verifyPasswordManagerConnection(
     fetcher,
   );
   if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined);
     throw new PasswordManagerError(humanHttpError("bitwarden", response.status), 502);
   }
-  let data: unknown;
-  try {
-    data = await readJsonCapped(response);
-  } catch {
-    throw new PasswordManagerError("Bitwarden 返回内容不是有效的 JSON，请确认服务地址", 502);
-  }
+  const data = response.data;
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new PasswordManagerError("Bitwarden 返回格式不符合预期，请确认服务地址", 502);
   }
@@ -454,6 +475,33 @@ async function requireDecrypt(key: ContentKey, stored: string): Promise<string> 
   return plain;
 }
 
+type Credential = string | { clientId: string; clientSecret: string };
+const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+
+function readCredential(body: Record<string, unknown>, provider: PmProvider, required: boolean): Credential {
+  if (provider === "bitwarden" && (body.client_id !== undefined || body.client_secret !== undefined)) {
+    const clientId = readText(body, "client_id", 64, "客户端 ID", true);
+    const clientSecret = readText(body, "client_secret", CRED_MAX, "客户端密钥", true);
+    if (!UUID.test(clientId.replace(/^(user|organization)\./, ""))) {
+      throw new PasswordManagerError("客户端 ID 格式不正确，请复制完整 ID");
+    }
+    return { clientId, clientSecret };
+  }
+  return readText(body, "credential", CRED_MAX, "凭据", required);
+}
+
+// enc1 uses base64, so | cannot occur in a legacy ciphertext.
+async function sealCredential(key: ContentKey, value: Credential): Promise<string> {
+  if (typeof value === "string") return requireSeal(key, value);
+  return await requireSeal(key, value.clientId) + "|" + await requireSeal(key, value.clientSecret);
+}
+
+async function decryptCredential(key: ContentKey, stored: string): Promise<Credential> {
+  if (!stored.includes("|")) return requireDecrypt(key, stored);
+  const [id, secret] = stored.split("|");
+  return { clientId: await requireDecrypt(key, id), clientSecret: await requireDecrypt(key, secret) };
+}
+
 export async function createPasswordManager(
   db: D1Database,
   key: ContentKey,
@@ -465,12 +513,12 @@ export async function createPasswordManager(
   const provider = body.provider;
   const name = readText(body, "name", NAME_MAX, "名称", true);
   const baseUrl = normalizePmBaseUrl(readText(body, "base_url", URL_MAX, "服务地址", true));
-  const credential = readText(body, "credential", CRED_MAX, "凭据", true);
+  const credential = readCredential(body, provider, true);
   const note = readText(body, "note", NOTE_MAX, "备注", false);
 
   // 保存前先当场发起真实请求校验；失败不落库。
   const verified = await verifyPasswordManagerConnection(provider, baseUrl, credential, fetcher);
-  const credentialEnc = await requireSeal(key, credential);
+  const credentialEnc = await sealCredential(key, credential);
   const id = newPmId();
   await prepare(
     db,
@@ -501,9 +549,9 @@ export async function updatePasswordManager(
     body.base_url !== undefined
       ? normalizePmBaseUrl(readText(body, "base_url", URL_MAX, "服务地址", true))
       : current.base_url;
-  const rawCred = body.credential !== undefined ? readText(body, "credential", CRED_MAX, "凭据", false) : "";
+  const rawCred = readCredential(body, provider, false);
   const urlChanged = baseUrl !== current.base_url;
-  const credChanged = rawCred.length > 0;
+  const credChanged = !!rawCred;
 
   let credentialEnc = current.credential_enc;
   let status = current.status;
@@ -513,10 +561,10 @@ export async function updatePasswordManager(
   let lastError = current.last_error;
   let detailJson = current.detail_json;
 
-  if (urlChanged || credChanged) {
-    const plainCred = credChanged ? rawCred : await requireDecrypt(key, current.credential_enc);
+  if (urlChanged || credChanged || body.verify === true) {
+    const plainCred = credChanged ? rawCred : await decryptCredential(key, current.credential_enc);
     const verified = await verifyPasswordManagerConnection(provider, baseUrl, plainCred, fetcher);
-    if (credChanged) credentialEnc = await requireSeal(key, plainCred);
+    if (credChanged) credentialEnc = await sealCredential(key, plainCred);
     status = "connected";
     enabled = 1;
     lastCheckAt = now;
@@ -544,8 +592,9 @@ export async function revealPasswordManagerDetail(
 ): Promise<PasswordManagerDetail> {
   const row = await getRow(db, id);
   if (!row) throw new PasswordManagerError("未找到该密码管理器连接", 404);
-  const credential = await requireDecrypt(key, row.credential_enc);
-  return { ...pmPublic(row), credential };
+  const credential = await decryptCredential(key, row.credential_enc);
+  if (typeof credential === "string") return { ...pmPublic(row), credential };
+  return { ...pmPublic(row), credential: "", client_id: credential.clientId, client_secret: credential.clientSecret };
 }
 
 export async function checkPasswordManager(
@@ -558,11 +607,11 @@ export async function checkPasswordManager(
   const row = await getRow(db, id);
   if (!row) throw new PasswordManagerError("未找到该密码管理器连接", 404);
   const provider: PmProvider = row.provider === "bitwarden" ? "bitwarden" : "1password";
-  let credential: string;
+  let credential: Credential;
   try {
-    credential = await requireDecrypt(key, row.credential_enc);
+    credential = await decryptCredential(key, row.credential_enc);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "凭据无法读取";
+    const message = error instanceof PasswordManagerError ? error.message : "凭据无法读取，请重新配置";
     await prepare(
       db,
       `UPDATE password_managers SET status='error', last_check_at=?, last_check_ok=0, last_error=?, updated_at=? WHERE id=?`,

@@ -7,13 +7,15 @@
   width: 44px;
   height: 44px;
   border-radius: 999px;
-  background: var(--accent-button);
+  padding: 3px;
+  background: var(--surface);
   color: var(--on-accent);
   border: 1px solid transparent;
   font-size: var(--fs-sm);
   cursor: pointer;
 }
-.ai-fab:hover { background: var(--accent-button-hover); }
+.ai-fab img { display: block; border-radius: 50%; }
+.ai-fab:hover { background: var(--surface-hover); }
 .ai-drawer {
   position: fixed;
   right: 16px;
@@ -81,4 +83,22 @@
 @media (max-width: 640px) {
   .ai-drawer { right: 8px; left: 8px; width: auto; bottom: 72px; height: min(70dvh, calc(100dvh - 92px)); }
   .ai-fab { right: 14px; bottom: 14px; }
+}
+
+.ai-msg.ai-thinking { display: flex; align-items: center; gap: 5px; min-height: 36px; }
+.ai-thinking span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-2);
+  animation: ai-breathe 1.35s ease-in-out infinite;
+}
+.ai-thinking span:nth-child(2) { animation-delay: -1.15s; }
+.ai-thinking span:nth-child(3) { animation-delay: -.95s; }
+@keyframes ai-breathe {
+  0%, 80%, 100% { opacity: .35; transform: scale(.8); }
+  40% { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-thinking span { animation: none; }
 }

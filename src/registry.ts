@@ -201,7 +201,7 @@ const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const PROBE_TIMEOUT_MS = 8000;
 const AI_TIMEOUT_MS = 20000;
 
-export function prepare(db: D1Database, sql: string, values: Array<string | number | null> = []) {
+export function prepare(db: D1Database, sql: string, values: Array<string | number | Uint8Array | null> = []) {
   const statement = db.prepare(sql);
   return values.length > 0 ? statement.bind(...values) : statement;
 }

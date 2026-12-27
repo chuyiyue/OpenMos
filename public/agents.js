@@ -7,6 +7,8 @@
    删除（与 Agents 重叠），#apps 深链落到本页默认视图。 */
 (function () {
   var C = window.HiveCommon;
+  var ownerPage = document.getElementById("page");
+  var mountPage = C.mount.bind(null, ownerPage);
 
   var state = {
     loading: true,
@@ -189,13 +191,13 @@
       '<div class="page-head-actions">' +
       C.addBar({ addLabel: "添加 Agent", addAction: "open-create", groupAction: "add-group" }) +
       "</div></div>";
-    C.mount(C.layout(head + '<div class="stack">' + noticeHtml() + body + "</div>"));
+    mountPage(C.layout(head + '<div class="stack">' + noticeHtml() + body + "</div>"));
     bind();
   }
 
   var bound = false;
   function bind() {
-    var page = document.getElementById("page");
+    var page = ownerPage;
     if (!page || bound) return;
     bound = true;
     page.addEventListener("click", handleClick);

@@ -4,6 +4,8 @@
    下方：原有外部指引目录（vault-guide.js 挂载到 [data-guide-root]）。 */
 (function () {
   var C = window.HiveCommon;
+  var ownerPage = document.getElementById("page");
+  var mountPage = C.mount.bind(null, ownerPage);
   if (!C) return;
   var esc = C.escapeHtml;
 
@@ -20,7 +22,7 @@
     {
       id: "bitwarden",
       name: "Bitwarden",
-      hint: "支持 Secrets Manager 访问令牌（0.id.secret:key）或自托管 Vaultwarden / Bitwarden Bearer 令牌",
+      hint: "可粘贴 API 密钥两行或 Secrets Manager 令牌。仅校验并统计条目、集合或项目，不接收主密码，不解密内容。请到 Bitwarden 客户端解锁。",
       urlPlaceholder: "https://api.bitwarden.com",
       credLabel: "访问令牌 / Bearer 令牌",
       credPlaceholder: "0.xxxx.yyyy:zzzz 或 Bearer 令牌",
@@ -55,7 +57,7 @@
       return d.vault_count + " 个库";
     }
     if (conn.provider === "bitwarden") {
-      if (d.mode === "secrets_manager") return "Secrets Manager";
+      if (typeof d.item_count === "number") return d.item_count + ({personal:" 个条目",organization:" 个集合",secrets_manager:" 个项目"}[d.mode] || " 项");
       if (d.mode === "bearer") return "Bearer API";
     }
     return "";
@@ -127,34 +129,12 @@
     });
   }
 
-  function quickSlotHtml(provider) {
-    return (
-      '<article class="record pm-empty-slot">' +
-      '<div class="record-info">' +
-      '<div class="record-head">' +
-      '<h3 class="record-name">' + esc(provider.name) + "</h3>" +
-      infoTipHtml(provider.hint) +
-      '<span class="record-corner">' + C.badge("未连接") + "</span>" +
-      "</div>" +
-      '<p class="subtle pm-slot-sub">填 HTTPS 地址与令牌后当场校验</p>' +
-      "</div>" +
-      '<div class="card-actions">' +
-      '<button type="button" class="add-button pm-connect-btn" data-pm-add="' + esc(provider.id) + '">连接 ' + esc(provider.name) + "</button>" +
-      "</div>" +
-      "</article>"
-    );
-  }
-
   function connectionsSectionHtml() {
-    var addBtn =
-      '<button type="button" class="add-button edge-add-conn" data-pm-add="1password"' +
-      (state.vaultReady ? "" : " disabled") +
-      ">添加连接</button>";
     if (state.loadError) {
-      return C.section("密码管理器连接", "", '<p class="callout danger" role="alert">' + esc(state.loadError) + "</p>", addBtn);
+      return C.section("密码管理器连接", "", '<p class="callout danger" role="alert">' + esc(state.loadError) + "</p>");
     }
     if (!state.loaded) {
-      return C.section("密码管理器连接", "", C.emptyState("正在加载", "马上就好"), addBtn);
+      return C.section("密码管理器连接", "", C.emptyState("正在加载", "马上就好"));
     }
     var tipRow =
       '<div class="pm-sec-hint"><span class="subtle">1Password / Bitwarden 真实连接校验</span>' +
@@ -164,15 +144,11 @@
       ? ""
       : '<p class="callout danger" role="alert">未配置加密密钥 VAULT_KEY，暂时无法保存凭据</p>';
     var cards = state.connections.map(connectionCardHtml);
-    PROVIDERS.forEach(function (provider) {
-      var exists = state.connections.some(function (c) { return c.provider === provider.id; });
-      if (!exists) cards.push(quickSlotHtml(provider));
-    });
+    if (!cards.length) cards.push(C.emptyState("暂无连接", "点右上方「添加」连接密码管理器"));
     return C.section(
       "密码管理器连接",
       "",
-      tipRow + alert + '<div class="pm-cards">' + cards.join("") + "</div>",
-      addBtn
+      tipRow + alert + '<div class="pm-cards">' + cards.join("") + "</div>"
     );
   }
 
@@ -183,13 +159,13 @@
       '<a class="page-tab" href="/vault/totp">验证码</a>' +
       '<button class="page-tab" type="button" role="tab" aria-selected="true">密码管理器</button>' +
       "</div>" +
-      '<div class="page-head-actions"></div></div>';
+      '<div class="page-head-actions"><button type="button" class="add-button" data-action="vault-picker">添加</button></div></div>';
     var guideSection =
       '<div class="pm-guide-wrap">' +
       '<h2 class="pm-guide-title">指引目录</h2>' +
       '<div data-guide-root></div>' +
       "</div>";
-    C.mount(
+    mountPage(
       C.layout(
         head +
         '<div class="stack">' +
@@ -198,7 +174,7 @@
         "</div>"
       )
     );
-    if (window.HiveVaultGuide && window.HiveVaultGuide.afterRender) {
+    if (page.isConnected && window.HiveVaultGuide && window.HiveVaultGuide.afterRender) {
       window.HiveVaultGuide.afterRender(true);
     }
   }
@@ -216,13 +192,13 @@
           state.vaultReady = res.data.vault_ready !== false;
           state.loaded = true;
         } else {
-          state.loadError = (res.data && res.data.error) || "连接列表加载失败";
+          state.loadError = (res.data && res.data.error) || "连接列表加载失败，请刷新重试";
         }
         render();
       })
       .catch(function () {
         state.loading = false;
-        state.loadError = "连接列表加载失败";
+        state.loadError = "连接列表加载失败，请刷新重试";
         render();
       });
   }
@@ -257,6 +233,8 @@
   }
 
   function applyProviderHints(form, providerId) {
+    form.querySelectorAll("[data-bw]").forEach(function (el) { el.hidden = providerId !== "bitwarden"; });
+    form.querySelector("[data-op]").hidden = providerId === "bitwarden";
     var meta = providerMeta(providerId);
     var urlInput = form.querySelector('[name="base_url"]');
     var credInput = form.querySelector('[name="credential"]');
@@ -279,7 +257,11 @@
       '<p class="subtle field-hint" data-pm-provider-hint>' + esc(meta.hint) + "</p>" +
       '<label>名称<input name="name" maxlength="60" autocomplete="off" value="' + esc(editing ? item.name : meta.name) + '" /></label>' +
       '<label>服务地址（HTTPS）<input name="base_url" maxlength="500" autocomplete="off" placeholder="' + esc(meta.urlPlaceholder) + '" value="' + esc(editing ? item.base_url : "") + '" /></label>' +
-      '<label><span data-pm-cred-label>' + esc(meta.credLabel) + '</span>' +
+      '<label data-bw>客户端 ID<input name="client_id" data-secret-input autocomplete="off" placeholder="user.… / organization.… / 机器账号 ID" /></label>' +
+      '<label data-bw>客户端密钥<input name="client_secret" data-secret-input autocomplete="off" placeholder="' + (editing ? "两项留空保留原凭据" : "输入密钥或粘贴完整令牌") + '" /></label>' +
+      '<span data-bw class="subtle" role="status" data-split></span>' +
+      '<button hidden type="button" class="secondary" data-reconfigure>重新配置</button>' +
+      '<label data-op><span data-pm-cred-label>' + esc(meta.credLabel) + '</span>' +
       '<input name="credential" data-secret-input maxlength="4096" autocomplete="off" placeholder="' + esc(editing ? "留空保持原凭据" : meta.credPlaceholder) + '" /></label>' +
       '<label>备注<textarea name="note" rows="2" maxlength="300">' + esc(editing ? item.note : "") + "</textarea></label>";
 
@@ -295,10 +277,18 @@
         var note = C.val(c, "note");
         if (!name) { c.setError("请填写名称"); return; }
         if (!baseUrl) { c.setError("请填写 HTTPS 服务地址"); return; }
-        if (!editing && !credential) { c.setError("请填写凭据"); return; }
+        if (provider !== "bitwarden" && !editing && !credential) { c.setError("请填写凭据"); return; }
         var payload = { name: name, base_url: baseUrl, note: note };
         if (!editing) payload.provider = provider;
-        if (credential) payload.credential = credential;
+        if (provider === "bitwarden") {
+          var id = C.val(c, "client_id"), secret = C.val(c, "client_secret");
+          if (!editing || id || secret) {
+            if (!id || !secret) return c.setError("请分别填写客户端 ID 和客户端密钥");
+            payload.client_id = id;
+            payload.client_secret = secret;
+          }
+          payload.verify = true;
+        } else if (credential) payload.credential = credential;
         c.setBusy(true);
         var req = editing
           ? C.api("PATCH", API_BASE + "/" + encodeURIComponent(item.id), payload)
@@ -310,15 +300,51 @@
             C.toast(editing ? "已保存并通过校验" : "已连接并通过校验");
             load();
           } else {
+            ctrl.form.querySelector("[data-reconfigure]").hidden = false;
             c.setError((res.data && res.data.error) || "校验失败，请检查地址与凭据");
+            ctrl.form.querySelector(".modal-error").scrollIntoView({block:"nearest"});
           }
         }).catch(function () {
           c.setBusy(false);
+          form.querySelector("[data-reconfigure]").hidden = false;
           c.setError("网络异常，请重试");
+          form.querySelector(".modal-error").scrollIntoView({block:"nearest"});
         });
       },
     });
 
+    var form = ctrl.form;
+    applyProviderHints(form, providerId);
+    if (editing) form.elements.credential.placeholder = "留空保持原凭据";
+    form.querySelector("[data-reconfigure]").onclick = function () {
+      ctrl.setError("");
+      form.elements.base_url.focus();
+      form.elements.base_url.select();
+    };
+    form.addEventListener("paste", function (event) {
+      if (!event.target.closest("[data-bw]") || !event.clipboardData) return;
+      var raw = event.clipboardData.getData("text").trim();
+      var token = /^0\.([a-f0-9-]{36})\.([^:\s]+):\S+$/i.exec(raw);
+      var id = /(?:client[ _-]?id|客户端\s*ID)["']?\s*[:：=]?\s*["']?((?:(?:user|organization)\.)?[a-f0-9-]{36})/i.exec(raw);
+      var key = /(?:client[ _-]?secret|客户端密钥)["']?\s*[:：=]?\s*["']?([^\s"',}]+)/i.exec(raw);
+      var pair = /^((?:(?:user|organization)\.)?[a-f0-9-]{36})(?:\s+([^\s]+))?$/i.exec(raw);
+      if (pair && !pair[2] && event.target.name === "client_secret" && !raw.includes(".")) {
+        form.querySelector("[data-split]").textContent = "已粘贴密钥，请确认客户端 ID";
+        return;
+      }
+      var client = token || id || pair;
+      var secret = token ? token[2] : key ? key[1] : pair && pair[2];
+      var status = form.querySelector("[data-split]");
+      if (!client && !key) {
+        status.textContent = "未识别成对凭据，请分开填写客户端 ID 和客户端密钥";
+        if (/\s|^0\./.test(raw)) event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      if (client) form.elements.client_id.value = client[1];
+      if (secret) form.elements.client_secret.value = secret;
+      status.textContent = client && secret ? "已拆分客户端 ID 和客户端密钥" : client ? "已识别客户端 ID，请补充密钥" : "已识别密钥，请补充客户端 ID";
+    });
     ctrl.form.addEventListener("click", function (event) {
       var seg = event.target instanceof Element ? event.target.closest("[data-pm-seg]") : null;
       if (!seg || seg.disabled) return;
@@ -357,7 +383,8 @@
         var slot = ctrl.bodyEl.querySelector("[data-pm-cred-slot]");
         if (!slot || !slot.isConnected) return;
         if (res.data && res.data.ok && res.data.connection && typeof res.data.connection.credential === "string") {
-          slot.innerHTML = copyBlockHtml(res.data.connection.credential);
+          var row = res.data.connection;
+          slot.innerHTML = row.client_id ? "客户端 ID" + copyBlockHtml(row.client_id) + "客户端密钥" + copyBlockHtml(row.client_secret) : copyBlockHtml(row.credential);
         } else {
           slot.textContent = (res.data && res.data.error) || "读取失败";
         }
@@ -417,9 +444,11 @@
       C.toast(infoBtn.getAttribute("data-pm-info") || "");
       return;
     }
-    var addBtn = target.closest("[data-pm-add]");
-    if (addBtn) {
-      openConnectDialog(addBtn.getAttribute("data-pm-add") || "1password", null);
+    if (target.closest('[data-action="vault-picker"]')) {
+      C.vaultPicker(function (kind) {
+        if (kind === "connection") openConnectDialog("1password", null);
+        else window.HiveVaultGuide.add(kind);
+      });
       return;
     }
     var detailBtn = target.closest("[data-pm-detail]");
@@ -453,7 +482,8 @@
     }
   }
 
-  var page = document.getElementById("page");
+  var page = ownerPage;
   if (page) page.addEventListener("click", onClick);
   load();
+  C.consumeVaultChoice(["connection"], function () { openConnectDialog("1password", null); });
 })();

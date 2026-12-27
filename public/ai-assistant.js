@@ -12,7 +12,7 @@
   var fab = document.createElement("button");
   fab.type = "button";
   fab.className = "ai-fab";
-  fab.textContent = "AI";
+  fab.innerHTML = '<img src="/logo-old.png" width="36" height="36" alt="" />';
   fab.setAttribute("aria-label", "AI 助手");
   fab.title = "AI 助手";
 
@@ -118,7 +118,12 @@
     sending = true;
     inputEl.value = "";
     addMessage("user", text);
-    var waiting = addMessage("assistant", "思考中…");
+    var waiting = addMessage("assistant", "");
+    waiting.classList.add("ai-thinking");
+    waiting.setAttribute("role", "status");
+    waiting.setAttribute("aria-label", "思考中");
+    waiting.innerHTML = "<span></span><span></span><span></span>";
+    scrollDown();
     C.api("POST", "/api/ai/chat", { conversation_id: conversationId, message: text, page: location.pathname }, { timeoutMs: 90000 }).then(
       function (result) {
         sending = false;

@@ -108,9 +108,9 @@
 
   function usageBody() {
     if ((usagePending || usageResult === undefined) && !usageResult) return '<p class="subtle">正在加载用量</p>';
-    if (!usageResult) return C.emptyState("暂时无法获取用量", "点刷新可再试");
+    if (!usageResult) return C.emptyState("暂时无法获取用量", "点刷新图标重试");
     var stats = usageResult.stats;
-    if (!stats || !stats.data) return C.emptyState("暂时无法获取汇总", "点刷新可再试");
+    if (!stats || !stats.data) return C.emptyState("暂时无法获取汇总", "点刷新图标重试");
     var meta = [];
     if (stats.data.dateRange) meta.push(stats.data.dateRange.start + " 至 " + stats.data.dateRange.end);
     if (stats.stale) meta.push("当前无法获取，显示上次数据");
@@ -128,8 +128,7 @@
         return '<option value="' + period + '"' + (usagePeriod === period ? " selected" : "") + ">" +
           USAGE_PERIOD_LABELS[period] + "</option>";
       }).join("") + "</select></label>";
-    var refresh = '<button type="button" class="button secondary" data-usage-refresh' +
-      (usageRefreshing ? " disabled" : "") + ">" + (usageRefreshing ? "刷新中" : "刷新") + "</button>";
+    var refresh = C.refreshButton("data-usage-refresh", "刷新", usageRefreshing);
     var toolbar = '<div class="usage-toolbar">' + select + refresh +
       '<span class="subtle" data-usage-updated>' + C.escapeHtml(updatedText()) + "</span></div>";
     return C.section("模型用量", sourceText(), '<div class="stack">' + toolbar +
@@ -138,7 +137,6 @@
   }
 
   function paint() {
-    var page = document.getElementById("page");
     if (!page) return;
     var hint = page.querySelector("[data-panel='usage'] .section-head .subtle");
     if (hint) hint.textContent = sourceText();
@@ -149,7 +147,7 @@
     var button = page.querySelector("[data-usage-refresh]");
     if (button) {
       button.disabled = usageRefreshing;
-      button.textContent = usageRefreshing ? "刷新中" : "刷新";
+      button.setAttribute("aria-busy", String(usageRefreshing));
     }
     var updated = page.querySelector("[data-usage-updated]");
     if (updated) updated.textContent = updatedText();
@@ -185,7 +183,7 @@
   }
 
   function panelVisible() {
-    var node = document.querySelector("[data-panel='usage']");
+    var node = page && page.isConnected && page.querySelector("[data-panel='usage']");
     return !!node && !node.hidden && document.visibilityState === "visible";
   }
 

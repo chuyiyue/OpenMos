@@ -1286,3 +1286,4 @@ article.record .card-actions { margin-top: auto; }
 }
 .manage-info-card { padding: 0; }
 .card-meta > div:has(> dd .perm-cloud) { grid-column: 1 / -1; }
+.pop-menu-item[aria-checked="true"] > span { margin-left: auto; }

@@ -7,7 +7,7 @@
   var username = document.getElementById("username");
   var password = document.getElementById("password");
   var error = document.getElementById("login-error");
-  var toggle = document.getElementById("password-toggle");
+
   var submit = document.getElementById("login-submit");
   var totpForm = document.getElementById("totp-form");
   var totpError = document.getElementById("totp-error");
@@ -20,15 +20,6 @@
   var ticket = "";
   var lockedUntil = 0;
   var countdownTimer = 0;
-
-  if (toggle && password) {
-    toggle.addEventListener("click", function () {
-      var show = password.type === "password";
-      password.type = show ? "text" : "password";
-      toggle.setAttribute("aria-pressed", show ? "true" : "false");
-      toggle.setAttribute("aria-label", show ? "隐藏密码" : "显示密码");
-    });
-  }
 
   if (username) username.addEventListener("input", clearTypedError);
   if (password) password.addEventListener("input", clearTypedError);

@@ -16,6 +16,8 @@
     });
   }
   var C = window.HiveCommon;
+  var ownerPage = document.getElementById("page");
+  var mountPage = C.mount.bind(null, ownerPage);
   var activeTab = location.pathname === "/vault/totp" || location.hash === "#totp" ? "totp" : "vault";
   if (location.hash === "#totp" || location.hash === "#vault") {
     history.replaceState(null, "", activeTab === "totp" ? "/vault/totp" : "/vault");
@@ -130,7 +132,7 @@
     return (
       "<div class=\"entry-row\"><article class=\"session-row\" data-manage=\"entry:" + id + "\" tabindex=\"0\" role=\"button\" aria-haspopup=\"dialog\" aria-label=\"管理：" + C.escapeHtml(item.name) + "\">" +
       "<div class=\"session-main\"><div class=\"session-title\"><h3>" + C.escapeHtml(item.name) + "</h3></div></div>" +
-      "<span class=\"row-chev\" aria-hidden=\"true\">›</span>" +
+      "<span class=\"row-chev\" aria-hidden=\"true\"></span>" +
       "</article></div>"
     );
   }
@@ -216,7 +218,7 @@
   function entriesGroupedBody() {
     if (loadErrors.entries) return C.emptyState("加载失败", loadErrors.entries);
     if (!ENTRIES || !GROUPS) return C.emptyState("正在加载", "马上就好");
-    if (!ENTRIES.length && !GROUPS.length) return C.emptyState("还没有条目", "点上方「添加条目」把第一个账号密码存进来");
+    if (!ENTRIES.length && !GROUPS.length) return C.emptyState("还没有条目", "点右上方「添加」把第一个账号密码存进来");
     return C.groupedSections({
       groups: GROUPS,
       items: ENTRIES,
@@ -425,11 +427,11 @@
       "</div>" +
       (activeTab === "vault"
         ? '<div class="page-head-actions">' +
-          C.addBar({ addLabel: "添加条目", addAction: "add-secret", groupAction: "add-vgroup" }) +
+          C.addBar({ addLabel: "添加", addAction: "vault-picker", groupAction: "add-vgroup" }) +
           "</div>"
-        : "") +
+        : '<div class="page-head-actions"><button type="button" class="add-button" data-action="vault-picker">添加</button></div>') +
       "</div>";
-    C.mount(
+    mountPage(
       C.layout(
         head +
           "<div data-panel=\"vault\"" + (activeTab === "vault" ? "" : " hidden") + ">" + vaultHtml + "</div>" +
@@ -512,7 +514,7 @@
     });
   }
 
-  var page = document.getElementById("page");
+  var page = ownerPage;
   page.addEventListener("click", handleClick);
 
   // 顶栏切换条由 shell 共用组件把 .page-head 里的 .page-tabs 提升到右上角。
@@ -564,7 +566,7 @@
       var gid2 = act2.getAttribute("data-id") || "";
       var gfound = null;
       (GROUPS || []).forEach(function (g) { if (g.id === gid2) gfound = g; });
-      if (a2 === "add-secret") { openSecretDialog(null); return; }
+      if (a2 === "vault-picker") { C.vaultPicker(function () { openSecretDialog(null); }); return; }
       if (a2 === "add-vgroup") { openVaultGroupManager(act2); return; }
     }
     var zone = target.closest("[data-manage]");
@@ -587,6 +589,7 @@
     }
   }
   render();
+  C.consumeVaultChoice(["secret"], function () { openSecretDialog(null); });
   loadGroups();
   loadEntries();
 })();

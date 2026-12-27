@@ -40,7 +40,7 @@
           '<label>' + caption("Auth 地址", "填写主域名即可，保存时统一使用 HTTPS") +
           '<input name="address" autocomplete="off" spellcheck="false" placeholder="auth.example.com" value="' + esc(config.endpoint || "") + '"></label>' +
           '<label>' + caption("MCP 令牌", "完整令牌以明文显示，请妥善保管") +
-          '<textarea name="token" class="mono" rows="3" autocomplete="off" spellcheck="false" data-1p-ignore="true">' +
+          '<textarea data-secret-input name="token" class="mono" rows="3" autocomplete="off" spellcheck="false" data-1p-ignore="true">' +
           esc(config.token || "") + '</textarea></label>' +
           '<div class="manage-actions"><button type="submit">保存</button>' +
           button("复制") + button("测试") + '<button type="button" class="danger">断开</button></div>' +
