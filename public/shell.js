@@ -1115,7 +1115,7 @@
   }
 
   // 搜索在主面板外上方条左边（Roye 2026-12-27）：各页 .page-head-search
-  // 由 shell 统一挪到上方条，平时只露放大镜图标，点击横向展开搜索框，
+  // 由 shell 统一挪到上方条，PC 常显胶囊搜索条，移动只露放大镜点击展开，
   // 失焦且为空或按 Esc 收起。输入委托绑在 #page 上，桥接同功能按钮：
   // 临时挪回原处重发 input 再挪回，恢复焦点与光标。
   function searchSlot() {
@@ -1133,6 +1133,12 @@
         '<span class="title-search-box"></span>';
       slot.querySelector(".title-search-btn").addEventListener("click", function () {
         var input = slot.querySelector(".page-head-search");
+        // PC 搜索条常显，点放大镜只聚焦不收起；移动端图标展开/收起。
+        if (window.matchMedia("(min-width: 640px)").matches) {
+          slot.classList.add("is-open");
+          if (input) input.focus();
+          return;
+        }
         var open = slot.classList.toggle("is-open");
         if (open && input) input.focus();
         else if (input) input.blur();
