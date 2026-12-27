@@ -137,14 +137,22 @@ input:focus, textarea:focus, select:focus {
 .segment:hover { background: var(--surface-hover); color: var(--text); }
 .segment[aria-pressed="true"] { background: var(--bg); color: var(--text); font-weight: 600; }
 
-.card, .panel {
+.card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   padding: 20px;
 }
 
-.panel { background: var(--panel-bg); padding: 24px; }
+/* 主面板（.page）就是基地卡片：.panel 只是分区，不再叠一层卡面。
+   内容直接落主面板，分区靠标题与间距区分（Roye 2026-12-27）。 */
+.panel {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
 
 .callout {
   display: flex;

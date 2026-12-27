@@ -1665,11 +1665,12 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 }
 .storage-cat::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
 .notify-section + .notify-section { margin-top: 24px; }
-.storage-list { display: grid; gap: 8px; }
+.storage-list { display: grid; }
 .storage-row {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
-  padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
+  padding: 12px 2px; border-bottom: 1px solid var(--border);
 }
+.storage-row:last-child { border-bottom: 0; }
 .storage-file { display: grid; gap: 2px; min-width: 0; }
 .storage-name { font-weight: 600; overflow-wrap: anywhere; }
 .storage-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1731,12 +1732,12 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 
 /* ---- 通知中心 ---- */
 #notifications-root .page-head { justify-content: flex-start; margin-bottom: 0; }
-.notify-list { display: grid; gap: 8px; }
+.notify-list { display: grid; }
 .notify-row {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
-  padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
+  padding: 14px 2px; border-bottom: 1px solid var(--border);
 }
-.notify-row.is-unread { border-color: var(--border-strong); }
+.notify-row:last-child { border-bottom: 0; }
 .notify-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 240px; }
 .notify-title { font-weight: 600; overflow-wrap: anywhere; }
 .notify-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin-right: 8px; vertical-align: 1px; }
