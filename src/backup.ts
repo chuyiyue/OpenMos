@@ -257,8 +257,8 @@ export function readWebdavInput(body: Record<string, unknown>): WebdavInput {
   } catch {
     throw new BackupError("WebDAV 地址格式不正确", 400);
   }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    throw new BackupError("WebDAV 地址必须以 http:// 或 https:// 开头", 400);
+  if (parsed.protocol !== "https:") {
+    throw new BackupError("WebDAV 仅支持不含凭据的 HTTPS 地址", 400);
   }
   if (parsed.username || parsed.password) {
     throw new BackupError("账号密码请分开填写，不要写进地址", 400);
@@ -277,6 +277,7 @@ export async function webdavConfigOf(
   row?: TargetRow | null,
 ): Promise<WebdavConfig> {
   const existing = row === undefined ? await getTargetRow(env.DB, "webdav") : row;
+  if (existing?.password_enc && input.base_url !== existing.base_url && !input.password) throw new BackupError("更换 WebDAV 地址请重新输入密码", 400);
   const password = input.password ?? (existing ? await openTargetSecret(env, existing.password_enc) : "");
   if (input.username && !password) throw new BackupError("请填写密码", 400);
   return {

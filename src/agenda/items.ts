@@ -81,13 +81,13 @@ async function loadJoinedCollections(
 ): Promise<CollectionJoinRow[]> {
   let rows: CollectionJoinRow[];
   if (ids && ids.length) {
-    const marks = ids.map(() => "?").join(", ");
+    const marks = "SELECT value FROM json_each(?)";
     rows = rowsOf(
       await prepare(
         db,
         `SELECT ${SOURCE_COLUMNS} FROM agenda_collections c JOIN agenda_accounts a ON a.id = c.account_id
          WHERE c.id IN (${marks})${keepHidden ? "" : " AND c.visible = 1 AND c.enabled = 1 AND a.enabled = 1"}`,
-        ids,
+        [JSON.stringify(ids)],
       ).all<CollectionJoinRow>(),
     );
   } else {
@@ -110,9 +110,9 @@ async function loadJoinedCollections(
 async function loadSyncStates(db: D1Database, collectionIds: string[]): Promise<Map<string, AgendaSyncStateRow>> {
   const map = new Map<string, AgendaSyncStateRow>();
   if (!collectionIds.length) return map;
-  const marks = collectionIds.map(() => "?").join(", ");
+  const marks = "SELECT value FROM json_each(?)";
   const rows = rowsOf(
-    await prepare(db, `SELECT * FROM agenda_sync_state WHERE collection_id IN (${marks})`, collectionIds).all<AgendaSyncStateRow>(),
+    await prepare(db, `SELECT * FROM agenda_sync_state WHERE collection_id IN (${marks})`, [JSON.stringify(collectionIds)]).all<AgendaSyncStateRow>(),
   );
   for (const row of rows) map.set(row.collection_id, row);
   return map;
@@ -225,23 +225,23 @@ export async function listEventInstances(
   if (!collections.length) return [];
   const collectionById = new Map(collections.map((row) => [row.id, row]));
   const ids = collections.map((row) => row.id);
-  const marks = ids.map(() => "?").join(", ");
+  const marks = "SELECT value FROM json_each(?)";
   const masters = rowsOf(
     await prepare(
       db,
       `SELECT * FROM agenda_events WHERE deleted_at IS NULL AND recurrence_of IS NULL AND collection_id IN (${marks})
        AND status != 'cancelled' AND starts_at < ? AND (ends_at > ? OR rrule IS NOT NULL)`,
-      [...ids, toMs, fromMs],
+      [JSON.stringify(ids), toMs, fromMs],
     ).all<AgendaEventRow>(),
   );
   const out: ExpandedInstance[] = [];
   if (masters.length) {
-    const masterMarks = masters.map(() => "?").join(", ");
+    const masterMarks = "SELECT value FROM json_each(?)";
     const exceptions = rowsOf(
       await prepare(
         db,
         `SELECT * FROM agenda_events WHERE deleted_at IS NULL AND recurrence_of IN (${masterMarks})`,
-        masters.map((row) => row.id),
+        [JSON.stringify(masters.map((row) => row.id))],
       ).all<AgendaEventRow>(),
     );
     const byMaster = new Map<string, AgendaEventRow[]>();
@@ -322,9 +322,9 @@ export async function listTodoRows(db: D1Database, filter: TodoFilter): Promise<
   const collections = await loadJoinedCollections(db, filter.collectionIds, false);
   if (!collections.length) return [];
   const ids = collections.map((row) => row.id);
-  const marks = ids.map(() => "?").join(", ");
+  const marks = "SELECT value FROM json_each(?)";
   const conditions = [`deleted_at IS NULL`, `collection_id IN (${marks})`];
-  const values: Array<string | number> = [...ids];
+  const values: Array<string | number> = [JSON.stringify(ids)];
   if (filter.status === "open") conditions.push("status = 'needs_action'");
   else if (filter.status === "completed") conditions.push("status IN ('completed', 'cancelled')");
   if (filter.overdue) {

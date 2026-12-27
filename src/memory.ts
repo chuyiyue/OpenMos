@@ -638,7 +638,7 @@ interface Channel {
 
 export async function readMemory(db: D1Database, id: string, channel: Channel, now: number): Promise<MemoryRow | null> {
   const row = await getMemoryRow(db, id);
-  if (!row) return null;
+  if (!row || row.invalidated || (row.expires_at != null && row.expires_at <= now)) return null;
   // 访问统计节流：距上次记录超过 1 小时才写库，避免每次读都触发一次写。
   let current = row;
   if (row.last_accessed_at == null || now - row.last_accessed_at > ACCESS_TRACK_THROTTLE_MS) {

@@ -1,3 +1,4 @@
+import { auditReveal } from "./oplog";
 // 通知中心管理面（管理员会话门之后）：
 //   GET    /api/notifications                 列表 + 未读数 + 事件开关 + OnPush 链接状态
 //   GET    /api/notifications/unread          未读数（侧栏角标）
@@ -51,12 +52,12 @@ async function unreadCount(env: Env): Promise<number> {
   return Number(row?.total || 0);
 }
 
-async function onpushState(env: Env) {
+async function onpushState(env: Env, reveal = false) {
   const link = await readOnPushLink(env);
   if (!link) return null;
   let apiKey = "";
   try {
-    apiKey = await openSecret(env, link.api_key_enc);
+    if (reveal) apiKey = await openSecret(env, link.api_key_enc);
   } catch {
     apiKey = "";
   }
@@ -94,12 +95,12 @@ async function readInbound(env: Env): Promise<InboundRow | null> {
   }
 }
 
-async function inboundState(request: Request, env: Env) {
+async function inboundState(request: Request, env: Env, reveal = false) {
   const row = await readInbound(env);
   const url = new URL(request.url).origin + "/api/notifications/inbound";
   if (!row) return { configured: false, enabled: false, secret: "", url, last_received_at: null };
   let secret = "";
-  if (row.secret_enc) {
+  if (reveal && row.secret_enc) {
     try { secret = await openSecret(env, row.secret_enc); } catch { secret = ""; }
   }
   return {
@@ -146,46 +147,40 @@ export async function handleNotifyInbound(
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
   const ipHash = (await sha256Hex(clientAddress(request) || "unknown")).slice(0, 32);
   const now = Date.now();
-  const record = async (ok: boolean) => {
-    await env.DB.prepare(
-      "INSERT INTO notification_inbound_attempts (ip_hash, ok, at) VALUES (?, ?, ?)",
-    ).bind(ipHash, ok ? 1 : 0, now).run().catch(() => undefined);
-    await env.DB.prepare("DELETE FROM notification_inbound_attempts WHERE at < ?")
-      .bind(now - 86400000).run().catch(() => undefined);
-  };
-  const countSince = async (since: number) => {
-    const row = await env.DB.prepare(
-      "SELECT COUNT(*) AS total FROM notification_inbound_attempts WHERE ip_hash = ? AND at >= ?",
-    ).bind(ipHash, since).first<{ total: number }>().catch(() => null);
-    return Number(row?.total || 0);
-  };
-  if (await countSince(now - 60000) >= 30 || await countSince(now - 3600000) >= 300) {
-    return json({ ok: false, error: "推送太频繁，请稍后再试" }, 429);
-  }
+  const attempt = await env.DB.prepare(
+    `INSERT INTO notification_inbound_attempts (ip_hash, ok, at)
+     SELECT ?, 0, ? WHERE (SELECT COUNT(*) FROM notification_inbound_attempts WHERE at >= ?) < 1000
+       AND (SELECT COUNT(*) FROM notification_inbound_attempts WHERE ip_hash = ? AND at >= ?) < 30
+       AND (SELECT COUNT(*) FROM notification_inbound_attempts WHERE ip_hash = ? AND at >= ?) < 300 RETURNING id`,
+  ).bind(ipHash, now, now - 60000, ipHash, now - 60000, ipHash, now - 3600000).first<{ id: number }>();
+  if (!attempt) return json({ ok: false, error: "推送太频繁，请稍后再试" }, 429);
+  await env.DB.prepare("DELETE FROM notification_inbound_attempts WHERE id IN (SELECT id FROM notification_inbound_attempts WHERE at < ? LIMIT 100)")
+    .bind(now - 86400000).run();
   const row = await readInbound(env);
-  if (!row) { await record(false); return json({ ok: false, error: "接收端点尚未开启" }, 503); }
-  if (row.enabled === 0) { await record(false); return json({ ok: false, error: "接收端点已关闭" }, 403); }
+  if (!row) { return json({ ok: false, error: "接收端点尚未开启" }, 503); }
+  if (row.enabled === 0) { return json({ ok: false, error: "接收端点已关闭" }, 403); }
   const auth = request.headers.get("authorization") || "";
   const presented = (auth.startsWith("Bearer ") ? auth.slice(7) : "") ||
     request.headers.get("x-openmos-secret") || request.headers.get("x-webhook-secret") || "";
   if (!presented || !hashEqual(await sha256Hex(presented.trim()), row.secret_hash)) {
-    await record(false);
-    await logOp(env.DB, {
+    const logged = await env.DB.prepare("INSERT INTO rate_limits(token_hash, window_start, count) VALUES ('notify:rejected', ?, 1) ON CONFLICT(token_hash, window_start) DO UPDATE SET count = count + 1 RETURNING count")
+      .bind(Math.floor(now / 60000) * 60000).first<{ count: number }>();
+    if (logged?.count === 1) await logOp(env.DB, {
       actor: "OnPush", module: "设置", action: "入站推送拒绝",
       text: "OnPush 入站 webhook 密钥校验失败，已拒绝",
     });
     return json({ ok: false, error: "密钥不正确" }, 401);
   }
   const body = await readJsonBody(request, 16384).catch(() => null);
-  if (!body || !body.ok) { await record(false); return json({ ok: false, error: "请求格式不正确" }, 400); }
+  if (!body || !body.ok) { return json({ ok: false, error: "请求格式不正确" }, 400); }
   const value = body.value as Record<string, unknown>;
   const title = String(value.title || "").trim().slice(0, 200);
   const text = String(value.body || value.text || value.content || "").trim().slice(0, 1000);
-  if (!title && !text) { await record(false); return json({ ok: false, error: "请填写标题或正文" }, 400); }
+  if (!title && !text) { return json({ ok: false, error: "请填写标题或正文" }, 400); }
   const rawLink = String(value.link || value.url || "").trim();
-  const link = rawLink.startsWith("/") || rawLink.startsWith("https://") ? rawLink.slice(0, 500) : null;
+  const link = /^\/(?![\/\\])/.test(rawLink) || rawLink.startsWith("https://") ? rawLink.slice(0, 500) : null;
   const pref = await notificationPref(env, "onpush.inbound");
-  await record(true);
+  await env.DB.prepare("UPDATE notification_inbound_attempts SET ok = 1 WHERE id = ?").bind(attempt.id).run();
   if (!pref.enabled) return json({ ok: true, dropped: true });
   const id = await insertNotification(env, {
     type: "onpush.inbound",
@@ -218,6 +213,14 @@ export async function handleNotifyRequest(
     return json({ ok: true, unread: await unreadCount(env).catch(() => 0) });
   }
 
+  if (path === "/api/notifications/onpush/reveal" || path === "/api/notifications/inbound/reveal") {
+    if (method !== "POST") return methodNotAllowed("POST");
+    const gate = await mutationGate(request);
+    if (gate) return gate;
+    const outbound = path.endsWith("/onpush/reveal");
+    await auditReveal(env.DB, { actor: await panelActor(request, env), module: "设置", action: "查看", text: outbound ? "查看 OnPush 密钥" : "查看入站密钥" });
+    return json({ ok: true, secret: outbound ? (await onpushState(env, true))?.api_key : (await inboundState(request, env, true)).secret });
+  }
   if (path === "/api/notifications/settings") {
     if (method !== "GET") return methodNotAllowed("GET");
     return json({
@@ -421,7 +424,7 @@ export async function handleNotifyRequest(
       actor: await panelActor(request, env), module: "设置", action: "轮换入站密钥",
       text: "OnPush 入站 webhook 密钥已轮换，旧密钥立即失效",
     });
-    return json({ ok: true, inbound: await inboundState(request, env) });
+    return json({ ok: true, inbound: await inboundState(request, env, true) });
   }
 
   return json({ ok: false, error: "未找到" }, 404);

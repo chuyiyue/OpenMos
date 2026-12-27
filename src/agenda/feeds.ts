@@ -80,9 +80,8 @@ export async function createFeed(
   }
   if (!collections.length) throw new AgendaError(400, "parse", "请至少选择一个日历或清单");
   // 勾选的集合必须真实存在（默认只选择明确授权的集合）。
-  const marks = collections.map(() => "?").join(", ");
   const known = rowsOf(
-    await prepare(db, `SELECT id FROM agenda_collections WHERE id IN (${marks})`, collections).all<{ id: string }>(),
+    await prepare(db, "SELECT id FROM agenda_collections WHERE id IN (SELECT value FROM json_each(?))", [JSON.stringify(collections)]).all<{ id: string }>(),
   );
   if (known.length !== collections.length) throw new AgendaError(400, "parse", "集合不存在");
   const includeTodos = input.include_todos === false ? 0 : 1;
@@ -135,27 +134,27 @@ export interface FeedData {
 export async function feedData(db: D1Database, row: AgendaFeedRow, now: number): Promise<FeedData> {
   const collections = feedCollections(row);
   if (!collections.length) return { events: [], todos: [] };
-  const marks = collections.map(() => "?").join(", ");
+  const marks = "SELECT value FROM json_each(?)";
   const fromMs = now - FEED_WINDOW_PAST_MS;
   const toMs = now + FEED_WINDOW_FUTURE_MS;
   // 主事件（含重复规则）+ 例外行都输出；订阅端自行展开重复。
   const events = rowsOf(
     await prepare(
       db,
-      `SELECT * FROM agenda_events WHERE deleted_at IS NULL AND status != 'cancelled' AND collection_id IN (${marks})
+      `SELECT * FROM agenda_events WHERE deleted_at IS NULL AND status != 'cancelled' AND collection_id IN (SELECT c.id FROM agenda_collections c JOIN agenda_accounts a ON c.account_id = a.id WHERE c.enabled = 1 AND a.enabled = 1) AND collection_id IN (${marks})
        AND (recurrence_of IS NOT NULL OR starts_at <= ?) AND (ends_at >= ? OR rrule IS NOT NULL)`,
-      [...collections, toMs, fromMs],
+      [JSON.stringify(collections), toMs, fromMs],
     ).all<AgendaEventRow>(),
   );
   const todoCollections = row.include_todos === 1 ? collections : [];
   let todos: AgendaTodoRow[] = [];
   if (todoCollections.length) {
-    const todoMarks = todoCollections.map(() => "?").join(", ");
+    const todoMarks = marks;
     todos = rowsOf(
       await prepare(
         db,
-        `SELECT * FROM agenda_todos WHERE deleted_at IS NULL AND collection_id IN (${todoMarks}) AND status = 'needs_action'`,
-        todoCollections,
+        `SELECT * FROM agenda_todos WHERE deleted_at IS NULL AND collection_id IN (SELECT c.id FROM agenda_collections c JOIN agenda_accounts a ON c.account_id = a.id WHERE c.enabled = 1 AND a.enabled = 1) AND collection_id IN (${todoMarks}) AND status = 'needs_action'`,
+        [JSON.stringify(todoCollections)],
       ).all<AgendaTodoRow>(),
     );
   }
@@ -213,7 +212,7 @@ export function buildAgendaIcs(row: AgendaFeedRow, data: FeedData, now: number):
     lines.push(`SUMMARY:${icsEscape(busy ? "忙碌" : event.title)}`);
     if (!hideNotes && event.description) lines.push(icsFold(`DESCRIPTION:${icsEscape(event.description)}`));
     if (!busy && event.location) lines.push(`LOCATION:${icsEscape(event.location)}`);
-    if (event.rrule) lines.push(`RRULE:${event.rrule}`);
+    if (event.rrule) lines.push(`RRULE:${event.rrule.replace(/[\r\n]/g, "")}`);
     if (event.status === "tentative") lines.push("STATUS:TENTATIVE");
     lines.push("TRANSP:OPAQUE");
     lines.push("END:VEVENT");

@@ -114,7 +114,7 @@ async function begin(db: D1Database, c: Connection, actor: string, op: Operation
 }
 
 async function checkScope(db: D1Database, c: Connection, op: Operation, args: Record<string, unknown>, accounts: number[]) {
-  if (op === "list_email" || op === "send_email" || op === "delete_email") {
+  if (op === "list_email" || op === "send_email" || op === "delete_email" || op === "delete_account") {
     if (!accounts.includes(Number(args.accountId))) throw new CloudMailError("mailbox_denied");
   }
   if (op === "delete_email" || (op === "send_email" && args.emailId)) {

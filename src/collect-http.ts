@@ -1,3 +1,4 @@
+import { auditReveal } from "./oplog";
 // 文件收集：管理员创建收集任务生成链接/二维码，他人免登录上传文档图片
 // 等不可执行文件（单文件 ≤15 MB，管理员可调低不可调高），文件落 R2
 // 存储空间（category=collect），上传成功通知管理员（通知中心）。
@@ -86,7 +87,7 @@ async function taskUrl(request: Request, env: Env, row: CollectRow): Promise<str
   }
 }
 
-async function publicTask(request: Request, env: Env, row: CollectRow) {
+async function publicTask(request: Request, env: Env, row: CollectRow, includeUrl = false) {
   return {
     id: row.id,
     title: row.title,
@@ -103,7 +104,7 @@ async function publicTask(request: Request, env: Env, row: CollectRow) {
     total_bytes: Number(row.total_bytes || 0),
     created_at: row.created_at,
     updated_at: row.updated_at,
-    url: await taskUrl(request, env, row),
+    url: includeUrl ? await taskUrl(request, env, row) : null,
   };
 }
 
@@ -239,17 +240,24 @@ export async function handleCollectAdmin(
       actor: await panelActor(request, env), module: "存储空间", action: "创建收集",
       targetId: id, targetName: row.title, text: `创建文件收集「${row.title}」`,
     });
-    const task = await publicTask(request, env, row);
+    const task = await publicTask(request, env, row, true);
     task.url = new URL(request.url).origin + "/c/" + token;
     return json({ ok: true, collection: task });
   }
 
-  const match = /^\/api\/storage\/collections\/([a-f0-9]{24})(\/rotate)?$/.exec(path);
+  const match = /^\/api\/storage\/collections\/([a-f0-9]{24})(\/rotate|\/reveal)?$/.exec(path);
   if (!match) return json({ ok: false, error: "未找到" }, 404);
   const id = match[1];
   const row = await findTask(env, id);
   if (!row) return json({ ok: false, error: "收集任务不存在" }, 404);
 
+  if (match[2] === "/reveal") {
+    if (method !== "POST") return methodNotAllowed("POST");
+    const gate = await mutationGate(request);
+    if (gate) return gate;
+    await auditReveal(env.DB, { actor: await panelActor(request, env), module: "存储空间", action: "查看", targetId: id, text: "查看收集链接" });
+    return json({ ok: true, url: await taskUrl(request, env, row) });
+  }
   if (match[2] === "/rotate") {
     if (method !== "POST") return methodNotAllowed("POST");
     const gate = await mutationGate(request);
@@ -309,13 +317,26 @@ export async function handleCollectAdmin(
     const gate = await mutationGate(request);
     if (gate) return gate;
     const deleteFiles = new URL(request.url).searchParams.get("delete_files") === "1";
-    const files = rowsOf(await env.DB.prepare(
-      "SELECT id, r2_key FROM storage_files WHERE collect_id = ? LIMIT 1000",
-    ).bind(id).all<{ id: string; r2_key: string }>());
+    await env.DB.prepare("UPDATE collect_tasks SET enabled = 0 WHERE id = ?").bind(id).run();
+    let deleted = 0;
     if (deleteFiles) {
-      for (const file of files) {
-        await env.STORAGE.delete(file.r2_key).catch(() => undefined);
-        await env.DB.prepare("DELETE FROM storage_files WHERE id = ?").bind(file.id).run().catch(() => undefined);
+      for (;;) {
+        const files = rowsOf(await env.DB.prepare(
+          "SELECT id, r2_key FROM storage_files WHERE collect_id = ? LIMIT 50",
+        ).bind(id).all<{ id: string; r2_key: string }>());
+        if (!files.length) break;
+        let failed = false;
+        for (const file of files) {
+          try {
+            await env.STORAGE.delete(file.r2_key);
+            await env.DB.prepare("DELETE FROM storage_files WHERE id = ?").bind(file.id).run();
+            deleted++;
+          } catch { failed = true; }
+        }
+        if (failed) {
+          const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM storage_files WHERE collect_id = ?").bind(id).first<{ n: number }>();
+          return json({ ok: false, error: "部分文件未删除，请重试", deleted_files: deleted, remaining: left?.n }, 503);
+        }
       }
     } else {
       await env.DB.prepare("UPDATE storage_files SET collect_id = NULL WHERE collect_id = ?").bind(id).run();
@@ -325,9 +346,9 @@ export async function handleCollectAdmin(
     await logOp(env.DB, {
       actor: await panelActor(request, env), module: "存储空间", action: "删除收集",
       targetId: id, targetName: row.title,
-      text: `删除文件收集「${row.title}」${deleteFiles ? `并删除已收集的 ${files.length} 个文件` : "（已收集文件保留）"}`,
+      text: `删除文件收集「${row.title}」${deleteFiles ? `并删除已收集的 ${deleted} 个文件` : "（已收集文件保留）"}`,
     });
-    return json({ ok: true, deleted_files: deleteFiles ? files.length : 0 });
+    return json({ ok: true, deleted_files: deleted, remaining: 0 });
   }
 
   return methodNotAllowed("PATCH, DELETE");
@@ -373,9 +394,10 @@ async function attemptCount(env: Env, collectId: string, ip: string | null, kind
 
 async function recordAttempt(env: Env, collectId: string, ip: string, kind: string): Promise<void> {
   const now = Date.now();
-  await env.DB.prepare(
+  const inserted = await env.DB.prepare(
     "INSERT INTO collect_attempts (collect_id, ip_hash, kind, at) VALUES (?, ?, ?, ?)",
-  ).bind(collectId, ip, kind, now).run().catch(() => undefined);
+  ).bind(collectId, ip, kind, now).run();
+  if (!inserted.success) throw new Error("收集限速记录失败");
   // 机会式清理两天前台账，有界不全表扫（at 索引）。
   await env.DB.prepare("DELETE FROM collect_attempts WHERE at < ?").bind(now - 2 * 86400000).run().catch(() => undefined);
 }
@@ -527,12 +549,12 @@ export async function handleCollectPublic(
     if (!task.password_hash) return json({ ok: true, session: null });
     const ip = await ipHash(request);
     const since = Date.now() - 3600000;
-    if (await attemptCount(env, task.id, ip, "password", since) >= PASSWORD_ATTEMPTS_PER_HOUR) {
+    await recordAttempt(env, task.id, ip, "password");
+    if (await attemptCount(env, task.id, ip, "password", since) > PASSWORD_ATTEMPTS_PER_HOUR) {
       return json({ ok: false, error: "密码尝试太多次，请一小时后再试" }, 429);
     }
     const body = await readJsonBody(request, 4096).catch(() => null);
     const password = body && body.ok ? String(body.value.password || "") : "";
-    await recordAttempt(env, task.id, ip, "password");
     if (!password || !(await verifyPassword(password, task.password_hash))) {
       return json({ ok: false, error: "访问密码不正确" }, 401);
     }
@@ -561,9 +583,10 @@ export async function handleCollectPublic(
   }
   const ip = await ipHash(request);
   const now = Date.now();
-  if (await attemptCount(env, task.id, ip, "upload", now - 60000) >= UPLOADS_PER_IP_MINUTE ||
-      await attemptCount(env, task.id, ip, "upload", now - 3600000) >= UPLOADS_PER_IP_HOUR ||
-      await attemptCount(env, task.id, null, "upload", now - 86400000) >= UPLOADS_PER_TASK_DAY) {
+  await recordAttempt(env, task.id, ip, "upload");
+  if (await attemptCount(env, task.id, ip, "upload", now - 60000) > UPLOADS_PER_IP_MINUTE ||
+      await attemptCount(env, task.id, ip, "upload", now - 3600000) > UPLOADS_PER_IP_HOUR ||
+      await attemptCount(env, task.id, null, "upload", now - 86400000) > UPLOADS_PER_TASK_DAY) {
     return json({ ok: false, error: "上传太频繁，请稍后再试" }, 429);
   }
   const url = new URL(request.url);
@@ -589,13 +612,14 @@ export async function handleCollectPublic(
   if (task.max_total_bytes && Number(stats?.total_bytes || 0) + bytes.byteLength > task.max_total_bytes) {
     return json({ ok: false, error: "这个收集的总容量已达上限" }, 413);
   }
-  await recordAttempt(env, task.id, ip, "upload");
   let stored;
   try {
     stored = await storeBytes(env, {
       name, category: "collect", contentType: verdict.contentType,
       source: "collect", bytes, expiresAt: null,
-      collectId: task.id, uploaderName: uploader, uploaderNote: note,
+      collectId: task.id, reservation: {
+        tokenHash: task.token_hash, sessionHash: await sha256Hex(request.headers.get("x-collect-session") || ""),
+      }, uploaderName: uploader, uploaderNote: note,
     });
   } catch (error) {
     const status = (error as { status?: number }).status || 500;
@@ -626,7 +650,7 @@ export async function handleCollectPublic(
       failed = true;
     }
     if (!accepted) {
-      await env.STORAGE.delete(stored.r2_key).catch(() => undefined);
+      try { await env.STORAGE.delete(stored.r2_key); } catch { return json({ ok: false, error: "文件回滚失败" }, 503); }
       await env.DB.prepare("DELETE FROM storage_files WHERE id = ?").bind(stored.id).run().catch(() => undefined);
       if (failed) return json({ ok: false, error: "无法确认收集状态" }, 503);
       return json({ ok: false, error: "这个收集链接已失效" }, 410);

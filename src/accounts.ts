@@ -405,7 +405,8 @@ export async function recordLoginFailure(db: D1Database, key: string, now: numbe
     )
     .bind(key, loginWindowStart(now))
     .first<{ count: number }>();
-  return row?.count ?? 1;
+  if (!row) throw new Error("无法预占登录次数");
+  return row.count;
 }
 
 export async function clearRateLimitWindow(
@@ -437,7 +438,8 @@ export async function readRateLimitWindow(
 }
 
 export async function clearLoginFailures(db: D1Database, key: string, now: number): Promise<void> {
-  await clearRateLimitWindow(db, key, now, LOGIN_WINDOW_MS);
+  await db.prepare("UPDATE rate_limits SET count = count - 1 WHERE token_hash = ? AND window_start = ? AND count > 0")
+    .bind(key, loginWindowStart(now)).run();
 }
 
 export async function loginIsLimited(
@@ -455,7 +457,7 @@ export async function loginIsLimited(
 // budget. The key is separate from `login:user:`/`login:ip:`, so a stolen
 // session cannot lock the owner out of the login form.
 export async function accountPasswordLimited(db: D1Database, userId: string, now: number): Promise<boolean> {
-  return (await loginAttemptCount(db, await loginRateKey("account", userId), now)) >= LOGIN_FAILURE_LIMIT;
+  return (await recordAccountPasswordFailure(db, userId, now)) > LOGIN_FAILURE_LIMIT;
 }
 
 export async function recordAccountPasswordFailure(db: D1Database, userId: string, now: number): Promise<number> {

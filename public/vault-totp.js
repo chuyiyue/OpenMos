@@ -33,7 +33,7 @@
     trigger.disabled = true;
     trigger.textContent = "加载中…";
     try {
-      var config = await request("GET", base + "settings");
+      var config = await request("POST", base + "reveal", {});
       var panel = C.openSidePanel({
         title: "Auth 设置",
         bodyHtml: '<form class="form-grid vault-auth-settings">' +

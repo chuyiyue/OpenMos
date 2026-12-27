@@ -13,7 +13,6 @@ import {
   getProfileUsername,
   listUserSessions,
   loginRetryAfterSeconds,
-  recordAccountPasswordFailure,
   setProfileUsername,
   updatePasswordHash,
 } from "./accounts";
@@ -239,7 +238,7 @@ async function requireSensitiveUser(request: Request, env: Env) {
   return user;
 }
 
-async function checkCurrentPassword(
+export async function checkCurrentPassword(
   env: Env,
   userId: string,
   password: string,
@@ -249,7 +248,6 @@ async function checkCurrentPassword(
   const record = await findUserRecordById(env.DB, userId);
   if (!record) return { status: "missing" };
   if (!(await verifyPassword(password, record.password_hash))) {
-    await recordAccountPasswordFailure(env.DB, userId, now);
     return { status: "bad" };
   }
   await clearAccountPasswordFailures(env.DB, userId, now);

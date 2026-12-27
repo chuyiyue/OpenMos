@@ -187,7 +187,7 @@ async function sourcesOf(call: Call) {
   const rows = array(await call("list_sources"), (row) => fields(row, {
     sourceId: "string", name: "string", type: "string", mode: "string",
   }));
-  return [...new Map(rows.map((row) => [row.sourceId, row])).values()];
+  return [...new Map(rows.map((row) => [row.sourceId, row])).values()].slice(0, 20);
 }
 
 export function testAuth(env: Env) {

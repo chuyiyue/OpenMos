@@ -7,7 +7,7 @@
 // because the panel shows what the endpoint returned and a silent fallback
 // would look like "saved" while discarding the operator's input.
 
-import { isCrossSite, json, readJsonLimited } from "./http";
+import { rejectsSensitiveWrite, json, readJsonLimited } from "./http";
 import type { Env } from "./env";
 import { logOp, panelActor } from "./oplog";
 import {
@@ -49,7 +49,7 @@ async function readSettings(env: Env): Promise<Response> {
 }
 
 async function updateSettings(request: Request, env: Env): Promise<Response> {
-  if (isCrossSite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
+  if (rejectsSensitiveWrite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   const body = await readJsonLimited(request, MAX_BODY_BYTES);
   if (!body.ok) return json({ ok: false, error: body.error }, body.status);
   const parsed = readSettingsPatch(body.value);

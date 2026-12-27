@@ -56,7 +56,7 @@ class Statement {
   bind(...args) { return new Statement(this.sql, args); }
   async first() { return sqlite.prepare(this.sql).get(...this.args) ?? null; }
   async all() { return { results: sqlite.prepare(this.sql).all(...this.args) }; }
-  async run() { return sqlite.prepare(this.sql).run(...this.args); }
+  async run() { const meta = sqlite.prepare(this.sql).run(...this.args); return { ...meta, success: true, meta }; }
 }
 const DB = {
   prepare: (sql) => new Statement(sql),
@@ -256,8 +256,8 @@ try {
   check("分类顺序与契约一致", permissionClassNames, ["read_account", "read_admin_mail", "edit_user", "edit_admin"]);
   check("只读账号邮箱三个操作", permissionClasses.read_account.operations, ["identity", "list_accounts", "list_email"]);
   check("只读管理员全部邮件是正文类", [permissionClasses.read_admin_mail.operations, permissionClasses.read_admin_mail.body], [["list_all_email"], true]);
-  check("编辑普通用户四个操作", permissionClasses.edit_user.operations, ["send_email", "delete_email", "add_account", "delete_account"]);
-  check("编辑-管理员权限九个操作", permissionClasses.edit_admin.operations.length, 9);
+  check("编辑普通用户三个操作", permissionClasses.edit_user.operations, ["send_email", "delete_email", "delete_account"]);
+  check("编辑-管理员权限十个操作", permissionClasses.edit_admin.operations.length, 10);
   // 分类名与说明由服务端下发，面板不再各写一份
   check("每个分类都有面板文案", permissionClassNames.every((name) => permissionClassLabels[name].name && permissionClassLabels[name].hint.length > 8));
   check("分类名按简报口径", permissionClassNames.map((name) => permissionClassLabels[name].name),
@@ -311,9 +311,9 @@ try {
   const adminMailId = await saveClass("全站只读", "read_admin_mail");
   check("管理员全站只读含正文", opsOf(adminMailId), ["list_all_email", "list_all_email:full"]);
   const editUserId = await saveClass("普通用户编辑", "edit_user");
-  check("编辑普通用户类展开成四个操作", opsOf(editUserId), ["add_account", "delete_account", "delete_email", "send_email"]);
+  check("编辑普通用户类展开成三个操作", opsOf(editUserId), ["delete_account", "delete_email", "send_email"]);
   const editAdminId = await saveClass("管理员编辑", "edit_admin");
-  check("管理员编辑类展开成九个操作", opsOf(editAdminId).length, 9);
+  check("管理员编辑类展开成十个操作", opsOf(editAdminId).length, 10);
   check("管理员编辑类不含正文", opsOf(editAdminId).includes("list_all_email:full"), false);
   // 正文跟随只读类：执行层仍然按 list_email:full 判，面板不再单独摆这一行。
   // 工具名按「别名_操作」解析，先只留这一条连接上对应的授权，再去掉正文那条看反应。

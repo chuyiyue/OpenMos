@@ -166,7 +166,7 @@
         '<button type="button" class="segment' + (on ? ' is-selected"' : '"') +
         ' aria-pressed="' + (on ? "true" : "false") + '" data-source-chip="' + C.escapeHtml(source.collection_id) + '"' +
         ' title="' + C.escapeHtml(source.account_label + " / " + source.collection_name) + '">' +
-        '<span class="agenda-dot" aria-hidden="true" style="background:' + C.escapeHtml(source.color) + '"></span>' +
+        '<span class="agenda-dot" aria-hidden="true" style="background:' + C.safeColor(source.color) + '"></span>' +
         C.escapeHtml(source.collection_name) + "</button>"
       );
     }).join("");

@@ -44,7 +44,7 @@
     }
     return '<div class="storage-list' + (grid ? " storage-grid" : "") + '">' + state.collections.map(function (task) {
       var burned = Boolean(task.burned_at);
-      return '<div class="storage-row collect-row" id="collect-' + task.id + '" data-collect-id="' + task.id + '">' +
+      return '<div class="storage-row collect-row" id="collect-' + C.escapeHtml(task.id) + '" data-collect-id="' + C.escapeHtml(task.id) + '">' +
         '<div class="storage-file"><span class="storage-name">' + esc(task.title) +
         (burned ? ' <span class="file-tag is-burned">已焚毁</span>'
           : task.burn_after_upload ? ' <span class="file-tag">上传后即焚</span>' : "") + "</span>" +
@@ -88,12 +88,12 @@
     var shared = state.files.filter(function (f) { return f.shared; });
     if (!shared.length) return C.emptyState("还没有分享", "在文件行点分享图标生成链接");
     return '<div class="storage-list">' + shared.map(function (f) {
-      return '<div class="storage-row" data-share-id="' + f.id + '">' +
+      return '<div class="storage-row" data-share-id="' + C.escapeHtml(f.id) + '">' +
         '<div class="storage-file"><span class="storage-name">' + esc(f.name) + "</span>" +
         '<span class="subtle">' + esc(fmtSize(f.size) + " · 分享至 " + fmtTime(f.share_expires_at)) + "</span></div>" +
         '<div class="storage-row-actions">' +
         '<button type="button" class="button secondary small icon-action" data-share-act="preview" title="预览" aria-label="预览"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-eye"/></svg></button>' +
-        '<a class="button secondary small icon-action" href="/api/storage/files/' + f.id + '/download" title="下载" aria-label="下载"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-download"/></svg></a>' +
+        '<a class="button secondary small icon-action" href="/api/storage/files/' + C.escapeHtml(f.id) + '/download" title="下载" aria-label="下载"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-download"/></svg></a>' +
         '<button type="button" class="button secondary small" data-share-act="unshare">撤销分享</button>' +
         "</div></div>";
     }).join("") + "</div>";
@@ -164,13 +164,13 @@
         }
         if (f.expires_at) meta.push("过期 " + fmtTime(f.expires_at));
         if (f.shared) meta.push("已分享至 " + fmtTime(f.share_expires_at));
-        return '<div class="storage-row" data-id="' + f.id + '">' +
+        return '<div class="storage-row" data-id="' + C.escapeHtml(f.id) + '">' +
           '<div class="storage-file"><span class="storage-name">' + esc(f.name) +
           ' <span class="file-tag">' + esc(CATS[f.category] || f.category) + "</span></span>" +
           '<span class="subtle">' + esc(meta.join(" · ")) + "</span></div>" +
           '<div class="storage-row-actions">' +
           '<button type="button" class="button secondary small icon-action" data-act="preview" title="预览" aria-label="预览"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-eye"/></svg></button>' +
-          '<a class="button secondary small icon-action" href="/api/storage/files/' + f.id + '/download" title="下载" aria-label="下载"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-download"/></svg></a>' +
+          '<a class="button secondary small icon-action" href="/api/storage/files/' + C.escapeHtml(f.id) + '/download" title="下载" aria-label="下载"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-download"/></svg></a>' +
           '<button type="button" class="button secondary small icon-action" data-act="share" title="分享" aria-label="分享"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-share"/></svg></button>' +
           (f.shared ? '<button type="button" class="button secondary small" data-act="unshare">撤销分享</button>' : "") +
           '<button type="button" class="button secondary small icon-action" data-act="delete" title="删除" aria-label="删除"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-trash"/></svg></button>' +
@@ -276,7 +276,7 @@
 
   function openPreview(f) {
     var kind = previewKind(f);
-    var src = "/api/storage/files/" + f.id + "/preview";
+    var src = "/api/storage/files/" + C.escapeHtml(f.id) + "/preview";
     var body = "";
     if (kind === "image") body = '<img class="file-preview-img" src="' + src + '" alt="' + esc(f.name) + '" />';
     else if (kind === "pdf") body = '<iframe class="file-preview-frame" src="' + src + '" title="' + esc(f.name) + '"></iframe>';
@@ -286,7 +286,7 @@
       title: f.name,
       bodyHtml: '<div class="file-preview">' + body +
         '<div class="collect-dialog-actions">' +
-        '<a class="button" href="/api/storage/files/' + f.id + '/download">下载文件</a>' +
+        '<a class="button" href="/api/storage/files/' + C.escapeHtml(f.id) + '/download">下载文件</a>' +
         "</div></div>",
     });
     if (kind === "text") {
@@ -319,7 +319,7 @@
     root.querySelector("#share-cancel").addEventListener("click", function () { ctrl.close(); });
     root.querySelector("#share-create").addEventListener("click", function () {
       var days = Number(root.querySelector("#share-days").value || 7);
-      C.api("POST", "/api/storage/files/" + f.id + "/share", { days: days }).then(function (result) {
+      C.api("POST", "/api/storage/files/" + C.escapeHtml(f.id) + "/share", { days: days }).then(function (result) {
         if (result.data && result.data.ok) {
           var url = result.data.url;
           ctrl.close();
@@ -488,7 +488,7 @@
     root.querySelector("#collect-delete-cancel").addEventListener("click", function () { ctrl.close(); openCollectPanel(); });
     root.querySelector("#collect-delete-confirm").addEventListener("click", function () {
       var deleteFiles = root.querySelector("#collect-delete-files").checked;
-      C.api("DELETE", "/api/storage/collections/" + task.id + (deleteFiles ? "?delete_files=1" : ""))
+      C.api("DELETE", "/api/storage/collections/" + C.escapeHtml(task.id) + (deleteFiles ? "?delete_files=1" : ""))
         .then(function (result) {
           if (result.data && result.data.ok) {
             ctrl.close();
@@ -511,8 +511,10 @@
         btn.addEventListener("click", function () {
           var act = btn.getAttribute("data-collect-act");
           if (act === "link") {
-            if (task.url) showLinkDialog(task, task.url, true);
-            else C.toast("链接无法回看，轮换链接可生成新的", "danger");
+            C.api("POST", "/api/storage/collections/" + id + "/reveal", {}).then(function (result) {
+              if (result.data && result.data.url) showLinkDialog(task, result.data.url, true);
+              else C.toast("链接无法回看，请检查任务状态", "danger");
+            });
           } else if (act === "edit") {
             openTaskDialog(task);
           } else if (act === "toggle") {

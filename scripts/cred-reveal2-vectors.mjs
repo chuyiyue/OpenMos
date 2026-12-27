@@ -118,7 +118,7 @@ const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
 const ADMIN_ID = "u_cred2_admin";
 db.raw
   .prepare("INSERT INTO users (id, username, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)")
-  .run(ADMIN_ID, "cred2admin", "unused-in-vectors", "admin", 1);
+  .run(ADMIN_ID, "cred2admin", await (await import("../src/auth.ts")).hashPassword("test-password"), "admin", 1);
 const TOKEN = "cred2-vectors-session-token";
 await createSession(db, {
   id: await sha256Hex(TOKEN),
@@ -144,7 +144,7 @@ db.raw.prepare(TARGET_SQL).run(
 
 function call(path, authed, method) {
   const headers = authed ? { cookie: COOKIE } : {};
-  return worker.fetch(new Request("https://panel.test" + path, { method: method || "POST", headers }), env, ctx);
+  return worker.fetch(new Request("https://panel.test" + path, { method: method || "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ current_password: "test-password" }) }), env, ctx);
 }
 
 // ---- 备份目标凭据 reveal ----

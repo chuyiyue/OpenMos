@@ -1,3 +1,4 @@
+import { readBoundedText } from "../http";
 // Google 适配器（方案 §4、§5）：Calendar API + Tasks API，OAuth 授权走公共模块
 // （src/agenda/oauth.ts）。
 //
@@ -116,7 +117,7 @@ async function getJson(ctx: ProviderContext, url: string): Promise<{ response: R
   // 410 Gone 是 syncToken 失效信号，交给调用方处理，不算未知错误。
   if (response.status === 410) return { response, body: {} };
   if (!response.ok) throw new AgendaError(502, "server", "Google API 返回 HTTP " + response.status);
-  return { response, body: (await response.json()) as Record<string, unknown> };
+  return { response, body: (JSON.parse(await readBoundedText(response))) as Record<string, unknown> };
 }
 
 async function syncCalendar(ctx: ProviderContext, input: SyncInput): Promise<SyncPage> {

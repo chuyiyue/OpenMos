@@ -74,6 +74,11 @@ export function opStatement(db: D1Database, entry: OpLogEntry, now: number): D1P
   );
 }
 
+export async function auditReveal(db: D1Database, entry: OpLogEntry): Promise<void> {
+  const result = await opStatement(db, entry, Date.now()).run();
+  if (!result.success || result.meta.changes !== 1) throw new Error("凭据查看审计未写入");
+}
+
 export async function logOp(db: D1Database, entry: OpLogEntry): Promise<void> {
   try {
     await opStatement(db, entry, Date.now()).run();

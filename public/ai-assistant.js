@@ -92,7 +92,9 @@
     var card = document.createElement("div");
     card.className = "ai-confirm";
     var text = document.createElement("div");
-    text.textContent = action.summary;
+    text.textContent = action.summary + "\n" + JSON.stringify(action.args, null, 2);
+    text.style.whiteSpace = "pre-wrap";
+    text.style.overflowWrap = "anywhere";
     var actions = document.createElement("div");
     actions.className = "ai-confirm-actions";
     var ok = document.createElement("button");

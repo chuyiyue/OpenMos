@@ -1,3 +1,4 @@
+import { readBoundedText } from "./agenda/http";
 // 统一 AI 配置与聊天调用层。全项目聊天类 AI 用途（记忆拆分/打标/摘要、
 // 标签合并、MCP 打标、面板助手）都走这里同一份配置：
 //   - 来源 workers：现有 env.AI 绑定，模型缺省 AI_MODEL 变量/内置默认；
@@ -116,7 +117,7 @@ export async function loadAiConfig(env: Env): Promise<AiConfig> {
     assistantPrompt: typeof row.assistant_prompt === "string" ? row.assistant_prompt : "",
     source,
     model: row.model?.trim() || fallback.model,
-    baseUrl: row.base_url ?? "",
+    baseUrl: normalizeAiBaseUrl(row.base_url) ?? "",
     apiKey,
     temperature: clampNumber(row.temperature, AI_TEMPERATURE_MIN, AI_TEMPERATURE_MAX, 0.7),
     maxTokens: clampInt(row.max_tokens, AI_MAX_TOKENS_MIN, AI_MAX_TOKENS_MAX, 2048),
@@ -159,7 +160,7 @@ export function normalizeAiBaseUrl(value: unknown): string | null {
 export function isPrivateHost(host: string): boolean {
   if (host.includes(":")) {
     // IPv6 字面量：回环/链路本地/唯一本地一律拒。
-    return host === "::1" || host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd");
+    return !/^[23][0-9a-f]{3}:/i.test(host) || /^(2001:(0:|db8:|:)|2002:)/i.test(host);
   }
   const parts = host.split(".");
   if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part))) return false;
@@ -397,7 +398,7 @@ export async function runChat(env: Env, options: RunChatOptions): Promise<ChatRe
   try {
     let output: unknown;
     if (config.source === "custom") {
-      if (!config.baseUrl || !config.apiKey) return null;
+      if (!normalizeAiBaseUrl(config.baseUrl) || !config.apiKey) return null;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), options.timeoutMs);
       try {
@@ -417,7 +418,7 @@ export async function runChat(env: Env, options: RunChatOptions): Promise<ChatRe
           redirect: "manual",
         });
         if (!response.ok) return null;
-        output = await response.json();
+        output = JSON.parse(await readBoundedText(response, 2 * 1024 * 1024));
       } finally {
         clearTimeout(timer);
       }

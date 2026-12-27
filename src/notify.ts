@@ -1,3 +1,4 @@
+import { readBoundedText } from "./agenda/http";
 // 通知中心底座：统一 notify() 入口 + 事件类型注册表 + OnPush 外发。
 //
 // 后续功能接入通知只需两步：
@@ -108,7 +109,7 @@ export async function notify(
   if (!pref.enabled) return { delivered: false, id: null, onpush: "skipped" };
   const title = String(input.title || def.label).slice(0, 200);
   const body = String(input.body || "").slice(0, 1000);
-  const link = input.link && input.link.startsWith("/") ? input.link.slice(0, 300) : null;
+  const link = input.link && /^\/(?![\/\\])/.test(input.link) && !/[\x00-\x1f]/.test(input.link) ? input.link.slice(0, 300) : null;
   const id = await insertNotification(env, { type: input.type, title, body, link });
   if (!id) return { delivered: false, id: null, onpush: "skipped" };
   let onpush: NotifyResult["onpush"] = "skipped";
@@ -202,6 +203,8 @@ export async function onpushToolCall(
   fetchImpl: typeof fetch = fetch,
 ): Promise<unknown> {
   const response = await fetchImpl(baseUrl + "/mcp", {
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -216,7 +219,7 @@ export async function onpushToolCall(
       params: { name: tool, arguments: args },
     }),
   });
-  const text = await response.text();
+  const text = await readBoundedText(response, 1024 * 1024);
   if (!response.ok) {
     throw Object.assign(new Error(
       response.status === 401 ? "OnPush 密钥不正确" : `OnPush 返回 ${response.status}`,

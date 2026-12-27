@@ -16,7 +16,7 @@
 
 import type { Env } from "./env";
 import { sha256Hex } from "./auth";
-import { json, methodNotAllowed, mutationGate, readJsonBody } from "./http";
+import { json, methodNotAllowed, mutationGate, readJsonBody, readLimitedBytes } from "./http";
 import { logOp, panelActor } from "./oplog";
 
 export const STORAGE_QUOTA_BYTES = 10 * 1024 * 1024 * 1024;
@@ -86,7 +86,7 @@ async function purgeExpired(env: Env, now: number): Promise<void> {
   ).bind(now).all<{ id: string; r2_key: string }>();
   const list = Array.isArray(rows) ? rows : rows.results || [];
   for (const row of list) {
-    await env.STORAGE.delete(row.r2_key).catch(() => undefined);
+    try { await env.STORAGE.delete(row.r2_key); } catch { continue; }
     await env.DB.prepare("DELETE FROM storage_files WHERE id = ?").bind(row.id).run().catch(() => undefined);
   }
 }
@@ -105,7 +105,7 @@ function noBucket(): Response {
 export async function storeBytes(
   env: Env,
   input: { name: string; category: string; contentType: string; source: string; bytes: Uint8Array; expiresAt: number | null;
-    collectId?: string | null; uploaderName?: string | null; uploaderNote?: string | null },
+    reservation?: { tokenHash: string; sessionHash: string }; collectId?: string | null; uploaderName?: string | null; uploaderNote?: string | null },
 ): Promise<StorageRow> {
   if (!env.STORAGE) throw new Error("no bucket");
   const used = await usedBytes(env);
@@ -115,7 +115,6 @@ export async function storeBytes(
   const id = randomId();
   const now = Date.now();
   const key = `${input.category}/${id}/${input.name}`;
-  await env.STORAGE.put(key, input.bytes, { httpMetadata: { contentType: input.contentType } });
   const row: StorageRow = {
     id, r2_key: key, name: input.name, category: input.category,
     size: input.bytes.byteLength, content_type: input.contentType,
@@ -125,12 +124,26 @@ export async function storeBytes(
     uploader_name: input.uploaderName ?? null,
     uploader_note: input.uploaderNote ?? null,
   };
+  const guard = input.reservation;
+  const reserved = await env.DB.prepare(
+    `INSERT INTO storage_files (id, r2_key, name, category, size, content_type, source, created_at, expires_at, collect_id, uploader_name, uploader_note)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+     WHERE (SELECT COALESCE(SUM(size),0) FROM storage_files) + ? <= ?
+     ${guard ? `AND EXISTS (
+       SELECT 1 FROM collect_tasks t WHERE t.id = ? AND t.token_hash = ? AND enabled = 1
+       AND (expires_at IS NULL OR expires_at > ?) AND max_file_bytes >= ?
+       AND (password_hash IS NULL OR EXISTS (SELECT 1 FROM collect_sessions s WHERE s.collect_id = t.id AND s.token_hash = ? AND s.expires_at > ?))
+       AND (max_files IS NULL OR (SELECT COUNT(*) FROM storage_files WHERE collect_id = t.id) < max_files)
+       AND (max_total_bytes IS NULL OR (SELECT COALESCE(SUM(size),0) FROM storage_files WHERE collect_id = t.id) + ? <= max_total_bytes)
+     )` : ""} RETURNING id`,
+  ).bind(row.id, key, row.name, row.category, row.size, row.content_type, row.source, now, row.expires_at,
+    row.collect_id ?? null, row.uploader_name ?? null, row.uploader_note ?? null, row.size, STORAGE_QUOTA_BYTES,
+    ...(guard ? [row.collect_id ?? null, guard.tokenHash, now, row.size, guard.sessionHash, now, row.size] : [])).first();
+  if (!reserved) throw Object.assign(new Error("上传权限已变化或配额不足"), { status: 409 });
   try {
-    await env.DB.prepare(
-      "INSERT INTO storage_files (id, r2_key, name, category, size, content_type, source, created_at, expires_at, collect_id, uploader_name, uploader_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ).bind(row.id, row.r2_key, row.name, row.category, row.size, row.content_type, row.source, row.created_at, row.expires_at, row.collect_id ?? null, row.uploader_name ?? null, row.uploader_note ?? null).run();
+    await env.STORAGE.put(key, input.bytes, { httpMetadata: { contentType: input.contentType } });
   } catch (error) {
-    await env.STORAGE.delete(key).catch(() => undefined);
+    await env.DB.prepare("DELETE FROM storage_files WHERE id = ?").bind(id).run();
     throw error;
   }
   return row;
@@ -289,9 +302,9 @@ export async function handleStorageRequest(request: Request, env: Env, path: str
     if (!CATEGORIES.has(category) || category === "collect") return json({ ok: false, error: "分类不正确" }, 400);
     const declared = Number(request.headers.get("content-length") || 0);
     if (declared > MAX_UPLOAD_BYTES) return json({ ok: false, error: "单文件不能超过 64 MB" }, 413);
-    const bytes = new Uint8Array(await request.arrayBuffer());
+    const bytes = await readLimitedBytes(request, MAX_UPLOAD_BYTES);
+    if (!bytes) return json({ ok: false, error: "单文件不能超过 64 MB" }, 413);
     if (!bytes.byteLength) return json({ ok: false, error: "文件为空" }, 400);
-    if (bytes.byteLength > MAX_UPLOAD_BYTES) return json({ ok: false, error: "单文件不能超过 64 MB" }, 413);
     const expiresAt = null;
     try {
       const row = await storeBytes(env, {
@@ -372,7 +385,7 @@ export async function handleStorageRequest(request: Request, env: Env, path: str
     if (!suffix && method === "DELETE") {
       const gate = await mutationGate(request);
       if (gate) return gate;
-      await env.STORAGE.delete(row.r2_key).catch(() => undefined);
+      try { await env.STORAGE.delete(row.r2_key); } catch { return json({ ok: false, error: "文件删除失败" }, 502); }
       await env.DB.prepare("DELETE FROM storage_files WHERE id = ?").bind(id).run();
       await logOp(env.DB, { actor: await panelActor(request, env), module: "存储空间", action: "删除", targetId: row.id, targetName: row.name, text: `删除存储文件 ${row.name}` });
       return json({ ok: true });

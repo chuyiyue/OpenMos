@@ -80,38 +80,29 @@ export async function saveAgendaSettings(
 
 // ---- MCP 数据源级访问限制（可选）-------------------------------------------
 // agenda_meta.mcp_agent_sources 存 { agentId: [collectionId…] 或 ["*"] }。
-// 缺省、解析失败或列表为空数组都视为「不限制」（保持既有行为）；
-// 给了具体 id 列表的 Agent 只能看到列表内的集合，其余集合在 MCP 查询里
-// 等于不存在（服务端过滤，不泄露存在性）。只影响 MCP 工具，不影响面板。
+// 缺省沿用既有权限。配置损坏或显式空列表时禁止访问。
+function grantMap(raw: string | null): Record<string, string[]> {
+  const map = JSON.parse(raw ?? "{}");
+  if (!map || Array.isArray(map) || typeof map !== "object" ||
+      Object.values(map).some(list => !Array.isArray(list) || list.some(id => typeof id !== "string" || !id.trim()) ||
+        (list.includes("*") && list.length !== 1))) throw new AgendaError(400, "parse", "数据源授权配置无效");
+  return Object.assign(Object.create(null), map);
+}
 
 export async function loadAgentSourceFilter(db: D1Database, agentId: string): Promise<string[] | null> {
-  const raw = await readMeta(db, KEY_MCP_AGENT_SOURCES);
-  if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const list = (parsed as Record<string, unknown>)[agentId];
-    if (!Array.isArray(list)) return null;
-    const ids = list.filter((id): id is string => typeof id === "string" && id.length > 0);
-    if (!ids.length || ids.includes("*")) return null;
-    return ids;
+    const ids = grantMap(await readMeta(db, KEY_MCP_AGENT_SOURCES))[agentId];
+    return !ids || ids.includes("*") ? null : ids;
   } catch {
-    return null;
+    return [];
   }
 }
 
 export async function saveAgentSourceGrant(db: D1Database, agentId: string, collectionIds: string[] | null, now: number): Promise<void> {
   if (!agentId || !/^[A-Za-z0-9_-]+$/.test(agentId)) throw new AgendaError(400, "parse", "Agent 标识无效");
   const raw = await readMeta(db, KEY_MCP_AGENT_SOURCES);
-  let map: Record<string, unknown> = {};
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) map = parsed as Record<string, unknown>;
-    } catch {
-      map = {};
-    }
-  }
+  const map = grantMap(raw);
+  if (collectionIds?.includes("*") && collectionIds.length !== 1) throw new AgendaError(400, "parse", "授权范围无效");
   if (collectionIds == null || collectionIds.includes("*")) delete map[agentId];
   else map[agentId] = collectionIds;
   const keys = Object.keys(map);

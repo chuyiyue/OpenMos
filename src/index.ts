@@ -16,7 +16,8 @@ import {
   getGithubBinding,
   getProfileUsername,
   listUserRecords,
-  loginIsLimited,
+  LOGIN_FAILURE_LIMIT,
+  LOGIN_IP_FAILURE_LIMIT,
   loginRateKey,
   loginRetryAfterSeconds,
   recordLoginFailure,
@@ -26,7 +27,7 @@ import type { UserRecord } from "./accounts";
 import { handleAccountRequest } from "./account-http";
 import { handleTotpAccount, startTotpChallenge, verifyTotpLogin } from "./totp-http";
 import type { Env, ScheduledEvent, WaitCtx } from "./env";
-import { clientAddress, isCrossSite, json, methodNotAllowed, readCookie, readJsonLimited } from "./http";
+import { clientAddress, rejectsSensitiveWrite, json, methodNotAllowed, readCookie, readJsonLimited } from "./http";
 import { handleMcp } from "./mcp";
 import { handleOAuthRequest } from "./mcp-oauth";
 import { handleRegistryRequest } from "./registry-http";
@@ -480,7 +481,7 @@ function deny(request: Request, url: URL, path: string): Response {
 
 async function login(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
-  if (isCrossSite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
+  if (rejectsSensitiveWrite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   const body = await readJsonLimited(request, LOGIN_BODY_BYTES);
   if (!body.ok) return json({ ok: false, error: body.error }, body.status);
   // Admin-init design: the administrator row is aligned from the repo
@@ -499,9 +500,17 @@ async function login(request: Request, env: Env): Promise<Response> {
   const now = Date.now();
   const submittedName = readSubmittedUsername(body.value);
   const ip = clientAddress(request);
-  // Failures are limited per username+IP pair (8 per 15 minutes).
-  const pairKey = await loginRateKey("user", `${(submittedName ?? "").toLowerCase()}|${ip ?? ""}`);
-  if (await loginIsLimited(env.DB, pairKey, null, now)) return loginLimited(now);
+  const name = (submittedName ?? "").trim().toLowerCase();
+  const keys = await Promise.all([
+    loginRateKey("ip", ip ?? ""),
+    loginRateKey("user", JSON.stringify([name, ip])),
+    loginRateKey("user", JSON.stringify([name])),
+  ]);
+  for (const [i, key] of keys.entries()) {
+    if (await recordLoginFailure(env.DB, key, now) > (i === 0 ? LOGIN_IP_FAILURE_LIMIT : LOGIN_FAILURE_LIMIT)) {
+      return loginLimited(now);
+    }
+  }
 
   // Timing-constant: the password verification always runs against the
   // row hash first; username match and password correctness combine
@@ -509,7 +518,6 @@ async function login(request: Request, env: Env): Promise<Response> {
   const passwordOk = await verifyPassword(password, user.password_hash);
   const nameOk = submittedName !== null && usernamesEqual(submittedName, user.username);
   if (!passwordOk || !nameOk) {
-    await recordLoginFailure(env.DB, pairKey, now);
     return json({ ok: false, error: "密码错误" }, 401);
   }
   if (user.disabled_at != null) return json({ ok: false, error: "账号已停用" }, 401);
@@ -525,19 +533,10 @@ async function login(request: Request, env: Env): Promise<Response> {
     }
   }
 
-  await finishLogin(env, user, { userKey: pairKey, ipKey: null, now });
+  await Promise.all(keys.map(key => clearLoginFailures(env.DB, key, now)));
   return issueSessionFor(request, env, user);
 }
 
-async function finishLogin(
-  env: Env,
-  _user: UserRecord,
-  budget: { userKey: string; ipKey: string | null; now: number },
-): Promise<void> {
-  await clearLoginFailures(env.DB, budget.userKey, budget.now);
-  if (budget.ipKey) await clearLoginFailures(env.DB, budget.ipKey, budget.now);
-  // 本仓没有设备表和渠道表，不合并、不删除其它 users 行。
-}
 
 // Session issuance stays in one place so the bootstrap path and the normal
 // path cannot drift apart (including the TOTP challenge).
@@ -551,7 +550,7 @@ async function issueSessionFor(request: Request, env: Env, user: UserRecord): Pr
 
 async function logout(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
-  if (isCrossSite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
+  if (rejectsSensitiveWrite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   const token = readCookie(request.headers.get("cookie"), SESSION_COOKIE);
   if (token) await deleteSession(env.DB, await sha256Hex(token));
   const headers = new Headers();

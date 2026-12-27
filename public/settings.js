@@ -656,7 +656,7 @@
       return sourceCard("status-" + svc.key, icons[svc.key] || "icon-plug", svc.label,
         '<span class="status-indicator" data-status="' + meta[0] + '">' + meta[1] + "</span>",
         '<p class="subtle">' + C.escapeHtml(svc.summary || "") + "</p>",
-        '<a class="button secondary small" href="' + C.escapeHtml(svc.href || "#") + '">配置</a>');
+        '<a class="button secondary small" href="' + C.escapeHtml(C.safeHref(svc.href)) + '">配置</a>');
     }).join("");
     function count(key) {
       var value = sys.counts ? sys.counts[key] : null;
@@ -792,7 +792,7 @@
       var current = pages[pageIndex][slotIndex] || "";
       var options = '<option value=""' + (current === "" ? " selected" : "") + ">无</option>" +
         small.map(function (w) {
-          return '<option value="' + w.id + '"' + (current === w.id ? " selected" : "") + ">" +
+          return '<option value="' + C.escapeHtml(w.id) + '"' + (current === w.id ? " selected" : "") + ">" +
             C.escapeHtml(w.label) + "</option>";
         }).join("");
       return '<label class="widget-slot">位置 ' + (slotIndex + 1) +
@@ -813,7 +813,7 @@
       if (largeMode) {
         var current = page.filter(Boolean)[0] || "";
         var options = large.map(function (w) {
-          return '<option value="' + w.id + '"' + (current === w.id ? " selected" : "") + ">" +
+          return '<option value="' + C.escapeHtml(w.id) + '"' + (current === w.id ? " selected" : "") + ">" +
             C.escapeHtml(w.label) + "</option>";
         }).join("");
         return '<div class="widget-editor-page">' + head +
@@ -1056,6 +1056,7 @@
       ">这个 GitHub 目标看起来是公开仓库，备份内容可能被其他人看到</p>" +
       backupNote("github") +
       '<div class="row-actions">' +
+      backupButton("查看已存凭据", "backup-reveal", "github", "secondary", false) +
       backupButton("测试连接", "backup-test", "github", "secondary", false) +
       backupButton("保存", "backup-save", "github", "", !backupTestPassed("github")) +
       (target && target.enabled ? backupButton("立即备份", "backup-run", "github", "ghost", false) : "") +
@@ -1067,7 +1068,7 @@
 
   function webdavCard() {
     var target = backupTargetOf("webdav");
-    var passwordHint = target && target.has_password ? "已预填现值，清空表示不修改" : "可留空";
+    var passwordHint = target && target.has_password ? "已保存，变更地址时须重新输入密码" : "可留空";
     var passwordPlaceholder = target && target.has_password ? "清空表示不修改" : "粘贴密码";
     return (
       '<div class="stack feature-item">' +
@@ -1089,6 +1090,7 @@
       "</span></label>" +
       backupNote("webdav") +
       '<div class="row-actions">' +
+      backupButton("查看已存凭据", "backup-reveal", "webdav", "secondary", false) +
       backupButton("测试连接", "backup-test", "webdav", "secondary", false) +
       backupButton("保存", "backup-save", "webdav", "", !backupTestPassed("webdav")) +
       (target && target.enabled ? backupButton("立即备份", "backup-run", "webdav", "ghost", false) : "") +
@@ -1246,7 +1248,10 @@
       var summary = "新增 " + board.insert + " · 更新 " + board.update + " · 相同 " + board.unchanged + " · 跳过 " + board.skip;
       if (board.unreadable) summary += " · 无法解密 " + board.unreadable;
       if (board.reasons.length) summary += " · " + board.reasons.join("；");
-      return [C.escapeHtml(board.label), C.escapeHtml(summary)];
+      var changes = (board.sensitive_changes || []).map(function (change) {
+        return '<div class="callout danger">' + C.escapeHtml(change) + '</div>';
+      }).join("");
+      return [C.escapeHtml(board.label), C.escapeHtml(summary) + changes];
     });
     var busy = restore.busy || state.busy;
     var actions = '<button type="button" data-action="restore-dry-run"' + (busy || !restore.file ? " disabled" : "") + '>预览恢复</button>';
@@ -1682,7 +1687,7 @@
         '<button type="button" data-action="repo-bind"' + (!state.repoSelected || state.repoBusy ? " disabled" : "") + ">绑定</button>" +
         "</div>" +
         '<div class="row-actions">' +
-        '<a class="button secondary' + (s.install_url ? "" : " disabled") + '"' + (s.install_url ? ' href="' + C.escapeHtml(s.install_url) + '" target="_blank" rel="noopener"' : ' aria-disabled="true" title="安装地址暂不可用"') + ">安装 GitHub App</a>" +
+        '<a class="button secondary' + (s.install_url ? "" : " disabled") + '"' + (s.install_url ? ' href="' + C.escapeHtml(C.safeHref(s.install_url)) + '" target="_blank" rel="noopener"' : ' aria-disabled="true" title="安装地址暂不可用"') + ">安装 GitHub App</a>" +
         C.refreshButton('data-action="repo-refresh-installs"', "刷新仓库列表", state.repoBusy) +
         "</div>";
       var pickerHint = s.repo_full_name ? "" : repoPickerHint();
@@ -1813,35 +1818,33 @@
     }
   }
 
-  // 备份凭据预填：目标存了凭据时经 reveal 拉一次明文填进表单 state，
-  // 卡片渲染时带出来；用户已经在框里输入内容时不覆盖。
-  function ensureBackupSecret(id) {
-    var target = backupTargetOf(id);
-    if (!target) return;
-    var has = id === "github" ? target.has_token : target.has_password;
-    if (!has) return;
-    var mark = state.backupSecretState[id];
-    if (!mark || mark.loading || mark.loaded) return;
-    mark.loading = true;
-    C.api("POST", "/api/backup/targets/" + id + "/reveal")
-      .then(function (result) {
-        mark.loading = false;
-        mark.loaded = true;
-        if (loggedOut(result)) return;
-        var secret = result.data && result.data.ok && typeof result.data.secret === "string" ? result.data.secret : "";
-        if (!secret) return;
-        // 只回填 state 与当前 DOM 输入框，不整页重绘，免得打断正在填的别的字段。
-        var field = id === "github" ? "ghToken" : "wdPass";
-        if (state[field]) return;
-        state[field] = secret;
-        var node = document.querySelector('[data-field="' + field + '"]');
-        if (node && !node.value) node.value = secret;
-      })
-      .catch(function () {
-        mark.loading = false;
-        mark.loaded = true;
-      });
+  function passwordDialog(title, submit) {
+    var dialog = document.createElement("dialog");
+    dialog.innerHTML = '<form class="stack"><label>当前密码<input type="password" autocomplete="current-password" required maxlength="256"></label><button type="submit"></button><button type="button">取消</button></form>';
+    dialog.querySelector("button").textContent = title;
+    dialog.querySelector('[type=button]').onclick = function () { dialog.close(); };
+    dialog.onclose = function () { dialog.remove(); };
+    dialog.querySelector("form").onsubmit = function (event) {
+      event.preventDefault();
+      var password = dialog.querySelector("input").value;
+      dialog.close();
+      submit(password);
+    };
+    document.body.appendChild(dialog);
+    dialog.showModal();
   }
+
+  function revealBackupSecret(id) {
+    passwordDialog("查看凭据", function (password) {
+      C.api("POST", "/api/backup/targets/" + id + "/reveal", { current_password: password }).then(function (result) {
+        if (!result.data || !result.data.ok) return C.toast((result.data && result.data.error) || "查看失败", "danger");
+        var field = id === "github" ? "ghToken" : "wdPass";
+        state[field] = result.data.secret;
+        render();
+      });
+    });
+  }
+
 
   function applyBackupState(result) {
     if (!result.data || result.data.ok !== true || !result.data.backup) {
@@ -1880,8 +1883,6 @@
       else if (webdav) state.backupTab = "webdav";
     }
     state.backupSeeded = true;
-    ensureBackupSecret("github");
-    ensureBackupSecret("webdav");
   }
 
   function refreshBackup() {
@@ -2517,6 +2518,7 @@
     else if (action === "restore-dry-run") runBackupRestore("dry-run");
     else if (action === "restore-snapshot") runBackupRestore("snapshot");
     else if (action === "restore-apply") runBackupRestore("apply");
+    else if (action === "backup-reveal") revealBackupSecret(control.getAttribute("data-target"));
     else if (action === "backup-test") testBackupTarget(control.getAttribute("data-target") || "");
     else if (action === "backup-save") saveBackupTarget(control.getAttribute("data-target") || "");
     else if (action === "backup-run") runBackupNow(control.getAttribute("data-target") || "");
@@ -3081,7 +3083,12 @@
   }
 
   function bindGithub() {
-    location.assign("/api/v1/auth/github/start?intent=bind");
+    passwordDialog("验证并绑定", function (password) {
+      C.api("POST", "/api/v1/auth/github/rebind", { current_password: password }).then(function (result) {
+        if (result.data && result.data.ok) location.assign("/api/v1/auth/github/start?intent=bind");
+        else C.toast((result.data && result.data.error) || "验证失败", "danger");
+      });
+    });
   }
 
   function openGithubRebind() {
@@ -3131,9 +3138,13 @@
       return;
     }
     state.githubConfirmUnbind = false;
+    passwordDialog("确认解绑", finishGithubUnbind);
+  }
+
+  function finishGithubUnbind(password) {
     state.busy = true;
     render();
-    C.api("POST", "/api/v1/auth/github/unbind").then(function (result) {
+    C.api("POST", "/api/v1/auth/github/unbind", { current_password: password }).then(function (result) {
       state.busy = false;
       if (loggedOut(result)) return;
       if (!result.data || result.data.ok !== true) {

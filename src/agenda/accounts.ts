@@ -1,7 +1,6 @@
 // Agenda 账户与集合管理（方案 §10）：账户 CRUD、发现集合并落库、同步健康状态、
 // SSRF 可信域白名单读写。列表接口永不返回 credential_ref；凭据只走密封/引用。
 
-import { sha256Hex } from "../auth";
 import type { D1Database, Env } from "../env";
 import { prepare } from "../registry";
 import { newIdHex as newId, rowsOf } from "../util";
@@ -84,7 +83,7 @@ export async function createAccount(
     assertNotAggregateFeedInput(sourceUrl);
     credentialRef = await sealCredential(env, sourceUrl);
     if (credentialRef == null) throw new AgendaError(503, "no_credential", "VAULT_KEY 未配置，无法密封订阅地址");
-    remoteAccountId = "ics:" + (await sha256Hex(sourceUrl));
+    remoteAccountId = "ics:" + newId("");
   } else if (provider.auth.method === "oauth") {
     remoteAccountId = "pending:" + newId("");
   } else if (provider.auth.method === "credentials") {
@@ -104,7 +103,7 @@ export async function createAccount(
     const sealedPayload = JSON.stringify(config);
     credentialRef = await sealCredential(env, sealedPayload);
     if (credentialRef == null) throw new AgendaError(503, "no_credential", "VAULT_KEY 未配置，无法密封凭据");
-    remoteAccountId = provider.id + ":" + (await sha256Hex(provider.configFields.map((field) => config[field.key] ?? "").join("\n")));
+    remoteAccountId = provider.id + ":" + newId("");
   } else {
     throw new AgendaError(400, "unknown_provider", "该数据源暂不支持面板创建");
   }
@@ -196,7 +195,7 @@ export async function discoverAndPersist(
         remote.remoteId,
         remote.kind,
         remote.name.slice(0, 128),
-        remote.color ?? "#CC785C",
+        remote.color && COLLECTION_COLOR_RE.test(remote.color) ? remote.color : "#CC785C",
         remote.timezone ?? "Asia/Shanghai",
         now,
         now,

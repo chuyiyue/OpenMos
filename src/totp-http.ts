@@ -22,14 +22,13 @@ import {
   loginRetryAfterSeconds,
   rateLimitRetryAfterSeconds,
   readRateLimitWindow,
-  recordAccountPasswordFailure,
   recordTotpAttempt,
   replaceRecoveryCodes,
   setTotpPending,
 } from "./accounts";
 import { resolveContentKey } from "./crypto";
 import type { Env } from "./env";
-import { isCrossSite, json, methodNotAllowed, readCookie, readJsonLimited } from "./http";
+import { rejectsSensitiveWrite, json, methodNotAllowed, readCookie, readJsonLimited } from "./http";
 import { issueSession, requireAdminUser } from "./session";
 import { logOp } from "./oplog";
 import {
@@ -217,7 +216,6 @@ export async function disableTotp(request: Request, env: Env): Promise<Response>
   // password change, so a stolen session cannot shop for a weaker endpoint.
   if (await accountPasswordLimited(env.DB, user.id, now)) return passwordLimited(now);
   if (!(await verifyPassword(password, record.password_hash))) {
-    await recordAccountPasswordFailure(env.DB, user.id, now);
     return json({ ok: false, error: "密码不正确" }, 401);
   }
   await clearAccountPasswordFailures(env.DB, user.id, now);
@@ -264,7 +262,6 @@ export async function regenerateRecoveryCodes(request: Request, env: Env): Promi
   const now = Date.now();
   if (await accountPasswordLimited(env.DB, user.id, now)) return passwordLimited(now);
   if (!(await verifyPassword(password, record.password_hash))) {
-    await recordAccountPasswordFailure(env.DB, user.id, now);
     return json({ ok: false, error: "密码不正确" }, 401);
   }
   await clearAccountPasswordFailures(env.DB, user.id, now);
@@ -324,7 +321,7 @@ export async function startTotpChallenge(env: Env, user: { id: string; username:
 // POST /api/auth/totp/verify { ticket, code }
 // Dispatched before the session gate. The ticket is the credential.
 export async function verifyTotpLogin(request: Request, env: Env): Promise<Response> {
-  if (isCrossSite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
+  if (rejectsSensitiveWrite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   const body = await readJson(request);
   if (!body.ok) return body.response;
   const ticket = readTicket(body.value.ticket);

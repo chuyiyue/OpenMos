@@ -74,7 +74,7 @@ async function readSyncState(db: D1Database, collectionId: string): Promise<Agen
 
 // 原子取租约：无行则插入，有行且租约已过期则递增 token 抢占。
 // changes != 1 说明租约被并发执行者持有，本轮直接让位。
-async function acquireLease(db: D1Database, collectionId: string, now: number): Promise<number | null> {
+async function acquireLease(db: D1Database, collectionId: string, now: number, manual: boolean): Promise<number | null> {
   const state = await readSyncState(db, collectionId);
   const token = (state?.lease_token ?? 0) + 1;
   const result = await prepare(
@@ -85,8 +85,10 @@ async function acquireLease(db: D1Database, collectionId: string, now: number): 
        lease_until = excluded.lease_until,
        lease_token = COALESCE(agenda_sync_state.lease_token, 0) + 1,
        last_attempt_at = excluded.last_attempt_at
-     WHERE agenda_sync_state.lease_until IS NULL OR agenda_sync_state.lease_until < ?`,
-    [collectionId, now + AGENDA_LEASE_MS, token, now, now],
+     WHERE (agenda_sync_state.lease_until IS NULL OR agenda_sync_state.lease_until < ?)
+       AND (? = 0 OR (COALESCE(agenda_sync_state.last_attempt_at, 0) <= ?
+        AND (COALESCE(agenda_sync_state.failure_count, 0) = 0 OR COALESCE(agenda_sync_state.next_sync_at, 0) <= ?)))`,
+    [collectionId, now + AGENDA_LEASE_MS, token, now, now, Number(manual), now - 30000, now],
   ).run();
   return changesOf(result) === 1 ? token : null;
 }
@@ -117,7 +119,7 @@ function eventUpsertSql(): string {
     (id, collection_id, remote_id, remote_key, uid, recurrence_id, recurrence_of, title, description, location,
      starts_at, ends_at, all_day, start_date, end_date, tzid, rrule, extras_json, status, remote_url,
      remote_updated_at, generation, deleted_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ? WHERE EXISTS (SELECT 1 FROM agenda_sync_state WHERE collection_id = ? AND lease_token = ? AND lease_until IS NOT NULL)
     ON CONFLICT (collection_id, remote_key) DO UPDATE SET
       remote_id = excluded.remote_id, uid = excluded.uid, recurrence_id = excluded.recurrence_id,
       recurrence_of = excluded.recurrence_of, title = excluded.title, description = excluded.description,
@@ -133,7 +135,7 @@ function todoUpsertSql(): string {
   return `INSERT INTO agenda_todos
     (id, collection_id, remote_id, title, note, status, due_at, due_date, completed_at, parent_remote_id,
      remote_url, remote_updated_at, extras_json, generation, deleted_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ? WHERE EXISTS (SELECT 1 FROM agenda_sync_state WHERE collection_id = ? AND lease_token = ? AND lease_until IS NOT NULL)
     ON CONFLICT (collection_id, remote_id) DO UPDATE SET
       title = excluded.title, note = excluded.note, status = excluded.status, due_at = excluded.due_at,
       due_date = excluded.due_date, completed_at = excluded.completed_at,
@@ -156,6 +158,7 @@ async function applyUpserts(
   collection: AgendaCollectionRow,
   generation: number,
   now: number,
+  token: number,
 ): Promise<number> {
   const events = items.filter((item): item is Extract<NormalizedItem, { kind: "event" }> => item.kind === "event");
   const todos = items.filter((item): item is Extract<NormalizedItem, { kind: "todo" }> => item.kind === "todo");
@@ -169,7 +172,7 @@ async function applyUpserts(
       item.title, item.description, item.location, item.startsAt, item.endsAt,
       item.allDay ? 1 : 0, item.startDate, item.endDate, item.tzid, item.rrule,
       JSON.stringify({ exdates: item.exdates, rdates: item.rdates }), item.status,
-      item.remoteUrl, item.remoteUpdatedAt, generation, now, now,
+      item.remoteUrl, item.remoteUpdatedAt, generation, now, now, collection.id, token,
     ]),
   );
   if (masterStatements.length) {
@@ -179,13 +182,14 @@ async function applyUpserts(
 
   if (exceptions.length) {
     const masterKeys = [...new Set(exceptions.map((item) => item.uid + "|m"))];
-    const marks = masterKeys.map(() => "?").join(", ");
-    const rows = rowsOf(
-      await prepare(db, `SELECT id, remote_key FROM agenda_events WHERE collection_id = ? AND remote_key IN (${marks})`, [
-        collection.id, ...masterKeys,
-      ]).all<{ id: string; remote_key: string }>(),
-    );
-    const masterIds = new Map(rows.map((row) => [row.remote_key, row.id]));
+    const masterIds = new Map<string, string>();
+    for (let offset = 0; offset < masterKeys.length; offset += 90) {
+      const chunk = masterKeys.slice(offset, offset + 90);
+      const marks = chunk.map(() => "?").join(", ");
+      const rows = rowsOf(await prepare(db, `SELECT id, remote_key FROM agenda_events WHERE collection_id = ? AND remote_key IN (${marks})`,
+        [collection.id, ...chunk]).all<{ id: string; remote_key: string }>());
+      for (const row of rows) masterIds.set(row.remote_key, row.id);
+    }
     const exceptionStatements = [] as Array<ReturnType<D1Database["prepare"]>>;
     for (const item of exceptions) {
       const masterId = masterIds.get(item.uid + "|m") ?? null;
@@ -197,7 +201,7 @@ async function applyUpserts(
           item.title, item.description, item.location, item.startsAt, item.endsAt,
           item.allDay ? 1 : 0, item.startDate, item.endDate, item.tzid, item.rrule,
           JSON.stringify({ exdates: item.exdates, rdates: item.rdates }), item.status,
-          item.remoteUrl, item.remoteUpdatedAt, generation, now, now,
+          item.remoteUrl, item.remoteUpdatedAt, generation, now, now, collection.id, token,
         ]),
       );
     }
@@ -212,7 +216,7 @@ async function applyUpserts(
       prepare(db, todoUpsertSql(), [
         newId("agtd_"), collection.id, item.remoteId, item.title, item.note, item.status,
         item.dueAt, item.dueDate, item.completedAt, item.parentRemoteId, item.remoteUrl,
-        item.remoteUpdatedAt, JSON.stringify({}), generation, now, now,
+        item.remoteUpdatedAt, JSON.stringify({}), generation, now, now, collection.id, token,
       ]),
     );
     await runBatched(db, todoStatements);
@@ -222,15 +226,20 @@ async function applyUpserts(
 }
 
 // 增量删除传播：按 remote key 墓碑。
-async function tombstoneKeys(db: D1Database, collection: AgendaCollectionRow, keys: string[], now: number): Promise<number> {
+async function tombstoneKeys(db: D1Database, collection: AgendaCollectionRow, keys: string[], now: number, token: number): Promise<number> {
+  if (keys.length > 90) {
+    let count = 0;
+    for (let i = 0; i < keys.length; i += 90) count += await tombstoneKeys(db, collection, keys.slice(i, i + 90), now, token);
+    return count;
+  }
   if (!keys.length) return 0;
   const marks = keys.map(() => "?").join(", ");
   const table = collection.kind === "todo" ? "agenda_todos" : "agenda_events";
   const column = collection.kind === "todo" ? "remote_id" : "remote_key";
   const result = await prepare(
     db,
-    `UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE collection_id = ? AND ${column} IN (${marks}) AND deleted_at IS NULL`,
-    [now, now, collection.id, ...keys],
+    `UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE collection_id = ? AND ${column} IN (${marks}) AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM agenda_sync_state WHERE collection_id = ? AND lease_token = ? AND lease_until IS NOT NULL)`,
+    [now, now, collection.id, ...keys, collection.id, token],
   ).run();
   return changesOf(result);
 }
@@ -242,12 +251,13 @@ async function tombstoneStaleGeneration(
   collection: AgendaCollectionRow,
   generation: number,
   now: number,
+  token: number,
 ): Promise<number> {
   const table = collection.kind === "todo" ? "agenda_todos" : "agenda_events";
   const result = await prepare(
     db,
-    `UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE collection_id = ? AND generation < ? AND deleted_at IS NULL`,
-    [now, now, collection.id, generation],
+    `UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE collection_id = ? AND generation < ? AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM agenda_sync_state WHERE collection_id = ? AND lease_token = ? AND lease_until IS NOT NULL)`,
+    [now, now, collection.id, generation, collection.id, token],
   ).run();
   return changesOf(result);
 }
@@ -286,6 +296,7 @@ export async function syncCollection(
   collectionId: string,
   now: number,
   fetchImpl: typeof fetch = fetch,
+  manual = false,
 ): Promise<SyncOutcome> {
   const account = await prepare(db, "SELECT * FROM agenda_accounts WHERE id = ?", [accountId]).first<AgendaAccountRow>();
   const collection = await prepare(db, "SELECT * FROM agenda_collections WHERE id = ?", [collectionId]).first<AgendaCollectionRow>();
@@ -297,7 +308,7 @@ export async function syncCollection(
     return { collectionId, ok: true, skipped: true, upserted: 0, deleted: 0 };
   }
 
-  const token = await acquireLease(db, collection.id, now);
+  const token = await acquireLease(db, collection.id, now, manual);
   if (token == null) {
     // 并发同步/重复点击让位：另一执行者正在处理。
     return { collectionId, ok: true, skipped: true, upserted: 0, deleted: 0 };
@@ -335,9 +346,9 @@ export async function syncCollection(
       const result = await provider.sync(ctx, { ...baseInput, pageToken });
       if (!result.unchanged) {
         unchanged = false;
-        upserted += await applyUpserts(db, result.upserts, collection, generation, now);
+        upserted += await applyUpserts(db, result.upserts, collection, generation, now, token);
         if (result.deletedRemoteKeys.length) {
-          deleted += await tombstoneKeys(db, collection, result.deletedRemoteKeys, now);
+          deleted += await tombstoneKeys(db, collection, result.deletedRemoteKeys, now, token);
         }
       }
       newEtag = result.etag ?? newEtag;
@@ -377,7 +388,7 @@ export async function syncCollection(
         "cursor = ?, etag = ?, last_modified = ?, generation = ?, last_attempt_at = ?, last_success_at = ?, next_sync_at = ?, failure_count = 0, error_code = NULL, error_message = NULL, page_token = NULL, capability = ?",
         [newCursor, newEtag, newLastModified, generation, now, now, now + AGENDA_SYNC_INTERVAL_MS, newCapability],
       );
-      deleted += await tombstoneStaleGeneration(db, collection, generation, now);
+      deleted += await tombstoneStaleGeneration(db, collection, generation, now, token);
     } else {
       // 未收尾（游标失效/提供方限制）：只提交游标，不动 generation 与缓存。
       await fencedUpdate(

@@ -39,7 +39,7 @@ function statement(sql, values = []) {
     bind: (...bound) => statement(sql, bound),
     all: async () => ({ results: sqlite.prepare(sql).all(...values) }),
     first: async () => sqlite.prepare(sql).get(...values) ?? null,
-    run: async () => { sqlite.prepare(sql).run(...values); return { success: true }; },
+    run: async () => { const meta = sqlite.prepare(sql).run(...values); return { success: true, meta }; },
   };
 }
 const db = { prepare: (sql) => statement(sql), batch: async () => [] };
@@ -122,7 +122,7 @@ for (const [name, bytes, mime, label] of [
 ]) {
   res = await handleCollectPublic(req("POST",
     `/api/collect/${token}/upload?name=${encodeURIComponent(name)}`, bytes,
-    { "content-type": mime, "x-collect-session": session }),
+    { "cf-connecting-ip": "192.0.2." + (name.length + bytes.length), "content-type": mime, "x-collect-session": session }),
     env, `/api/collect/${token}/upload`);
   check(label, res.status === 415, `${name} -> ${res.status}`);
 }
@@ -160,7 +160,7 @@ check("OnPush 错密钥拒绝保存", res.status === 502, String(res.status));
 res = await handleNotifyRequest(jsonReq("PUT", "/api/notifications/onpush",
   { base_url: "https://push.example.com/", api_key: "test-mcp-key" }), env, "/api/notifications/onpush", fakeOnPush);
 data = await res.json();
-check("OnPush 链接校验并拉渠道", data.ok && data.channels.length === 2 && data.onpush.api_key === "test-mcp-key");
+check("OnPush 链接校验并拉渠道", data.ok && data.channels.length === 2 && !data.onpush.api_key);
 res = await handleNotifyRequest(req("GET", "/api/notifications"), env, "/api/notifications", fakeOnPush);
 check("列表不回显 OnPush 密钥", !("api_key" in (await res.json()).onpush));
 res = await handleNotifyRequest(jsonReq("PUT", "/api/notifications/onpush/channels",
@@ -208,9 +208,13 @@ res = await handleCollectPublic(req("GET", `/api/collect/${token2}`), env, `/api
 check("新链可用", res.status === 200, String(res.status));
 res = await handleCollectAdmin(req("GET", "/api/storage/collections"), env, "/api/storage/collections");
 data = await res.json();
-check("轮换后文件保留", data.collections[0].file_count === 3 && data.collections[0].url.endsWith(token2),
+check("轮换后文件保留", data.collections[0].file_count === 3 && data.collections[0].url === null,
   JSON.stringify(data.collections[0]));
 
+const revealPath = "/api/storage/collections/" + taskId + "/reveal";
+res = await handleCollectAdmin(jsonReq("POST", revealPath, {}), env, revealPath);
+check("单条审计后查看新链接", (await res.json()).url.endsWith(token2));
+check("无效上传计入台账", sqlite.prepare("SELECT COUNT(*) AS n FROM collect_attempts WHERE kind='upload' AND collect_id=?").get(taskId).n > 3);
 // 超限：小上限任务
 res = await handleCollectAdmin(jsonReq("POST", "/api/storage/collections",
   { title: "小文件", days: null, max_file_mb: 0.01, max_files: 1 }), env, "/api/storage/collections");
@@ -347,7 +351,9 @@ check("入站进通知中心展示", data.notifications.some((n) => n.event_type
 check("入站不回环外发", onpushCalls.filter((c) => c.tool === "send_push").length === sendsBeforeInbound);
 check("列表不回显入站密钥", data.inbound.configured && !("secret" in data.inbound));
 res = await handleNotifyRequest(req("GET", "/api/notifications/settings"), env, "/api/notifications/settings", fakeOnPush);
-check("设置详情返回入站密钥", (await res.json()).inbound.secret === inboundSecret && res.headers.get("cache-control") === "no-store");
+check("设置隐藏入站密钥", !(await res.json()).inbound.secret);
+res = await handleNotifyRequest(jsonReq("POST", "/api/notifications/inbound/reveal", {}), env, "/api/notifications/inbound/reveal", fakeOnPush);
+check("单条查看入站密钥", (await res.json()).secret === inboundSecret && res.headers.get("cache-control") === "no-store");
 res = await handleNotifyRequest(jsonReq("PUT", "/api/notifications/inbound", { enabled: false }),
   env, "/api/notifications/inbound", fakeOnPush);
 check("关闭入站接收", (await res.json()).ok);

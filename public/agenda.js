@@ -101,7 +101,7 @@
       ? '<div class="agenda-detail-block"><h3 class="manage-subhead">备注</h3><p class="prose">' + C.escapeHtml(item.note) + "</p></div>"
       : "";
     var openRemote = item.remote_url
-      ? '<a class="button secondary" href="' + C.escapeHtml(item.remote_url) + '" target="_blank" rel="noopener noreferrer">打开原服务</a> '
+      ? '<a class="button secondary" href="' + C.escapeHtml(C.safeHref(item.remote_url)) + '" target="_blank" rel="noopener noreferrer">打开原服务</a> '
       : "";
     return (
       '<div class="manage-info-card">' +

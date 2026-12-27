@@ -1,6 +1,6 @@
 // Panel routes run after the administrator session check in index.ts.
 import { handleGatewayUsage } from "./gateway-usage";
-import { isCrossSite, json, readJsonBody } from "./http";
+import { rejectsSensitiveWrite, json, readJsonBody } from "./http";
 import { handleVaultAuth } from "./vault-auth-http";
 import type { Env, WaitCtx } from "./env";
 import {
@@ -29,7 +29,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 
 export async function handleVaultRequest(request: Request, env: Env, ctx: WaitCtx, path: string): Promise<Response | null> {
   void ctx;
-  if (request.method.toUpperCase() !== "GET" && isCrossSite(request)) {
+  if (request.method.toUpperCase() !== "GET" && rejectsSensitiveWrite(request)) {
     return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   }
   try {

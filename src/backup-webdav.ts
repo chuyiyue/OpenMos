@@ -25,11 +25,12 @@ const PROPFIND_BODY =
   '<?xml version="1.0" encoding="utf-8"?><propfind xmlns="DAV:"><prop><resourcetype/></prop></propfind>';
 
 export function webdavBaseUrl(config: WebdavConfig): string {
+  if (new URL(config.baseUrl).protocol !== "https:") throw new BackupError("WebDAV 仅支持 HTTPS", 400);
   return config.baseUrl.replace(/\/+$/g, "") + "/";
 }
 
 export function webdavRemoteUrl(config: WebdavConfig, filename = ""): string {
-  const base = config.baseUrl.replace(/\/+$/g, "");
+  const base = webdavBaseUrl(config).replace(/\/+$/g, "");
   const segments = [...config.remoteDir.split("/"), filename]
     .map((part) => part.trim())
     .filter(Boolean);

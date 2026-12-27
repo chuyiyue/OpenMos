@@ -86,6 +86,7 @@ export async function ghProbe(config: GithubConfig): Promise<GithubProbe> {
   if (!config.token) throw new BackupError("请填写访问令牌", 400);
 
   const repo = asRecord(await githubJson(config, repoPath(config)));
+  if (repo.private !== true) throw new BackupError("备份仅支持私有仓库", 400);
   if (repo["archived"] === true) throw new BackupError("这个仓库已归档，不能再写入", 400);
   const permissions = asRecord(repo["permissions"]);
   if (Object.keys(permissions).length > 0 && permissions["push"] !== true) {
@@ -132,6 +133,7 @@ export async function ghUpload(
   files: FileInput[],
   message: string,
 ): Promise<GithubUploadResult> {
+  await ghProbe(config);
   const ref = asRecord(await githubJson(config, refPath(config)));
   const headSha = typeof asRecord(ref["object"])["sha"] === "string" ? (asRecord(ref["object"])["sha"] as string) : "";
   if (!headSha) throw new BackupError("读不到分支当前的提交，无法建立父子关系", 502);

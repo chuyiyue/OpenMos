@@ -570,7 +570,7 @@ const todoistCollection = one("SELECT * FROM agenda_collections WHERE account_id
     config: { api_token: "todoist-token-2" },
   }), env, {}, "/api/agenda/accounts", admin);
   const createdBody = await created.json();
-  expect("HTTP 创建凭据型账户 201（凭据只回密文信封）", [created.status, createdBody.ok, createdBody.account.credential_ref?.startsWith("enc1:"), JSON.stringify(createdBody).includes("todoist-token-2")], [201, true, true, false]);
+  expect("HTTP 创建凭据型账户 201（无凭据字段）", [created.status, createdBody.ok, !("credential_ref" in createdBody.account), JSON.stringify(createdBody).includes("todoist-token-2")], [201, true, true, false]);
 
   const verified = await handleAgendaRequest(
     httpRequest("POST", "/api/agenda/accounts/" + createdBody.account.id + "/authorize"),

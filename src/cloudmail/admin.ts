@@ -1,3 +1,4 @@
+import { auditReveal } from "../oplog";
 import { revealCredential, sealCredential } from "../agenda/credentials";
 import type { Env } from "../env";
 import { json, methodNotAllowed, mutationGate, readJsonBody } from "../http";
@@ -193,7 +194,7 @@ export async function handleCloudMailAdmin(request: Request, env: Env, path: str
       if (test === "/credential" && method === "POST") {
         const value = await revealCredential(env, current.credential_enc);
         if (!value) return json({ ok: false, error: "凭据无法读取" }, 409);
-        await logOp(db, {
+        await auditReveal(db, {
           actor: await panelActor(request, env),
           module: "API",
           action: "查看",

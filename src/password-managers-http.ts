@@ -1,9 +1,10 @@
+import { auditReveal } from "./oplog";
 // 密码管理器真实连接管理面 REST（/api/password-managers/*）。
 // 路由在管理员会话门之后（index.ts 已校验），写操作校验跨站请求。
 // 审计一律脱敏：只记录连接名、服务商、主机名与状态，绝不记录凭据原文或令牌。
 
 import type { Env } from "./env";
-import { isCrossSite, json, methodNotAllowed, readJsonBody } from "./http";
+import { rejectsSensitiveWrite, json, methodNotAllowed, readJsonBody } from "./http";
 import { vaultKeyOf } from "./machines";
 import { logOp, panelActor } from "./oplog";
 import {
@@ -27,7 +28,7 @@ export async function handlePasswordManagersRequest(
 ): Promise<Response | null> {
   if (path !== PREFIX && !path.startsWith(PREFIX + "/")) return null;
   const method = request.method.toUpperCase();
-  if (method !== "GET" && isCrossSite(request)) {
+  if (method !== "GET" && rejectsSensitiveWrite(request)) {
     return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   }
   const key = vaultKeyOf(env);
@@ -58,7 +59,7 @@ export async function handlePasswordManagersRequest(
     if (detailMatch && detailMatch[1]) {
       if (method !== "GET") return methodNotAllowed("GET");
       const detail = await revealPasswordManagerDetail(env.DB, key, detailMatch[1]);
-      await logOp(env.DB, {
+      await auditReveal(env.DB, {
         actor: await panelActor(request, env),
         module: "保险库",
         action: "查看",

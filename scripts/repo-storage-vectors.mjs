@@ -1339,15 +1339,15 @@ await ok("encode→decode 往返：三域关键字段与正文原样还原", asy
   assert.equal(decodeEntity("bogus", "memory/x.md", mx.content), null, "未知域不猜");
 });
 
-await ok("decodeEntity 推 id：优先 frontmatter，缺失才从 path 的 safeId 段取", async () => {
+await ok("decodeEntity 校验 id：拒绝路径不一致，缺失才从 path 的 safeId 段取", async () => {
   const withId = decodeEntity("memory", "memory/mem-9.md", '---\nid: "真正-的-id"\n---\n正文');
-  assert.equal(withId.id, "真正-的-id", "frontmatter 有 id 时以它为准，不用 path 猜");
-  const noId = decodeEntity("memory", "memory/Only-From-Path.md", '---\ntitle: "无 id"\n---\n正文');
-  assert.equal(noId.id, "Only-From-Path", "id 缺失时从 path 推出来");
+  assert.equal(withId, null);
+  const noId = decodeEntity("memory", "memory/only-from-path.md", '---\ntitle: "无 id"\n---\n正文');
+  assert.equal(noId.id, "only-from-path", "id 缺失时从 path 推出来");
   const emptyFm = decodeEntity("soul", "soul/soul-7/index.md", "---\n---\n正文");
   assert.equal(emptyFm.id, "soul-7");
   assert.equal(emptyFm.content, "正文");
-  const numeric = decodeEntity("soul", "soul/s1/index.md", '---\nid: 12345\nagent_name: "a"\n---\n正文');
+  const numeric = decodeEntity("soul", "soul/12345/index.md", '---\nid: 12345\nagent_name: "a"\n---\n正文');
   assert.equal(numeric.id, "12345", "数字 id 归一成字符串");
 });
 

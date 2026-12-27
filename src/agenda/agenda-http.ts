@@ -144,7 +144,8 @@ async function accountsCollection(request: Request, env: Env, admin: ActiveUser)
         targetName: account.label,
         text: `添加了数据源账户「${account.label}」（${account.provider}）`,
       });
-      return json({ ok: true, account }, 201);
+      const { id: accountId, provider, label, remote_account_id, enabled, auth_status, created_at, updated_at } = account;
+      return json({ ok: true, account: { id: accountId, provider, label, remote_account_id, enabled, auth_status, created_at, updated_at } }, 201);
     }, "暂时无法创建账户，请确认已经创建 D1 并应用迁移");
   }
   return methodNotAllowed("GET, POST");
@@ -168,7 +169,8 @@ async function accountOne(request: Request, env: Env, admin: ActiveUser, id: str
         targetName: account.label,
         text: `修改了数据源账户「${account.label}」`,
       });
-      return json({ ok: true, account });
+      const { id: accountId, provider, label, remote_account_id, enabled, auth_status, created_at, updated_at } = account;
+      return json({ ok: true, account: { id: accountId, provider, label, remote_account_id, enabled, auth_status, created_at, updated_at } });
     }, "暂时无法修改账户");
   }
   if (method === "DELETE") {
@@ -247,7 +249,7 @@ async function manualSync(request: Request, env: Env, admin: ActiveUser, id: str
     const collections = (await listCollections(env.DB)).filter((c) => c.account_id === id);
     const results = [] as Array<{ collection_id: string; ok: boolean; upserted: number; deleted: number; skipped?: boolean; error?: string }>;
     for (const collection of collections) {
-      const outcome = await syncCollection(env.DB, env, id, collection.id, now);
+      const outcome = await syncCollection(env.DB, env, id, collection.id, now, fetch, true);
       results.push({
         collection_id: collection.id,
         ok: outcome.ok,

@@ -1251,7 +1251,7 @@
                 p.port +
                 "</span></span>" +
                 (p.url
-                  ? '<a class="port-url" href="' + C.escapeHtml(p.url) + '" target="_blank" rel="noopener">' + C.escapeHtml(p.url) + "</a>"
+                  ? '<a class="port-url" href="' + C.escapeHtml(C.safeHref(p.url)) + '" target="_blank" rel="noopener">' + C.escapeHtml(C.safeHref(p.url)) + "</a>"
                   : "") +
                 '</div><button type="button" class="ghost" data-port-del="' +
                 p.port +

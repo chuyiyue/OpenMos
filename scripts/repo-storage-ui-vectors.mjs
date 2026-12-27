@@ -105,7 +105,10 @@ const byId = {
 };
 
 // C 只实现插件点得到的那几件事：escapeHtml、facts、按钮文案。
+const commonSource = (await import("node:fs")).readFileSync(new URL("../public/common.js", import.meta.url), "utf8");
+const hrefFn = commonSource.slice(commonSource.indexOf("safeHref: function") + "safeHref: ".length, commonSource.indexOf(",\n    safeColor:"));
 const C = {
+  safeHref: vm.runInNewContext("(" + hrefFn + ")", { URL }),
   escapeHtml: (value) =>
     String(value ?? "")
       .replace(/&/g, "&amp;")
@@ -667,9 +670,6 @@ ok("普通导出成功提示条数，行内显示「已导出 N 条 · 短 sha�
 //   传 timeoutMs  → 到点 abort，抛 code=request_timeout
 // AbortController 是 node 自带的，这里用 node 的时钟，真等一小会儿就到了。
 
-const commonSource = await import("node:fs").then((fs) =>
-  fs.readFileSync(new URL("../public/common.js", import.meta.url), "utf8"),
-);
 const apiBlock = (() => {
   const start = commonSource.indexOf("  function api(method, url, body, options) {");
   const end = commonSource.indexOf("  function permTextOf(", start);

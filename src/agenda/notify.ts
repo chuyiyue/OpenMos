@@ -138,6 +138,7 @@ async function postWebhook(
     return { channel: "webhook:" + channel.id, ok: false, skipped: false, error_code: "no_credential" };
   }
   try {
+    const origin = new URL(url).origin;
     const { response } = await agendaFetchSafe(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -152,7 +153,8 @@ async function postWebhook(
         source: payload.source_text,
       }),
       signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
-    }, { fetchImpl });
+    }, { fetchImpl, validateTarget(target) { if (target.origin !== origin) throw new Error("拒绝跨源通知重定向"); } });
+    await response.body?.cancel().catch(() => undefined);
     if (response.status >= 400) {
       await recordDelivery(env.DB, { job_id: payload.job_id, channel: "webhook:" + channel.id, status: "failed", attempt, idempotency_key: idempotencyKey, error_code: "http_" + response.status }, now);
       return { channel: "webhook:" + channel.id, ok: false, skipped: false, error_code: "http_" + response.status };

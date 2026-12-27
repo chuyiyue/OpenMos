@@ -3755,6 +3755,16 @@
   window.HiveCommon = {
     api: api,
     escapeHtml: escapeHtml,
+    safeHref: function (raw) {
+      if (typeof raw !== "string" || /[\x00-\x20\\]/.test(raw)) return "#";
+      if (/^\/(?!\/)/.test(raw)) return raw;
+      try {
+        var url = new URL(raw);
+        if (url.protocol === "https:" && !url.username && !url.password) return url.href;
+      } catch (_) {}
+      return "#";
+    },
+    safeColor: function (raw) { return /^#[0-9a-f]{6}$/i.test(raw) ? raw : "#CC785C"; },
     val: val,
     statusMeta: statusMeta,
     statusPill: statusPill,

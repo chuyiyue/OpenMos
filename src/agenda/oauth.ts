@@ -1,3 +1,4 @@
+import { readBoundedText } from "./http";
 // Agenda 公共 OAuth 模块（方案 §10、§12）：Google / Microsoft 授权码 + PKCE
 // 流程的启动、回调、令牌存储与刷新。适配器不重复实现授权逻辑。
 //
@@ -113,7 +114,7 @@ async function loadDida365Identity(accessToken: string, fetchImpl: typeof fetch)
   if (!projectsResponse.ok) {
     throw new AgendaError(502, "server", "无法获取远端账户信息：HTTP " + projectsResponse.status);
   }
-  const projects = (await projectsResponse.json()) as unknown;
+  const projects = (JSON.parse(await readBoundedText(projectsResponse))) as unknown;
   const ids: string[] = [];
   if (Array.isArray(projects)) {
     for (const project of projects) {
@@ -131,7 +132,7 @@ async function loadDida365Identity(accessToken: string, fetchImpl: typeof fetch)
       { fetchImpl },
     );
     if (!membersResponse.ok) continue;
-    const members = (await membersResponse.json()) as unknown;
+    const members = (JSON.parse(await readBoundedText(membersResponse))) as unknown;
     if (!Array.isArray(members)) continue;
     for (const member of members) {
       if (!member || typeof member !== "object") continue;
@@ -334,11 +335,12 @@ async function postTokenRequest(
     method: "POST",
     headers,
     body: new URLSearchParams(body).toString(),
-  }, { fetchImpl });
+    redirect: "error",
+  }, { fetchImpl, retry: false });
   if (!response.ok) {
     let detail = "";
     try {
-      const body = (await response.json()) as { error?: unknown; error_description?: unknown };
+      const body = (JSON.parse(await readBoundedText(response))) as { error?: unknown; error_description?: unknown };
       detail = String(body.error ?? "") + " " + String(body.error_description ?? "");
     } catch {
       // 非 JSON 错误体忽略。
@@ -348,19 +350,7 @@ async function postTokenRequest(
     }
     throw new AgendaError(502, "server", "令牌端点返回 HTTP " + response.status);
   }
-  return (await response.json()) as Record<string, unknown>;
-}
-
-async function storeTokens(db: D1Database, env: Env, accountId: string, bundle: TokenBundle, now: number): Promise<void> {
-  const sealed = await sealCredential(env, JSON.stringify(bundle));
-  if (sealed == null) throw new AgendaError(503, "no_credential", "VAULT_KEY 未配置，无法密封令牌");
-  await prepare(
-    db,
-    `INSERT INTO agenda_oauth_tokens (account_id, token_ref, refresh_lease_until, refresh_lease_token, updated_at)
-     VALUES (?, ?, NULL, NULL, ?)
-     ON CONFLICT(account_id) DO UPDATE SET token_ref = excluded.token_ref, updated_at = excluded.updated_at`,
-    [accountId, sealed, now],
-  ).run();
+  return (JSON.parse(await readBoundedText(response))) as Record<string, unknown>;
 }
 
 async function readTokenBundle(env: Env, row: OAuthTokenRow | null): Promise<TokenBundle | null> {
@@ -475,7 +465,7 @@ export async function handleOAuthCallback(
     scope: typeof tokenBody.scope === "string" ? tokenBody.scope : null,
     token_type: typeof tokenBody.token_type === "string" ? tokenBody.token_type : "Bearer",
   };
-  await storeTokens(db, env, account.id, bundle, now);
+
 
   // 拉远端账户身份，作为账户的稳定 remote_account_id。
   // 有 loadIdentity 的服务（嘀嗒清单官方没有 /user）走自己的有界请求；
@@ -488,7 +478,7 @@ export async function handleOAuthCallback(
       headers: { authorization: "Bearer " + accessToken, accept: "application/json" },
     }, { fetchImpl });
     if (!userinfoResponse.ok) throw new AgendaError(502, "server", "无法获取远端账户信息：HTTP " + userinfoResponse.status);
-    userinfo = (await userinfoResponse.json()) as Record<string, unknown>;
+    userinfo = (JSON.parse(await readBoundedText(userinfoResponse))) as Record<string, unknown>;
   }
   const remote = spec.remoteAccountOf(userinfo);
   if (!remote.id) throw new AgendaError(502, "auth", "远端账户信息缺少稳定标识");
@@ -501,13 +491,22 @@ export async function handleOAuthCallback(
   if (conflict) {
     throw new AgendaError(409, "auth", "该远端账户已绑定到其他接入账户");
   }
-  await prepare(
+  const sealed = await sealCredential(env, JSON.stringify(bundle));
+  if (sealed == null) throw new AgendaError(503, "no_credential", "VAULT_KEY 未配置，无法密封令牌");
+  await db.batch([prepare(
+    db,
+    `INSERT INTO agenda_oauth_tokens (account_id, token_ref, refresh_lease_until, refresh_lease_token, updated_at)
+     VALUES (?, ?, NULL, NULL, ?)
+     ON CONFLICT(account_id) DO UPDATE SET token_ref = excluded.token_ref, refresh_lease_until = NULL, refresh_lease_token = COALESCE(refresh_lease_token, 0) + 1, updated_at = excluded.updated_at`,
+    [account.id, sealed, now],
+  ), prepare(
     db,
     `UPDATE agenda_accounts SET remote_account_id = ?, credential_ref = ?, auth_status = 'ok', enabled = 1, updated_at = ?
      WHERE id = ?`,
     [remote.id, OAUTH_TOKEN_REF, now, account.id],
-  ).run();
-  await prepare(db, "DELETE FROM agenda_oauth_states WHERE state_hash = ?", [stateRow.state_hash]).run();
+  ),
+  prepare(db, "DELETE FROM agenda_oauth_states WHERE state_hash = ?", [stateRow.state_hash]),
+  ]);
 
   return {
     accountId: account.id,
@@ -603,12 +602,13 @@ export async function refreshAccessToken(
     const sealed = await sealCredential(env, JSON.stringify(rotated));
     if (sealed == null) throw new AgendaError(503, "no_credential", "VAULT_KEY 未配置，无法密封令牌");
     // 持锁 fencing 写：锁被别人接管时落空，不覆盖新 token。
-    await prepare(
+    const written = await prepare(
       db,
       `UPDATE agenda_oauth_tokens SET token_ref = ?, refresh_lease_until = NULL, refresh_lease_token = COALESCE(refresh_lease_token, 0) + 1, updated_at = ?
        WHERE account_id = ? AND refresh_lease_token = ?`,
       [sealed, now, accountId, leaseToken],
     ).run();
+    if (changesOf(written) !== 1) return false;
     await prepare(db, "UPDATE agenda_accounts SET auth_status = 'ok', updated_at = ? WHERE id = ?", [now, accountId]).run();
     return true;
   } catch (error) {
@@ -645,7 +645,7 @@ export async function oauthFetch(
   if (!token) throw new AgendaError(401, "auth", "授权已失效，请重新授权");
   const headers = new Headers(init.headers);
   headers.set("authorization", "Bearer " + token);
-  return agendaFetchRaw(assertSafeHttpsUrl(rawUrl), { ...init, headers }, {
+  return agendaFetchRaw(assertSafeHttpsUrl(rawUrl), { ...init, headers, redirect: "error" }, {
     fetchImpl,
     onUnauthorized: async () => {
       const ok = await refreshAccessToken(db, env, account.id, fetchImpl, now);

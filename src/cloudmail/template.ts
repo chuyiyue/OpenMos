@@ -83,9 +83,9 @@ export const permissionClasses = {
   read_admin_mail: { root: true, body: true,
     operations: ["list_all_email"] },
   edit_user: { root: false, body: false,
-    operations: ["send_email", "delete_email", "add_account", "delete_account"] },
+    operations: ["send_email", "delete_email", "delete_account"] },
   edit_admin: { root: true, body: false,
-    operations: ["list_users", "add_user", "set_user_status", "delete_users", "delete_all_email",
+    operations: ["add_account", "list_users", "add_user", "set_user_status", "delete_users", "delete_all_email",
       "list_reg_keys", "add_reg_key", "reg_key_history", "delete_reg_keys"] },
 } as const;
 export type PermissionClass = keyof typeof permissionClasses;
@@ -94,8 +94,8 @@ export type PermissionClass = keyof typeof permissionClasses;
 export const permissionClassLabels: Record<PermissionClass, { name: string; hint: string }> = {
   read_account: { name: "只读账号邮箱", hint: "账号范围内只读：读身份、读邮箱列表、读邮件含正文" },
   read_admin_mail: { name: "只读管理员全部邮件", hint: "管理员全站只读：全部邮件查询，含正文" },
-  edit_user: { name: "编辑普通用户", hint: "普通用户级写操作：发邮件、删邮件、增删邮箱地址" },
-  edit_admin: { name: "编辑-管理员权限", hint: "管理员级操作：用户增删启停、注册码增删查、全部邮件删除" },
+  edit_user: { name: "编辑普通用户", hint: "普通用户级写操作：发邮件、删邮件、删除邮箱地址" },
+  edit_admin: { name: "编辑-管理员权限", hint: "管理员级操作：新增邮箱地址、用户增删启停、注册码增删查、全部邮件删除" },
 };
 
 export const permissionClassNames = Object.keys(permissionClasses) as PermissionClass[];

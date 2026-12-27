@@ -60,7 +60,7 @@
       icon: source.kind === "todo" ? "tasks" : "calendar",
       title: source.collection_name,
       statusHtml: A.statusIndicator(source.status),
-      pillHtml: '<span class="agenda-dot" aria-hidden="true" style="background:' + C.escapeHtml(source.color) + '"></span>',
+      pillHtml: '<span class="agenda-dot" aria-hidden="true" style="background:' + C.safeColor(source.color) + '"></span>',
       facts: facts,
       actions: actions,
     });
@@ -69,7 +69,7 @@
   function accountsSection() {
     var body = state.accounts.length
       ? C.list(state.accounts.map(accountCard).join(""))
-      : C.emptyState("还没有账户", "");
+      : C.emptyState("还没有账户", "添加 ICS 订阅、连接 Google / Microsoft / TickTick / 嘀嗒清单、配置 CalDAV 或 Todoist 后，同步会自动开始");
     var add =
       '<button type="button" data-action="add-account">添加</button>';
     return C.section("账户", state.accounts.length ? state.accounts.length + " 个" : "", body, add);
@@ -163,7 +163,7 @@
       icon: source.kind === "todo" ? "tasks" : "calendar",
       title: source.collection_name,
       statusHtml: A.statusIndicator(source.status),
-      pillHtml: '<span class="agenda-dot" aria-hidden="true" style="background:' + C.escapeHtml(source.color) + '"></span>',
+      pillHtml: '<span class="agenda-dot" aria-hidden="true" style="background:' + C.safeColor(source.color) + '"></span>',
       facts: [
         ["账户", C.escapeHtml(source.account_label)],
         ["类型", source.kind === "todo" ? "清单" : "日历"],
@@ -180,7 +180,7 @@
     }
     var accounts = state.accounts.length
       ? C.list(state.accounts.map(displayAccountCard).join(""))
-      : C.emptyState("还没有账户", "");
+      : C.emptyState("还没有账户", "添加 ICS 订阅、连接 Google / Microsoft / TickTick / 嘀嗒清单、配置 CalDAV 或 Todoist 后，同步会自动开始");
     var collections = state.sources.length
       ? C.list(state.sources.map(displayCollectionCard).join(""))
       : C.emptyState("还没有集合", "");

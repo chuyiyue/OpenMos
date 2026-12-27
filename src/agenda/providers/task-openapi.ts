@@ -1,3 +1,4 @@
+import { readBoundedText } from "../http";
 // TickTick / 嘀嗒清单共用的 Open API v1 只读适配器。
 // 两边官方文档是同一套协议的区域镜像（2026-12-14 对照
 // developer.ticktick.com/docs/openapi.md 与 developer.dida365.com/docs/openapi.md），
@@ -113,7 +114,7 @@ async function apiJson(ctx: ProviderContext, region: TaskOpenApiRegion, path: st
     headers: { accept: "application/json", ...(init?.headers ?? {}) },
   }, ctx.fetchImpl, ctx.now);
   if (!response.ok) throw new AgendaError(502, "server", region.serviceName + " API 返回 HTTP " + response.status);
-  const text = await response.text();
+  const text = await readBoundedText(response);
   if (text.length > 8 * 1024 * 1024) throw new AgendaError(413, "parse", region.serviceName + " 响应过大");
   try {
     return JSON.parse(text) as unknown;

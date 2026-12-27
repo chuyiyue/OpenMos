@@ -145,14 +145,14 @@ export function assertSafeHttpsUrl(raw: string, trusted?: string[] | null): URL 
 export async function agendaFetchRaw(url: URL, init: RequestInit, options: AgendaFetchOptions = {}): Promise<Response> {
   const doFetch = options.fetchImpl ?? fetch;
   // retry: false 时"重试上限"就是 1：429 / 5xx / 网络错误当场按分类抛出。
-  const maxAttempts = options.retry === false ? 1 : AGENDA_FETCH_MAX_ATTEMPTS;
+  const maxAttempts = options.retry === false || !/^(GET|HEAD|OPTIONS|PROPFIND|REPORT)$/i.test(init.method ?? "GET") ? 1 : AGENDA_FETCH_MAX_ATTEMPTS;
   let attempt = 0;
   let refreshed = false;
   for (;;) {
     attempt += 1;
     let response: Response;
     try {
-      response = await doFetch(url.toString(), init);
+      response = await doFetch(url.toString(), { redirect: "error", ...init, signal: init.signal ?? AbortSignal.timeout(15000) });
     } catch (error) {
       if (attempt >= maxAttempts) {
         throw new AgendaError(502, "network", "网络错误：" + (error instanceof Error ? error.message : "未知"));
@@ -165,11 +165,12 @@ export async function agendaFetchRaw(url: URL, init: RequestInit, options: Agend
       if (attempt >= maxAttempts) {
         throw new AgendaError(429, "rate_limited", "对方限流，已按 Retry-After 重试仍被拒绝");
       }
+      await response.body?.cancel().catch(() => undefined);
       await sleep(retryAfterMs(response));
       continue;
     }
     if (response.status === 401) {
-      if (!refreshed && options.onUnauthorized) {
+      if (maxAttempts > 1 && !refreshed && options.onUnauthorized) {
         refreshed = true;
         const ok = await options.onUnauthorized();
         if (ok) continue;
@@ -183,6 +184,7 @@ export async function agendaFetchRaw(url: URL, init: RequestInit, options: Agend
       if (attempt >= maxAttempts) {
         throw new AgendaError(502, "server", "对方服务错误：HTTP " + response.status);
       }
+      await response.body?.cancel().catch(() => undefined);
       await sleep(backoffDelay(attempt));
       continue;
     }
@@ -200,7 +202,7 @@ export async function agendaFetchSafe(
   for (let hop = 0; hop <= AGENDA_MAX_REDIRECTS; hop += 1) {
     options.validateTarget?.(url);
     const response = await agendaFetchRaw(url, { ...init, redirect: "manual" }, options);
-    if (response.status >= 300 && response.status < 400) {
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get("location");
       if (!location) return { response, finalUrl: url };
       await response.body?.cancel().catch(() => undefined);
@@ -208,7 +210,22 @@ export async function agendaFetchSafe(
         throw new AgendaError(502, "ssrf", "重定向次数超出上限");
       }
       // 相对 Location 以当前地址为基准解析，再整体重新校验（白名单同样逐跳适用）。
-      url = assertSafeHttpsUrl(new URL(location, url.toString()).toString(), options.trustedDomains);
+      const next = assertSafeHttpsUrl(new URL(location, url).href, options.trustedDomains);
+      const headers = new Headers(init.headers);
+      if (next.origin !== url.origin) {
+        const remove: string[] = [];
+        headers.forEach((_, key) => {
+          if (!["accept", "accept-language", "content-type"].includes(key)) remove.push(key);
+        });
+        for (const key of remove) headers.delete(key);
+        init = { ...init, credentials: "omit" };
+      }
+      if ([301, 302, 303].includes(response.status)) {
+        for (const key of ["content-type", "content-length", "content-encoding", "transfer-encoding"]) headers.delete(key);
+        init = { ...init, method: "GET", body: null };
+      }
+      init = { ...init, headers };
+      url = next;
       continue;
     }
     return { response, finalUrl: url };
@@ -252,6 +269,6 @@ export async function readBoundedBytes(
 }
 
 // 读取响应体并限制大小：先看 content-length，再按实际字节数封顶。
-export async function readBoundedText(response: Response): Promise<string> {
-  return new TextDecoder().decode(await readBoundedBytes(response));
+export async function readBoundedText(response: Response, max?: number): Promise<string> {
+  return new TextDecoder().decode(await readBoundedBytes(response, max));
 }

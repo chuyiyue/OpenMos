@@ -579,10 +579,21 @@ await check("OAuth 令牌 query 形式拒绝、异主机受众拒绝", async () 
   assert.equal(otherHost.status, 401);
 });
 
+await check("仅登记授权码的客户端不签发刷新令牌", async () => {
+  const { body: client } = await registerClient({ grant_types: ["authorization_code"] });
+  const { verifier, challenge } = await pkce();
+  const code = await approveFlow(client.client_id, challenge, { mode: "existing", agent_id: "agt_existing" });
+  const issued = await exchange(client.client_id, code, verifier);
+  assert.equal(issued.response.status, 200);
+  assert.equal(issued.body.refresh_token, undefined);
+});
+
 await check("新建 Agent：可命名、默认只剩基础只读、重名回授权页报错", async () => {
   const { tokens } = await fullTokens({ mode: "new", new_agent_name: "向量新 Agent" });
-  const row = db.raw.prepare("SELECT id, permissions FROM agents WHERE name = ?").get("向量新 Agent");
+  const row = db.raw.prepare("SELECT id, permissions, token_enc, token_hash FROM agents WHERE name = ?").get("向量新 Agent");
   assert.ok(row);
+  assert.equal(row.token_enc, null);
+  assert.equal(row.token_hash, "oauth-only:" + row.id);
   const headers = { "content-type": "application/json", ...bearer(tokens.access_token) };
   const init = await req("/mcp", { ...rpc("initialize", {}), headers });
   assert.equal(init.status, 200);
@@ -826,14 +837,14 @@ await check("注册限速：同 IP 30 次/小时后 429", async () => {
   assert.equal(lastStatus, 429);
 });
 
-await check("redirect_uri 省略：单注册值可用、多注册值拒绝", async () => {
+await check("redirect_uri 省略：单注册值和多注册值均拒绝", async () => {
   const { body: client } = await registerClient();
   const { challenge } = await pkce();
   const single = await req(
     "/oauth/authorize?" + authorizeQuery(client.client_id, challenge, { redirect_uri: null }),
     { headers: { cookie: COOKIE } },
   );
-  assert.equal(single.status, 200);
+  assert.equal(single.status, 400);
   await single.text();
   const multi = await registerClient({
     redirect_uris: ["https://a.example.test/cb", "https://b.example.test/cb"],

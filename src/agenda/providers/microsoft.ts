@@ -1,3 +1,4 @@
+import { readBoundedText } from "../http";
 // Microsoft 适配器（方案 §4、§5）：Outlook Calendar + Microsoft To Do，统一走
 // Microsoft Graph，OAuth 授权走公共模块（src/agenda/oauth.ts）。
 //
@@ -108,10 +109,16 @@ function normalizedTodoOf(item: GraphTodo): NormalizedTodo | null {
   };
 }
 
+function validateGraphUrl(url: string): void {
+  const target = new URL(url);
+  if (target.origin !== "https://graph.microsoft.com" || target.username || target.password) throw new AgendaError(400, "ssrf", "Graph 地址无效");
+}
+
 async function getJson(ctx: ProviderContext, url: string): Promise<{ response: Response; body: Record<string, unknown> }> {
+  validateGraphUrl(url);
   const response = await oauthFetch(ctx.db, ctx.env, ctx.account, url, { headers: { accept: "application/json" } }, ctx.fetchImpl, ctx.now);
   if (!response.ok) throw new AgendaError(502, "server", "Graph 返回 HTTP " + response.status);
-  return { response, body: (await response.json()) as Record<string, unknown> };
+  return { response, body: (JSON.parse(await readBoundedText(response))) as Record<string, unknown> };
 }
 
 // delta 分页：pageToken 是上一页的 @odata.nextLink（绝对 URL），cursor 是上一轮
@@ -148,6 +155,8 @@ async function syncDelta<T>(
   }
   const nextPageToken = typeof body["@odata.nextLink"] === "string" ? (body["@odata.nextLink"] as string) : null;
   const nextCursor = typeof body["@odata.deltaLink"] === "string" ? (body["@odata.deltaLink"] as string) : null;
+  if (nextPageToken) validateGraphUrl(nextPageToken);
+  if (nextCursor) validateGraphUrl(nextCursor);
   return {
     upserts,
     deletedRemoteKeys,

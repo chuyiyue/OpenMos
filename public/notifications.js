@@ -109,10 +109,10 @@
           '<span class="subtle">' + C.escapeHtml(item.source || item.event_label || "") +
           " · " + fmtNotifyTime(item.created_at) + "</span></div>" +
           '<div class="notify-actions">' +
-          (item.link ? '<a class="button secondary small" href="' + C.escapeHtml(item.link) +
-            '" data-action="notify-open" data-id="' + item.id + '">查看</a>' : "") +
+          (item.link ? '<a class="button secondary small" href="' + C.escapeHtml(C.safeHref(item.link)) +
+            '" data-action="notify-open" data-id="' + C.escapeHtml(item.id) + '">查看</a>' : "") +
           (unread ? '<button type="button" class="button secondary small" data-action="notify-read" data-id="' +
-            item.id + '">标为已读</button>' : "") +
+            C.escapeHtml(item.id) + '">标为已读</button>' : "") +
           "</div></div>";
       }).join("") + "</div>";
     }
@@ -145,6 +145,7 @@
       '<label>OnPush MCP 密钥<input type="text" data-secret-input data-field="onpushKey" value="' +
       C.escapeHtml(state.onpushKey) + '" placeholder="在 OnPush 的 MCP 密钥页创建（推送档即可）" /></label>' +
       '<div class="notify-actions">' +
+      (state.onpush ? '<button type="button" class="secondary" data-action="reveal-onpush">查看密钥</button>' : "") +
       (state.onpushKey ? '<button type="button" class="secondary" data-action="copy-onpush">复制密钥</button>' : "") +
       '<button type="button" class="button" data-action="onpush-link"' + (state.onpushBusy ? " disabled" : "") + ">" +
       (state.onpush ? "保存并校验" : "链接 OnPush") + "</button>" +
@@ -181,6 +182,7 @@
       html += '<div class="form-grid">' +
         '<label>接收地址<span class="copy-row"><input type="text" readonly value="' + C.escapeHtml(inbound.url || "") + '" />' +
         '<button type="button" class="button secondary small icon-action" title="复制" aria-label="复制" data-action="inbound-copy" data-copy="' + C.escapeHtml(inbound.url || "") + '"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-copy"/></svg></button></span></label>' +
+        '<button type="button" class="secondary" data-action="reveal-inbound">查看入站密钥</button>' +
         '<label>密钥<span class="copy-row"><input type="text" readonly data-secret-input value="' + C.escapeHtml(inbound.secret || "") + '" />' +
         '<button type="button" class="button secondary small icon-action" title="复制" aria-label="复制" data-action="inbound-copy" data-copy="' + C.escapeHtml(inbound.secret || "") + '"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-copy"/></svg></button></span></label>' +
         '<div class="notify-actions">' +
@@ -244,6 +246,16 @@
       // 查看即已读，但不拦跳转
       C.api("POST", "/api/notifications/read", { id: control.getAttribute("data-id") }).catch(function () {});
       return false;
+    }
+    if (action === "reveal-inbound" || action === "reveal-onpush") {
+      var kind = action.slice(7);
+      settingsRequest("POST", "/api/notifications/" + kind + "/reveal", {}).then(function (result) {
+        if (!result.data || !result.data.secret) return C.toast("密钥读取失败", "danger");
+        if (kind === "onpush") state.onpushKey = result.data.secret;
+        else state.inbound.secret = result.data.secret;
+        render();
+      });
+      return true;
     }
     if (action === "copy-onpush") {
       C.copyText(state.onpushKey).then(function () { C.toast("已复制"); }).catch(function () { C.toast("请手动复制密钥"); });

@@ -114,7 +114,8 @@ await check("same endpoint redirect keeps POST and passes validation", async () 
 });
 
 const db = new DatabaseSync(":memory:");
-db.exec(`CREATE TABLE vault_access_log (
+db.exec(`CREATE TABLE user_ops(id INTEGER PRIMARY KEY, at INTEGER, actor TEXT, module TEXT, action TEXT, target_id TEXT, target_name TEXT, text TEXT);
+CREATE TABLE vault_access_log (
   id TEXT PRIMARY KEY, target_kind TEXT NOT NULL, target_id TEXT NOT NULL, action TEXT NOT NULL, created_at INTEGER NOT NULL
 );
 CREATE TABLE agents (
@@ -213,7 +214,8 @@ try {
     assert.notEqual(stored, token);
     const settings = await panel(path + "settings");
     assert.equal(settings.headers.get("cache-control"), "no-store");
-    assert.equal((await settings.json()).token, token);
+    assert.equal((await settings.json()).token, undefined);
+    assert.equal((await (await panel(path + "reveal", "POST", {})).json()).token, token);
   });
   await check("cross-site sensitive write rejected", async () => {
     assert.equal((await panel(path + "settings", "DELETE", undefined, { "sec-fetch-site": "same-site" })).status, 403);

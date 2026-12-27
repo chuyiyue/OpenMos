@@ -1,3 +1,5 @@
+import { checkCurrentPassword } from "./account-http";
+import { passwordCheckResponse } from "./http";
 // GitHub sign-in and binding, following the admin-init design §3. Sign-in
 // reuses the repo-storage GitHub App's user-to-server authorization (same
 // authorize/access_token endpoints as an OAuth App, but permissions come
@@ -29,7 +31,6 @@ import {
   getGithubBinding,
   listUserRecords,
   loginRetryAfterSeconds,
-  recordAccountPasswordFailure,
   setGithubBinding,
   setGithubRebindUntil,
   updateGithubDisplay,
@@ -213,7 +214,7 @@ async function finishBind(
   if (user instanceof Response) return redirect(SETTINGS_ERROR, clears);
   const binding = await getGithubBinding(env.DB, user.id);
   const existingId = binding?.github_id?.trim() ?? "";
-  if (existingId && existingId !== identity.id.trim()) {
+  if (!existingId || existingId !== identity.id.trim()) {
     // Replacing an existing id needs the unexpired password-verified window.
     const until = binding?.github_rebind_until ?? null;
     if (until === null || until < Date.now()) return redirect(SETTINGS_ERROR, clears);
@@ -277,6 +278,12 @@ async function githubUnbind(request: Request, env: Env): Promise<Response> {
   const user = await requireAdminUser(request, env);
   if (user instanceof Response) return user;
   if (rejectsSensitiveWrite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
+  const body = await readJsonObject(request);
+  if (!body.ok) return body.response;
+  const password = readCurrentPassword(body.value);
+  if (typeof password !== "string") return json({ ok: false, error: password.error }, 400);
+  const check = await checkCurrentPassword(env, user.id, password);
+  if (check.status !== "ok") return passwordCheckResponse(check.status);
   await clearGithubBinding(env.DB, user.id);
   await logOp(env.DB, {
     actor: user.username,
@@ -310,7 +317,6 @@ async function githubRebind(request: Request, env: Env): Promise<Response> {
   const record = await findUserRecordById(env.DB, user.id);
   if (!record) return json({ ok: false, error: "未登录" }, 401);
   if (!(await verifyPassword(password, record.password_hash))) {
-    await recordAccountPasswordFailure(env.DB, user.id, now);
     return json({ ok: false, error: "当前密码不正确" }, 401);
   }
   await clearAccountPasswordFailures(env.DB, user.id, now);

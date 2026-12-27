@@ -48,7 +48,7 @@
       dayItems.slice(0, 3).forEach(function (item) {
         var color = (item.source && item.source.color) || "#CC785C";
         chips +=
-          '<span class="cal-event" style="background:' + C.escapeHtml(color) + '2e;border-left:3px solid ' + C.escapeHtml(color) + '">' +
+          '<span class="cal-event" style="background:' + C.safeColor(color) + '2e;border-left:3px solid ' + C.safeColor(color) + '">' +
           C.escapeHtml(item.title) + "</span>";
       });
       if (dayItems.length > 3) chips += '<span class="cal-more">还有 ' + (dayItems.length - 3) + " 条</span>";

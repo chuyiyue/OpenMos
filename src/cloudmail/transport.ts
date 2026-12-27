@@ -24,9 +24,9 @@ export function retryAtOf(response: Response): number {
   const now = Date.now();
   if (!raw) return now + 60_000;
   const seconds = Number(raw);
-  if (Number.isFinite(seconds) && seconds >= 0) return now + seconds * 1000;
+  if (Number.isFinite(seconds) && seconds >= 0) return now + Math.min(900000, seconds * 1000);
   const date = Date.parse(raw);
-  return Number.isNaN(date) ? now + 60_000 : date;
+  return Number.isNaN(date) ? now + 60_000 : Math.min(now + 900000, date);
 }
 
 // 管理员只需要填主地址。可接受的写法：mail.example.com、http://mail.example.com、
@@ -112,7 +112,9 @@ export async function cloudMailRequest(
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const { response } = await agendaFetchSafe(url.toString(), { method, headers, body, signal: controller.signal },
-      { fetchImpl: fetcher, retry: false, returnHttpErrors: true });
+      { fetchImpl: fetcher, retry: false, returnHttpErrors: true, validateTarget(target) {
+        if (target.origin !== url.origin) throw new CloudMailError("forbidden");
+      } });
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
       if (response.status === 401) throw new CloudMailError("unauthorized");

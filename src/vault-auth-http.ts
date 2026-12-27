@@ -1,3 +1,5 @@
+import { panelActor } from "./oplog";
+import { auditReveal } from "./oplog";
 import { sealCredential } from "./agenda/credentials";
 import type { Env } from "./env";
 import { json, readJsonBody, rejectsSensitiveWrite } from "./http";
@@ -8,9 +10,11 @@ export async function handleVaultAuth(request: Request, env: Env, path: string):
   const method = request.method;
   if (method !== "GET" && rejectsSensitiveWrite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   try {
-    if (operation === "settings" && method === "GET") {
+    if ((operation === "settings" && method === "GET") || (operation === "reveal" && method === "POST")) {
       const connection = await authConnection(env);
       if (!connection) return json({ ok: true, configured: false });
+      if (method === "GET") return json({ ok: true, configured: true, endpoint: connection.endpoint });
+      await auditReveal(env.DB, { actor: await panelActor(request, env), module: "保险库", action: "查看", text: "查看 Auth 令牌" });
       // Keep the address and disconnect action available after a key rotation.
       const token = await authToken(env, connection).catch((error) => {
         if (error instanceof VaultAuthError && error.state === "credential") return null;

@@ -106,7 +106,7 @@ export function methodNotAllowed(allow: string): Response {
 // Cross-site guard for state-changing endpoints: returns the 403 response to
 // send, or null when the request may proceed.
 export async function mutationGate(request: Request): Promise<Response | null> {
-  if (isCrossSite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
+  if (rejectsSensitiveWrite(request)) return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   return null;
 }
 

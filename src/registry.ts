@@ -1543,7 +1543,7 @@ export async function listSidebarAgents(db: D1Database, limit: number): Promise<
   return rowsOf(pinnedListed).map((row) => toItem(row, true));
 }
 
-export async function createAgent(env: Env, value: unknown): Promise<{ ok: true; agent: PublicAgent & { token: string } } | Failure> {
+export async function createAgent(env: Env, value: unknown, oauthOnly = false): Promise<{ ok: true; agent: PublicAgent & { token: string } } | Failure> {
   if (!value || typeof value !== "object") return { ok: false, status: 400, error: "请求格式不正确" };
   const name = typeof (value as { name?: unknown }).name === "string" ? (value as { name: string }).name.trim() : "";
   if (!name) return { ok: false, status: 400, error: "请填写 Agent 名字" };
@@ -1551,18 +1551,18 @@ export async function createAgent(env: Env, value: unknown): Promise<{ ok: true;
   const db = env.DB;
   const resolved = await resolveAgentGroupId(db, (value as { group_id?: unknown }).group_id);
   if (!resolved.ok) return resolved;
-  const token = randomAgentToken();
+  const token = oauthOnly ? "" : randomAgentToken();
   const now = Date.now();
   // 新建 Agent 默认全部关闭（以前默认 [mcp, skills, api]，现在是全 false）。
   const permissions = parsePermissions(null);
   let id = newAgentId();
   for (let attempt = 0; attempt < 5 && (await getAgentRow(db, id)); attempt++) id = newAgentId();
-  const tokenEnc = await sealAgentToken(env, token);
+  const tokenEnc = oauthOnly ? null : await sealAgentToken(env, token);
   try {
     await prepare(db, "INSERT INTO agents (id, name, token_hash, token_enc, status, group_id, permissions, last_seen_at, created_at) VALUES (?, ?, ?, ?, 'active', ?, ?, NULL, ?)", [
       id,
       name,
-      await sha256Hex(token),
+      oauthOnly ? "oauth-only:" + id : await sha256Hex(token),
       tokenEnc,
       resolved.groupId,
       serializePermissions(permissions),

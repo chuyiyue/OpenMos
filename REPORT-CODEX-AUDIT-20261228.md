@@ -22,3 +22,7 @@
 - Node 22.23.3 下 `node scripts/check.mjs` 与 `git diff --check` 通过。
 - `node --experimental-transform-types scripts/<名称>-vectors.mjs` 共 11 组 603 项通过，失败 0。agenda-p0a 77、agenda-p0b 92、agenda-p0c 110、memory 37、repo-storage 70、repo-storage-ui 23、backup-restore 33、ai-assistant 38、vault-auth 72、usage-format 49、sidebar-days 2。
 - 复读倒数日调用链后补修空值回退，重跑 agenda-p0c、严格编译与前端检查。侧栏测试在 VM 运行首帧标签逻辑，未实测浏览器。仓库使用模拟 GitHub 和内存 SQLite，未验证线上对账、真实云服务或生产迁移。未部署，未操作生产数据。
+
+## 安全审计与修复（2026-12-28 追加）
+
+Codex 完成普通缺陷部分后拒绝漏洞挖掘；安全审查由协调员三线只读审计完成，发现高危含登录限速空白变体绕过、跨源重定向凭据外泄、CloudMail 删邮箱越权、收集限速非原子、备份恢复预览不透明、Agenda OAuth 令牌先落库等，中低危含 CSRF 弱档、明文批量回显、出站无超时、前端 href 协议与属性未转义等。已知问题清单交 Codex @box3 落实防御性修复，执行中 workspace 额度耗尽，协调员接手验证：check 通过，cloudmail 256、collect 71、mcp-oauth 40、vault-auth 72、password-managers 67、ai-assistant 38、backup-restore 33、repo-storage 70、agenda p0a 77 p0b 92 p0c 110 p1 66 p2 41 dida365 75 全过。残留待确认：基础读放行既定策略、Soul 仓库直写待审草稿、PBKDF2 强度、DNS rebinding 可达性、备份预览字段级 diff 完整度需生产实测。

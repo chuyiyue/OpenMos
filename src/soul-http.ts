@@ -4,7 +4,7 @@ import { repoCutoverOn, repoDelete, repoGetEntity, repoListEntities, repoWrite, 
 // the admin session; mutations additionally pass the cross-site gate, same
 // as the registry and calendar boards.
 
-import { isCrossSite, json, methodNotAllowed, readJsonBody, readJsonLimited, wrap } from "./http";
+import { rejectsSensitiveWrite, json, methodNotAllowed, readJsonBody, readJsonLimited, wrap } from "./http";
 import type { Env, WaitCtx } from "./env";
 import {
   SoulError,
@@ -33,7 +33,7 @@ const ACTOR = "user";
 
 export async function handleSoulRequest(request: Request, env: Env, ctx: WaitCtx, path: string): Promise<Response | null> {
   void ctx;
-  if (request.method.toUpperCase() !== "GET" && isCrossSite(request)) {
+  if (request.method.toUpperCase() !== "GET" && rejectsSensitiveWrite(request)) {
     return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   }
   if (path.startsWith("/api/soul") && request.method.toUpperCase() !== "GET") { const gate = await repoWriteGate(env); if (gate) return gate; }

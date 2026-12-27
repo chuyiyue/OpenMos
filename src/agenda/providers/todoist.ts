@@ -1,3 +1,4 @@
+import { readBoundedText } from "../http";
 // Todoist 适配器（方案 §4、§5、§7.1）：官方 Sync API v9（api.todoist.com/
 // sync/v9），项目（projects）与待办（items）只读接入。
 //
@@ -157,7 +158,7 @@ async function todoistSync(
   if (!response.ok) {
     throw new AgendaError(502, "server", "Todoist API 返回 HTTP " + response.status);
   }
-  const text = await response.text();
+  const text = await readBoundedText(response);
   if (text.length > 8 * 1024 * 1024) throw new AgendaError(413, "parse", "Todoist 响应过大");
   try {
     return JSON.parse(text) as SyncResponse;

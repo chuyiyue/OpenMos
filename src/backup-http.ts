@@ -1,3 +1,7 @@
+import { checkCurrentPassword } from "./account-http";
+import { requireAdminUser } from "./session";
+import { passwordCheckResponse } from "./http";
+import { auditReveal } from "./oplog";
 // 同步与备份面板 REST：
 //   GET    /api/backup                     目标状态 + 定时设置 + 频率
 //   PATCH  /api/backup/settings            自动备份开关与目标
@@ -5,7 +9,7 @@
 //   POST   /api/backup/run                 立即备份（或 dry_run 只产包）
 //   PUT    /api/backup/targets/:id         先测活再保存
 //   DELETE /api/backup/targets/:id         清空该目标（停用并抹掉凭据）
-//   POST   /api/backup/targets/:id/reveal  读已存凭据明文（面板预填用，记操作日志）
+//   POST   /api/backup/targets/:id/reveal  读已存凭据明文（需当前密码，记操作日志）
 //
 // index.ts 已做过管理员会话校验；写操作在这里补跨站检查，口径与其它模块一致。
 
@@ -214,8 +218,16 @@ async function revealTarget(request: Request, env: Env, id: string): Promise<Res
   if (gate) return gate;
   if (!isTargetId(id)) return json({ ok: false, error: "备份目标不存在" }, 404);
   try {
+    const user = await requireAdminUser(request, env);
+    if (user instanceof Response) return user;
+    const parsed = await readJsonBody(request, 4096);
+    if (!parsed.ok) return parsed.response;
+    const password = parsed.value.current_password;
+    if (typeof password !== "string" || !password) return json({ ok: false, error: "请输入当前密码" }, 400);
+    const check = await checkCurrentPassword(env, user.id, password);
+    if (check.status !== "ok") return passwordCheckResponse(check.status);
     const value = await revealTargetSecret(env, id);
-    await logOp(env.DB, {
+    await auditReveal(env.DB, {
       actor: await panelActor(request, env),
       module: "设置",
       action: "查看",

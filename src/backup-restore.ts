@@ -1,3 +1,5 @@
+import { verifyRestoredRepo } from "./repo-storage";
+import type { Env as RestoreEnv } from "./env";
 // Restore uses the export allowlist. No uploaded identifier is interpolated in SQL.
 import { isOAuthProvider } from "./agenda/oauth";
 import { sha256Hex } from "./auth";
@@ -141,6 +143,7 @@ interface BoardPlan {
   skip: number;
   unreadable: number;
   reasons: string[];
+  sensitive_changes?: string[];
 }
 
 interface ColumnInfo { name: string; type: string; notnull: number; dflt_value: string | null }
@@ -187,6 +190,12 @@ async function prepareRestore(db: D1Database, files: ReadonlyMap<string, string>
     for (const item of source) {
       const row = { ...item };
       const previous = existing.get(primaryKey(board, row));
+      if (["ssrf_trusted_domains", "mcp_agent_sources"].includes(String(row.key)) ||
+          (previous && Object.keys(previous).some(k => isSecretColumn(k) && previous[k] && k in row && !row[k]))) {
+        counts.skip++;
+        reasons.add("保留现有信任设置和非空密文，需单独配置");
+        continue;
+      }
       let credential: string | null = null;
       let unreadable = false;
       const sealed = Object.entries(row).filter(([column, value]) => isSecretColumn(column) && value);
@@ -195,7 +204,7 @@ async function prepareRestore(db: D1Database, files: ReadonlyMap<string, string>
       }
       for (const [column, value] of sealed) {
         const clear = key.state === "on" ? await decryptString(key.raw, String(value)) : null;
-        if (clear === null) { counts.unreadable++; unreadable = true; }
+        if (!clear) { counts.unreadable++; unreadable = true; }
         if (board.key === "agents" && column === "token_enc") credential = clear;
       }
       if (unreadable) reasons.add("部分凭据无法使用当前密钥解开，相关记录已跳过");
@@ -238,7 +247,27 @@ async function prepareRestore(db: D1Database, files: ReadonlyMap<string, string>
         }
       }
       if (board.key === "mcp_servers") reasons.add("MCP 启动和连接参数需在目标库单独配置");
-      if (board.key === "repo_storage_config") reasons.add("仓库数据及切读设置需单独核对");
+      if (board.key === "repo_storage_config") {
+        row.status = "pending";
+        reasons.add("仓库恢复后重新验证私有性及协作者");
+      }
+      const fields = Object.keys(row).filter(k => previous?.[k] !== row[k] &&
+        /url|host|endpoint|enabled|permission|grant|scope|owner|repo|provider|auth|branch|access|credential|token|password|secret|operation|agent_id|status|target_ref|key_enc/i.test(k));
+      if (fields.length) {
+        const changes = counts.sensitive_changes ??= [];
+        const fmt = (key: string, value: unknown) => {
+          if (value == null || value === "") return "空";
+          if (key === "enabled") return Number(value) === 1 ? "启用" : "停用";
+          if (isSecretColumn(key) || /token|password|secret/i.test(key)) return "已设置";
+          if (/url|endpoint/i.test(key)) {
+            try { return new URL(String(value)).origin; } catch { return "已设置"; }
+          }
+          if (/host|branch|owner|repo|provider|operation|scope|status/i.test(key)) return String(value).slice(0, 100);
+          return "已设置";
+        };
+        const diff = fields.map(k => k + " " + fmt(k, previous?.[k]) + " → " + fmt(k, row[k]));
+        changes.push("第 " + (counts.insert + counts.update + counts.skip + counts.unchanged + 1) + " 条 " + diff.join("、"));
+      }
       validateRow(board, row, previous, info);
       if (previous && Object.entries(row).every(([column, value]) => previous[column] === value)) counts.unchanged++;
       else {
@@ -352,6 +381,9 @@ export async function applyRestore(db: D1Database, files: ReadonlyMap<string, st
     await db.batch(statements);
   } catch {
     throw new BackupError("恢复未提交，请重新预览并检查数据冲突", 409);
+  }
+  if (writes.some(w => w.board.key === "repo_storage_config")) {
+    await verifyRestoredRepo({ ...(env as RestoreEnv), DB: db });
   }
   return { result, snapshot };
 }

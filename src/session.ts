@@ -9,7 +9,7 @@ import {
 import { createSession, deleteSession, findSessionUser } from "./accounts";
 import { logOp } from "./oplog";
 import type { Env } from "./env";
-import { isCrossSite, json, readCookie, clientAddress } from "./http";
+import { rejectsSensitiveWrite, json, readCookie, clientAddress } from "./http";
 import type { SessionUser } from "./accounts";
 
 export type ActiveUser = SessionUser & { session_id: string };
@@ -80,7 +80,7 @@ export async function requireAdminUser(
   env: Env,
   options?: { crossSite?: boolean },
 ): Promise<ActiveUser | Response> {
-  if (options?.crossSite !== false && isCrossSite(request)) {
+  if (options?.crossSite !== false && rejectsSensitiveWrite(request)) {
     return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   }
   const token = readCookie(request.headers.get("cookie"), SESSION_COOKIE);

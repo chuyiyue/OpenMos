@@ -551,6 +551,7 @@ export async function updatePasswordManager(
   const rawCred = readCredential(body, provider, false);
   const urlChanged = baseUrl !== current.base_url;
   const credChanged = !!rawCred;
+  if (urlChanged && !credChanged) throw new PasswordManagerError("修改服务地址时请重新填写凭据", 400);
 
   let credentialEnc = current.credential_enc;
   let status = current.status;

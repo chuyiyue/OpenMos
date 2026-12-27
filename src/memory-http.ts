@@ -3,7 +3,7 @@ import { repoCutoverOn, repoDelete, repoGetEntity, repoListEntities, repoWrite, 
 // (the caller in index.ts has already authenticated); mutations additionally
 // pass the cross-site check here, same as calendar-http.
 
-import { isCrossSite, json, readJsonBody, readJsonLimited } from "./http";
+import { rejectsSensitiveWrite, json, readJsonBody, readJsonLimited } from "./http";
 import type { Env, WaitCtx } from "./env";
 import {
   MemError,
@@ -33,7 +33,7 @@ const MAX_BODY_BYTES = 256 * 1024;
 const CHANNEL = { actor: "user", source: "panel", auditReads: false };
 
 export async function handleMemoryRequest(request: Request, env: Env, ctx: WaitCtx, path: string): Promise<Response | null> {
-  if (request.method.toUpperCase() !== "GET" && isCrossSite(request)) {
+  if (request.method.toUpperCase() !== "GET" && rejectsSensitiveWrite(request)) {
     return json({ ok: false, error: "跨站请求被拒绝" }, 403);
   }
   try {

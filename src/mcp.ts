@@ -249,7 +249,7 @@ const TOOLS = [
   },
   {
     name: "soul_update",
-    description: "写入自己的 Soul 新版全文。新版本先进待批准草稿，管理员在面板批准后才生效。该 Agent 还没有 Soul 时自动新建。默认只能写自己的 Soul，写其他 Agent 的 Soul 需要「操作其他 Soul」的写入权限",
+    description: "写入自己的 Soul 新版全文。仓库模式直接写入并生效，数据库模式先交管理员批准。该 Agent 还没有 Soul 时自动新建。默认只能写自己的 Soul，写其他 Agent 的 Soul 需要「操作其他 Soul」的写入权限",
     inputSchema: {
       type: "object",
       properties: {
@@ -1343,7 +1343,7 @@ function memorySortKey(rows: MemoryRow[]): MemoryRow[] {
 // memory_delete 把仓库源文件换成 trash 墓碑，列表里就没有这条了；增量
 // 同步方（since）仍要能看到带 deleted_at 的墓碑行，所以在进程内存留一层
 // 覆盖层，并进增量结果。持久层仍是仓库的 trash/。
-const repoMemoryTombstones = new Map<string, MemoryRow>();
+const repoMemoryTombstones = new Map<string, { id: string; deleted_at: number; updated_at: number }>();
 
 async function auditRepoMemory(
   env: Env,
@@ -1376,8 +1376,9 @@ function listRepoMemories(
   options: { scope: string | null; since: number | null; now: number; limit: number; offset: number },
 ): MemoryRow[] {
   const all = memorySortKey(repoRows.map(memoryRowFromRepo));
+  for (const [id, tomb] of repoMemoryTombstones) if (tomb.updated_at <= options.now - 30 * 86400000) repoMemoryTombstones.delete(id);
   const withTombstones = all.filter((row) => !repoMemoryTombstones.has(row.id));
-  for (const tomb of repoMemoryTombstones.values()) withTombstones.push(tomb);
+  for (const tomb of repoMemoryTombstones.values()) withTombstones.push(memoryRowFromRepo(tomb));
   let rows = withTombstones;
   if (options.since != null) {
     const since = options.since;
@@ -1441,7 +1442,7 @@ async function readRepoMemory(
   const raw = repoRows.find((row) => String(row.id) === memId);
   if (!raw) return null;
   const row = memoryRowFromRepo(raw);
-  if (row.deleted_at != null) return null;
+  if (row.deleted_at != null || row.invalidated || (row.expires_at != null && row.expires_at <= now)) return null;
   await auditRepoMemory(env, channel, "get", { title: row.title, scope: row.scope, version: row.version }, now);
   return row;
 }
@@ -1616,7 +1617,8 @@ async function upsertRepoMemory(
     throw new MemError("仓库模式下不支持 pinned（仓库格式不含置顶列）", 400);
   }
   const title = repoMemoryTitle(input.title);
-  const scope = repoMemoryScope(input.scope);
+  const prior = typeof input.id === "string" ? repoRows.find(row => String(row.id) === String(input.id).trim()) : null;
+  const scope = repoMemoryScope(input.scope === undefined ? prior?.scope : input.scope);
   const content = repoMemoryContent(input.content);
   const tags = repoTagList(input.tags);
   const groupId = repoMemoryGroupId(input.group_id);
@@ -1672,14 +1674,16 @@ async function upsertRepoMemory(
     content,
     tags: tags ?? parseTags(target.tags_json),
     groupId: groupId !== undefined ? groupId : target.group_id,
-    kind,
-    agentName: null,
-    expiresAt,
-    supersedesId: null,
+    kind: input.kind === undefined ? target.kind : kind,
+    agentName: target.agent_name,
+    expiresAt: input.expires_at === undefined ? target.expires_at : expiresAt,
+    supersedesId: target.supersedes_id,
     version: target.version + 1,
     createdAt: repoDigits(raw?.created_at, target.created_at),
     updatedAt: ctx.now,
   });
+  next.source = raw?.source ?? target.source;
+  next.invalidated = target.invalidated;
   try {
     await repoWrite(env, "memory", next, ctx.actor);
   } catch (error: any) {
@@ -1931,6 +1935,7 @@ async function callSoulTool(
     return toolResult(id, { souls: visible.map(soulSummary) });
   }
   if (name === "soul_get") {
+    if (args.version !== undefined && (!Number.isSafeInteger(args.version) || Number(args.version) < 1)) return toolResult(id, "版本必须为正整数", true);
     const agentName = argString(args, "agent_name");
     if (!agentName || !agentName.trim()) return toolResult(id, "请提供 agent_name", true);
     if (repoSouls) {
@@ -1991,7 +1996,7 @@ async function callSoulTool(
       await logOp(env.DB, {
         actor: auth.agentName,
         module: "Soul",
-        action: "草稿",
+        action: "更新",
         targetId: soul.id,
         targetName: soul.agent_name,
         text: `Agent ${auth.agentName} 提交了 Soul（${soul.agent_name}）的新版全文 v${soul.version}`,
@@ -2253,8 +2258,9 @@ async function callMemoryTool(env: Env, ctx: WaitCtx, id: unknown, name: string,
       await auditRepoMemory(env, channel, "delete", { title: before.title, scope: before.scope }, now);
       // 墓碑覆盖层：仓库删掉源文件只留 trash 墓碑，增量同步方要能在
       // since 增量里看到 delete 之后那条带 deleted_at 的行。
-      repoMemoryTombstones.set(memId, memoryRowFromRepo({ ...before, deleted_at: tombstoneAt, updated_at: now }));
-      return toolResult(id, { memory: memoryPublic(memoryRowFromRepo({ ...before, deleted_at: tombstoneAt, updated_at: now })), deleted: true });
+      repoMemoryTombstones.set(memId, { id: memId, deleted_at: tombstoneAt, updated_at: now });
+      if (repoMemoryTombstones.size > 1000) repoMemoryTombstones.delete(repoMemoryTombstones.keys().next().value!);
+      return toolResult(id, { memory: repoMemoryTombstones.get(memId), deleted: true });
     }
     const row = await deleteMemory(env.DB, memId, channel, now);
     return toolResult(id, { memory: memoryPublic(row), deleted: true });

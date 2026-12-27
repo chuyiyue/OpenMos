@@ -12,7 +12,7 @@ type Config = { app_id:string|null; app_slug:string|null; private_key_enc:string
 const cache=new Map<string,{token:string;expires:number}>(), flights=new Map<string,Promise<string>>();
 const bad=(m:string,s=500,c?:string)=>Object.assign(new Error(m),{status:s,code:c});
 export function safeId(id:string){return id.toLowerCase().replace(/[^a-z0-9._-]+/g,"-").replace(/^-+|-+$/g,"")||"id";}
-export function containsSecret(v:unknown){const s=typeof v==="string"?v:JSON.stringify(v);return /-----BEGIN [A-Z ]*(?:PRIVATE KEY|OPENSSH PRIVATE KEY)-----|\b(?:ghp_|github_pat_|sk-)[A-Za-z0-9_-]{12,}|(?:password|secret|token|private_key)\s*["']?\s*[:=]\s*["']?[^\s,}"']{3,}/i.test(s);}
+export function containsSecret(v:unknown){const s=typeof v==="string"?v:JSON.stringify(v);return /-----BEGIN [A-Z ]*(?:PRIVATE KEY|OPENSSH PRIVATE KEY)-----|\b(?:ghp_|github_pat_|sk-)[A-Za-z0-9_-]{12,}|(?:AKIA|ASIA)[A-Z0-9]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+|Bearer\s+\S+|https?:\/\/[^\s/:]+:[^\s@]+@|enc1:|(?:password|secret|token|private_key|api[_-]?key)\s*["']?\s*[:=]\s*["']?[^\s,}"']{3,}/i.test(s);}
 export function repoError(status:string){return status==="shared_readonly"?{code:"repository_readonly",status:409}:{code:"repository_not_installed",status:409};}
 const b64=(b:Uint8Array)=>btoa(String.fromCharCode(...b)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
 const ub64=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/").replace(/\s/g,"")),x=>x.charCodeAt(0));
@@ -163,7 +163,11 @@ function decodeRaw(d:RepoDomain,path:string,text:string):Decoded|null{
   if(!fm)return null;
   const rawId=fm.head.id;
   const id=typeof rawId==="string"&&rawId.trim()?rawId:typeof rawId==="number"&&Number.isFinite(rawId)?String(rawId):guess;
-  const row:Record<string,any>={...fm.head,id,content:fm.body};
+  if(safeId(id)!==guess || !id.trim())return null;
+  const updated=fm.head.updated_at;
+  if(updated!=null && (!Number.isFinite(Number(updated)) || Number(updated)>Date.now()+300000))return null;
+  const fields=d==="memory"?[...MEMORY_FM_FIELDS,"deleted_at"]:d==="soul"?["agent_name","version","created_at","updated_at"]:["name","description","status","version","used_by","group_id","created_at","updated_at"];
+  const row:Record<string,any>={...pick(fm.head,fields),id,content:fm.body};
   if(d==="memory"){
     // memoryPublic() 无条件读这些字段：少一个就是 undefined 穿透到 MCP 响应。
     if(row.deleted_at===undefined)row.deleted_at=null;
@@ -239,7 +243,7 @@ export async function repoListEntities(env:Env,d:RepoDomain):Promise<any[]|null>
   const c=await cfg(env);
   // 双存降级：仓库未就绪时回落 D1（镜像保证 D1 有数据），不再整页报错。
   if(!c||c.status!=="ready"||!c.repo_full_name)return null;
-  try{return await repoListEntitiesInner(env,d,c);}catch{return null;}
+  try{return await repoListEntitiesInner(env,d,c);}catch(e:any){if(e?.code==="repository_path_collision")throw e;return null;}
 }
 async function repoListEntitiesInner(env:Env,d:RepoDomain,c:Config):Promise<any[]|null>{
   const key=c.repo_full_name+"|"+d+"|";
@@ -268,6 +272,12 @@ async function repoListEntitiesInner(env:Env,d:RepoDomain,c:Config):Promise<any[
     out.push(row);
   }
   const repoRows=sortRows(d,out).map(r=>r.row);
+  const owners=new Map<string,string>();
+  for(const row of repoRows){
+    const path=safeId(String(row.id));
+    if(owners.has(path))throw bad("仓库路径冲突",409,"repository_path_collision");
+    owners.set(path,String(row.id));
+  }
   await mirrorManyToD1(env,d,repoRows);
   const rows=await mergeD1Rows(env,d,repoRows);
   if(commitSha)entityCacheSet(key+commitSha,rows);
@@ -322,12 +332,27 @@ async function commit(c:Config,env:Env,files:Record<string,string|null>,message:
 function pick(r:any,ks:string[]){const o:Record<string,unknown>={};for(const k of ks)if(r[k]!==undefined)o[k]=r[k];return o}
 function fm(data:Record<string,unknown>,body:string){return "---\n"+Object.entries(data).map(([k,v])=>k+": "+JSON.stringify(v??null)).join("\n")+"\n---\n"+body;}
 const MEMORY_FM_FIELDS=["id","title","scope","source","tags_json","version","created_at","updated_at","group_id","kind","agent_name","expires_at","supersedes_id","invalidated"];
-export function encodeEntity(domain:RepoDomain,r:any){const id=String(r.id??r.agent_name??domain),s=safeId(id);if(domain==="memory"){const d=r.deleted_at==null?null:r.deleted_at,body=String(r.content||""),fields=d?{...pick(r,MEMORY_FM_FIELDS),deleted_at:d}:pick(r,MEMORY_FM_FIELDS);return{id,path:"memory/"+s+".md",version:Number(r.version||1),content:fm(fields,body)}};if(domain==="skill")return{id,path:"skills/"+s+".md",version:Number(r.version||1),content:fm(pick(r,["id","name","description","status","version","used_by","group_id","created_at","updated_at"]),String(r.content||""))};if(domain==="soul")return{id,path:"soul/"+s+"/index.md",version:Number(r.version||1),content:fm(pick(r,["id","agent_name","version","created_at","updated_at"]),String(r.content||r.soul||""))};if(domain==="agents")return{id,path:"agents/"+s+".json",version:1,content:JSON.stringify(pick(r,["id","name","description","note","status","group_id"]),null,2)+"\n"};throw bad("aggregate catalog domain",400)}
+export function encodeEntity(domain:RepoDomain,r:any){const id=String(r.id??r.agent_name??domain),s=safeId(id);if(s==="."||s==="..")throw bad("仓库路径无效",400);if(domain==="memory"){const d=r.deleted_at==null?null:r.deleted_at,body=d?"":String(r.content||""),fields=d?{id,deleted_at:d,updated_at:r.updated_at}:pick(r,MEMORY_FM_FIELDS);return{id,path:"memory/"+s+".md",version:Number(r.version||1),content:fm(fields,body)}};if(domain==="skill")return{id,path:"skills/"+s+".md",version:Number(r.version||1),content:fm(pick(r,["id","name","description","status","version","used_by","group_id","created_at","updated_at"]),String(r.content||""))};if(domain==="soul")return{id,path:"soul/"+s+"/index.md",version:Number(r.version||1),content:fm(pick(r,["id","agent_name","version","created_at","updated_at"]),String(r.content||r.soul||""))};if(domain==="agents")return{id,path:"agents/"+s+".json",version:1,content:JSON.stringify(pick(r,["id","name","description","note","status","group_id"]),null,2)+"\n"};throw bad("aggregate catalog domain",400)}
 // 合并 manifest：读一次现有 manifest（和 commit 用同一个 tree 快照），只改这一域
 // 的条目，其余原样保留。
 // generated_at 只在时间戳真的缺失时才补：每次都刷新会让内容永远"变了"，unchanged
 // 判断（按 blob sha 比对）就永远命中不了。
-async function mergeManifest(c:Config,x:RepoTree,domain:string,add:Record<string,unknown>,del:string[]=[]){let m:any={schema_version:1,generated_at:new Date().toISOString(),entities:{}};try{const t=await readDataBlob(c,x,"manifest.json");if(t)m=JSON.parse(t)}catch{}m.schema_version=1;m.generated_at=m.generated_at||new Date().toISOString();m.entities=m.entities||{};m.entities[domain]={...(m.entities[domain]||{}),...add};for(const id of del)delete m.entities[domain][id];return JSON.stringify(m,null,2)+"\n";}
+async function mergeManifest(c:Config,x:RepoTree,domain:string,add:Record<string,unknown>,del:string[]=[]){
+  const text=await readDataBlob(c,x,"manifest.json");
+  const m=text?JSON.parse(text):{};
+  m.schema_version=1;
+  m.generated_at=m.generated_at||new Date().toISOString();
+  m.entities=m.entities||{};
+  const owners=new Map<string,string>();
+  for(const id of [...Object.keys(m.entities[domain]||{}),...Object.keys(add),...del]){
+    const path=safeId(id),owner=owners.get(path);
+    if(owner!==undefined&&owner!==id)throw bad("仓库路径冲突",409,"repository_path_collision");
+    owners.set(path,id);
+  }
+  m.entities[domain]={...(m.entities[domain]||{}),...add};
+  for(const id of del)delete m.entities[domain][id];
+  return JSON.stringify(m,null,2)+"\n";
+}
 async function shadow(env:Env,d:string,id:string,path:string,content:string,commitSha:string,version:number){await env.DB.prepare("INSERT INTO repo_shadow_index(domain,entity_id,path,sha256,version,commit_sha,updated_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(domain,entity_id) DO UPDATE SET path=excluded.path,sha256=excluded.sha256,version=excluded.version,commit_sha=excluded.commit_sha,updated_at=CURRENT_TIMESTAMP").bind(d,id,path,await sha(content),version,commitSha).run();}
 // 一次批量写完影子索引。上次可能 commit 成功而 shadow 没写完，所以即使 unchanged
 // 也要补齐；DB.batch 不存在（本地/测试替身）时退回串行。
@@ -396,6 +421,7 @@ export async function repoWrite(env:Env,d:RepoDomain,row:any,actor="system"){
     return w.commit;
   }catch(e:any){
     await log(env,actor,"write","d1_only:"+(e?.code||"repository_error"),d,String(row?.id??""));
+    if(e?.code==="repository_path_collision")throw e;
     return "d1-only";
   }
 }
@@ -406,7 +432,7 @@ export async function repoDelete(env:Env,d:RepoDomain,id:string,actor="system"){
   try{
     const fallback=d==="memory"?"memory/"+safeId(id)+".md":d==="soul"?"soul/"+safeId(id)+"/index.md":d==="skill"?"skills/"+safeId(id)+".md":d+"/"+safeId(id)+".json";
     const old=(await env.DB.prepare("SELECT path FROM repo_shadow_index WHERE domain=? AND entity_id=?").bind(d,id).first<{path:string}>())?.path||fallback;
-    const tomb="trash/"+d+"/"+safeId(id)+"-"+Date.now()+".json",text=JSON.stringify({id,domain:d,deleted_at:new Date().toISOString()},null,2)+"\n";
+    const tomb="trash/"+d+"/"+safeId(id)+"-"+Date.now()+".json",text=JSON.stringify({id,deleted_at:new Date().toISOString()},null,2)+"\n";
     const t=await readTree(c,env),m=await mergeManifest(c,t,d,{},[id]);
     const w=await commit(c,env,{[old]:null,[tomb]:text,"manifest.json":m},"openmos("+d+"): delete "+id+" actor="+actor,t);
     await env.DB.prepare("DELETE FROM repo_shadow_index WHERE domain=? AND entity_id=?").bind(d,id).run();
@@ -414,6 +440,7 @@ export async function repoDelete(env:Env,d:RepoDomain,id:string,actor="system"){
     return w.commit;
   }catch(e:any){
     await log(env,actor,"delete","d1_only:"+(e?.code||"repository_error"),d,id);
+    if(e?.code==="repository_path_collision")throw e;
     return "d1-only";
   }
 }
@@ -446,6 +473,7 @@ export async function migrateRepo(env:Env,d:string,actor:string,options:{prune?:
     }else{
       for(const r of rows){
         const x=encodeEntity(d as RepoDomain,d==="memory"?memoryEntityRow(r):r);
+        if(Object.hasOwn(files,x.path))throw bad("仓库路径冲突",409);
         files[x.path]=x.content;
         entries[x.id]={path:x.path,sha256:await sha(x.content),version:x.version};
         index.push({id:x.id,path:x.path,content:x.content,version:x.version});
@@ -513,6 +541,10 @@ function cutoverOn(raw:unknown,d:RepoDomain):boolean{
   return false;
 }
 export async function repoCutoverOn(env:Env,d:RepoDomain):Promise<boolean>{return cutoverOn(await cutoverDomains(env),d)}
+export async function verifyRestoredRepo(env:Env){
+  const c=await cfg(env);
+  if(c?.status==="pending" && c.repo_id)await verify(c,env);
+}
 export async function dailyRepoCheck(env:Env,now=Date.now()){
   const c=await cfg(env);
   if(!c)return;

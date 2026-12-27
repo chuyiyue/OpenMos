@@ -484,7 +484,7 @@ function changesOf(result: unknown): number {
 async function markJob(db: D1Database, jobId: string, leaseToken: number, sets: string, values: Array<string | number | null>): Promise<boolean> {
   const result = await prepare(
     db,
-    `UPDATE agenda_reminder_jobs SET ${sets} WHERE id = ? AND lease_token = ?`,
+    `UPDATE agenda_reminder_jobs SET ${sets} WHERE id = ? AND lease_token = ? AND status = 'leased'`,
     [...values, jobId, leaseToken],
   ).run();
   return changesOf(result) === 1;
@@ -517,6 +517,8 @@ export async function sweepDueReminderJobs(
   fetchImpl: typeof fetch = fetch,
 ): Promise<ReminderSweepReport> {
   const db = env.DB;
+  await prepare(db, `UPDATE agenda_reminder_jobs SET status = 'pending', lease_until = NULL,
+    lease_token = COALESCE(lease_token, 0) + 1, next_attempt_at = ?, updated_at = ? WHERE status = 'leased' AND lease_until <= ?`, [now, now, now]).run();
   const due = rowsOf(
     await prepare(
       db,

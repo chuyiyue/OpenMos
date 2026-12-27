@@ -181,7 +181,9 @@ function colorOf(props: Record<string, string>): string | null {
 }
 
 function resolveUrl(href: string, base: string | URL): string {
-  return new URL(href, base).toString();
+  const target = new URL(href, base);
+  if (target.origin !== new URL(base).origin || target.username || target.password) throw new AgendaError(400, "ssrf", "拒绝跨源 CalDAV 地址");
+  return target.href;
 }
 
 // ---- 出站请求 -----------------------------------------------------------------
@@ -208,10 +210,11 @@ async function caldavRequest(
   };
   if (init.depth != null) headers["depth"] = init.depth;
   if (init.body != null) headers["content-type"] = "application/xml; charset=utf-8";
-  const asserted = assertSafeHttpsUrl(url, trustedDomains);
+  const asserted = assertSafeHttpsUrl(resolveUrl(url, cred.server_url), trustedDomains);
   return agendaFetchSafe(asserted.toString(), { method: init.method, headers, body: init.body }, {
     fetchImpl: ctx.fetchImpl,
     trustedDomains,
+    validateTarget(target) { resolveUrl(target.href, asserted); },
   });
 }
 

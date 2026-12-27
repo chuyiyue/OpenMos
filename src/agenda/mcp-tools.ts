@@ -55,7 +55,7 @@ async function sourceFilterOf(env: Env, agentId: string): Promise<string[] | nul
   try {
     return await loadAgentSourceFilter(env.DB, agentId);
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -83,6 +83,7 @@ export async function callAgendaMcpTool(
   now: number,
 ): Promise<AgendaMcpResult> {
   const filter = await sourceFilterOf(env, agentId);
+  if (filter?.length === 0) return { ok: false, error: "无可访问的日程数据源" };
   const settings = await loadAgendaSettings(env.DB);
 
   if (name === "agenda_list") {

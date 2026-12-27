@@ -23,7 +23,7 @@
 import { bytesToBase64Url, secretsEqual, sha256Hex } from "./auth";
 import { consumeRateLimitWindow, rateLimitRetryAfterSeconds } from "./accounts";
 import type { D1Database, Env } from "./env";
-import { clientAddress, isCrossSite, json, readLimitedBytes } from "./http";
+import { clientAddress, rejectsSensitiveWrite, json, readLimitedBytes } from "./http";
 import { isValidCodeChallenge, isValidCodeVerifier, pkceChallengeFor } from "./oauth-util";
 import { logOp } from "./oplog";
 import { parsePermissions } from "./permissions";
@@ -384,6 +384,7 @@ interface AuthorizeParams {
   codeChallenge: string;
   resource: string;
   prompt: string | null;
+  requestedScope: string;
 }
 
 type AuthorizeValidation =
@@ -408,10 +409,7 @@ async function validateAuthorize(
   const requestedRedirect = query.get("redirect_uri");
   let redirectUri: string;
   if (requestedRedirect === null) {
-    if (registered.length !== 1) {
-      return { ok: false, stage: "page", status: 400, message: "缺少 redirect_uri" };
-    }
-    redirectUri = registered[0]!;
+    return { ok: false, stage: "page", status: 400, message: "缺少 redirect_uri" };
   } else if (!registered.includes(requestedRedirect)) {
     return { ok: false, stage: "page", status: 400, message: "redirect_uri 与注册值不匹配" };
   } else {
@@ -451,6 +449,7 @@ async function validateAuthorize(
       codeChallenge: challenge,
       resource,
       prompt: query.get("prompt"),
+      requestedScope: scope,
     },
   };
 }
@@ -560,12 +559,9 @@ function errorPage(status: number, message: string): Response {
   return new Response(pageShell("无法授权", nonce, body), { status, headers });
 }
 
-async function csrfToken(admin: ActiveUser, params: AuthorizeParams): Promise<string> {
-  // session_id 是会话令牌的哈希，跨站攻击者拿不到；以它为密钥材料
-  // 绑定本次授权参数，表单被篡改或跨站提交都会验不过。
-  return sha256Hex(
-    [admin.session_id, "oauth-consent", params.client.client_id, params.redirectUri, params.codeChallenge].join("|"),
-  );
+async function consentKey(admin: ActiveUser, params: AuthorizeParams, nonce: string): Promise<string> {
+  return "consent:" + await sha256Hex(JSON.stringify([admin.session_id, params.client.client_id,
+    params.redirectUri, params.codeChallenge, params.state, params.resource, params.requestedScope, params.prompt, MCP_OAUTH_SCOPE, "code", "S256", nonce]));
 }
 
 interface ConsentView {
@@ -587,17 +583,20 @@ async function renderConsent(
   const clientName = sanitizeName(params.client.client_name, 128) || "未命名客户端";
   const suggestedName = view.newName ?? (sanitizeName(params.client.client_name, 64) || "MCP 客户端");
   const nonce = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(16)));
-  const csrf = await csrfToken(admin, params);
+  const csrf = randomSecret("consent_");
+  await prepare(env.DB, "INSERT INTO rate_limits (token_hash, window_start, count) VALUES (?, ?, 1)",
+    [await consentKey(admin, params, csrf), Date.now()]).run();
   const hidden: Array<[string, string]> = [
     ["client_id", params.client.client_id],
     ["redirect_uri", params.redirectUri],
     ["response_type", "code"],
     ["code_challenge", params.codeChallenge],
     ["code_challenge_method", "S256"],
-    ["scope", MCP_OAUTH_SCOPE],
+    ["scope", params.requestedScope],
     ["resource", params.resource],
     ["csrf", csrf],
   ];
+  if (params.prompt !== null) hidden.push(["prompt", params.prompt]);
   if (params.state !== null) hidden.push(["state", params.state]);
   const hiddenHtml = hidden
     .map(([name, value]) => `<input type="hidden" name="${name}" value="${escapeHtml(value)}" />`)
@@ -614,7 +613,7 @@ async function renderConsent(
       <p class="oauth-sub">以下客户端请求连接 OpenMos MCP，授权后它将以所选 Agent 的身份与权限访问</p>
       ${view.error ? `<p class="callout danger" role="alert">${escapeHtml(view.error)}</p>` : ""}
       <div class="oauth-client">
-        <span class="oauth-client-name">${escapeHtml(clientName)}</span>
+        <span class="oauth-client-name">未验证客户端 ${escapeHtml(clientName)}</span><p>回调目标 ${escapeHtml(new URL(params.redirectUri).host || params.redirectUri)}</p>
         <span class="oauth-client-meta">回调地址 <code>${escapeHtml(params.redirectUri)}</code></span>
         <span class="oauth-client-meta">请求权限 访问 MCP（scope: ${MCP_OAUTH_SCOPE}）</span>
       </div>
@@ -730,7 +729,7 @@ async function handleAuthorizeDecision(request: Request, env: Env): Promise<Resp
   if (request.method.toUpperCase() !== "POST") {
     return oauthError("invalid_request", "方法不允许", 405, { allow: "POST" });
   }
-  if (isCrossSite(request)) return errorPage(403, "跨站请求被拒绝");
+  if (rejectsSensitiveWrite(request)) return errorPage(403, "跨站请求被拒绝");
   const now = Date.now();
   if (await rateLimited(env.DB, request, "decision", "", 60, 10 * 60 * 1000, now)) {
     return tooManyRequests(10 * 60 * 1000, now);
@@ -749,7 +748,9 @@ async function handleAuthorizeDecision(request: Request, env: Env): Promise<Resp
   }
   const { params } = validation;
   const csrf = form.get("csrf") ?? "";
-  if (!(await secretsEqual(csrf, await csrfToken(admin, params)))) {
+  const consumedConsent = await prepare(env.DB, "DELETE FROM rate_limits WHERE token_hash = ? AND window_start > ?",
+    [await consentKey(admin, params, csrf), Date.now() - 600000]).run();
+  if (consumedConsent.meta.changes !== 1) {
     await audit(env.DB, request, "authorize_csrf_rejected", params.client.client_id, null);
     return errorPage(403, "授权表单已失效，请重新打开授权链接");
   }
@@ -783,7 +784,7 @@ async function handleAuthorizeDecision(request: Request, env: Env): Promise<Resp
     if (!name) {
       return renderConsent(request, env, admin, params, { error: "请填写新 Agent 名字", mode: "new", newName: "" });
     }
-    const created = await createAgent(env, { name });
+    const created = await createAgent(env, { name }, true);
     if (!created.ok) {
       return renderConsent(request, env, admin, params, {
         error: created.error,
@@ -791,8 +792,6 @@ async function handleAuthorizeDecision(request: Request, env: Env): Promise<Resp
         newName: name,
       });
     }
-    // createAgent 同时签发了静态 Bearer 令牌（密封保存，面板可复制）；
-    // OAuth 流程不展示它，客户端只拿授权码换的令牌。
     agentId = created.agent.id;
     agentName = created.agent.name;
   }
@@ -917,20 +916,21 @@ async function issueTokens(
   familyId: string,
   resource: string,
   now: number,
+  expires = now + REFRESH_TTL_MS,
 ): Promise<Record<string, unknown>> {
   const accessToken = randomSecret(ACCESS_PREFIX);
-  const refreshToken = randomSecret(REFRESH_PREFIX);
+  const refreshToken = JSON.parse(client.grant_types_json).includes("refresh_token") ? randomSecret(REFRESH_PREFIX) : undefined;
   await db.batch([
     prepare(
       db,
       "INSERT INTO mcp_oauth_tokens (id, kind, token_hash, client_id, agent_id, family_id, scope, resource, expires_at, revoked_at, rotated_at, created_at, last_used_at) VALUES (?, 'access', ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL)",
       [newIdHex("oat_"), await sha256Hex(accessToken), client.client_id, agentId, familyId, MCP_OAUTH_SCOPE, resource, now + ACCESS_TTL_SECONDS * 1000, now],
     ),
-    prepare(
+    ...(refreshToken ? [prepare(
       db,
       "INSERT INTO mcp_oauth_tokens (id, kind, token_hash, client_id, agent_id, family_id, scope, resource, expires_at, revoked_at, rotated_at, created_at, last_used_at) VALUES (?, 'refresh', ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL)",
-      [newIdHex("ort_"), await sha256Hex(refreshToken), client.client_id, agentId, familyId, MCP_OAUTH_SCOPE, resource, now + REFRESH_TTL_MS, now],
-    ),
+      [newIdHex("ort_"), await sha256Hex(refreshToken), client.client_id, agentId, familyId, MCP_OAUTH_SCOPE, resource, expires, now],
+    )] : []),
     prepare(db, "UPDATE mcp_oauth_clients SET last_used_at = ? WHERE client_id = ?", [now, client.client_id]),
   ]);
   return {
@@ -979,7 +979,7 @@ async function exchangeCode(
   if (!row || row.used_at !== null || row.expires_at <= now) return invalidGrant();
   if (row.client_id !== client.client_id) return invalidGrant();
   const redirectUri = form.get("redirect_uri");
-  if (redirectUri !== null && redirectUri !== row.redirect_uri) return invalidGrant();
+  if (redirectUri !== row.redirect_uri) return invalidGrant();
   const resourceParam = form.get("resource");
   if (resourceParam !== null && normalizeResource(resourceParam, originOf(request)) !== row.resource) {
     return oauthError("invalid_target", "resource 与授权时不一致");
@@ -989,13 +989,10 @@ async function exchangeCode(
   if (!isValidCodeVerifier(verifier) ||
       !(await secretsEqual(await pkceChallengeFor(verifier), row.code_challenge))) {
     // PKCE 失败计数，5 次烧码，防拿着泄露的码反复试探。
-    const attempts = (row.attempts ?? 0) + 1;
     try {
-      await prepare(env.DB, "UPDATE mcp_oauth_codes SET attempts = ?, used_at = ? WHERE code_hash = ?", [
-        attempts,
-        attempts >= 5 ? now : null,
-        codeHash,
-      ]).run();
+      await prepare(env.DB, `UPDATE mcp_oauth_codes SET attempts = attempts + 1,
+        used_at = CASE WHEN attempts >= 4 THEN ? ELSE used_at END
+        WHERE code_hash = ? AND used_at IS NULL`, [now, codeHash]).run();
     } catch {
       // 计数失败不改变拒绝结果。
     }
@@ -1075,7 +1072,7 @@ async function refreshTokens(
     "UPDATE mcp_oauth_tokens SET revoked_at = ? WHERE family_id = ? AND kind = 'access' AND revoked_at IS NULL",
     [now, row.family_id],
   ).run();
-  const body = await issueTokens(env.DB, client, row.agent_id, row.family_id, row.resource, now);
+  const body = await issueTokens(env.DB, client, row.agent_id, row.family_id, row.resource, now, row.expires_at);
   await audit(env.DB, request, "token_issued", client.client_id, row.agent_id, "refresh_token");
   return tokenResponse(body);
 }
@@ -1095,6 +1092,7 @@ async function handleToken(request: Request, env: Env): Promise<Response> {
   if (!clientAuth.ok) return clientAuth.response;
   const { client } = clientAuth.auth;
   const grantType = form.get("grant_type") ?? "";
+  if (["authorization_code", "refresh_token"].includes(grantType) && !JSON.parse(client.grant_types_json).includes(grantType)) return oauthError("unauthorized_client", "未登记此授权方式");
   if (grantType === "authorization_code") return exchangeCode(request, env, form, client, now);
   if (grantType === "refresh_token") return refreshTokens(request, env, form, client, now);
   if (!grantType) return oauthError("invalid_request", "缺少 grant_type");
