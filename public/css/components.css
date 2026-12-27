@@ -58,12 +58,9 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
-input[type="number"]::-webkit-outer-spin-button,
-input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 input[type="date"], input[type="time"], input[type="datetime-local"] { color-scheme: light; }
-:root[data-theme="dark"] input[type="date"],
-:root[data-theme="dark"] input[type="time"],
-:root[data-theme="dark"] input[type="datetime-local"] { color-scheme: dark; }
+:root[data-theme="dark"] input[type="date"], :root[data-theme="dark"] input[type="time"], :root[data-theme="dark"] input[type="datetime-local"] { color-scheme: dark; }
 
 textarea { min-height: 88px; resize: vertical; }
 
@@ -77,22 +74,6 @@ input:focus, textarea:focus, select:focus {
 }
 
 .field-error { margin: 4px 0 0; color: var(--danger-text); font-size: var(--fs-xs); }
-
-.password-field { position: relative; }
-.password-field input { padding-right: 44px; }
-.password-field .icon-btn {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-}
-.password-field .icon-btn:hover { background: transparent; color: var(--text); }
 
 /* 单图标按钮全站 1x1 正方形（Roye 2026-12-27） */
 .icon-btn, .icon-action, .refresh-btn, .secret-eye, .title-search-btn, .ai-send, .notify-entry {
@@ -240,10 +221,8 @@ input:focus, textarea:focus, select:focus {
 .status-indicator[data-status="ok"]::before { background: var(--success); }
 .status-indicator[data-status="warn"] { color: var(--warning-text); }
 .status-indicator[data-status="warn"]::before { background: var(--warning); }
-.status-indicator[data-status="danger"],
-.status-indicator[data-status="bad"] { color: var(--danger-text); }
-.status-indicator[data-status="danger"]::before,
-.status-indicator[data-status="bad"]::before { background: var(--danger); }
+.status-indicator[data-status="danger"], .status-indicator[data-status="bad"] { color: var(--danger-text); }
+.status-indicator[data-status="danger"]::before, .status-indicator[data-status="bad"]::before { background: var(--danger); }
 .status-indicator[data-status="idle"] { color: var(--text-3); }
 .status-indicator[data-status="idle"]::before { background: var(--text-3); }
 
@@ -257,8 +236,7 @@ input:focus, textarea:focus, select:focus {
 
 .ui-status-dot[data-status="ok"] { background: var(--success); }
 .ui-status-dot[data-status="warn"] { background: var(--warning); }
-.ui-status-dot[data-status="danger"],
-.ui-status-dot[data-status="bad"] { background: var(--danger); }
+.ui-status-dot[data-status="danger"], .ui-status-dot[data-status="bad"] { background: var(--danger); }
 .ui-status-dot[data-status="idle"] { background: var(--text-3); }
 
 .empty-state {
@@ -334,8 +312,7 @@ dialog.modal {
 /* Size tiers by content density: lg for the densest manage dialogs,
    md the default, sm for light dialogs. The legacy .wide class stays
    as an alias of lg. */
-dialog.modal.size-lg,
-dialog.modal.wide { width: min(70vw, 1080px); }
+dialog.modal.size-lg, dialog.modal.wide { width: min(70vw, 1080px); }
 
 dialog.modal.size-md { width: min(60vw, 880px); }
 
@@ -367,11 +344,7 @@ dialog.modal::backdrop { background: var(--overlay); }
 /* Phones keep the same centered card, one step narrower than the
    viewport, whatever tier the dialog declares. */
 @media (max-width: 639px) {
-  dialog.modal,
-  dialog.modal.wide,
-  dialog.modal.size-lg,
-  dialog.modal.size-md,
-  dialog.modal.size-sm {
+  dialog.modal, dialog.modal.wide, dialog.modal.size-lg, dialog.modal.size-md, dialog.modal.size-sm {
     width: calc(100vw - 24px);
   }
   .modal-card { padding: 16px; }
@@ -392,9 +365,6 @@ dialog.modal::backdrop { background: var(--overlay); }
 /* Small actions parked at the right of a section head (group rename/delete). */
 .section-actions { display: flex; gap: 8px; margin-left: auto; }
 .section-actions button { min-height: 32px; padding: 4px 10px; font-size: var(--fs-sm); }
-
-/* Permission rows with project switches (agent advanced settings). */
-.perm-list { display: grid; }
 .perm-row {
   display: flex;
   align-items: center;
@@ -442,21 +412,10 @@ dialog.modal::backdrop { background: var(--overlay); }
 .manage-info-sub { margin: 2px 0 0; color: var(--text-3); font-size: var(--fs-sm); }
 .manage-info-card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-md); padding: 6px 14px; margin-bottom: 16px; }
 .manage-tabs { margin-bottom: 14px; }
-.manage-danger-zone { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
-.manage-danger-zone .danger { width: 100%; }
-
-/* Permission picker: search box, multi-select menu, removable tags.
-   Changes stay local until the save button commits one PATCH. */
-.perm-picker { display: grid; gap: 10px; }
-.perm-search { width: 100%; }
 .perm-menu { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; max-height: 172px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); padding: 8px; }
 .perm-item { flex: none; display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 32px; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer; color: var(--text); font: inherit; }
-.perm-item-sub { display: none; }
 .perm-item:hover { background: var(--surface-hover); }
 .perm-item.is-active { background: var(--surface-hover); box-shadow: inset 0 0 0 2px var(--focus-ring); }
-.perm-item-text { display: grid; gap: 1px; flex: 1; min-width: 0; }
-.perm-item-text strong { font-weight: 600; }
-.perm-item-sub { color: var(--text-3); font-size: var(--fs-sm); }
 .perm-menu-empty { margin: 2px 4px; width: 100%; color: var(--text-3); font-size: var(--fs-sm); }
 .perm-tags { display: flex; flex-wrap: wrap; gap: 8px; min-height: 30px; align-items: center; }
 .perm-tag { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border-radius: 999px; background: var(--bg-sunken); border: 1px solid var(--text); font-size: var(--fs-sm); font-weight: 500; }
@@ -498,13 +457,6 @@ dialog.modal::backdrop { background: var(--overlay); }
 .form-advanced[open] > summary::after { transform: rotate(90deg); }
 .form-advanced-body { display: grid; gap: 12px; padding-top: 8px; }
 .perm-clear { padding: 0 12px; }
-.perm-mgrid { border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
-.perm-mrow { display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px; align-items: center; min-height: 44px; padding: 2px 6px 2px 12px; background: var(--surface); }
-.perm-mrow + .perm-mrow { border-top: 1px solid var(--border); }
-.perm-mhead { min-height: 34px; background: var(--bg-sunken); color: var(--text-3); font-size: var(--fs-sm); }
-.perm-mname { font-weight: 500; min-width: 0; }
-.perm-mhead .perm-mname { font-weight: 400; }
-.perm-mcol { text-align: center; }
 .perm-check { display: inline-flex; align-items: center; justify-content: center; justify-self: center; width: 40px; height: 40px; margin: 0; cursor: pointer; }
 .perm-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--text); cursor: pointer; }
 .perm-check input:disabled { cursor: default; opacity: 0.55; }
@@ -550,8 +502,7 @@ article.record {
   overflow-wrap: anywhere;
 }
 
-.record-head .badge,
-.record-head .status-indicator { flex: none; }
+.record-head .badge, .record-head .status-indicator { flex: none; }
 
 .record-corner { margin-left: auto; flex: none; display: inline-flex; }
 
@@ -667,7 +618,6 @@ article.soul-version .ver-rename .manage-actions { margin-top: 0; }
 .manage-actions > button { min-width: 0; white-space: nowrap; }
 .manage-actions:not(.avatar-picker-foot) > button { flex: 1 1 0; padding-left: 6px; padding-right: 6px; }
 
-
 .manage-subhead {
   margin: 18px 0 4px;
   font-size: var(--fs-sm);
@@ -768,8 +718,7 @@ dialog.side-panel[open] { animation: side-panel-in 0.2s ease; }
 .card-grid > * { min-width: 0; max-width: 560px; }
 
 /* Two-step delete (common.js confirm-arm): armed button state. */
-:is(button, .button).is-armed,
-.unsaved-actions button.danger {
+:is(button, .button).is-armed, .unsaved-actions button.danger {
   background: var(--danger);
   color: var(--on-danger);
   border-color: transparent;
@@ -814,20 +763,17 @@ dialog.side-panel[open] { animation: side-panel-in 0.2s ease; }
   cursor: pointer;
 }
 
-.pop-menu-item:hover,
-.pop-menu-item:focus-visible { background: var(--surface-hover); }
+.pop-menu-item:hover, .pop-menu-item:focus-visible { background: var(--surface-hover); }
 
 /* base.css paints every .danger solid red; a menu row is text-only until
    it arms, so the background is explicitly cleared here. */
 .pop-menu-item.danger { border: 0; color: var(--danger-text); background: transparent; }
 
-.pop-menu-item.danger:hover,
-.pop-menu-item.danger:focus-visible { background: var(--surface-hover); }
+.pop-menu-item.danger:hover, .pop-menu-item.danger:focus-visible { background: var(--surface-hover); }
 
 .pop-menu-item.is-armed { background: var(--danger); color: var(--on-danger); }
 
-.pop-menu-item.is-armed:hover,
-.pop-menu-item.is-armed:focus-visible { background: var(--danger); }
+.pop-menu-item.is-armed:hover, .pop-menu-item.is-armed:focus-visible { background: var(--danger); }
 
 .pop-menu-item:disabled { opacity: 0.5; cursor: default; }
 
@@ -846,10 +792,7 @@ dialog.side-panel[open] { animation: side-panel-in 0.2s ease; }
   white-space: nowrap;
   vertical-align: bottom;
 }
-.kv dd .copy-text,
-.card-meta dd .copy-text { display: block; }
-.kv dd .fact-note,
-.card-meta dd .fact-note { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kv dd .copy-text, .card-meta dd .copy-text { display: block; }
 .copy-text:hover { color: var(--text); text-decoration: underline; }
 .copy-text[data-copy] {
   position: relative;
@@ -892,7 +835,6 @@ dialog.side-panel[open] { animation: side-panel-in 0.2s ease; }
 
 .credential-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .credential-notice .ghost { flex: none; color: inherit; }
-
 
 .pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; }
 .pager-size { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--fs-sm); }
@@ -1101,16 +1043,11 @@ dialog.side-panel[open] { animation: side-panel-in 0.2s ease; }
   font-size: 13px;
 }
 .os-icon-auto.is-active { background: var(--bg-sunken); font-weight: 600; }
-
-/* Memory cards: uniform height across each grid (Roye: 等宽等高). */
-.card-list:has(> .mem-card) { grid-auto-rows: 1fr; }
 /* All record cards: rows in a list share one height, and each card is a
    flex column whose action row is pinned to the bottom, so cards line up
    across a row and across the page. .card-grid is the same list with
    columns, so it gets the same rules. */
-.card-list,
 .card-grid { grid-auto-rows: 1fr; }
-.card-list > article.record,
 .card-grid > article.record { height: 100%; }
 article.record .card-actions { margin-top: auto; }
 .mem-card { height: 100%; }
@@ -1140,9 +1077,6 @@ article.record .card-actions { margin-top: auto; }
 @media (max-width: 639px) {
   [data-action="manage-agent"] { display: none; }
 }
-
-.perm-advanced { display: grid; gap: 4px; }
-.perm-advanced-title { font-weight: 600; }
 
 /* 无头弹窗（正文自带信息头时）：关掉标题行，关闭键浮在右上角，顶部更紧凑 */
 .modal-card.headless { position: relative; padding-top: 20px; }
@@ -1238,9 +1172,7 @@ article.record .card-actions { margin-top: auto; }
   transition: opacity var(--dur-fast) var(--ease);
   z-index: 40;
 }
-.perm-badge:hover::after,
-.perm-badge:focus-visible::after,
-.perm-badge.is-tip-open::after { opacity: 1; visibility: visible; }
+.perm-badge:hover::after, .perm-badge:focus-visible::after, .perm-badge.is-tip-open::after { opacity: 1; visibility: visible; }
 .modal-card .perm-badge::after { bottom: auto; top: calc(100% + 6px); }
 .perm-legend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-3); font-size: 11px; font-weight: 400; }
 .perm-legend-item { display: inline-flex; align-items: center; gap: 4px; }
@@ -1279,25 +1211,14 @@ article.record .card-actions { margin-top: auto; }
    only groups record cards is a plain section: no border, no background,
    no padding of its own. Inner card/panel faces flatten the same way.
    Overlays (dialog card, menus, popovers) keep their shadow. */
-.panel:has(article.record),
-.panel:has(> .empty-state),
-.card:has(article.record) {
+.panel:has(article.record), .panel:has(> .empty-state), .card:has(article.record) {
   background: transparent;
   border: 0;
   border-radius: 0;
   padding: 0;
   box-shadow: none;
 }
-.record .record,
-.record .card,
-.record .panel,
-.card .card,
-.card .panel,
-.panel .panel,
-.modal-card .card,
-.modal-card .panel,
-.manage-info-card,
-.misub-sub-card {
+.record .record, .record .card, .record .panel, .card .card, .card .panel, .panel .panel, .modal-card .card, .modal-card .panel, .manage-info-card, .misub-sub-card {
   background: transparent;
   border: 0;
   box-shadow: none;

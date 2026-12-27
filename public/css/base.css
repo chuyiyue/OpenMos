@@ -38,8 +38,7 @@ html:lang(zh) :is(h1, h2, h3, .empty-title, .modal-title, .brand-name, .auth-tit
   letter-spacing: 0;
 }
 
-body .record-name,
-body .manage-info-name {
+body .record-name, body .manage-info-name {
   font-family: var(--font-sans);
   font-weight: 600;
 }
@@ -126,18 +125,6 @@ a.button { text-decoration: none; }
   outline: 2px solid var(--focus);
   outline-offset: 2px;
   box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
 }
 
 .icon {

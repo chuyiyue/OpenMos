@@ -123,16 +123,9 @@ const PAGE_ASSETS: Record<string, string> = {
 
 const LEGACY_REDIRECTS: Record<string, string> = {
   "/index": "/",
-  "/memory": "/memory-soul",
-  "/soul": "/memory-soul/soul",
-  "/skills": "/mcp-skills/skills",
-  "/usage": "/gateway",
-  "/tasks": "/agenda/todos",
-  "/calendar": "/agenda/calendar",
   "/settings/personal": "/settings/personal/account",
   "/settings/system": "/settings/system/features",
   "/settings/system/notifications": "/notifications",
-  "/vault/guide": "/vault/password-managers",
   "/password-managers": "/vault/password-managers",
 };
 

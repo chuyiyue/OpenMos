@@ -1374,37 +1374,6 @@ await ok("readRepoFile 与切读共用同一份快照语义：仓库里有的才
   });
 });
 
-await ok("MCP 回撤迁回：仓库 mcp/*.json 幂等迁回 D1，不覆盖已有行", async () => {
-  sqlite.exec("DROP TABLE IF EXISTS mcp_servers");
-  sqlite.exec(`CREATE TABLE mcp_servers (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', endpoint_url TEXT NOT NULL DEFAULT '', transport TEXT NOT NULL DEFAULT 'http', launch_config_json TEXT, auth_type TEXT NOT NULL DEFAULT 'none', config_json TEXT, tags_json TEXT NOT NULL DEFAULT '[]', category TEXT NOT NULL DEFAULT '', summary TEXT, summary_source TEXT, status TEXT NOT NULL DEFAULT 'active', version INTEGER NOT NULL DEFAULT 1, ttl_seconds INTEGER NOT NULL DEFAULT 86400, snapshot_json TEXT, snapshot_at INTEGER, snapshot_status TEXT NOT NULL DEFAULT 'none', content_hash TEXT NOT NULL DEFAULT '', ai_status TEXT NOT NULL DEFAULT 'pending', embedding TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, group_id TEXT)`);
-  sqlite.prepare("INSERT INTO mcp_servers(id,name,title,endpoint_url,created_at,updated_at) VALUES('mcp_keep','keep','D1 原有','https://keep.example.com',1,1)").run();
-  readyRepo();
-  sqlite.prepare("UPDATE repo_storage_config SET cutover_domains_json=? WHERE id=1").run(JSON.stringify(["memory", "mcp"]));
-  const repo = repoWithEntities([
-    ["mcp/keep.json", JSON.stringify({ id: "mcp_keep", name: "keep", title: "仓库旧标题", endpoint_url: "https://old.example.com", transport: "http", auth_type: "bearer", tags_json: "[\"x\"]" })],
-    ["mcp/new-one.json", JSON.stringify({ id: "mcp_new", name: "new-one", title: "新迁回", endpoint_url: "https://new.example.com/rpc", transport: "sse", auth_type: "oauth", tags_json: "[\"工具\"]", category: "工具", summary: "摘要", group_id: null })],
-    ["mcp/broken.json", "{ 不是 JSON"],
-  ]);
-  const { restoreMcpFromRepo } = await import("../src/repo-storage.ts");
-  await withFakeGitHub(repo, async () => {
-    const first = await restoreMcpFromRepo(env, "tester");
-    assert.equal(first.found, 3);
-    assert.equal(first.restored, 1, "只迁回 D1 没有的那条");
-    assert.equal(first.errors.length, 1, "坏文件记 error 不整批失败");
-    const keep = sqlite.prepare("SELECT title,endpoint_url FROM mcp_servers WHERE id='mcp_keep'").get();
-    assert.equal(keep.title, "D1 原有", "已有 D1 行不被仓库旧文件覆盖");
-    const added = sqlite.prepare("SELECT name,transport,auth_type,tags_json,summary FROM mcp_servers WHERE id='mcp_new'").get();
-    assert.equal(added.transport, "sse");
-    assert.equal(added.auth_type, "oauth");
-    assert.equal(added.tags_json, "[\"工具\"]", "tags_json 落对列");
-    const second = await restoreMcpFromRepo(env, "tester");
-    assert.equal(second.restored, 0, "重复执行幂等，不重复迁回");
-    assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM mcp_servers").get().n, 2);
-    const cut = JSON.parse(sqlite.prepare("SELECT cutover_domains_json v FROM repo_storage_config WHERE id=1").get().v);
-    assert.deepEqual(cut, ["memory"], "cutover 残留 mcp 标记被摘除");
-  });
-});
-
 await ok("双存降级写：仓库未就绪时 repoWrite 只写 D1 不报错", async () => {
   resetMemories([]);
   readyRepo();

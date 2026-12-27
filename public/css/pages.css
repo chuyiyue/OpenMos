@@ -48,13 +48,6 @@
 
 .record:target { border-color: var(--text); }
 
-.record-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 .record .lede { margin: 6px 0 0; }
 .record .copy-line { margin-top: 10px; }
 
@@ -114,10 +107,8 @@
 
 /* 密钥这类没有空格的长串要在凭据卡上整段读完、可复制（产品决定明文展示，
    不截断）。dd 的换行口径已在共享层；这里只管复制行自己的盒宽与断点。 */
-.card-meta dd .copy-line,
-.modal-body .copy-line { max-width: 100%; }
-.card-meta dd .copy-line code,
-.modal-body .copy-line code {
+.card-meta dd .copy-line, .modal-body .copy-line { max-width: 100%; }
+.card-meta dd .copy-line code, .modal-body .copy-line code {
   display: block;
   max-width: 100%;
   white-space: normal;
@@ -139,35 +130,10 @@ button.copy-btn {
 
 button.copy-btn:hover { background: var(--surface-hover); }
 
-.auth-panel { width: min(420px, 100%); }
-.auth-panel form { display: grid; gap: 14px; }
-.auth-panel .callout { margin: 0; }
-
 @media (max-width: 767px) {
   .record { grid-template-columns: 1fr; }
   .kv div { grid-template-columns: 72px minmax(0, 1fr); }
 }
-
-/* 日历占位页（静态示意） */
-.calendar-palette {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 8px 0 12px;
-}
-
-button.calendar-swatch {
-  width: 28px;
-  min-width: 0;
-  height: 28px;
-  min-height: 0;
-  padding: 0;
-  border: 1px solid var(--field-border);
-  border-radius: var(--r-sm);
-  background: var(--swatch-color);
-}
-
-button.calendar-swatch:hover { background: var(--swatch-color); }
 
 .cal-grid {
   display: grid;
@@ -225,13 +191,6 @@ button.calendar-swatch:hover { background: var(--swatch-color); }
   margin-top: 2px;
   font-size: 11px;
   color: var(--text-3);
-}
-.cal-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  margin-bottom: 6px;
 }
 /* 手机上一格只有 39px：收紧格内边距，让日期与事件条多出几像素可读宽度；
    事件条仍是单行省略，完整标题在 cell 的 data-day 提示与当日列表里。 */
@@ -308,8 +267,7 @@ button.calendar-swatch:hover { background: var(--swatch-color); }
 .conn-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .conn-count { color: var(--text-3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .conn-detail form { display: grid; gap: 10px; }
-.conn-detail form .subtle,
-.conn-detail .manage-status { margin: 0; }
+.conn-detail form .subtle, .conn-detail .manage-status { margin: 0; }
 .conn-detail .manage-actions { margin-top: 0; }
 .conn-cred-line { display: grid; gap: 2px; min-width: 0; }
 .conn-field-label { color: var(--text-3); font-size: var(--fs-sm); }
@@ -317,8 +275,7 @@ button.calendar-swatch:hover { background: var(--swatch-color); }
 .conn-device { display: flex; align-items: center; gap: 8px; }
 .conn-device .wiz-device { flex: 1; margin-top: 0; cursor: default; }
 .conn-device label.wiz-device { cursor: pointer; }
-.conn-device .badge,
-.conn-device > button { flex: none; }
+.conn-device .badge, .conn-device > button { flex: none; }
 .conn-device .ui-status-dot { margin: 0 1px; }
 .conn-import-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .conn-import-bar label { flex: 1 1 180px; min-width: 0; }
@@ -440,9 +397,6 @@ button.calendar-swatch:hover { background: var(--swatch-color); }
 .confirm-panel p { margin: 0; }
 .confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .record.is-selected { border-color: var(--text); }
-.stack-form { margin-top: 4px; }
-
-.auth-note { color: var(--text-3); font-size: var(--fs-sm); text-align: center; margin: 16px 0 0; }
 .auth-card .callout { margin: 14px 0 0; }
 
 .page-tabs { display: flex; width: fit-content; max-width: 100%; padding: 3px; gap: 3px; margin-bottom: 16px; background: var(--bg-sunken); border-radius: var(--r-md); }
@@ -519,11 +473,7 @@ img, svg, video, canvas { max-width: 100%; }
 }
 .page-head-actions[hidden] { display: none; }
 .page-head .add-bar { gap: 8px; width: auto; }
-.page-head .add-button,
-.page-head .add-group-button,
-.page-head-actions .secondary,
-.page-head-actions > button,
-.page-head .add-bar > a.button.secondary {
+.page-head .add-button, .page-head .add-group-button, .page-head-actions .secondary, .page-head-actions > button, .page-head .add-bar > a.button.secondary {
   width: fit-content;
   flex: 0 0 auto;
   min-height: 38px;
@@ -547,14 +497,7 @@ img, svg, video, canvas { max-width: 100%; }
   .page-head-actions > button.secondary, .page-head-actions > button.add-group-button { flex: 0 0 auto; width: fit-content; }
   .page-head .add-bar { width: auto; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
   .page-head .add-bar .add-button { flex: 0 0 auto; width: fit-content; }
-  .page-head .add-button,
-  .page-head .add-group-button,
-  .page-head-actions .secondary,
-  .page-head-actions > button,
-  .page-head .add-bar > button.add-button,
-  .page-head .add-bar > button.add-group-button,
-  .page-head .add-bar > button.secondary,
-  .page-head .add-bar > a.button.secondary {
+  .page-head .add-button, .page-head .add-group-button, .page-head-actions .secondary, .page-head-actions > button, .page-head .add-bar > button.add-button, .page-head .add-bar > button.add-group-button, .page-head .add-bar > button.secondary, .page-head .add-bar > a.button.secondary {
     flex: 0 0 auto;
     width: fit-content;
     min-width: 0;
@@ -585,12 +528,6 @@ img, svg, video, canvas { max-width: 100%; }
 @media (max-width: 639px) {
   .system-facts { grid-template-columns: 1fr; }
 }
-
-.setting-item-meta { display: flex; flex-direction: column; gap: 2px; }
-
-.setting-item-title { font-weight: 600; }
-
-.setting-item-desc, .setting-item-arrow { display: none; }
 
 /* 设置页：顶部页签（共用 .page-tabs）+ 当前分区。窄屏标签横滑，不把字挤进按钮。 */
 .settings {
@@ -640,34 +577,16 @@ img, svg, video, canvas { max-width: 100%; }
    settings.html 内联脚本（直达/刷新）或 shell.js（无刷新换页，swap
    之前）写好，settings.js 接管后同步维护。首帧只显示当前 scope 的
    标签与当前分区，不闪另一套；标题两个 span 同理只显一个。 */
-html[data-settings-scope="system"] #settings-tabs .page-tab[data-scope="personal"],
-html[data-settings-scope="personal"] #settings-tabs .page-tab[data-scope="system"] { display: none; }
-html[data-settings-scope="system"] .settings-title-personal,
-html[data-settings-scope="personal"] .settings-title-system { display: none; }
+html[data-settings-scope="system"] #settings-tabs .page-tab[data-scope="personal"], html[data-settings-scope="personal"] #settings-tabs .page-tab[data-scope="system"] { display: none; }
+html[data-settings-scope="system"] .settings-title-personal, html[data-settings-scope="personal"] .settings-title-system { display: none; }
 html[data-settings-panel] .settings-section { display: none; }
-html[data-settings-panel="account-panel"] #account-panel:not([hidden]),
-html[data-settings-panel="sessions-panel"] #sessions-panel:not([hidden]),
-html[data-settings-panel="features-panel"] #features-panel:not([hidden]),
-html[data-settings-panel="sources-panel"] #sources-panel:not([hidden]),
-html[data-settings-panel="storage-panel"] #storage-panel:not([hidden]),
-html[data-settings-panel="backup-panel"] #backup-panel:not([hidden]),
-html[data-settings-panel="notifications-panel"] #notifications-panel:not([hidden]),
-html[data-settings-panel="ai-panel"] #ai-panel:not([hidden]),
-html[data-settings-panel="system-panel"] #system-panel:not([hidden]) { display: grid; }
+html[data-settings-panel="account-panel"] #account-panel:not([hidden]), html[data-settings-panel="sessions-panel"] #sessions-panel:not([hidden]), html[data-settings-panel="features-panel"] #features-panel:not([hidden]), html[data-settings-panel="sources-panel"] #sources-panel:not([hidden]), html[data-settings-panel="storage-panel"] #storage-panel:not([hidden]), html[data-settings-panel="backup-panel"] #backup-panel:not([hidden]), html[data-settings-panel="notifications-panel"] #notifications-panel:not([hidden]), html[data-settings-panel="ai-panel"] #ai-panel:not([hidden]), html[data-settings-panel="system-panel"] #system-panel:not([hidden]) { display: grid; }
 /* 静态 aria-selected 写死在管理员账号上，脚本接管前按首帧分区高亮，
    否则系统设置首帧会把隐藏的个人标签当选中态、当前标签不高亮。 */
 html[data-settings-panel] #settings-tabs .page-tab[aria-selected="true"] {
   background: transparent; color: var(--text-2); font-weight: 400; box-shadow: none;
 }
-html[data-settings-panel="account-panel"] #settings-tabs .page-tab[data-tab="account-panel"],
-html[data-settings-panel="sessions-panel"] #settings-tabs .page-tab[data-tab="sessions-panel"],
-html[data-settings-panel="features-panel"] #settings-tabs .page-tab[data-tab="features-panel"],
-html[data-settings-panel="sources-panel"] #settings-tabs .page-tab[data-tab="sources-panel"],
-html[data-settings-panel="storage-panel"] #settings-tabs .page-tab[data-tab="storage-panel"],
-html[data-settings-panel="backup-panel"] #settings-tabs .page-tab[data-tab="backup-panel"],
-html[data-settings-panel="notifications-panel"] #settings-tabs .page-tab[data-tab="notifications-panel"],
-html[data-settings-panel="ai-panel"] #settings-tabs .page-tab[data-tab="ai-panel"],
-html[data-settings-panel="system-panel"] #settings-tabs .page-tab[data-tab="system-panel"] {
+html[data-settings-panel="account-panel"] #settings-tabs .page-tab[data-tab="account-panel"], html[data-settings-panel="sessions-panel"] #settings-tabs .page-tab[data-tab="sessions-panel"], html[data-settings-panel="features-panel"] #settings-tabs .page-tab[data-tab="features-panel"], html[data-settings-panel="sources-panel"] #settings-tabs .page-tab[data-tab="sources-panel"], html[data-settings-panel="storage-panel"] #settings-tabs .page-tab[data-tab="storage-panel"], html[data-settings-panel="backup-panel"] #settings-tabs .page-tab[data-tab="backup-panel"], html[data-settings-panel="notifications-panel"] #settings-tabs .page-tab[data-tab="notifications-panel"], html[data-settings-panel="ai-panel"] #settings-tabs .page-tab[data-tab="ai-panel"], html[data-settings-panel="system-panel"] #settings-tabs .page-tab[data-tab="system-panel"] {
   background: var(--bg); color: var(--text); font-weight: 600; box-shadow: var(--shadow-1);
 }
 
@@ -784,31 +703,6 @@ html[data-settings-panel="system-panel"] #settings-tabs .page-tab[data-tab="syst
      仍拿得到自己的宽度，不会把文字挤出按钮。 */
   .page-tab { flex: 1 1 auto; min-width: 0; white-space: nowrap; padding-left: 6px; padding-right: 6px; text-align: center; }
 }
-
-/* 保险库「验证码」页签：卡片只留图标、名称账号、验证码、倒计时圆环。
-   最后 5 秒使用危险色；颜色全部取现有变量。 */
-.totp-wrap { display: grid; gap: 12px; }
-.totp-banner {
-  margin: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--warn-bg);
-  font-size: var(--fs-sm);
-}
-.totp-banner.is-danger { background: var(--danger-bg); }
-.totp-toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
-.totp-search { flex: 1 1 200px; min-width: 0; }
-.totp-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.totp-chip {
-  padding: 5px 12px;
-  border-radius: var(--r-pill);
-  background: var(--bg-sunken);
-  color: var(--text-2);
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-}
-.totp-chip[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 /* 验证码卡片同卡片口径：下限 280px，容器决定一行几个。 */
 .totp-grid {
   display: grid;
@@ -827,64 +721,6 @@ html[data-settings-panel="system-panel"] #settings-tabs .page-tab[data-tab="syst
 .totp-card-main { display: grid; gap: 10px; outline: none; border-radius: var(--r-md); }
 .totp-card-main:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring); }
 .totp-card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.totp-icon {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--bg-sunken);
-  color: var(--text-2);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-.totp-icon-svg { width: 20px; height: 20px; fill: currentColor; display: block; }
-.totp-letter {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 17px;
-}
-.totp-letter-in { width: 100%; height: 100%; }
-.totp-name { flex: 1 1 auto; min-width: 0; }
-.totp-name h3 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.totp-name p {
-  margin: 2px 0 0;
-  color: var(--text-3);
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.totp-ring { position: relative; flex: none; width: 38px; height: 38px; }
-.totp-ring svg { width: 38px; height: 38px; transform: rotate(-90deg); display: block; }
-.totp-ring circle { fill: none; stroke-width: 3; }
-.totp-ring-bg { stroke: var(--border); }
-.totp-ring-arc { stroke: var(--text-3); stroke-linecap: round; stroke-dasharray: 100; transition: stroke-dashoffset 0.2s linear; }
-.totp-card.is-danger .totp-ring-arc { stroke: var(--danger); }
-.totp-ring-secs {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-.totp-codes { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .totp-code {
   padding: 0;
   background: none;
@@ -896,122 +732,16 @@ html[data-settings-panel="system-panel"] #settings-tabs .page-tab[data-tab="syst
   color: var(--text);
   cursor: pointer;
 }
-.totp-next { margin-left: auto; color: var(--text-3); font-size: var(--fs-sm); font-family: var(--font-mono); }
-.totp-card.is-danger .totp-next { color: var(--text); font-weight: 700; }
-.totp-retry { justify-self: start; }
-.totp-empty-actions { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
-.totp-form-icon-row { display: flex; align-items: center; gap: 10px; }
-.totp-icon-btn {
-  padding: 2px;
-  border-radius: 50%;
-  background: none;
-  border: 1px solid var(--border);
-  line-height: 0;
-}
-.totp-preview { min-height: 1.2em; font-family: var(--font-mono); }
-.totp-more { display: grid; gap: 12px; }
-.totp-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .secret-field { position: relative; display: block; }
 .secret-field input { width: 100%; padding-right: 40px; }
 .secret-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; min-height: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: none; border: none; color: var(--text-3); cursor: pointer; }
 .secret-eye svg { width: 18px; height: 18px; }
 .secret-eye:is(:hover, :active) { background: transparent; color: var(--text); }
 .secret-eye:disabled { opacity: 0.5; }
-.totp-icon-search { width: 100%; margin-bottom: 10px; }
-.totp-icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; max-height: 320px; overflow: auto; }
-.totp-icon-tile {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  padding: 10px 4px;
-  border-radius: var(--r-md);
-  background: var(--bg-sunken);
-  color: var(--text-2);
-  font-size: 12px;
-}
-.totp-icon-tile .totp-letter { width: 20px; height: 20px; font-size: 12px; }
 /* 手机上验证码卡一格 308px：验证码字号降到 22px。取码输出区的窄屏规则
    见本文件下面 .totp-output 基础声明之后（那里才压得住 7rem）。 */
 @media (max-width: 639px) {
-  .totp-toolbar { flex-wrap: nowrap; }
   .totp-code { font-size: 22px; }
-}
-
-/* 保险库「验证码」批2：扫码与导入导出 */
-.totp-scan-frame {
-  position: relative;
-  border-radius: var(--r-md);
-  background: var(--bg-sunken);
-  overflow: hidden;
-  aspect-ratio: 4 / 3;
-}
-.totp-scan-frame video { width: 100%; height: 100%; object-fit: cover; display: block; }
-.totp-scan-fallback {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-3);
-}
-.totp-scan-fallback[hidden] { display: none; }
-.totp-scan-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-.totp-scan-paste { display: grid; gap: 8px; margin-top: 10px; }
-.totp-scan-paste[hidden] { display: none; }
-.totp-scan-added { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-.totp-scan-chip {
-  padding: 4px 10px;
-  border-radius: var(--r-pill);
-  background: var(--ok-bg);
-  color: var(--success-text);
-  font-size: var(--fs-sm);
-}
-.totp-io-tabs { margin-bottom: 12px; }
-.totp-drop {
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--r-md);
-  padding: 18px 12px;
-  text-align: center;
-  color: var(--text-3);
-  cursor: pointer;
-  margin-bottom: 12px;
-}
-.totp-drop.is-over { background: var(--bg-sunken); color: var(--text); }
-.totp-io-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
-.totp-import-list { display: grid; gap: 6px; margin-top: 12px; }
-.totp-import-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--text);
-  text-align: left;
-  font-size: var(--fs-sm);
-}
-.totp-import-row[aria-pressed="false"] { opacity: 0.55; }
-.totp-import-row.is-off { opacity: 0.55; cursor: default; }
-.totp-import-check { color: var(--text); font-weight: 700; flex: none; }
-.totp-import-unsupported-title { margin: 14px 0 0; }
-
-/* 代理节点卡：信息区按「服务器 + 备注」两行 label/value 预留高度。
-   没有备注时不渲染备注行，但 min-height 兜住，加/删备注前后卡片高度与
-   按钮位置完全一致。align-content: start 让内容始终贴顶，留白落在底部。 */
-article.node-card .record-info {
-  /* 两行 label/value（0.8125rem 标签 + 0.9375rem 值，行高 1.55）+ 行间距
-     + 标题行 + 10px 栅格间距，略留余量，随根字号一起缩放 */
-  min-height: calc(7rem + 28px);
-  align-content: start;
-}
-
-/* 服务器、备注各占一整行：备注永远是信息区的第二行，缺省时由上面的
-   min-height 留出同样的高度。 */
-article.node-card .card-meta {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 /* MiSub 订阅源流量条：外层轨道 6px 圆角、内层按比例填充 */
@@ -1083,10 +813,8 @@ a.page-tab:hover { color: var(--text); }
     text-overflow: ellipsis;
   }
   /* 代理与边缘计算页签的主按钮保留完整文案，别被全局 add-button 缩成「添加」 */
-  button.add-button.misub-add-conn,
-  button.add-button.edge-add-conn { font-size: var(--fs-md); }
-  button.add-button.misub-add-conn::after,
-  button.add-button.edge-add-conn::after { content: none; }
+  button.add-button.misub-add-conn, button.add-button.edge-add-conn { font-size: var(--fs-md); }
+  button.add-button.misub-add-conn::after, button.add-button.edge-add-conn::after { content: none; }
 }
 
 /* 代理页签（MiSub） */
@@ -1135,8 +863,7 @@ a.page-tab:hover { color: var(--text); }
 .misub-never .manage-actions { justify-content: center; }
 
 /* MCP project list and its management dialog. */
-[data-project-list] > .panel,
-.mcp-project-dialog .modal-card {
+[data-project-list] > .panel, .mcp-project-dialog .modal-card {
   background: var(--bg);
 }
 
@@ -1182,11 +909,6 @@ article.mcp-project-card .card-actions {
   font-family: var(--font-sans);
   font-weight: 600;
 }
-
-/* CloudMail 接入区（MCP 与 Skills → API 页签）。
-   与现有服务商区块同一套语义：容器用纸色、叶子卡用羊皮纸，
-   状态靠语义色圆点，开关与勾选用墨色，不用陶土。 */
-.cm-rows { display: grid; gap: 16px; }
 .cm-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
 .cm-dot[data-status="ok"] { background: var(--success); }
 .cm-dot[data-status="warn"] { background: var(--warning); }
@@ -1274,7 +996,6 @@ html.hint-js .cm-i::after { content: none; }
 .cm-scope-text { display: grid; gap: 1px; min-width: 0; }
 .cm-scope-name { overflow-wrap: anywhere; }
 
-
 /* 授权矩阵：固定列宽，勾选靠右，窄屏横向滚动 */
 .cm-ogrid {
   border: 1px solid var(--border);
@@ -1321,35 +1042,13 @@ html.hint-js .cm-i::after { content: none; }
 @media (max-width: 639px) {
   .cm-oagent input[type="checkbox"] { width: 20px; height: 20px; }
 }
-
-.api-connection {
-  display: grid;
-  grid-template-columns: 14rem 5rem minmax(0, 1fr) 6rem 38px;
-  align-items: center;
-  gap: 12px;
-  height: 56px;
-  padding: 0 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  font-size: var(--fs-sm);
-}
-.api-connection-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.api-connection-name strong, .api-connection > span, .api-connection time {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.api-connection time { color: var(--text-2); }
 /* 状态点和菜单跟名称首行对齐。单行时三者仍在同一中线；名称换行后
    圆点和菜单留在首行，不再掉到整段标题的垂直中点。 */
 .api-card .record-head { align-items: flex-start; }
 .api-card .record-name { padding-top: 7px; }
 .api-card .cm-dot { margin-top: 15px; }
 .api-card .record-corner { align-self: flex-start; }
-.api-connection .cm-dot,
 .api-card .cm-dot { position: relative; }
-.api-connection .cm-dot::after,
 .api-card .cm-dot::after {
   content: attr(data-label);
   position: absolute;
@@ -1364,39 +1063,10 @@ html.hint-js .cm-i::after { content: none; }
   white-space: nowrap;
   z-index: 1;
 }
-.api-connection .cm-dot:is(:hover, :focus-visible)::after,
 .api-card .cm-dot:is(:hover, :focus-visible)::after { display: block; }
 button.cm-more:is(:active, [aria-expanded="true"]) { background-color: var(--bg-sunken); }
-@media (min-width: 640px) and (max-width: 900px) {
-  .api-connection { grid-template-columns: 8rem 5rem minmax(0, 1fr) 5rem 38px; }
-}
 @media (max-width: 639px) {
   [data-panel="api"] .panel { padding: 12px; }
-}
-
-/* 390 及以下：五列并排时名称列只剩 84px（「一个名字很长的内部 API」只剩三
-   个字），平台/渠道/时间三列同时被压到省略号。窄屏改成两行布局：第一行是
-   状态点 + 名称 + 更多按钮，第二行是平台 · 渠道 · 最后活动，名称拿满整行
-   宽度，纵向留出两行的行高。DOM 顺序不变，只重排网格位置。 */
-@media (max-width: 639px) {
-  .api-connection {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "name more" "meta more";
-    row-gap: 2px;
-  }
-  .api-connection-name { grid-area: name; }
-  .api-connection > span:not(.api-connection-name) { min-width: 0; max-width: 40%; }
-  .api-connection > span:nth-of-type(1) { grid-area: meta; justify-self: start; }
-  .api-connection > span:nth-of-type(2) {
-    grid-area: meta;
-    justify-self: center;
-    max-width: 30%;
-  }
-  .api-connection time { grid-area: meta; justify-self: end; }
-  .api-connection .cm-more { grid-area: more; align-self: center; }
-}
-@media (max-width: 359px) {
-  .api-connection .cm-more { width: 32px; min-width: 32px; }
 }
 
 .vault-auth-filters {
@@ -1416,10 +1086,7 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .vault-auth-settings {
   grid-template-columns: minmax(0, 1fr);
 }
-.vault-auth-filters input,
-.vault-auth-filters select,
-.vault-auth-settings input,
-.vault-auth-settings textarea { width: 100%; }
+.vault-auth-filters input, .vault-auth-filters select, .vault-auth-settings input, .vault-auth-settings textarea { width: 100%; }
 .vault-auth-settings textarea { overflow-wrap: anywhere; resize: vertical; }
 [data-auth-status] { margin-bottom: 12px; }
 [data-legacy] { margin-top: 16px; }
@@ -1430,8 +1097,7 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
   grid-template-rows: auto minmax(22px, 1fr) auto auto;
   gap: var(--space-2);
 }
-[data-totp-root] .totp-card-top h3,
-[data-totp-root] .totp-account {
+[data-totp-root] .totp-card-top h3, [data-totp-root] .totp-account {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1646,13 +1312,9 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 @media (max-width: 639px) {
   .repo-bind-row { flex-direction: column; align-items: stretch; }
 }
-
-/* ---- 存储空间 ---- */
-.storage-note { margin: 0; }
 .storage-bar { display: block; height: 8px; border-radius: 999px; background: var(--bg-sunken); overflow: hidden; }
 .storage-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--text); transition: width var(--dur-base) var(--ease); }
 .storage-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 14px; }
-.storage-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .topbar-actions button.storage-cat { border-radius: 999px; gap: 8px; }
 .topbar-actions .page-head-actions:has(.storage-cat) > button { padding-inline: 9px; }
 @media (min-width: 640px) {
@@ -1775,12 +1437,6 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .notify-channel:has(input:checked) { border-color: var(--text); background: var(--bg-sunken); }
 .notify-channel-main { display: grid; gap: 1px; min-width: 0; }
 .notify-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.notify-tab-badge {
-  display: inline-grid; place-items: center; min-width: 18px; height: 18px;
-  padding: 0 5px; margin-left: 6px; border-radius: var(--r-pill);
-  background: var(--danger); color: var(--on-danger);
-  font-size: 11px; font-weight: 700; line-height: 1; vertical-align: 2px;
-}
 
 /* 存储统一文件区：来源标签（产物/附件/备份/收集/分享）与即焚状态 */
 .file-tag {

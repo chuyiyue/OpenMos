@@ -94,16 +94,13 @@
 .sidebar-nav a:hover { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
 .sidebar-nav a:hover .icon { color: var(--sidebar-text-strong); }
 
-.sidebar-nav a.active,
-.sidebar .device-link.is-active,
-.account-btn.active {
+.sidebar-nav a.active, .sidebar .device-link.is-active, .account-btn.active {
   background: var(--sidebar-active-bg);
   color: var(--sidebar-active-ink);
   font-weight: 600;
 }
 
-.sidebar-nav a.active .icon,
-.sidebar .device-link.is-active .icon { color: var(--sidebar-active-ink); }
+.sidebar-nav a.active .icon, .sidebar .device-link.is-active .icon { color: var(--sidebar-active-ink); }
 
 /* Collapse control injected by sidebar-boot.js. */
 .sidebar-collapse {
@@ -128,8 +125,7 @@
 .sidebar-collapse .icon { display: block; margin: 0 auto; }
 
 /* Collapsed rail: center icons, hide labels and the device list. */
-:root[data-sidebar="collapsed"] .brand-name,
-:root[data-sidebar="collapsed"] .nav-label {
+:root[data-sidebar="collapsed"] .brand-name, :root[data-sidebar="collapsed"] .nav-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -160,13 +156,6 @@
 .sidebar-storage-head [data-storage-text] { color: var(--sidebar-text-muted); font-size: var(--fs-xs); white-space: nowrap; }
 .sidebar-storage .storage-bar { height: 6px; }
 :root[data-sidebar="collapsed"] .sidebar-storage { display: none; }
-
-
-.sidebar-label-row {
-  display: flex;
-  align-items: center;
-  margin: 0 12px 6px;
-}
 
 .device-list { display: grid; gap: 2px; }
 
@@ -217,7 +206,6 @@
 .sidebar .device-link:hover { background: var(--sidebar-bg-hover); }
 
 .sidebar-empty { margin: 8px; color: var(--text-3); font-size: var(--fs-sm); }
-
 
 .sidebar-footer {
   display: flex;
@@ -278,8 +266,7 @@
   font-weight: 600;
 }
 
-a.account-logout,
-button.account-logout {
+a.account-logout, button.account-logout {
   justify-content: center;
   width: 32px;
   min-width: 32px;
@@ -296,8 +283,7 @@ button.account-logout {
   text-decoration: none;
 }
 
-a.account-logout:hover,
-button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
+a.account-logout:hover, button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
 
 :root[data-sidebar="collapsed"] .account-btn { justify-content: center; padding: 0; }
 :root[data-sidebar="collapsed"] .sidebar-footer { flex-direction: column; align-items: center; gap: 8px; }
@@ -305,8 +291,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 :root[data-sidebar="collapsed"] .account-avatar { width: 32px; height: 32px; }
 :root[data-sidebar="collapsed"] .account-logout { flex: none; min-width: 0; min-height: 0; }
 
-:root[data-sidebar="collapsed"] .account-name,
-:root[data-sidebar="collapsed"] .account-logout {
+:root[data-sidebar="collapsed"] .account-name, :root[data-sidebar="collapsed"] .account-logout {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -329,21 +314,20 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   transition: margin-left var(--dur-base) var(--ease);
 }
 
-/* Tencent-drive frame: 搜索/切换条/AI 在主面板外上方条，空隙留大；
+/* Tencent-drive frame: 搜索/切换条/AI 在主面板外上方条，空隙适中；
    .topbar 是面板头（标题+功能按钮），.page 是面板体唯一滚动区。 */
 .top-strip {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px 12px;
-  margin: 16px 14px 0;
-  padding: 2px 28px 0;
+  margin: 10px 14px 0;
+  padding: 0 28px;
   min-height: 44px;
 }
 .top-strip .title-search { margin-right: 0; }
 .top-strip .topbar-tabs { margin-left: auto; }
-.main > .topbar,
-.main > .page {
+.main > .topbar, .main > .page {
   margin-left: 14px;
   margin-right: 14px;
   background: var(--panel-bg);
@@ -352,7 +336,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 }
 .main > .topbar {
   flex: none;
-  margin-top: 20px;
+  margin-top: 10px;
   border-top: 1px solid var(--panel-border);
   border-radius: 20px 20px 0 0;
 }
@@ -450,11 +434,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 .topbar-actions:empty { display: none; }
 .topbar-actions .page-head-actions { margin-left: 0; }
 .topbar-actions .add-bar { display: flex; align-items: center; gap: 8px; }
-.topbar-actions .add-button,
-.topbar-actions .add-group-button,
-.topbar-actions .secondary,
-.topbar-actions > .page-head-actions > button,
-.topbar-actions > .page-head-actions > a.button {
+.topbar-actions .add-button, .topbar-actions .add-group-button, .topbar-actions .secondary, .topbar-actions > .page-head-actions > button, .topbar-actions > .page-head-actions > a.button {
   width: fit-content;
   flex: 0 0 auto;
   min-height: 38px;
@@ -468,11 +448,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   .topbar { padding-left: 16px; padding-right: 16px; }
   .topbar-actions { order: 3; flex: 1 1 100%; justify-content: flex-end; margin-left: 0; }
   .topbar-tabs { order: 2; margin-left: auto; }
-  .topbar-actions .add-button,
-  .topbar-actions .add-group-button,
-  .topbar-actions .secondary,
-  .topbar-actions > .page-head-actions > button,
-  .topbar-actions > .page-head-actions > a.button {
+  .topbar-actions .add-button, .topbar-actions .add-group-button, .topbar-actions .secondary, .topbar-actions > .page-head-actions > button, .topbar-actions > .page-head-actions > a.button {
     min-height: 44px;
     padding-left: 14px;
     padding-right: 14px;
@@ -510,67 +486,12 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   }
 }
 
-.search-wrap {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  max-width: 320px;
-}
-
-.topbar-search, .search-wrap .topbar-search {
-  width: 100%;
-  max-width: none;
-  min-height: 40px;
-  padding-left: 16px;
-  border-color: transparent;
-  border-radius: var(--r-pill);
-  background: var(--search-bg);
-}
-.topbar-search:focus { border-color: var(--focus); background: var(--panel-bg); }
-
-.q-count {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.topbar-search.is-invalid { border-color: var(--danger); }
-
 .topbar-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-left: auto;
 }
-
-.live-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: var(--text-3);
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-}
-
-.live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-3);
-}
-
-.live-status.is-ok { color: var(--success-text); }
-.live-status.is-ok .live-dot { background: var(--success); animation: breathe 2.4s ease-in-out infinite; }
-.live-status.is-warn { color: var(--warning-text); }
-.live-status.is-warn .live-dot { background: var(--warning); }
-.live-status.is-danger { color: var(--danger-text); }
-.live-status.is-danger .live-dot { background: var(--danger); }
 
 .page {
   padding: 10px 28px 48px;
@@ -621,12 +542,9 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 .auth-title { margin: 12px 0 4px; font-size: var(--fs-xl); }
 .auth-card form { display: grid; gap: 14px; margin-top: 20px; }
 .auth-card .button, .auth-card button[type="submit"] { width: 100%; }
-.auth-note { margin: 16px 0 0; color: var(--text-3); font-size: var(--fs-xs); text-align: center; }
-.auth-error { margin: 16px 0 0; }
 .auth-step-title { margin: 0; font-size: var(--fs-lg); }
 .auth-card .auth-step .subtle { margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
 .auth-card .auth-step .ghost { width: 100%; }
-.auth-alternatives:empty { display: none; }
 .auth-github { margin-top: 20px; }
 .auth-divider { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; color: var(--text-3); font-size: var(--fs-xs); }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border-strong); }
@@ -639,20 +557,6 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 }
 .auth-github-logo { width: 18px; height: 18px; flex: none; }
 .auth-github-btn:active { background: var(--surface-hover); transform: scale(0.99); }
-
-/* Password-manager proxy: no pixels, no tab stop, no screen-reader text. */
-.auth-username-proxy {
-  position: absolute;
-  left: -9999px;
-  width: 1px;
-  height: 1px;
-  min-height: 0;
-  padding: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.sidebar-note { margin: 12px 8px 0; color: var(--text-3); font-size: var(--fs-xs); }
 
 @media (min-width: 640px) and (max-width: 1023px) {
   .sidebar-storage { display: none; }
@@ -686,10 +590,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
     padding-right: 0;
     gap: 0;
   }
-  .sidebar-nav a:hover .nav-label,
-  .sidebar-nav a:focus-visible .nav-label,
-  .account-btn:hover .btn-label,
-  .account-btn:focus-visible .btn-label {
+  .sidebar-nav a:hover .nav-label, .sidebar-nav a:focus-visible .nav-label, .account-btn:hover .btn-label, .account-btn:focus-visible .btn-label {
     position: fixed;
     left: 72px;
     width: auto;
@@ -778,24 +679,11 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   .main > .page { border-bottom: 0; }
   .topbar-title { font-size: var(--fs-lg); }
   #menu-toggle, #search-toggle { display: inline-grid; }
-  .search-wrap { display: none; }
-  .topbar.is-searching .search-wrap {
-    display: block;
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 100%;
-    max-width: none;
-    padding: 8px 16px 12px;
-    background: var(--panel-bg);
-    border-bottom: 1px solid var(--panel-border);
-  }
   .page {
     padding: 8px 16px calc(24px + env(safe-area-inset-bottom));
   }
   .sidebar-backdrop { display: block; }
   .sidebar-collapse { display: none; }
-  .live-status span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 
   /* The mobile drawer always renders the expanded chrome, even when the
      desktop collapse preference is persisted. */
@@ -804,10 +692,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   :root[data-sidebar="collapsed"] .sidebar-nav a.nav-switcher-item { display: none; }
   :root[data-sidebar="collapsed"] .sidebar-brand-row { gap: 4px; padding: 2px 0 0; }
   :root[data-sidebar="collapsed"] .brand { justify-content: flex-start; padding: 0; }
-  :root[data-sidebar="collapsed"] .brand-name,
-  :root[data-sidebar="collapsed"] .nav-label,
-  :root[data-sidebar="collapsed"] .account-name,
-  :root[data-sidebar="collapsed"] .account-logout {
+  :root[data-sidebar="collapsed"] .brand-name, :root[data-sidebar="collapsed"] .nav-label, :root[data-sidebar="collapsed"] .account-name, :root[data-sidebar="collapsed"] .account-logout {
     position: static;
     width: auto;
     height: auto;
@@ -816,10 +701,6 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   }
   :root[data-sidebar="collapsed"] .sidebar-nav a { justify-content: flex-start; padding-left: 12px; padding-right: 12px; }
   :root[data-sidebar="collapsed"] .account-btn { justify-content: flex-start; padding-left: 10px; padding-right: 10px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .live-dot { animation: none !important; }
 }
 
 /* Collapsed rail: only the logo shows. The expand button lives in the
@@ -849,12 +730,10 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   pointer-events: none;
   transition: opacity var(--dur-base) var(--ease);
 }
-:root[data-sidebar="collapsed"] .sidebar-brand-row:hover .brand,
-:root[data-sidebar="collapsed"] .sidebar-brand-row:focus-within .brand {
+:root[data-sidebar="collapsed"] .sidebar-brand-row:hover .brand, :root[data-sidebar="collapsed"] .sidebar-brand-row:focus-within .brand {
   opacity: 0;
 }
-:root[data-sidebar="collapsed"] .sidebar-brand-row:hover .sidebar-collapse,
-:root[data-sidebar="collapsed"] .sidebar-brand-row:focus-within .sidebar-collapse {
+:root[data-sidebar="collapsed"] .sidebar-brand-row:hover .sidebar-collapse, :root[data-sidebar="collapsed"] .sidebar-brand-row:focus-within .sidebar-collapse {
   opacity: 1;
   pointer-events: auto;
 }
@@ -896,8 +775,7 @@ button.account-btn {
 
 .notify-entry .icon { width: 20px; height: 20px; transform: translateY(-1px); }
 
-.notify-entry:hover,
-.notify-entry:focus-visible { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
+.notify-entry:hover, .notify-entry:focus-visible { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
 
 .notify-entry:active { background: var(--sidebar-active-bg); }
 
@@ -992,15 +870,11 @@ button.account-btn {
   color: var(--text-2);
 }
 
-a.account-menu-item,
-a.account-menu-item:hover,
-a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
+a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 
-.account-menu-item:hover,
-.account-menu-item:focus-visible { background: var(--surface-hover); }
+.account-menu-item:hover, .account-menu-item:focus-visible { background: var(--surface-hover); }
 
-.account-menu-item:hover .account-menu-glyph,
-.account-menu-item:focus-visible .account-menu-glyph { color: currentColor; }
+.account-menu-item:hover .account-menu-glyph, .account-menu-item:focus-visible .account-menu-glyph { color: currentColor; }
 
 .account-menu-item:active { background: var(--bg-sunken); }
 
@@ -1014,9 +888,7 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 
 .account-menu-item.danger .account-menu-glyph { color: var(--danger-text); }
 
-.account-menu-item.danger:hover,
-.account-menu-item.danger:focus-visible,
-.account-menu-item.danger:active { background: var(--danger-soft); color: var(--danger-text); }
+.account-menu-item.danger:hover, .account-menu-item.danger:focus-visible, .account-menu-item.danger:active { background: var(--danger-soft); color: var(--danger-text); }
 
 .account-menu-item[aria-checked="true"] { font-weight: 600; color: var(--text); }
 
@@ -1132,8 +1004,7 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   transition: opacity var(--dur-base) var(--ease);
 }
 .widget-dots[hidden] { display: flex; visibility: hidden; }
-.sidebar-widgets:hover .widget-dots:not([hidden]),
-.sidebar-widgets:focus-within .widget-dots:not([hidden]) { opacity: 1; }
+.sidebar-widgets:hover .widget-dots:not([hidden]), .sidebar-widgets:focus-within .widget-dots:not([hidden]) { opacity: 1; }
 @media (hover: none) {
   .widget-dots { opacity: 0.85; }
 }
@@ -1175,15 +1046,13 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   flex-direction: column;
   overflow: auto;
 }
-:root[data-sidebar-page="overview"] .sidebar-page[data-sidebar-page-panel="overview"],
-:root[data-sidebar-page="agents"] .sidebar-page[data-sidebar-page-panel="agents"] {
+:root[data-sidebar-page="overview"] .sidebar-page[data-sidebar-page-panel="overview"], :root[data-sidebar-page="agents"] .sidebar-page[data-sidebar-page-panel="agents"] {
   display: flex;
 }
 .sidebar-page[data-sidebar-page-panel="agents"] .device-list { align-content: start; }
 
 /* 折叠图标栏：小部件与切换栏隐藏，只留第一页导航图标 */
-:root[data-sidebar="collapsed"] .sidebar-widgets,
-:root[data-sidebar="collapsed"] .sidebar-switch { display: none; }
+:root[data-sidebar="collapsed"] .sidebar-widgets, :root[data-sidebar="collapsed"] .sidebar-switch { display: none; }
 :root[data-sidebar="collapsed"] .sidebar-page[data-sidebar-page-panel="agents"] { display: none; }
 :root[data-sidebar="collapsed"] .sidebar-page[data-sidebar-page-panel="overview"] { display: flex; }
 
@@ -1277,11 +1146,9 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
 .sidebar .widget-activity-day .day-full { display: none; }
 .sidebar .widget-activity-day .day-short { display: inline; }
 
-
 /* 一行模式：区域高度减半，每页 2 格，大卡片占满一行 */
 .sidebar-widgets[data-rows="1"] { height: 67px; }
-.sidebar-widgets[data-rows="1"] .widget-page,
-.widget-page[data-rows="1"] { grid-template-rows: minmax(0, 1fr); }
+.sidebar-widgets[data-rows="1"] .widget-page, .widget-page[data-rows="1"] { grid-template-rows: minmax(0, 1fr); }
 
 .sidebar-widgets[data-rows="1"] .widget-tile-large { padding: 4px 10px; gap: 8px; }
 /* 一行高度放不下头行+柱+标注三层：标题与总次数收成左侧竖排，
@@ -1328,8 +1195,7 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
    内容左距与右距（到主面板左缘）同为 12px，字标/小部件/切换栏/
    导航胶囊/存储用量/头像行全部齐平；头像行右端主题按钮不再内缩。 */
 @media (max-width: 639px) {
-  .sidebar,
-  :root[data-sidebar="collapsed"] .sidebar { padding: 18px 28px 12px 12px; }
+  .sidebar, :root[data-sidebar="collapsed"] .sidebar { padding: 18px 28px 12px 12px; }
   :root:not([data-sidebar="collapsed"]) .sidebar-footer { padding-right: 0; }
 
   /* 窄抽屉小部件不叠压：一行模式标题与图表分行（不再左右挤），
@@ -1345,8 +1211,7 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
     gap: 8px;
   }
   .sidebar-widgets[data-rows="1"] .widget-activity-chart { gap: 4px; }
-  .sidebar-widgets[data-rows="1"] .widget-activity-value,
-  .sidebar-widgets[data-rows="1"] .widget-activity-day { font-size: 11px; line-height: 1.2; }
+  .sidebar-widgets[data-rows="1"] .widget-activity-value, .sidebar-widgets[data-rows="1"] .widget-activity-day { font-size: 11px; line-height: 1.2; }
   .sidebar .widget-activity-chart { gap: 4px; }
   .sidebar .widget-activity-day .day-full { display: none; }
   .sidebar .widget-activity-day .day-short { display: inline; }

@@ -24,7 +24,7 @@ export const SYSTEM_KEYS = [
   "backup_auto_enabled", "backup_target", "avatar_data", "profile_username", "misub_connections",
   ...CRON_TASKS.map(({ key }) => `cron_task_${key}_hours`),
 ];
-export const AGENDA_KEYS = ["p0d_enabled", "display_timezone", "default_local_time", "mcp_agent_sources", "ssrf_trusted_domains"];
+export const AGENDA_KEYS = ["display_timezone", "default_local_time", "mcp_agent_sources", "ssrf_trusted_domains"];
 
 export const SETTINGS = board("settings", "系统设置", "schema_meta", "settings", "key", "key value");
 export const BACKUP_BOARDS = [
