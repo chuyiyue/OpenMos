@@ -33,7 +33,8 @@
     '<label>密钥<span class="ai-key-row"><input data-secret-input data-ai-api-key type="text" autocomplete="off" spellcheck="false">' +
     '<button type="button" class="secondary" data-ai-copy-key>复制</button></span></label>' +
     "</div>" +
-    '<label>模型<input data-ai-model type="text" autocomplete="off" spellcheck="false"></label>' +
+    '<label data-ai-model-select-row>模型<select data-ai-model-select></select></label>' +
+    '<label data-ai-model-row hidden>模型<input data-ai-model type="text" autocomplete="off" spellcheck="false"></label>' +
     '<details class="ai-advanced"><summary>高级</summary><div class="ai-advanced-body">' +
     '<label>温度<input data-ai-temperature type="number" min="0" max="2" step="0.1"></label>' +
     '<label>输出上限<input data-ai-max-tokens type="number" min="64" max="32768" step="1"></label>' +
@@ -58,6 +59,37 @@
   var baseUrlEl = host.querySelector("[data-ai-base-url]");
   var apiKeyEl = host.querySelector("[data-ai-api-key]");
   var modelEl = host.querySelector("[data-ai-model]");
+  var modelSelectEl = host.querySelector("[data-ai-model-select]");
+  var modelSelectRow = host.querySelector("[data-ai-model-select-row]");
+  var modelRow = host.querySelector("[data-ai-model-row]");
+  var WORKERS_MODELS = [
+    "@cf/google/gemma-4-26b-a4b-it",
+    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "@cf/meta/llama-4-scout-17b-16e-instruct",
+    "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+    "@cf/openai/gpt-oss-120b",
+    "@cf/openai/gpt-oss-20b",
+    "@cf/qwen/qwen3-30b-a3b-fp8",
+    "@cf/zai-org/glm-5.3",
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  ];
+  WORKERS_MODELS.forEach(function (id) {
+    var opt = document.createElement("option");
+    opt.value = id; opt.textContent = id.replace("@cf/", "");
+    modelSelectEl.appendChild(opt);
+  });
+  function currentModel() {
+    return sourceEl.value === "custom" ? modelEl.value.trim() : modelSelectEl.value;
+  }
+  function setModel(value) {
+    modelEl.value = value || "";
+    if (value && WORKERS_MODELS.indexOf(value) < 0) {
+      var opt = document.createElement("option");
+      opt.value = value; opt.textContent = value.replace("@cf/", "");
+      modelSelectEl.appendChild(opt);
+    }
+    modelSelectEl.value = value || WORKERS_MODELS[0];
+  }
   var temperatureEl = host.querySelector("[data-ai-temperature]");
   var maxTokensEl = host.querySelector("[data-ai-max-tokens]");
   var dailyLimitEl = host.querySelector("[data-ai-daily-limit]");
@@ -65,6 +97,8 @@
 
   function syncSource() {
     customEl.hidden = sourceEl.value !== "custom";
+    modelSelectRow.hidden = sourceEl.value === "custom";
+    modelRow.hidden = sourceEl.value !== "custom";
   }
   sourceEl.addEventListener("change", syncSource);
   enabledBtn.addEventListener("click", function () {
@@ -110,7 +144,7 @@
       sourceEl.value = config.source;
       baseUrlEl.value = config.base_url || "";
       apiKeyEl.value = config.api_key || "";
-      modelEl.value = config.model || "";
+      setModel(config.model || "");
       temperatureEl.value = config.temperature;
       maxTokensEl.value = config.max_tokens;
       dailyLimitEl.value = config.daily_token_limit;
@@ -134,11 +168,11 @@
       source: sourceEl.value,
       base_url: baseUrlEl.value.trim(),
       api_key: apiKeyEl.value.trim(),
-      model: modelEl.value.trim(),
+      model: currentModel(),
       temperature: Number(temperatureEl.value),
       max_tokens: Number(maxTokensEl.value),
       daily_token_limit: Number(dailyLimitEl.value),
-    }, { timeoutMs: 60000 }).then(
+    }, { timeoutMs: 90000 }).then(
       function (result) {
         saveBtn.disabled = false;
         saveBtn.textContent = "保存";

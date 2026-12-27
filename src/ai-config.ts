@@ -449,13 +449,15 @@ export async function runChat(env: Env, options: RunChatOptions): Promise<ChatRe
 }
 
 // 保存当场校验：用候选配置发一条最小请求，通了才许落库。
+// gemma-4 等推理模型先吐 reasoning 再给正文，max_tokens 给小了正文为空、
+// 校验会误报模型无响应（2026-12-27 生产实证），额度与超时按推理模型留足。
 export async function probeAiConfig(env: Env, input: AiConfigInput): Promise<boolean> {
   if (!input.enabled) return true;
   const result = await runChat(env, {
     purpose: "probe",
     messages: [{ role: "user", content: "只回复两个字：PONG" }],
-    maxTokens: 64,
-    timeoutMs: 30000,
+    maxTokens: 2048,
+    timeoutMs: 60000,
     temperature: 0,
     configOverride: { ...input },
     skipUsage: true,
