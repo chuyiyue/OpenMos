@@ -42,7 +42,7 @@
     '<div class="ai-settings-actions"><button type="submit" data-ai-save>保存</button>' +
     '<button type="button" class="secondary" data-ai-prompt-reset>恢复默认</button></div>' +
     "</form>" +
-    "<h3>用量（14 天）</h3>" +
+
     '<div data-ai-usage><span class="subtle">加载中</span></div>';
 
   var form = host.querySelector("[data-ai-form]");

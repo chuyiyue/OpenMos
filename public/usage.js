@@ -79,7 +79,7 @@
         '</span><span class="usage-legend-value" title="' + C.escapeHtml(shown.title) + '">' +
         C.escapeHtml(shown.text) + '</span><span class="usage-legend-pct">' + pct(value, total) + "</span></div>";
     }).join("");
-    return '<div class="usage-block"><h3>构成</h3><div class="usage-bar" role="img" aria-label="Token 构成占比">' +
+    return '<div class="usage-block" aria-label="构成"><div class="usage-bar" role="img" aria-label="Token 构成占比">' +
       bar + '</div><div class="usage-legend">' + legend + "</div></div>";
   }
 
@@ -96,7 +96,7 @@
   function dailyHtml(snapshot) {
     var title = "每日用量 · " + USAGE_PERIOD_LABELS[usageResult.period || "all"];
     if (!snapshot || !snapshot.data || !snapshot.data.rows.length) {
-      return '<div class="usage-block"><h3>' + C.escapeHtml(title) + '</h3><p class="subtle">暂时无法获取数据</p></div>';
+      return '<div class="usage-block" aria-label="' + C.escapeHtml(title) + '"><p class="subtle">暂时无法获取数据</p></div>';
     }
     var rows = snapshot.data.rows.slice().sort(function (a, b) { return a.label.localeCompare(b.label); }).slice(-31);
     var max = Math.max.apply(null, rows.map(function (row) { return row.tokens; }).concat([1]));
@@ -106,7 +106,7 @@
       return '<span class="usage-col" title="' + C.escapeHtml(tip) + '"><span class="usage-col-fill" style="height:' +
         height + '%"></span></span>';
     }).join("");
-    return '<div class="usage-block"><h3>' + C.escapeHtml(title) + '</h3><div class="usage-chart" role="img" aria-label="每日用量柱状图">' +
+    return '<div class="usage-block" aria-label="' + C.escapeHtml(title) + '"><div class="usage-chart" role="img" aria-label="每日用量柱状图">' +
       bars + '</div><div class="usage-chart-axis"><span>' + C.escapeHtml(rows[0].label) +
       "</span><span>" + C.escapeHtml(rows[rows.length - 1].label) + "</span></div></div>";
   }
@@ -114,7 +114,7 @@
   function modelsHtml(snapshot) {
     var title = "按模型 · " + USAGE_PERIOD_LABELS[usageResult.period || "all"];
     if (!snapshot || !snapshot.data || !snapshot.data.rows.length) {
-      return '<div class="usage-block"><h3>' + C.escapeHtml(title) + '</h3><p class="subtle">暂时无法获取数据</p></div>';
+      return '<div class="usage-block" aria-label="' + C.escapeHtml(title) + '"><p class="subtle">暂时无法获取数据</p></div>';
     }
     var rows = snapshot.data.rows.slice().sort(function (a, b) { return b.tokens - a.tokens; }).slice(0, 10);
     var max = Math.max.apply(null, rows.map(function (row) { return row.tokens; }).concat([1]));
@@ -130,7 +130,7 @@
         '</span><span class="usage-rank-track"><span class="usage-rank-fill" style="width:' + width +
         "%;background:" + modelColor(row.label, rank) + '"></span></span><span class="usage-rank-value">' + C.escapeHtml(value) + "</span></div>";
     }).join("");
-    return '<div class="usage-block"><h3>' + C.escapeHtml(title) + '</h3><div class="usage-rank">' + list + "</div></div>";
+    return '<div class="usage-block" aria-label="' + C.escapeHtml(title) + '"><div class="usage-rank">' + list + "</div></div>";
   }
 
   function usageBody() {

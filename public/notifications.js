@@ -86,8 +86,8 @@
   function notificationsPanel() {
     var html = "";
     if (state.notifyError) html += '<p class="callout danger" role="alert">' + C.escapeHtml(state.notifyError) + "</p>";
-    html += '<div class="page-head"><h3>通知' +
-      (state.notifyUnread ? "（" + state.notifyUnread + " 条未读）" : "") + "</h3>" +
+    html += '<div class="page-head">' +
+      (state.notifyUnread ? '<span class="subtle">' + state.notifyUnread + " 条未读</span>" : "") +
       '<div class="page-head-actions">' +
       C.refreshButton('data-action="notify-refresh"', "刷新", state.notifyPending) +
       (state.notifyUnread

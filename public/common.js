@@ -111,14 +111,18 @@
     return { update: row };
   }
 
+  // 板块标题不展示（Roye 2026-12-27：只展示页面标题，分区靠间距与列表）；
+  // title 只作 aria-label，hint 与操作按钮保留。
   function section(title, hint, body, actionsHtml) {
+    var head = hint || actionsHtml
+      ? '<div class="section-head">' +
+        (hint ? '<p class="subtle">' + escapeHtml(hint) + "</p>" : "") +
+        (actionsHtml ? '<div class="section-actions">' + actionsHtml + "</div>" : "") +
+        "</div>"
+      : "";
     return (
-      '<section class="panel"><div class="section-head"><h2>' +
-      escapeHtml(title) +
-      "</h2>" +
-      (hint ? '<p class="subtle">' + escapeHtml(hint) + "</p>" : "") +
-      (actionsHtml ? '<div class="section-actions">' + actionsHtml + "</div>" : "") +
-      "</div>" +
+      '<section class="panel" aria-label="' + escapeHtml(title) + '">' +
+      head +
       body +
       "</section>"
     );

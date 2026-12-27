@@ -13,7 +13,6 @@
   margin-bottom: 12px;
 }
 
-.section-head h2,
 .section-head .subtle { margin: 0; }
 
 .stat-grid {
@@ -1520,7 +1519,6 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 /* 模型用量：构成条 / 每日柱状 / 模型排行，颜色只用既有 token */
 .usage-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; }
 .usage-toolbar .subtle { margin: 0 0 10px; }
-.usage-block h3 { margin: 0 0 10px; }
 .usage-bar { display: flex; height: 18px; border-radius: 9px; overflow: hidden; background: var(--surface-muted, var(--accent-soft)); }
 .usage-seg { display: block; height: 100%; min-width: 2px; }
 .usage-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 6px 20px; margin-top: 10px; }
@@ -1605,7 +1603,6 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 }
 .source-card-badge { flex: none; }
 .source-card .panel { border: 0; padding: 0; background: transparent; }
-.source-card .section-head h2 { font-size: var(--fs-md); }
 .source-card-body { display: grid; gap: 14px; align-content: start; }
 
 /* 小部件编辑器：每页形态切换（小部件 2x2 / 大卡片占满整页） */

@@ -279,7 +279,7 @@
     var profile = state.profile || {};
     var created = C.formatMinute(profile.created_at) || "未知";
     var profileForm =
-      '<form id="profile-form" class="stack" novalidate><h3>昵称</h3>' +
+      '<form id="profile-form" class="stack" novalidate>' +
       "<label>GitHub 昵称" +
       '<input data-field="profileInput" name="username" type="text" maxlength="39" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="例如 octocat，可留空" value="' +
       C.escapeHtml(state.profileInput) +
@@ -311,8 +311,8 @@
     if (!state.github) return "";
     if (state.github.configured !== true) {
       return (
-        '<div class="stack" id="github-panel"><h3>GitHub 登录' + infoHint("和仓库存储共用同一个 GitHub App，在仓库存储里填上 App 的 Client ID 与 Client secret 即可启用") + "</h3>" +
-        '<div class="row-actions"><a class="button secondary" href="/settings/system/storage">去仓库存储配置</a></div></div>'
+        '<div class="stack" id="github-panel">' +
+        '<div class="row-actions"><a class="button secondary" href="/settings/system/storage">去仓库存储配置</a>' + infoHint("和仓库存储共用同一个 GitHub App，在仓库存储里填上 App 的 Client ID 与 Client secret 即可启用") + '</div></div>'
       );
     }
     var gh = state.github;
@@ -349,14 +349,14 @@
         button("绑定 GitHub", "github-bind", "secondary") +
         "</div>";
     }
-    return '<div class="stack" id="github-panel"><h3>GitHub 登录</h3>' + body + "</div>";
+    return '<div class="stack" id="github-panel">' + body + "</div>";
   }
 
   function passwordForm() {
     var score = passwordScore(state.newPassword);
     var visible = state.revealPassword ? " data-secret-visible" : "";
     return (
-      '<form id="password-form" class="stack" novalidate hidden><h3>改密码</h3>' +
+      '<form id="password-form" class="stack" novalidate hidden>' +
       "<label>当前密码" +
       '<input data-field="currentPassword" name="currentPassword" type="password" maxlength="256" autocomplete="current-password" value="' +
       C.escapeHtml(state.currentPassword) +
@@ -518,7 +518,7 @@
       error +
       (actions ? '<div class="row-actions">' + actions + "</div>" : "") +
       totpPanelBody();
-    return '<div class="stack" id="totp-panel"><h3>两步验证</h3>' + body + "</div>";
+    return '<div class="stack" id="totp-panel">' + body + "</div>";
   }
 
   
@@ -748,16 +748,16 @@
     var body =
       '<form id="features-form" class="stack" novalidate>' +
       '<div class="feature-cols">' +
-      '<div class="stack feature-item"><h3>定时任务频率' + infoHint("全局默认值兼总开关，系统每小时检查一次，未到间隔不执行") + "</h3>" +
-      cronSegment() +
+      '<div class="stack feature-item"><div class="row-actions">' +
+      cronSegment() + infoHint("全局默认值兼总开关，系统每小时检查一次，未到间隔不执行") + "</div>" +
       "</div>" +
       "</div>" +
-      '<div class="stack feature-item"><h3>逐任务间隔' + infoHint("上面的频率是默认值兼总开关，关闭后全部停；每项可单独改。仓库每天自动检查一次、MiSub 按连接各自设置，不在这里") + "</h3>" +
+      '<div class="stack feature-item">' +
       '<div class="cron-task-rows">' +
-      CRON_TASKS.map(function (task) {
+      CRON_TASKS.map(function (task, taskIndex) {
         var value = Number(state.cronTaskHours[task[0]] ?? -1);
         var options = [{ hours: -1, label: "跟随全局" }].concat(CRON_INTERVAL_OPTIONS);
-        return '<div class="cron-task-row"><span>' + C.escapeHtml(task[1]) + "</span>" +
+        return '<div class="cron-task-row"><span>' + C.escapeHtml(task[1]) + (taskIndex === 0 ? " " + infoHint("上面的频率是默认值兼总开关，关闭后全部停；每项可单独改。仓库每天自动检查一次、MiSub 按连接各自设置，不在这里") : "") + "</span>" +
           '<select data-cron-task="' + task[0] + '" aria-label="' + C.escapeHtml(task[1]) + '间隔">' +
           options.map(function (option) {
             return '<option value="' + option.hours + '"' + (value === option.hours ? " selected" : "") + ">" +
@@ -827,10 +827,8 @@
         "</div></div>";
     }
     return (
-      '<div class="stack feature-item"><h3>侧边栏小部件' +
-      infoHint("标题下方固定区域，最多两页，悬停底部指示器换页；一页小部件或 1 个大卡片，同一部件只能出现一次") +
-      "</h3>" +
-      '<div class="widget-editor-head"><h4>显示行数</h4>' +
+      '<div class="stack feature-item">' +
+      '<div class="widget-editor-head"><h4>显示行数 ' + infoHint("标题下方固定区域，最多两页，悬停底部指示器换页；一页小部件或 1 个大卡片，同一部件只能出现一次") + '</h4>' +
       '<div class="segmented" role="group" aria-label="小部件显示行数">' +
       '<button type="button" class="segment" data-widget-rows="1" aria-pressed="' + (rows === 1 ? "true" : "false") + '">一行</button>' +
       '<button type="button" class="segment" data-widget-rows="2" aria-pressed="' + (rows === 2 ? "true" : "false") + '">两行</button>' +
@@ -1176,8 +1174,7 @@
     var dirty = state.backupAuto !== state.savedBackupAuto || state.backupTarget !== state.savedBackupTarget;
     return (
       '<form id="backup-auto-form" class="stack inline-panel" novalidate>' +
-      "<h3>自动备份" + infoHint("跟随「定时任务频率」，达到间隔后在下一次定时任务里执行") + "</h3>" +
-      '<div class="perm-row"><div class="perm-meta"><strong>自动备份</strong><span class="subtle">' +
+      '<div class="perm-row"><div class="perm-meta"><strong>自动备份 ' + infoHint("跟随「定时任务频率」，达到间隔后在下一次定时任务里执行") + '</strong><span class="subtle">' +
       (state.backupAuto ? "已开启" : "已关闭") +
       '</span></div><button type="button" class="switch" role="switch" aria-checked="' +
       (state.backupAuto ? "true" : "false") +
@@ -1233,7 +1230,7 @@
     var webdav = backupTargetOf("webdav");
     return (
       ((github && github.has_token) || (webdav && webdav.has_password) ? C.credentialNotice() : "") +
-      '<div class="stack" id="backup-status"><h3>备份状态</h3>' +
+      '<div class="stack" id="backup-status">' +
         backupStatusBlock() +
         "</div>" +
         backupTargets() +
@@ -1257,9 +1254,8 @@
       actions += '<button type="button" data-action="restore-snapshot"' + (busy ? " disabled" : "") + '>下载恢复前快照</button>' +
         '<button type="button" data-action="restore-apply"' + (busy || !restore.snapshot ? " disabled" : "") + '>确认恢复</button>';
     }
-    return '<section class="stack inline-panel" aria-labelledby="backup-restore-heading">' +
-      '<h3 id="backup-restore-heading">恢复备份' + infoHint("上传 OpenMos 的未压缩 ZIP 备份。恢复按主键合并，库中其他记录会保留。请先保存恢复前快照") + '</h3>' +
-      '<label for="backup-restore-file">选择 ZIP 备份</label><input id="backup-restore-file" type="file" accept=".zip,application/zip"' +
+    return '<section class="stack inline-panel" aria-label="恢复备份">' +
+      '<label for="backup-restore-file">选择 ZIP 备份 ' + infoHint("上传 OpenMos 的未压缩 ZIP 备份。恢复按主键合并，库中其他记录会保留。请先保存恢复前快照") + '</label><input id="backup-restore-file" type="file" accept=".zip,application/zip"' +
       (busy ? " disabled" : "") + '>' +
       (restore.file ? '<p class="subtle">' + C.escapeHtml(restore.file.name) + '</p>' : '') +
       (rows.length ? C.facts(rows) : preview ? '<p class="subtle">备份中没有可预览的记录</p>' : '') +
@@ -1416,7 +1412,7 @@
       '<section class="source-card' + (wide ? " is-wide" : "") + '" id="' + id + '">' +
       '<div class="source-card-head">' +
       '<span class="source-card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="/icons.svg#' + icon + '"/></svg></span>' +
-      '<h3 class="source-card-title">' + C.escapeHtml(title) + "</h3>" +
+      '<h3 class="source-card-title">' + C.escapeHtml(title) +
       (badge ? '<span class="source-card-badge">' + badge + "</span>" : "") +
       (actions ? '<span class="source-card-actions">' + actions + "</span>" : "") +
       "</div>" +
@@ -2600,7 +2596,7 @@
     var profile = state.profile || {};
     var hasCustom = typeof profile.avatar_data === "string" && !!profile.avatar_data;
     return (
-      '<div class="stack"><h3>头像</h3>' +
+      '<div class="stack">' +
       '<div class="avatar-row"><span id="avatar-preview" class="avatar-preview" aria-hidden="true"></span>' +
       '<div class="row-actions">' +
       '<label class="button secondary" for="avatar-file">上传头像</label>' +
