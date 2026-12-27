@@ -431,12 +431,15 @@ a.account-logout:hover, button.account-logout:hover { background: var(--sidebar-
   .title-search-box, .title-search.is-open .title-search-box { width: 252px; }
   .title-search-box .page-head-search {
     background: transparent;
-    border-color: transparent;
+    border: 0;
+    box-shadow: none;
     padding-left: 6px;
   }
   .title-search-box .page-head-search:focus {
     background: transparent;
-    border-color: transparent;
+    border: 0;
+    box-shadow: none;
+    outline: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

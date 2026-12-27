@@ -1575,6 +1575,24 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 button.refresh-btn, button#storage-layout { padding-inline: 8px; }
 .topbar-actions button.storage-circle-btn { width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: 50%; display: inline-grid; place-items: center; }
 .topbar-actions button.storage-circle-btn .icon { width: 17px; height: 17px; }
+/* 图标钮与同行文字胶囊等高（Roye 2026-12-27）：顶栏胶囊的横向内边距
+   不许撑大圆钮，桌面 38px、移动 44px，正圆。 */
+:is(.topbar-actions, .page-head-actions) :is(button.refresh-btn, button.icon-btn, button#storage-layout, button.storage-circle-btn) {
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 50%;
+}
+@media (max-width: 639px) {
+  :is(.topbar-actions, .page-head-actions) :is(button.refresh-btn, button.icon-btn, button#storage-layout, button.storage-circle-btn) {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+}
 :is(.refresh-btn, #storage-layout, .secret-eye) .icon { width: 17px; height: 17px; color: inherit; }
 @keyframes refresh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: no-preference) {
