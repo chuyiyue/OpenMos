@@ -1913,3 +1913,36 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .copy-row { display: flex; gap: 8px; align-items: center; }
 .copy-row input { flex: 1 1 auto; min-width: 0; }
 .copy-row .button { flex: none; }
+
+.page-tabs :is(.page-tab, .guide-tab):not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.page-tabs .icon { width: 16px; height: 16px; flex: none; }
+button.refresh-btn, button#storage-layout { padding-inline: 8px; }
+:is(.refresh-btn, #storage-layout, .secret-eye) .icon { width: 17px; height: 17px; color: inherit; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .refresh-btn:disabled .icon { animation: refresh-spin .8s linear infinite; }
+}
+.secret-field { min-width: 0; flex: 1; }
+.secret-field :is(input, textarea) { width: 100%; padding-right: 42px; }
+.secret-masked { -webkit-text-security: disc; }
+.secret-field input::-ms-reveal { display: none; }
+.storage-grid { grid-template-columns: repeat(auto-fill, min(310px, 100%)); gap: 12px; }
+.storage-grid .storage-row { flex-direction: column; align-items: stretch; min-width: 0; gap: 16px; box-shadow: none; }
+.storage-file { overflow-wrap: anywhere; }
+[data-panel="vault"] .list:has(> .entry-row) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(340px, 50% - 6px)), 1fr));
+  grid-auto-rows: 1fr;
+  gap: 12px;
+}
+[data-panel="vault"] .entry-row { min-width: 0; }
+[data-panel="vault"] .entry-row .session-row {
+  flex-flow: row nowrap; align-items: center;
+  height: 100%; padding: 14px; border: 1px solid var(--border);
+  background: var(--surface); border-radius: var(--r-lg); box-shadow: none;
+}
+@media (max-width: 639px) {
+  .topbar-tabs .page-tabs:has(> :nth-child(6)) .page-tab { padding-inline: 5px; }
+  .page-tabs:not(.topbar-tabs .page-tabs) { overflow-x: auto; }
+}
+[data-panel="vault"] .entry-row .session-row:focus-visible { outline: 2px solid var(--focus-ring); }

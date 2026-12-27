@@ -1,13 +1,14 @@
 // npm i --prefix /tmp/layout-harness playwright-core
 // node scripts/notif-panel-acceptance.mjs
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const { chromium } = await import(resolve(process.env.PLAYWRIGHT_CORE ||
   "/tmp/layout-harness/node_modules/playwright-core", "index.mjs"));
 const root = fileURLToPath(new URL("../", import.meta.url));
+const sprite = await readFile(root + "public/icons.svg", "utf8");
 const out = resolve(root, "acceptance-notif-panel");
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || "/usr/bin/chromium", args: ["--no-sandbox"] });
@@ -26,7 +27,7 @@ async function verify(width, theme) {
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   const calls = [];
-  let reply, finishRefresh;
+  let reply, finishRefresh, release, holding = false;
   const event = { key: "collect.upload", label: "收到新文件", source: "文件收集", enabled: true };
   const data = { ok: true, events: [event], unread: 1, notifications: [
     { id: "1", title: "收到一份新文件", source: "文件收集", body: "项目周报.pdf", link: "/storage", created_at: 1798358400000 },
@@ -40,13 +41,26 @@ async function verify(width, theme) {
     const path = url.pathname;
     if (url.origin !== "http://localhost") return route.abort();
     if (!path.startsWith("/api/")) {
-      const file = ["/notifications", "/storage"].includes(path) ? path + ".html" : path;
+      const file = path.startsWith("/c/") ? "/collect.html" : path === "/" ? "/index.html" : path === "/vault/password-managers" ? "/password-managers.html" :
+        path.includes(".") ? path : "/" + path.split("/")[1] + ".html";
       return route.fulfill({ path: root + "public" + file }).catch(() => route.fulfill({ status: 404 }));
     }
     const key = req.method() + " " + path;
     const body = req.headers()["content-type"]?.includes("application/json") ? req.postDataJSON() : null;
     calls.push({ key, body });
     let json = { ok: true };
+    if (holding && /(?:storage$|notifications$|sessions$|gateway-usage$|refresh$|refresh-snapshot$)/.test(path)) await new Promise(resolve => { release = resolve; });
+    if (path === "/api/collect/demo") json.collection = {title:"周报", needs_password:true};
+    if (path === "/api/machines") json.machines = [{id:"host",name:"Test",kind:"cloud",connection_id:"1"}];
+    if (path === "/api/mcp-servers") json.servers = [{id:"demo", title:"Demo", transport:"http", endpoint_url:"https://example.test"}];
+    if (path === "/api/repo-storage/status") json.status = "configured";
+    if (path === "/api/misub") Object.assign(json, {active_id:"1", connections:[{id:"1", name:"Demo"}],
+      sync:{synced_at:1798351200000}, config:{refresh_enabled:true}, profiles:[{id:"2",name:"Team"}], subscriptions:[{id:"3",name:"Test"}]});
+    if (path === "/api/storage") json.files = ["项目周报.pdf", "设计稿.png", "附件.zip", "数据导出.csv"].map((name,i) =>
+      ({id:String(i), name, shared: !i, share_expires_at:1798956000000, category: ["share","artifact","attachment","backup"][i], created_at:1798351200000, size:12345}));
+    if (path === "/api/vault/groups") json.groups = [{id:"team", name:"团队"}];
+    if (path === "/api/vault/entries") json.entries = ["工作邮箱","文档中心","开发环境","项目管理","测试账号"].map((name,i) =>
+      ({id:String(i), name, group_id:i < 4 ? "team" : null}));
     if (path === "/api/notifications") json = data;
     if (path === "/api/notifications/unread") json.unread = data.unread;
     if (path === "/api/notifications/prefs") Object.assign(event, body);
@@ -92,6 +106,7 @@ async function verify(width, theme) {
   await loc(".ai-fab img").waitFor();
   assert.equal(await loc(".ai-fab img").getAttribute("src"), "/logo-old.png");
   assert.equal(await loc(".sidebar .mark img").first().getAttribute("src"), "/logo.svg");
+  await checkRefresh("[data-action=notify-refresh]");
   await shot("list");
   await shot("fab", loc(".ai-fab"));
   await click("notify-settings");
@@ -99,6 +114,7 @@ async function verify(width, theme) {
   await panel.waitFor();
   assert.deepEqual(await panel.locator(".notify-section h3").allTextContents(), ["事件开关", "OnPush", "接收推送i"]);
   await shot("settings");
+  await checkEyes();
   const pref = loc("[data-pref-field=enabled]");
   await pref.uncheck();
   await loc("[data-pref-field=enabled]:not([checked])").waitFor();
@@ -125,6 +141,11 @@ async function verify(width, theme) {
   await panel.getByText(/测试通知已发送/).waitFor();
   assert(calls.some(c => c.key === "POST /api/notifications/onpush/test"));
   await click("inbound-rotate");
+  await loc("[data-inbound-enabled]").waitFor();
+  await checkEyes();
+  assert(await loc(".copy-row [data-secret-input]").evaluate(n =>
+    n.readOnly && n.nextElementSibling.getBoundingClientRect().right <=
+    n.closest(".copy-row").querySelector("[data-copy]").getBoundingClientRect().left));
   await loc("[data-inbound-enabled]").uncheck();
   await loc("[data-inbound-enabled]:not([checked])").waitFor();
   await click("inbound-rotate");
@@ -178,6 +199,157 @@ async function verify(width, theme) {
   const upload = page.waitForRequest(req => req.url().includes("/api/storage/upload?"));
   await loc("#storage-file").setInputFiles({ name: "demo.txt", mimeType: "text/plain", buffer: Buffer.from("demo") });
   assert.equal(new URL((await upload).url()).searchParams.get("category"), "artifact");
+  async function checkEyes() {
+    const results = await loc('input[type=password], [data-secret-input]').evaluateAll(fields => fields.map(field => {
+      const eye = field.parentElement.querySelector(".secret-eye");
+      const original = field.value;
+      for (const step of [0,1,2]) {
+        if (step) eye?.click();
+        const shown = step === 1;
+        if (!eye || eye.getAttribute("aria-pressed") !== String(shown) ||
+          eye.getAttribute("aria-label") !== (shown ? "隐藏密码" : "显示密码") ||
+          eye.querySelector("use").getAttribute("href") !== "/icons.svg#icon-eye" + (shown ? "-off" : "") ||
+          (field.tagName === "INPUT" ? field.type !== (shown ? "text" : "password") :
+            field.classList.contains("secret-masked") === shown) || original !== field.value) return false;
+      }
+      return true;
+    }));
+    assert(results.length && results.every(Boolean), page.url());
+  }
+  async function checkRefresh(selector, label = "刷新") {
+    const btn = loc(selector);
+    assert.equal(await btn.innerText(), "");
+    assert.equal(await btn.getAttribute("aria-label"), label);
+    assert.equal(await btn.getAttribute("title"), label);
+    assert.equal(await btn.locator("use").getAttribute("href"), "/icons.svg#icon-refresh");
+    holding = true;
+    release = null;
+    await btn.click();
+    assert(await btn.isDisabled());
+    assert.equal(await btn.locator("svg").evaluate(e => getComputedStyle(e).animationName), "refresh-spin");
+    if (selector === "#storage-refresh-btn") await shot("refresh", loc(".topbar"));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await btn.locator("svg").evaluate(e => getComputedStyle(e).animationName), "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    for (let i=0; !release && i<40; i++) await page.waitForTimeout(25);
+    assert(release, selector);
+    holding = false;
+    release();
+    await loc(selector + ":enabled").waitFor();
+  }
+  const go = async path => {
+    await page.goto("http://localhost" + path);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(140);
+  };
+  const top = loc(".topbar-tabs .page-tabs");
+  async function tabs(name, target = top) {
+    await target.waitFor();
+    const ids = await target.locator(".page-tab:visible, .guide-tab:visible").evaluateAll(nodes =>
+      nodes.map(n => n.querySelector("use")?.getAttribute("href")?.split("#")[1]));
+    assert(ids.length && ids.every(id => id && id !== "icon-layout" && sprite.includes('id="' + id + '"')), name);
+    assert.equal(ids.length, new Set(ids).size, name);
+    if (width === 1280 && theme === "light" || ["storage","vault"].includes(name)) await shot("tabs-" + name, target);
+    const r = await target.boundingBox();
+    return [r.x + r.width, r.y + r.height / 2];
+  }
+  await go("/storage");
+  const baseline = await tabs("storage");
+  assert(await top.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
+  assert.notEqual(...await loc("#collect-open-btn, #storage-upload-btn").evaluateAll(nodes =>
+    nodes.map(n => getComputedStyle(n).backgroundColor)));
+  await shot("storage-list");
+  await checkRefresh("#storage-refresh-btn");
+  await loc("#storage-layout").click();
+  await loc(".storage-grid").waitFor();
+  await page.reload();
+  await loc(".storage-grid").waitFor();
+  assert.equal(await loc("#storage-layout").getAttribute("aria-pressed"), "true");
+  assert(await loc(".storage-grid .storage-row").evaluateAll(rows => rows.length === 4 &&
+    rows[0].querySelectorAll("button,a").length === 5 && rows.every(r => r.scrollWidth <= r.clientWidth &&
+      r.getBoundingClientRect().right <= innerWidth && getComputedStyle(r).boxShadow === "none")));
+  await shot("storage-grid");
+  await loc("#storage-layout").click();
+  await loc(".storage-list:not(.storage-grid)").waitFor();
+  await loc("#collect-open-btn").click();
+  await loc("#collect-create-btn").click();
+  await loc("#collect-password").waitFor();
+  await checkEyes();
+  for (const path of ["/agenda", "/vault"]) {
+    await go(path);
+    const pos = await tabs(path.slice(1));
+    assert(pos.every((x,i) => Math.abs(x-baseline[i]) <= 1), JSON.stringify({path,pos,baseline}));
+  }
+  const cards = loc(".entry-row .session-row");
+  await cards.first().waitFor();
+  const bounds = await cards.evaluateAll(nodes => nodes.map(n => {
+    const {x,y,height} = n.getBoundingClientRect();
+    return {x,y,height, fits: n.scrollWidth <= n.clientWidth && getComputedStyle(n).boxShadow === "none"};
+  }));
+  assert.equal(bounds.filter(b => b.y === bounds[0].y).length, width === 390 ? 1 : 2);
+  assert(bounds.every(b => b.fits && b.height === bounds[0].height));
+  await shot("vault");
+  await click("add-secret");
+  const field = loc('dialog input[name=password]');
+  await field.focus();
+  await field.fill("demo-2026");
+  await shot("eye");
+  await loc("dialog .secret-eye").click();
+  assert(await field.evaluate(e => e === document.activeElement && !e.readOnly && e.type === "text" && e.value === "demo-2026"));
+  await shot("eye-off");
+  await loc("dialog .secret-eye").click();
+  await checkEyes();
+  if (width === 1280 && theme === "light") {
+    for (const path of ["/", "/gateway", "/machines", "/memory-soul", "/mcp-skills", "/vault/password-managers", "/settings/personal/sessions", "/settings/system/sources"]) {
+      await go(path);
+      if (path === "/gateway") await checkRefresh("[data-usage-refresh]");
+      if (path === "/mcp-skills") await checkRefresh("[data-action=refresh]", "刷新快照");
+      if (path.endsWith("sessions")) await checkRefresh("[data-action=refresh-sessions]", "刷新列表");
+      await tabs(path.slice(1).replaceAll("/", "-") || "home");
+      if (await loc('input[type=password], [data-secret-input]').count()) await checkEyes();
+    }
+    await go("/settings/system/storage");
+    await checkRefresh("[data-action=repo-refresh-installs]", "刷新仓库列表");
+    await click("repo-app-edit");
+    await loc('[name=client_secret]').waitFor();
+    await checkEyes();
+    await go("/machines/proxy");
+    for (const [segment, selector] of [["subscriptions","[data-mssub-refresh]"],["profiles","[data-msrefresh]"]]) {
+      await loc("[data-misub-seg=" + segment + "]").click();
+      await checkRefresh(selector, "让 MiSub 刷新");
+    }
+    await go("/settings/system/backup");
+    await tabs("backup", loc('[aria-label="备份目标"].page-tabs'));
+    await checkEyes();
+    for (const [path,kind,name] of [["","server","auth"],["/edge","worker","platform"],["/hosts","host","provider"]]) {
+      await go("/machines" + path);
+      await loc("[data-add=" + kind + "]").click();
+      await tabs(name, loc("dialog .page-tabs"));
+      if (await loc("dialog [data-secret-input]").count()) await checkEyes();
+    }
+    await go("/machines/hosts");
+    await loc("[data-mkeep]").click();
+    await tabs("keepalive", loc("dialog .page-tabs"));
+    await go("/mcp-skills");
+    await loc(".record-info[data-manage]").first().click();
+    await tabs("mcp-manage", loc("dialog .manage-tabs"));
+    await go("/agents");
+    await page.evaluate(() => {
+      HiveCommon.openAgentManage("demo",{agent:{id:"demo",name:"Demo",group_id:null},groups:[]});
+    });
+    await tabs("agent", loc("dialog .manage-tabs"));
+    await loc('[data-agent-act="avatar"]').click();
+    await tabs("avatar", loc('dialog [aria-label="头像来源"]'));
+    // The guide module is no longer linked by vault.html. Mount its real renderer separately.
+    await go("/vault");
+    await page.evaluate(() => document.querySelector("#page").insertAdjacentHTML("beforeend", "<div data-guide-root></div>"));
+    await page.addScriptTag({url:"/vault-guide.js"});
+    await tabs("guide",loc(".guide-subtabs"));
+    await go("/c/demo");
+    await checkEyes();
+    await go("/login");
+    await checkEyes();
+  }
   assert.deepEqual(errors, []);
   await page.close();
   console.log("PASS", width, theme);

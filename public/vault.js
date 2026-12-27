@@ -130,7 +130,7 @@
     return (
       "<div class=\"entry-row\"><article class=\"session-row\" data-manage=\"entry:" + id + "\" tabindex=\"0\" role=\"button\" aria-haspopup=\"dialog\" aria-label=\"管理：" + C.escapeHtml(item.name) + "\">" +
       "<div class=\"session-main\"><div class=\"session-title\"><h3>" + C.escapeHtml(item.name) + "</h3></div></div>" +
-      "<span class=\"row-chev\" aria-hidden=\"true\">›</span>" +
+      "<span class=\"row-chev\" aria-hidden=\"true\"></span>" +
       "</article></div>"
     );
   }

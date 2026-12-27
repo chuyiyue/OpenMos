@@ -28,7 +28,7 @@
     "</select></label>" +
     '<div data-ai-custom hidden>' +
     '<label>地址<input data-ai-base-url type="url" placeholder="https://api.example.com/v1" autocomplete="off"></label>' +
-    '<label>密钥<span class="ai-key-row"><input data-ai-api-key type="text" autocomplete="off" spellcheck="false">' +
+    '<label>密钥<span class="ai-key-row"><input data-secret-input data-ai-api-key type="text" autocomplete="off" spellcheck="false">' +
     '<button type="button" class="secondary" data-ai-copy-key>复制</button></span></label>' +
     "</div>" +
     '<label>模型<input data-ai-model type="text" autocomplete="off" spellcheck="false"></label>' +

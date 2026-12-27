@@ -43,7 +43,7 @@
     if (!state.collections.length) {
       return C.emptyState("还没有收集", "");
     }
-    return '<div class="storage-list">' + state.collections.map(function (task) {
+    return '<div class="storage-list' + (grid ? " storage-grid" : "") + '">' + state.collections.map(function (task) {
       var burned = Boolean(task.burned_at);
       return '<div class="storage-row collect-row" id="collect-' + task.id + '" data-collect-id="' + task.id + '">' +
         '<div class="storage-file"><span class="storage-name">' + esc(task.title) +
@@ -84,6 +84,9 @@
     bindCollect(collectPanel.dialog);
   }
 
+  var grid = false;
+  try { grid = localStorage.getItem("openmos-storage-layout") === "grid"; } catch {}
+
   function paint() {
     var host = page();
     if (!host) return;
@@ -99,13 +102,14 @@
           '" aria-selected="' + (state.filter === item[0]) + '">' + item[1] + "</button>";
       }).join("") + "</div>" +
       '<div class="page-head-actions">' +
-      '<button type="button" class="button secondary" id="storage-refresh-btn"' + (state.refreshing ? " disabled" : "") + ">" +
-      (state.refreshing ? "刷新中…" : "刷新") + "</button>" +
-      '<button type="button" class="button secondary" id="collect-open-btn">文件收集' +
+      C.refreshButton('id="storage-refresh-btn"', "刷新", state.refreshing) +
+      '<button type="button" class="button secondary" id="storage-layout" aria-pressed="' + grid +
+      '" title="宫格布局" aria-label="宫格布局">' + C.iconSvg(grid ? "list" : "grid") + '</button>' +
+      '<button type="button" class="button" id="collect-open-btn">文件收集' +
       (state.collections.length ? "（" + state.collections.length + "）" : "") + "</button>" +
       '<button type="button" class="button secondary storage-cat" id="storage-category" aria-label="上传来源" title="上传来源" aria-haspopup="menu">' +
       CATS[state.category] + '</button>' +
-      '<button type="button" class="button" id="storage-upload-btn">上传文件</button>' +
+      '<button type="button" class="button secondary" id="storage-upload-btn">上传文件</button>' +
       "</div>" +
       '<input type="file" id="storage-file" multiple hidden />' +
       "</div>";
@@ -114,7 +118,7 @@
     if (!rows.length) {
       html += C.emptyState("还没有文件", "点上传文件，或把文件拖到此处");
     } else {
-      html += '<div class="storage-list">' + rows.map(function (f) {
+      html += '<div class="storage-list' + (grid ? " storage-grid" : "") + '">' + rows.map(function (f) {
         var meta = [fmtSize(f.size), fmtTime(f.created_at)];
         if (f.category === "collect") {
           if (f.collect_title) meta.push("来自收集「" + f.collect_title + "」");
@@ -502,6 +506,11 @@
 
   function bind() {
     var host = page();
+    host.querySelector("#storage-layout").addEventListener("click", function () {
+      grid = !grid;
+      try { localStorage.setItem("openmos-storage-layout", grid ? "grid" : "list"); } catch {}
+      paint();
+    });
     var collectBtn = host.querySelector("#collect-open-btn");
     if (collectBtn) collectBtn.addEventListener("click", openCollectPanel);
     host.querySelectorAll("[data-filter]").forEach(function (btn) {

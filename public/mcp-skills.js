@@ -223,8 +223,7 @@
       title: server.title,
       extra: '<div>' + pill(meta[0], meta[1]) + "</div>",
       actions:
-        '<button type="button" class="secondary" data-action="refresh" data-id="' + id + '"' +
-        (refreshing ? ' disabled aria-busy="true">刷新中…' : '>刷新快照') + "</button>" +
+        C.refreshButton('data-action="refresh" data-id="' + id + '"', "刷新快照", refreshing) +
         '<button type="button" class="secondary" data-copy="' + C.escapeHtml(server.endpoint_url || "") +
         '" data-label="复制地址"' + (server.endpoint_url ? "" : " disabled") + '>复制地址</button>',
       manage: "mcp:" + server.id,
@@ -268,7 +267,7 @@
           .join("") +
         "</ul>" +
         copyBlock(JSON.stringify(server.snapshot, null, 2), "复制快照")
-      : C.emptyState("还没有工具快照", "http 与 sse 点卡片上的「刷新快照」检测，stdio 请手动填写");
+      : C.emptyState("还没有工具快照", "http 与 sse 点卡片上的刷新图标检测，stdio 请手动填写");
     var audits = state.audit.filter(function (item) {
       return item.server_id === server.id;
     });
@@ -964,7 +963,6 @@
     var button = entry.querySelector('[data-action="refresh"]');
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
-    button.textContent = "刷新中…";
     C.api("POST", "/api/mcp-servers/" + encodeURIComponent(id) + "/refresh-snapshot")
       .then(function (result) {
         if (authRedirect(result.status)) return;
@@ -989,7 +987,6 @@
         var currentButton = node.querySelector('[data-action="refresh"]');
         currentButton.disabled = false;
         currentButton.removeAttribute("aria-busy");
-        currentButton.textContent = "刷新快照";
         var meta = snapshotMeta(server);
         node.querySelector(".record-info .status-indicator").outerHTML = pill(meta[0], meta[1]);
       });

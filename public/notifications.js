@@ -69,7 +69,7 @@
     html += '<div class="page-head"><h3>通知' +
       (state.notifyUnread ? "（" + state.notifyUnread + " 条未读）" : "") + "</h3>" +
       '<div class="page-head-actions">' +
-      '<button type="button" class="button secondary small" data-action="notify-refresh">刷新</button>' +
+      C.refreshButton('data-action="notify-refresh"', "刷新", state.notifyPending) +
       (state.notifyUnread
         ? '<button type="button" class="button secondary small" data-action="notify-read-all">全部已读</button>'
         : "") +
@@ -205,6 +205,10 @@
   function onNotifyAction(action, control) {
     if (action === "notify-settings") { openSettings(); return true; }
     if (action === "notify-refresh") {
+      if (state.notifyPending) return true;
+      state.notifyPending = true;
+      control.disabled = true;
+      control.setAttribute("aria-busy", "true");
       loadNotifications().then(function () {
         if (!state.notifyError) C.toast("已刷新");
       });

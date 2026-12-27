@@ -1108,6 +1108,19 @@
     main.classList.toggle("has-page-tabs", !!(slot && slot.querySelector(".page-tabs")));
   }
 
+  var TAB_LABELS = {
+    全部: "grid", 产物: "box", 附件: "clip", 备份: "archive", 收集: "inbox", 分享: "share",
+    总览: "overview", 概览: "overview", 调用: "calls", 日志: "log", 日历: "calendar", 待办: "tasks", 数据源: "storage",
+    用量: "chart", 渠道: "gateway", CLI: "terminal", 服务器: "monitor", 云主机: "cloud", 边缘计算: "bolt", 代理: "gateway",
+    MCP: "mcp", Skills: "puzzle", API: "code", 记忆: "memory", Soul: "soul",
+    保险库: "lock", 验证码: "clock", 密码管理器: "key", 账号: "user", 会话: "monitor",
+    功能: "sliders", 仓库: "branch", "AI 功能": "bot", 状态: "pulse",
+    Workers: "cloudflare", Vercel: "vercel", InstaBox: "instabox", "更多厂商（即将支持）": "more",
+    "GitHub 仓库": "brand-github", "WebDAV 网盘": "cloud", 密码: "lock", 密钥: "key",
+    权限: "shield", 记录: "log", 分组: "folder", 高级: "settings", 快照: "camera", 设置: "settings",
+    图标库: "grid", 上传图片: "upload", 图片链接: "link", 关闭: "power", 全天: "sun", 时段: "clock",
+    服务商: "cloud", 条目: "list", 授权: "shield", 审计: "log"
+  };
   var TAB_ICONS = [
     [/服务器|云主机|主机/, "icon-monitor"], [/边缘/, "icon-plug"], [/代理|渠道|网关/, "icon-gateway"],
     [/记忆/, "icon-memory"], [/Soul/i, "icon-soul"], [/Skills/i, "icon-puzzle"],
@@ -1118,15 +1131,17 @@
     [/功能|设置|高级|权限|分组/, "icon-settings"], [/状态/, "icon-monitor"]
   ];
   function decorateTabs(tabs) {
-    tabs.querySelectorAll(".page-tab").forEach(function (tab) {
+    tabs.querySelectorAll(".page-tab, .guide-tab").forEach(function (tab) {
       if (tab.dataset.tabDecorated) return;
       var label = tab.textContent.trim();
       if (!label) return;
       tab.dataset.tabDecorated = "1";
       tab.setAttribute("aria-label", label);
       tab.title = label;
-      var iconId = "icon-layout";
-      for (var i = 0; i < TAB_ICONS.length; i++) if (TAB_ICONS[i][0].test(label)) { iconId = TAB_ICONS[i][1]; break; }
+      var name = TAB_LABELS[label];
+      var iconId = name && name.startsWith("brand-") ? name : name ? "icon-" + name : "";
+      for (var i = 0; !iconId && i < TAB_ICONS.length; i++) if (TAB_ICONS[i][0].test(label)) { iconId = TAB_ICONS[i][1]; break; }
+      if (!iconId) return;
       var span = document.createElement("span");
       span.className = "page-tab-label";
       span.textContent = label;
@@ -1198,6 +1213,17 @@
   }
 
   function bindPrimaryTabs() {
+    // Secondary tabs can be mounted outside main, including in dialogs.
+    function scanTabs(root) {
+      if (root.nodeType !== 1) return;
+      var tabs = root.closest(".page-tabs");
+      if (tabs) decorateTabs(tabs);
+      root.querySelectorAll(".page-tabs").forEach(decorateTabs);
+    }
+    scanTabs(document.body);
+    new MutationObserver(function (records) {
+      records.forEach(function (record) { record.addedNodes.forEach(scanTabs); });
+    }).observe(document.body, { childList: true, subtree: true });
     var main = document.querySelector(".main");
     if (main && window.MutationObserver) {
       var observer = new MutationObserver(function () {

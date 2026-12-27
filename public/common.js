@@ -471,10 +471,46 @@
     return !!(el && el.closest && el.closest("#login-form, #totp-form"));
   }
 
+  function refreshButton(attrs, label, busy) {
+    return '<button type="button" class="button secondary refresh-btn" ' + attrs +
+      ' title="' + escapeHtml(label) + '" aria-label="' + escapeHtml(label) + '"' +
+      (busy ? ' disabled aria-busy="true"' : '') + '>' + iconSvg("refresh") + '</button>';
+  }
+
+  function secretEye(field) {
+    if (field.parentElement && field.parentElement.classList.contains("secret-field")) return;
+    if (!field.parentNode) return;
+    var wrap = document.createElement("span");
+    wrap.className = "secret-field";
+    var eye = document.createElement("button");
+    eye.type = "button";
+    eye.className = "secret-eye";
+    if (field.id === "password") eye.id = "password-toggle";
+    field.before(wrap);
+    wrap.append(field, eye);
+    function reveal(show) {
+      if (field.tagName === "INPUT") field.type = show ? "text" : "password";
+      else field.classList.toggle("secret-masked", !show);
+      eye.title = show ? "隐藏密码" : "显示密码";
+      eye.setAttribute("aria-label", eye.title);
+      eye.setAttribute("aria-pressed", String(show));
+      eye.innerHTML = iconSvg(show ? "eye-off" : "eye");
+    }
+    reveal(field.hasAttribute("data-secret-visible"));
+    eye.addEventListener("mousedown", function (event) { event.preventDefault(); });
+    eye.addEventListener("click", function () {
+      var start = field.selectionStart, end = field.selectionEnd;
+      reveal(eye.getAttribute("aria-pressed") !== "true");
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(start, end);
+    });
+  }
+
   function hardenInput(el) {
     if (!el || el.hasAttribute("data-autofill-done")) return;
     var tag = el.tagName;
     if (tag !== "INPUT" && tag !== "TEXTAREA") return;
+    if (el.matches('input[type="password"], [data-secret-input]')) secretEye(el);
     if (isLoginSurface(el)) return;
     var type = tag === "INPUT" ? (el.getAttribute("type") || "text").toLowerCase() : "textarea";
     if (AUTOFILL_SKIP_TYPES[type]) {
@@ -517,7 +553,7 @@
 
   // 对话框之外的页面级渲染（设置页整页、各页搜索框、内联小表单）靠
   // 观察器兜底；静态内容在脚本执行时与 DOMContentLoaded 各扫一遍。
-  if (!(document.body && document.body.classList.contains("auth-body"))) {
+  if (window.MutationObserver) {
     var autofillObserver = new MutationObserver(function (records) {
       for (var i = 0; i < records.length; i++) {
         var added = records[i].addedNodes;
@@ -3758,6 +3794,7 @@
     emptyPerms: emptyPerms,
     metaGrid: metaGrid,
     iconSvg: iconSvg,
+    refreshButton: refreshButton,
     agentAvatarHtml: agentAvatarHtml,
     addBar: addBar,
     pageSearch: pageSearch,

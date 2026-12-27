@@ -352,7 +352,7 @@
 
   function passwordForm() {
     var score = passwordScore(state.newPassword);
-    var type = state.revealPassword ? "text" : "password";
+    var visible = state.revealPassword ? " data-secret-visible" : "";
     return (
       '<form id="password-form" class="stack" novalidate hidden><h3>改密码</h3>' +
       "<label>当前密码" +
@@ -360,9 +360,9 @@
       C.escapeHtml(state.currentPassword) +
       '" /></label>' +
       "<label>新密码" +
-      '<input data-field="newPassword" name="newPassword" data-secret-input type="' +
-      type +
-      '" maxlength="256" autocomplete="new-password" value="' +
+      '<input data-field="newPassword" name="newPassword" data-secret-input' +
+      visible +
+      ' type="password" maxlength="256" autocomplete="new-password" value="' +
       C.escapeHtml(state.newPassword) +
       '" /></label>' +
       '<div id="password-strength" class="strength" data-score="' +
@@ -372,9 +372,9 @@
       C.escapeHtml(strengthText(state.newPassword, score)) +
       "</p>" +
       "<label>确认新密码" +
-      '<input data-field="confirmPassword" name="confirmPassword" data-secret-input type="' +
-      type +
-      '" maxlength="256" autocomplete="new-password" value="' +
+      '<input data-field="confirmPassword" name="confirmPassword" data-secret-input' +
+      visible +
+      ' type="password" maxlength="256" autocomplete="new-password" value="' +
       C.escapeHtml(state.confirmPassword) +
       '" /></label>' +
       '<div class="row-actions">' +
@@ -619,9 +619,7 @@
       '<button type="button" class="secondary" data-action="revoke-others"' +
       (!others || state.busy ? " disabled" : "") +
       ">撤销其它会话</button>" +
-      '<button type="button" class="ghost" data-action="refresh-sessions"' +
-      (state.busy ? " disabled" : "") +
-      ">刷新列表</button></div>";
+      C.refreshButton('data-action="refresh-sessions"', "刷新列表", state.busy) + "</div>";
     return (
       '<div class="confirm-slot" data-confirm-for="revoke-others"></div>' + error + list + actions
     );
@@ -1576,8 +1574,8 @@
     }).join("");
   }
   function repoPickerHint() {
-    if (!state.repoInstallations.length) return '还没有读到安装；装好应用后点上面的「刷新」拉取仓库列表';
-    if (!repoPrivateCount()) return '应用已安装，但读到的仓库里没有私人仓库；仓库存储只支持私人仓库，请把仓库设为私人或调整应用授权后再点「刷新」';
+    if (!state.repoInstallations.length) return '还没有读到安装；装好应用后点上面的刷新图标拉取仓库列表';
+    if (!repoPrivateCount()) return '应用已安装，但读到的仓库里没有私人仓库；仓库存储只支持私人仓库，请把仓库设为私人或调整应用授权后再点刷新图标';
     return "";
   }
   function loadRepoStatus(silent) {
@@ -1610,7 +1608,7 @@
       '<label><span>Client secret' + infoHint("同一个 App 同时用于 GitHub 登录：Client ID 与 Client secret 在 App 设置页生成，回调 URL 填 " + location.origin + "/api/v1/auth/github/callback（两个域名各填一条）") + '</span><input name="client_secret" type="password" autocomplete="off" placeholder="' + (reconfigure ? '留空表示不修改' : '在 App 设置里生成') + '"></label>' +
       '<label><span>私钥' + infoHint(reconfigure
         ? "留空表示不改私钥；粘贴新私钥会替换已保存的那份；PKCS#1 与 PKCS#8 私钥都能直接用"
-        : "GitHub App 生成的私钥原样粘贴即可，不必自己转换格式") + '</span><textarea name="private_key" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="' + (reconfigure ? '留空表示不修改私钥' : '-----BEGIN RSA PRIVATE KEY-----') + '"' + (reconfigure ? '' : ' required') + '></textarea></label>' +
+        : "GitHub App 生成的私钥原样粘贴即可，不必自己转换格式") + '</span><textarea name="private_key" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-input placeholder="' + (reconfigure ? '留空表示不修改私钥' : '-----BEGIN RSA PRIVATE KEY-----') + '"' + (reconfigure ? '' : ' required') + '></textarea></label>' +
       '<div class="row-actions"><button type="submit"' + (state.repoBusy ? ' disabled aria-busy="true">保存中…' : '>保存') + '</button>' +
       (reconfigure ? button("取消", "repo-app-cancel", "ghost", state.repoBusy) : '') +
       '</div></form>';
@@ -1687,7 +1685,7 @@
         "</div>" +
         '<div class="row-actions">' +
         '<a class="button secondary' + (s.install_url ? "" : " disabled") + '"' + (s.install_url ? ' href="' + C.escapeHtml(s.install_url) + '" target="_blank" rel="noopener"' : ' aria-disabled="true" title="安装地址暂不可用"') + ">安装 GitHub App</a>" +
-        '<button type="button" class="secondary" data-action="repo-refresh-installs"' + (state.repoBusy ? " disabled" : "") + ">刷新仓库列表</button>" +
+        C.refreshButton('data-action="repo-refresh-installs"', "刷新仓库列表", state.repoBusy) +
         "</div>";
       var pickerHint = s.repo_full_name ? "" : repoPickerHint();
       if (pickerHint) bindCard += '<p class="subtle field-hint">' + C.escapeHtml(pickerHint) + "</p>";

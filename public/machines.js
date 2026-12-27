@@ -3102,7 +3102,7 @@
         (item.last_error ? '<p class="callout danger" role="alert">' + C.escapeHtml(item.last_error) + "</p>" : ""),
       facts: facts,
       actions: misubConfig().refresh_enabled
-        ? '<button type="button" class="secondary" data-mssub-refresh="' + C.escapeHtml(item.id) + '">让 MiSub 刷新</button>'
+        ? C.refreshButton('data-mssub-refresh="' + C.escapeHtml(item.id) + '"', "让 MiSub 刷新")
         : "",
     });
   }
@@ -3134,7 +3134,7 @@
       statusHtml: item.enabled === false ? C.badge("已停用", "warn") : "",
       facts: facts,
       actions: misubConfig().refresh_enabled
-        ? '<button type="button" class="secondary" data-msrefresh data-id="' + C.escapeHtml(item.id) + '">让 MiSub 刷新</button>'
+        ? C.refreshButton('data-msrefresh data-id="' + C.escapeHtml(item.id) + '"', "让 MiSub 刷新")
         : "",
     });
   }
