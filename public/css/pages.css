@@ -1037,20 +1037,6 @@ article.node-card .card-meta {
   opacity: .55;
 }
 
-/* 外部指引子层（vault-guide.js）：子页签沿 page-tabs 视觉，手机端等分全宽 */
-.guide-subtabs { margin-top: 0; margin-bottom: 8px; }
-.guide-tab { flex: 0 0 auto; min-height: 34px; appearance: none; background: transparent; border: 0; border-radius: calc(var(--r-md) - 3px); color: var(--text-2); font: inherit; padding: 6px 16px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.guide-tab:active { transform: none; background: var(--surface-hover); }
-.guide-tab:focus { outline: none; box-shadow: none; }
-.guide-tab:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
-.guide-tab[aria-selected="true"] { background: var(--bg); color: var(--text); font-weight: 600; }
-.guide-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; }
-.guide-full { white-space: pre-wrap; word-break: break-word; margin: 0; }
-.guide-ref { word-break: break-all; }
-.guide-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
-.guide-line:last-child { border-bottom: 0; }
-.guide-filter { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.guide-filter select { max-width: 260px; }
 /* 密码管理器独立页：两列自适应卡片，不写死列数，无卡套卡/阴影 */
 .pm-cards {
   display: grid;
@@ -1073,19 +1059,12 @@ article.node-card .card-meta {
 .pm-card-err { margin: 0; }
 .pm-card-note { margin: 0; }
 .copy-text.pm-secret-full { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; text-overflow: clip; }
-.pm-guide-wrap { margin-top: 8px; display: grid; gap: 8px; }
-.pm-guide-title { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text-2); }
 .pm-sec-hint { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; font-size: var(--fs-sm); }
 a.page-tab { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 a.page-tab:hover { color: var(--text); }
 @media (max-width: 639px) {
   button.add-button.pm-connect-btn { font-size: var(--fs-md); }
   button.add-button.pm-connect-btn::after { content: none; }
-}
-@media (max-width: 639px) {
-  .guide-subtabs { width: 100%; flex-wrap: nowrap; }
-  .guide-tab { flex: 1 1 0; min-width: 0; white-space: nowrap; padding-left: 6px; padding-right: 6px; text-align: center; }
-  .guide-filter select { max-width: none; flex: 1; }
 }
 
 /* 代理页签的 segmented 在手机上整行等分，标签不换行；不动全局 .segmented */
@@ -1552,14 +1531,14 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .usage-legend-pct { color: var(--text-3); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
 .usage-chart { display: flex; align-items: stretch; gap: 3px; height: 140px; }
 .usage-col { flex: 1 1 0; display: flex; align-items: end; min-width: 0; }
-.usage-col-fill { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--success); opacity: .82; }
+.usage-col-fill { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--usage-bar); opacity: .82; }
 .usage-col:hover .usage-col-fill { opacity: 1; }
 .usage-chart-axis { display: flex; justify-content: space-between; margin-top: 6px; color: var(--text-3); font-size: var(--fs-sm); }
 .usage-rank { display: grid; gap: 8px; }
 .usage-rank-row { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto; align-items: center; gap: 12px; font-size: var(--fs-sm); }
 .usage-rank-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .usage-rank-track { height: 12px; border-radius: 6px; background: var(--accent-soft); overflow: hidden; }
-.usage-rank-fill { display: block; height: 100%; border-radius: 6px; background: var(--success); }
+.usage-rank-fill { display: block; height: 100%; border-radius: 6px; }
 .usage-rank-value { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 @media (max-width: 640px) {
   .usage-rank-row { grid-template-columns: minmax(0, 130px) minmax(0, 1fr) auto; gap: 8px; }
@@ -1914,7 +1893,7 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .copy-row input { flex: 1 1 auto; min-width: 0; }
 .copy-row .button { flex: none; }
 
-.page-tabs :is(.page-tab, .guide-tab):not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.page-tabs .page-tab:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .page-tabs .icon { width: 16px; height: 16px; flex: none; }
 button.refresh-btn, button#storage-layout { padding-inline: 8px; }
 :is(.refresh-btn, #storage-layout, .secret-eye) .icon { width: 17px; height: 17px; color: inherit; }
@@ -1958,3 +1937,7 @@ button.refresh-btn, button#storage-layout { padding-inline: 8px; }
   margin-right: 10px;
   cursor: pointer;
 }
+
+/* 简单操作图标按钮：悬浮提示与无障碍名承载文字，主要操作保留文字 */
+.icon-action { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; flex: none; }
+.icon-action .icon { width: 16px; height: 16px; }

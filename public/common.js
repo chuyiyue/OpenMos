@@ -2760,6 +2760,11 @@
   // another <dialog> on top. The panel has no shadow and covers the card.
   function openInlinePanel(dialog, options) {
     var card = dialog.querySelector(".modal-card") || dialog;
+    // 面板最多嵌套三层（页面 → 居中面板 → 内联层）：新内联层替换旧的，
+    // 不再往上叠；确认层是瞬时覆盖，不算面板嵌套，保留下层表单。
+    if (!options.confirm) {
+      card.querySelectorAll(".inline-view").forEach(function (old) { old.remove(); });
+    }
     var panel = document.createElement("div");
     panel.className = "inline-view";
     panel.setAttribute("role", "dialog");
@@ -2798,6 +2803,7 @@
       confirm.textContent = options.confirmLabel || "确认";
       actions.append(cancel, confirm);
       var panel = openInlinePanel(host, {
+        confirm: true,
         title: options.title || "确认",
         bodyHtml: "<p>" + escapeHtml(options.text || "") + "</p>",
         footer: actions,
@@ -3762,7 +3768,7 @@
     layout: layout,
     mount: mount,
     vaultPicker: function (choose) {
-      var choices = [["secret","保险库条目"],["connection","密码管理器连接"],["provider","指引服务商"],["entry","指引条目"],["grant","指引授权"]];
+      var choices = [["secret","保险库条目"],["connection","密码管理器连接"]];
       var ctrl = openFormDialog({
         title: "选择添加类型",
         bodyHtml: choices.map(function (item) {

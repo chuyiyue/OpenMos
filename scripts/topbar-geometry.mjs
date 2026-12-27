@@ -161,7 +161,7 @@ for (const theme of ["light", "dark"]) {
   }));
   check("存储页无生成备份包入口", !storage.backupBtn);
   check("存储页刷新按钮", storage.refresh);
-  check("来源选单移出按钮组", !storage.selectInActions);
+  check("来源筛选菜单已删", !storage.selectInActions);
   check("上传多选", storage.multi);
   check("文件预览按钮", storage.previewBtns > 0, "n=" + storage.previewBtns);
 

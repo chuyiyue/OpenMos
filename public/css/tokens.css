@@ -199,6 +199,12 @@
 
   /* Semantic colors. */
   --success: #4F7A3E;
+  --token-input: #0072b2;
+  --token-output: #007a57;
+  --token-cache-read: #a83e78;
+  --token-cache-write: #946200;
+  --token-reasoning: #596579;
+  --usage-bar: color-mix(in srgb, #10b981 55%, #000);
   --success-text: #3C612C;
   --success-soft: #E9F0E2;
   --warning: #9A6B14;
@@ -338,6 +344,12 @@
   --focus-ring: rgba(242, 242, 243, 0.28);
 
   --success: #8AB573;
+  --token-input: #56b4e9;
+  --token-output: #4ade80;
+  --token-cache-read: #e58abe;
+  --token-cache-write: #f4b740;
+  --token-reasoning: #d7dde8;
+  --usage-bar: #10b981;
   --success-text: #A9CC96;
   --success-soft: rgba(138, 181, 115, 0.16);
   --warning: #D9A441;
@@ -421,6 +433,12 @@
     --focus-ring: rgba(242, 242, 243, 0.28);
 
     --success: #8AB573;
+    --token-input: #56b4e9;
+    --token-output: #4ade80;
+    --token-cache-read: #e58abe;
+    --token-cache-write: #f4b740;
+    --token-reasoning: #d7dde8;
+    --usage-bar: #10b981;
     --success-text: #A9CC96;
     --success-soft: rgba(138, 181, 115, 0.16);
     --warning: #D9A441;

@@ -114,8 +114,6 @@ export interface PublicAgent {
   avatar_url: string | null;
   has_custom_avatar: boolean;
   call_count: number;
-  // 保险库纯指引的 per-agent 技能开关（内置技能 vault-broker），默认关。
-  vault_guide_enabled: boolean;
 }
 
 export interface PublicGroup {
@@ -149,7 +147,6 @@ interface AgentRow {
   avatar_url?: string | null;
   has_custom_avatar?: number | string | null;
   call_count: number | string | null;
-  vault_guide_enabled?: number | string | null;
 }
 
 export interface AuditItem {
@@ -856,6 +853,23 @@ async function probeTools(endpoint: string): Promise<RegistryTool[]> {
     capabilities: {},
     clientInfo: { name: "OpenMos", version: "0.1.0" },
   });
+  // 规范握手：initialize 后发 notifications/initialized，部分服务端
+  // （严格实现）没收到通知会拒绝 tools/list。通知失败不阻断探活。
+  try {
+    const headers = new Headers({
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    });
+    if (init.sessionId) headers.set("mcp-session-id", init.sessionId);
+    await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
+  } catch {
+    // Notification is best-effort; tools/list decides.
+  }
   const listed = await postRpc(endpoint, 2, "tools/list", {}, init.sessionId);
   const tools = parseToolsPayload(listed.body);
   if (!tools) throw new Error("tools");
@@ -895,6 +909,12 @@ async function postRpc(
   if (!body || (typeof body === "object" && body && "error" in body && (body as { error?: unknown }).error)) {
     throw new Error("rpc");
   }
+  // 非 JSON-RPC 的业务拒绝（如高德 {"status":"0","info":"INVALID_USER_KEY"}）：
+  // 把对方的原因带出来，别只报「未返回工具列表」让人猜。
+  if (body && typeof body === "object" && !("result" in body)) {
+    const info = (body as { info?: unknown }).info;
+    if (typeof info === "string" && info) throw new Error(`remote:${info.slice(0, 80)}`);
+  }
   return { body, sessionId: response.headers.get("mcp-session-id") };
 }
 
@@ -930,8 +950,15 @@ function describeProbeError(error: unknown): string {
   let reason: string;
   if (name === "TimeoutError" || name === "AbortError") {
     reason = `探活超时（${PROBE_TIMEOUT_MS / 1000} 秒内无响应）`;
+  } else if (message === "status:405") {
+    reason = "端点不支持 POST（地址可能填错：MCP 端点通常不是文档页，且多需在地址中带 key）";
   } else if (message.startsWith("status:")) {
     reason = `端点返回 HTTP ${message.slice("status:".length)}`;
+  } else if (message.startsWith("remote:")) {
+    const info = message.slice("remote:".length);
+    reason = /KEY|key|auth|token/i.test(info)
+      ? `端点拒绝：缺少或无效的 API Key（${info}），请在地址中带 key 后手动刷新`
+      : `端点拒绝：${info}`;
   } else if (message === "rpc") {
     reason = "端点返回 JSON-RPC 错误";
   } else if (message === "tools") {
@@ -1202,7 +1229,7 @@ export async function resolveAgent(db: D1Database, agentId: string, name: string
   if (name) {
     const byName = await prepare(
       db,
-      "SELECT id, name, status, group_id, permissions, last_seen_at, pinned_at, created_at, call_count, avatar_icon, avatar_url, vault_guide_enabled, EXISTS(SELECT 1 FROM agent_avatars WHERE agent_id = agents.id) AS has_custom_avatar FROM agents WHERE name = ?",
+      "SELECT id, name, status, group_id, permissions, last_seen_at, pinned_at, created_at, call_count, avatar_icon, avatar_url, EXISTS(SELECT 1 FROM agent_avatars WHERE agent_id = agents.id) AS has_custom_avatar FROM agents WHERE name = ?",
       [name],
     ).first<AgentRow>();
     if (byName) return toPublicAgent(byName);
@@ -1455,12 +1482,11 @@ function toPublicAgent(row: AgentRow): PublicAgent {
     avatar_url: row.avatar_url ?? null,
     has_custom_avatar: asNumber(row.has_custom_avatar) === 1,
     call_count: asNumber(row.call_count) ?? 0,
-    vault_guide_enabled: asNumber(row.vault_guide_enabled) === 1,
   };
 }
 
 async function getAgentRow(db: D1Database, id: string): Promise<AgentRow | null> {
-  return prepare(db, "SELECT id, name, status, group_id, permissions, last_seen_at, pinned_at, created_at, call_count, avatar_icon, avatar_url, vault_guide_enabled, EXISTS(SELECT 1 FROM agent_avatars WHERE agent_id = agents.id) AS has_custom_avatar FROM agents WHERE id = ?", [id]).first<AgentRow>();
+  return prepare(db, "SELECT id, name, status, group_id, permissions, last_seen_at, pinned_at, created_at, call_count, avatar_icon, avatar_url, EXISTS(SELECT 1 FROM agent_avatars WHERE agent_id = agents.id) AS has_custom_avatar FROM agents WHERE id = ?", [id]).first<AgentRow>();
 }
 
 // Resolves an optional group reference for the agent scope. Absent or blank
@@ -1478,7 +1504,7 @@ async function resolveAgentGroupId(db: D1Database, value: unknown): Promise<{ ok
 export async function listAgents(db: D1Database): Promise<PublicAgent[]> {
   const listed = await prepare(
     db,
-    "SELECT id, name, status, group_id, permissions, last_seen_at, pinned_at, created_at, call_count, avatar_icon, avatar_url, vault_guide_enabled, EXISTS(SELECT 1 FROM agent_avatars WHERE agent_id = agents.id) AS has_custom_avatar FROM agents ORDER BY created_at DESC",
+    "SELECT id, name, status, group_id, permissions, last_seen_at, pinned_at, created_at, call_count, avatar_icon, avatar_url, EXISTS(SELECT 1 FROM agent_avatars WHERE agent_id = agents.id) AS has_custom_avatar FROM agents ORDER BY created_at DESC",
   ).all<AgentRow>();
   return rowsOf(listed).map(toPublicAgent);
 }
@@ -1512,7 +1538,7 @@ export async function listSidebarAgents(db: D1Database, limit: number): Promise<
   });
   const pinnedListed = await prepare(
     db,
-    "SELECT id, name, status, group_id, permissions, last_seen_at, pinned_at, created_at, avatar_icon, avatar_url, vault_guide_enabled, EXISTS(SELECT 1 FROM agent_avatars WHERE agent_id = agents.id) AS has_custom_avatar FROM agents WHERE pinned_at IS NOT NULL ORDER BY pinned_at ASC, created_at ASC",
+    "SELECT id, name, status, group_id, permissions, last_seen_at, pinned_at, created_at, avatar_icon, avatar_url, EXISTS(SELECT 1 FROM agent_avatars WHERE agent_id = agents.id) AS has_custom_avatar FROM agents WHERE pinned_at IS NOT NULL ORDER BY pinned_at ASC, created_at ASC",
   ).all<AgentRow>();
   return rowsOf(pinnedListed).map((row) => toItem(row, true));
 }
@@ -1547,7 +1573,7 @@ export async function createAgent(env: Env, value: unknown): Promise<{ ok: true;
     return dbFailure();
   }
   await auditAgentQuietly(db, id, "create");
-  return { ok: true, agent: { id, name, status: "active", group_id: resolved.groupId, permissions, last_seen_at: null, pinned_at: null, created_at: now, call_count: 0, avatar_icon: null, avatar_url: null, has_custom_avatar: false, vault_guide_enabled: false, token } };
+  return { ok: true, agent: { id, name, status: "active", group_id: resolved.groupId, permissions, last_seen_at: null, pinned_at: null, created_at: now, call_count: 0, avatar_icon: null, avatar_url: null, has_custom_avatar: false, token } };
 }
 
 export async function updateAgent(db: D1Database, id: string, value: unknown): Promise<{ ok: true; agent: PublicAgent } | Failure> {
@@ -1584,11 +1610,6 @@ export async function updateAgent(db: D1Database, id: string, value: unknown): P
     if (body.status !== "active" && body.status !== "disabled") return { ok: false, status: 400, error: "状态不正确" };
     status = body.status;
   }
-  let vaultGuideEnabled = asNumber(existing.vault_guide_enabled) === 1 ? 1 : 0;
-  if ("vault_guide_enabled" in body) {
-    if (typeof body.vault_guide_enabled !== "boolean") return { ok: false, status: 400, error: "指引技能开关不正确" };
-    vaultGuideEnabled = body.vault_guide_enabled ? 1 : 0;
-  }
   // Avatar sources are mutually exclusive: setting one clears the others
   // (the uploaded image row is dropped below once the update lands).
   let avatarIcon = existing.avatar_icon ?? null;
@@ -1621,7 +1642,7 @@ export async function updateAgent(db: D1Database, id: string, value: unknown): P
     }
   }
   try {
-    await prepare(db, "UPDATE agents SET name = ?, group_id = ?, permissions = ?, pinned_at = ?, status = ?, avatar_icon = ?, avatar_url = ?, vault_guide_enabled = ? WHERE id = ?", [name, groupId, serializePermissions(permissions), pinnedAt, status, avatarIcon, avatarUrl, vaultGuideEnabled, id]).run();
+    await prepare(db, "UPDATE agents SET name = ?, group_id = ?, permissions = ?, pinned_at = ?, status = ?, avatar_icon = ?, avatar_url = ? WHERE id = ?", [name, groupId, serializePermissions(permissions), pinnedAt, status, avatarIcon, avatarUrl, id]).run();
   } catch (error) {
     if (isUniqueError(error)) return { ok: false, status: 409, error: "这个名字已存在" };
     return dbFailure();
@@ -1634,7 +1655,7 @@ export async function updateAgent(db: D1Database, id: string, value: unknown): P
     }
   }
   if ("permissions" in body) await auditAgentQuietly(db, id, "permissions");
-  if ("name" in body || "group_id" in body || "pinned" in body || "status" in body || "vault_guide_enabled" in body) await auditAgentQuietly(db, id, "update");
+  if ("name" in body || "group_id" in body || "pinned" in body || "status" in body) await auditAgentQuietly(db, id, "update");
   const fresh = await getAgentRow(db, id);
   if (!fresh) return { ok: false, status: 404, error: "未找到" };
   return { ok: true, agent: toPublicAgent(fresh) };

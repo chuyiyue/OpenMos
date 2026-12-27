@@ -1,14 +1,13 @@
-/* 存储空间：统一文件列表（产物/附件/备份/收集/分享用来源标签区分、
-   可按标签筛选），用量只在侧栏底部展示、页内不再重复。文件收集管理
-   收在右上角按钮打开的面板里，不与文件列表混排。 */
+/* 存储空间：统一文件列表（产物/附件/收集用来源标签区分），用量只在
+   侧栏底部展示、页内不再重复。备份归备份与恢复，不进存储空间。
+   文件收集与文件分享各收在右上角按钮打开的二级面板里，不占选择条。 */
 (function () {
   var C = window.HiveCommon;
   var state = {
     files: [], collections: [], used: 0, quota: 10 * 1024 * 1024 * 1024,
-    filter: "all", category: "attachment", error: "", busy: false, refreshing: false,
+    filter: "all", error: "", busy: false, refreshing: false,
   };
-  var uploadCategories = ["attachment", "artifact", "share"];
-  var CATS = { backup: "备份", artifact: "产物", attachment: "附件", share: "分享", collect: "收集" };
+  var CATS = { artifact: "产物", attachment: "附件", collect: "收集" };
 
   function fmtSize(bytes) {
     if (!bytes) return "0 KB";
@@ -53,10 +52,10 @@
         '<span class="subtle">' + esc(collectionMeta(task)) + "</span></div>" +
         '<div class="storage-row-actions">' +
         (burned ? "" : '<button type="button" class="button secondary small" data-collect-act="link">链接与二维码</button>') +
-        '<button type="button" class="button secondary small" data-collect-act="edit">编辑</button>' +
+        '<button type="button" class="button secondary small icon-action" data-collect-act="edit" title="编辑" aria-label="编辑"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-edit"/></svg></button>' +
         (burned ? "" : '<button type="button" class="button secondary small" data-collect-act="toggle">' + (task.enabled ? "停用" : "启用") + "</button>") +
         '<button type="button" class="button secondary small" data-collect-act="rotate">' + (burned ? "轮换链接重新启用" : "轮换链接") + "</button>" +
-        '<button type="button" class="button secondary small" data-collect-act="delete">删除</button>' +
+        '<button type="button" class="button secondary small icon-action" data-collect-act="delete" title="删除" aria-label="删除"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-trash"/></svg></button>' +
         "</div></div>";
     }).join("") + "</div>";
   }
@@ -84,6 +83,53 @@
     bindCollect(collectPanel.dialog);
   }
 
+
+  function shareListHtml() {
+    var shared = state.files.filter(function (f) { return f.shared; });
+    if (!shared.length) return C.emptyState("还没有分享", "在文件行点分享图标生成链接");
+    return '<div class="storage-list">' + shared.map(function (f) {
+      return '<div class="storage-row" data-share-id="' + f.id + '">' +
+        '<div class="storage-file"><span class="storage-name">' + esc(f.name) + "</span>" +
+        '<span class="subtle">' + esc(fmtSize(f.size) + " · 分享至 " + fmtTime(f.share_expires_at)) + "</span></div>" +
+        '<div class="storage-row-actions">' +
+        '<button type="button" class="button secondary small icon-action" data-share-act="preview" title="预览" aria-label="预览"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-eye"/></svg></button>' +
+        '<a class="button secondary small icon-action" href="/api/storage/files/' + f.id + '/download" title="下载" aria-label="下载"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-download"/></svg></a>' +
+        '<button type="button" class="button secondary small" data-share-act="unshare">撤销分享</button>' +
+        "</div></div>";
+    }).join("") + "</div>";
+  }
+  function sharePanelHtml() {
+    var count = state.files.filter(function (f) { return f.shared; }).length;
+    return '<div class="collect-panel"><div class="collect-panel-head"><span class="subtle">' +
+      (count ? count + " 个分享中" : "") + "</span></div>" + shareListHtml() + "</div>";
+  }
+  var sharePanel = null;
+  function bindShare(rootEl) {
+    rootEl.querySelectorAll("[data-share-id]").forEach(function (row) {
+      var id = row.getAttribute("data-share-id");
+      var file = state.files.filter(function (item) { return item.id === id; })[0];
+      row.querySelectorAll("[data-share-act]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          if (btn.getAttribute("data-share-act") === "preview" && file) openPreview(file);
+          else C.api("DELETE", "/api/storage/files/" + id + "/share").then(function () { C.toast("分享已撤销"); load(); });
+        });
+      });
+    });
+  }
+  function paintSharePanel() {
+    if (!sharePanel) return;
+    sharePanel.setBody(sharePanelHtml());
+    bindShare(sharePanel.dialog);
+  }
+  function openSharePanel() {
+    sharePanel = C.openSidePanel({
+      title: "文件分享",
+      bodyHtml: sharePanelHtml(),
+      onClose: function () { sharePanel = null; },
+    });
+    bindShare(sharePanel.dialog);
+  }
+
   var grid = false;
   try { grid = localStorage.getItem("openmos-storage-layout") === "grid"; } catch {}
 
@@ -102,6 +148,8 @@
     layout.setAttribute("aria-pressed", String(grid));
     layout.querySelector("use").setAttribute("href", "/icons.svg#icon-" + (grid ? "list" : "grid"));
     actions.querySelector("#collect-open-btn").title = "文件收集（" + state.collections.length + "）";
+    var shareBtn = actions.querySelector("#share-open-btn");
+    if (shareBtn) shareBtn.title = "文件分享（" + state.files.filter(function (f) { return f.shared; }).length + "）";
     if (state.error) html += '<p class="callout danger" role="alert">' + esc(state.error) + "</p>";
     if (!state.loaded && !state.error) html += C.emptyState("正在加载文件", "");
     else if (!rows.length && !state.error) {
@@ -121,17 +169,18 @@
           ' <span class="file-tag">' + esc(CATS[f.category] || f.category) + "</span></span>" +
           '<span class="subtle">' + esc(meta.join(" · ")) + "</span></div>" +
           '<div class="storage-row-actions">' +
-          '<button type="button" class="button secondary small" data-act="preview">预览</button>' +
-          '<a class="button secondary small" href="/api/storage/files/' + f.id + '/download">下载</a>' +
-          '<button type="button" class="button secondary small" data-act="share">分享</button>' +
+          '<button type="button" class="button secondary small icon-action" data-act="preview" title="预览" aria-label="预览"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-eye"/></svg></button>' +
+          '<a class="button secondary small icon-action" href="/api/storage/files/' + f.id + '/download" title="下载" aria-label="下载"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-download"/></svg></a>' +
+          '<button type="button" class="button secondary small icon-action" data-act="share" title="分享" aria-label="分享"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-share"/></svg></button>' +
           (f.shared ? '<button type="button" class="button secondary small" data-act="unshare">撤销分享</button>' : "") +
-          '<button type="button" class="button secondary small" data-act="delete">删除</button>' +
+          '<button type="button" class="button secondary small icon-action" data-act="delete" title="删除" aria-label="删除"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-trash"/></svg></button>' +
           "</div></div>";
       }).join("") + "</div>";
     }
     host.querySelector("[data-storage-body]").innerHTML = html;
     bindRows();
     paintCollectPanel();
+    paintSharePanel();
     var hash = String(location.hash || "").replace(/^#/, "");
     if (host.isConnected && hash.indexOf("collect-") === 0 && !collectPanel) {
       openCollectPanel();
@@ -172,7 +221,7 @@
       var item = {
         id: "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
         file: file, name: file.name, state: "waiting", progress: 0, error: "",
-        category: state.category,
+        category: "attachment",
       };
       uploadQueue.push(item);
       tray.update(item);
@@ -187,8 +236,7 @@
     item.state = "uploading";
     var tray = C.uploadTray();
     tray.update(item);
-    var url = "/api/storage/upload?name=" + encodeURIComponent(item.file.name) + "&category=" + item.category +
-      (item.category === "share" ? "&days=7" : "");
+    var url = "/api/storage/upload?name=" + encodeURIComponent(item.file.name) + "&category=" + item.category;
     var xhr = new XMLHttpRequest();
     xhr.open("POST", url);
     xhr.setRequestHeader("content-type", item.file.type || "application/octet-stream");
@@ -505,6 +553,8 @@
     });
     var collectBtn = actions.querySelector("#collect-open-btn");
     if (collectBtn) collectBtn.addEventListener("click", openCollectPanel);
+    var shareOpenBtn = actions.querySelector("#share-open-btn");
+    if (shareOpenBtn) shareOpenBtn.addEventListener("click", openSharePanel);
     filters.querySelectorAll("[data-filter]").forEach(function (btn) {
       btn.addEventListener("click", function () { state.filter = btn.getAttribute("data-filter"); paint(); });
     });
@@ -515,23 +565,6 @@
       load().then(function () {
         state.refreshing = false; paint();
         C.toast(state.error ? "刷新失败" : "已刷新", state.error ? "danger" : undefined);
-      });
-    });
-    var category = actions.querySelector("#storage-category");
-    category.addEventListener("click", function () {
-      // 顶栏转发点击时按钮暂回页面，等它归位后再测量菜单坐标。
-      queueMicrotask(function () {
-        C.openMenu(category, uploadCategories.map(function (key) {
-          return {
-            label: key === "share" ? "分享（7 天过期）" : CATS[key],
-            checked: state.category === key,
-            onSelect: function () {
-              state.category = key;
-              category.textContent = CATS[key];
-              category.focus();
-            },
-          };
-        }), { down: true });
       });
     });
     var uploadBtn = actions.querySelector("#storage-upload-btn");

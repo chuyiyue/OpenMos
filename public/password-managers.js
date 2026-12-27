@@ -1,7 +1,6 @@
 /* 密码管理器独立页面（归保险库板块，规范路径 /vault/password-managers）。
    上方：1Password 与 Bitwarden 真实连接流程（HTTPS 地址 + 凭据 enc1 加密保存、
-   保存当场真实请求校验、状态展示、断开/重连、详情全量可复制不打码、列表不出现密钥）。
-   下方：原有外部指引目录（vault-guide.js 挂载到 [data-guide-root]）。 */
+   保存当场真实请求校验、状态展示、断开/重连、详情全量可复制不打码、列表不出现密钥）。 */
 (function () {
   var C = window.HiveCommon;
   var ownerPage = document.getElementById("page");
@@ -107,15 +106,13 @@
       extra = '<p class="subtle pm-card-note">' + esc(item.note) + "</p>";
     }
     var actions =
-      '<button type="button" class="secondary" data-pm-detail="' + id + '">详情</button>' +
-      '<button type="button" class="secondary" data-pm-check="' + id + '">' +
-      (item.status === "disconnected" ? "重连" : "校验") +
-      "</button>" +
+      '<button type="button" class="secondary icon-action" data-pm-detail="' + id + '" title="详情" aria-label="详情"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-eye"/></svg></button>' +
+      '<button type="button" class="secondary icon-action" data-pm-check="' + id + '" title="' + (item.status === "disconnected" ? "重连" : "校验") + '" aria-label="' + (item.status === "disconnected" ? "重连" : "校验") + '"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-' + (item.status === "disconnected" ? "refresh" : "check") + '"/></svg></button>' +
       (item.status === "disconnected"
         ? ""
-        : '<button type="button" class="secondary" data-pm-disconnect="' + id + '">断开</button>') +
-      '<button type="button" class="secondary" data-pm-edit="' + id + '">编辑</button>' +
-      '<button type="button" class="danger" data-confirm-delete data-pm-delete="' + id + '">删除</button>';
+        : '<button type="button" class="secondary icon-action" data-pm-disconnect="' + id + '" title="断开" aria-label="断开"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-power"/></svg></button>') +
+      '<button type="button" class="secondary icon-action" data-pm-edit="' + id + '" title="编辑" aria-label="编辑"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-edit"/></svg></button>' +
+      '<button type="button" class="danger icon-action" data-confirm-delete data-pm-delete="' + id + '" title="删除" aria-label="删除"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-trash"/></svg></button>';
     return C.record({
       id: "pm-" + item.id,
       icon: "lock",
@@ -160,23 +157,14 @@
       '<button class="page-tab" type="button" role="tab" aria-selected="true">密码管理器</button>' +
       "</div>" +
       '<div class="page-head-actions"><button type="button" class="add-button" data-action="vault-picker">添加</button></div></div>';
-    var guideSection =
-      '<div class="pm-guide-wrap">' +
-      '<h2 class="pm-guide-title">指引目录</h2>' +
-      '<div data-guide-root></div>' +
-      "</div>";
     mountPage(
       C.layout(
         head +
         '<div class="stack">' +
         connectionsSectionHtml() +
-        guideSection +
         "</div>"
       )
     );
-    if (page.isConnected && window.HiveVaultGuide && window.HiveVaultGuide.afterRender) {
-      window.HiveVaultGuide.afterRender(true);
-    }
   }
 
   function load() {
@@ -447,7 +435,6 @@
     if (target.closest('[data-action="vault-picker"]')) {
       C.vaultPicker(function (kind) {
         if (kind === "connection") openConnectDialog("1password", null);
-        else window.HiveVaultGuide.add(kind);
       });
       return;
     }

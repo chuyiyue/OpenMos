@@ -1100,6 +1100,70 @@
     return document.querySelector("[data-topbar-actions]");
   }
 
+  // 全站搜索归标题右（Roye 2026-12-27）：各页 .page-head-search 由
+  // shell 统一挪到标题右边，平时只露放大镜图标，点击横向展开搜索框，
+  // 失焦且为空或按 Esc 收起。输入委托绑在 #page 上，桥接同功能按钮：
+  // 临时挪回原处重发 input 再挪回，恢复焦点与光标。
+  function searchSlot() {
+    var topbar = document.querySelector(".topbar");
+    var title = document.querySelector(".topbar-title");
+    if (!topbar || !title) return null;
+    var slot = document.querySelector("[data-title-search]");
+    if (!slot) {
+      slot = document.createElement("div");
+      slot.className = "title-search";
+      slot.setAttribute("data-title-search", "");
+      slot.hidden = true;
+      slot.innerHTML =
+        '<button type="button" class="title-search-btn" aria-label="搜索" title="搜索">' +
+        '<svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-search"></use></svg></button>' +
+        '<span class="title-search-box"></span>';
+      slot.querySelector(".title-search-btn").addEventListener("click", function () {
+        var input = slot.querySelector(".page-head-search");
+        var open = slot.classList.toggle("is-open");
+        if (open && input) input.focus();
+        else if (input) input.blur();
+      });
+      slot.addEventListener("focusout", function (event) {
+        var input = slot.querySelector(".page-head-search");
+        if (input && !input.value && !slot.contains(event.relatedTarget)) {
+          slot.classList.remove("is-open");
+        }
+      });
+      slot.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape") return;
+        var input = slot.querySelector(".page-head-search");
+        if (input && input.value) {
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        slot.classList.remove("is-open");
+        if (input) input.blur();
+      });
+    }
+    if (slot.previousElementSibling !== title) title.after(slot);
+    return slot;
+  }
+
+  function placeTitleSearch(page) {
+    var slot = searchSlot();
+    if (!slot || !page) return;
+    var box = slot.querySelector(".title-search-box");
+    Array.prototype.forEach.call(box.querySelectorAll(".page-head-search"), function (node) {
+      var anchor = node.__openmosAnchor;
+      if (!anchor) node.remove();
+      else if (!anchor.isConnected) restorePrimaryTabs(node);
+    });
+    var input = page.querySelector(".page-head-search:not(dialog .page-head-search)");
+    if (input && !box.contains(input)) hoistTabs(input, box);
+    var current = box.querySelector(".page-head-search");
+    var show = !!(current && !current.hidden);
+    slot.hidden = !show;
+    document.querySelector(".topbar").classList.toggle("has-title-search", show);
+    if (!show) slot.classList.remove("is-open");
+    else if (current.value) slot.classList.add("is-open");
+  }
+
   function collapseHead(tabs) {
     var anchor = tabs && tabs.__openmosAnchor;
     var head = anchor && anchor.parentElement;
@@ -1220,6 +1284,7 @@
         hoistTabs(node, actions);
       });
     }
+    placeTitleSearch(page);
     syncTabPresence();
   }
 
@@ -1243,6 +1308,26 @@
       observer.observe(main, { childList: true, subtree: true });
     }
     placePrimaryTabs();
+    document.addEventListener("input", function (event) {
+      if (event.__openmosSearchBridge) return;
+      var target = event.target;
+      if (!(target instanceof Element) || !target.classList.contains("page-head-search")) return;
+      if (!target.closest("[data-title-search]")) return;
+      var start = target.selectionStart;
+      var end = target.selectionEnd;
+      if (!restorePrimaryTabs(target)) return;
+      var bridged = new Event("input", { bubbles: true });
+      bridged.__openmosSearchBridge = true;
+      try {
+        target.dispatchEvent(bridged);
+      } finally {
+        placePrimaryTabs();
+        var slot = document.querySelector("[data-title-search]");
+        if (slot) slot.classList.add("is-open");
+        target.focus();
+        try { target.setSelectionRange(start, end); } catch (e) { /* search inputs may reject */ }
+      }
+    }, true);
     document.addEventListener("click", function (event) {
       if (event.__openmosTabBridge) return;
       var target = event.target;

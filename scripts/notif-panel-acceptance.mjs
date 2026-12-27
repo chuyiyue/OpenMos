@@ -54,7 +54,6 @@ async function verify(width, theme) {
     let json = { ok: true };
     if(path===slow) await new Promise(resolve=>{unblock=resolve;});
     if(path==="/api/storage/collections") json.collections=[{id:"1",title:"周报"}];
-    if(path.startsWith("/api/vault-broker/")) json[path.split("/").pop()]=[];
     if(path==="/api/password-managers") json=req.method()==="POST" ? {ok:false,error:"认证失败，客户端凭据无效，请重新配置"} : {ok:true,connections:[]};
     if (holding && /(?:storage$|notifications$|sessions$|gateway-usage$|refresh$|refresh-snapshot$)/.test(path)) await new Promise(resolve => { release = resolve; });
     if (showConnection && path === "/api/password-managers") json.connections=[{id:"pm_demo",provider:"bitwarden",name:"Demo",status:"connected",base_url:"https://api.bitwarden.com",detail:{mode:"personal",item_count:2}}];
@@ -193,7 +192,7 @@ async function verify(width, theme) {
   for (const ok of [true, false]) {
     reply = null;
     await loc("[data-ai-input]").fill("整理今天的通知");
-    await loc("[data-ai-send]").click();
+    await loc(".ai-fab.is-send").click();
     await loc(".ai-thinking").waitFor();
     const animations = () => loc(".ai-thinking span").evaluateAll(nodes => nodes.map(n => getComputedStyle(n).animationName));
     assert.deepEqual(await animations(), Array(3).fill("ai-breathe"));
@@ -225,10 +224,9 @@ async function verify(width, theme) {
   await loc(".storage-row").first().waitFor();
   initial.push(...await measure());
   assert(initial.every(row=>row.every((v,i)=>Math.abs(v-initial[0][i])<=1)), JSON.stringify(initial));
-  const category = loc(".topbar .page-head-actions button#storage-category");
-  await category.waitFor();
   await layout("存储空间");
-  assert.equal(await loc("select#storage-category").count(), 0);
+  assert.equal(await loc("#storage-category").count(), 0);
+  assert.equal(await loc("[data-filter=backup], [data-filter=share]").count(), 0);
   if (width === 1280) {
     const actions = await loc(".topbar-actions").boundingBox();
     const tabs = await loc(".topbar-tabs").boundingBox();
@@ -236,17 +234,10 @@ async function verify(width, theme) {
     assert(tabs.x + tabs.width > width - 60);
     assert(await loc(".topbar-tabs .page-tabs").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   }
-  await category.click();
-  const menu = loc(".pop-menu");
-  const rect = await category.boundingBox();
-  assert((await menu.boundingBox()).y >= rect.y + rect.height);
-  assert(await menu.locator('[aria-checked=true]').evaluate(el => el.textContent === "附件✓" &&
-    el.lastElementChild.getBoundingClientRect().right >= el.getBoundingClientRect().right - 16));
   await shot("storage");
-  await menu.getByText("产物").click();
   const upload = page.waitForRequest(req => req.url().includes("/api/storage/upload?"));
   await loc("#storage-file").setInputFiles({ name: "demo.txt", mimeType: "text/plain", buffer: Buffer.from("demo") });
-  assert.equal(new URL((await upload).url()).searchParams.get("category"), "artifact");
+  assert.equal(new URL((await upload).url()).searchParams.get("category"), "attachment");
   async function checkEyes() {
     const results = await loc('input[type=password], [data-secret-input]').evaluateAll(fields => fields.map(field => {
       const eye = field.parentElement.querySelector(".secret-eye");
@@ -293,7 +284,7 @@ async function verify(width, theme) {
   const top = loc(".topbar-tabs .page-tabs");
   async function tabs(name, target = top) {
     await target.waitFor();
-    const ids = await target.locator(".page-tab:visible, .guide-tab:visible").evaluateAll(nodes =>
+    const ids = await target.locator(".page-tab:visible").evaluateAll(nodes =>
       nodes.map(n => n.querySelector("use")?.getAttribute("href")?.split("#")[1]));
     assert(ids.length && ids.every(id => id && id !== "icon-layout" && sprite.includes('id="' + id + '"')), name);
     assert.equal(ids.length, new Set(ids).size, name);
@@ -389,11 +380,6 @@ async function verify(width, theme) {
     await tabs("agent", loc("dialog .manage-tabs"));
     await loc('[data-agent-act="avatar"]').click();
     await tabs("avatar", loc('dialog [aria-label="头像来源"]'));
-    // The guide module is no longer linked by vault.html. Mount its real renderer separately.
-    await go("/vault");
-    await page.evaluate(() => document.querySelector("#page").insertAdjacentHTML("beforeend", "<div data-guide-root></div>"));
-    await page.addScriptTag({url:"/vault-guide.js"});
-    await tabs("guide",loc(".guide-subtabs"));
     await go("/c/demo");
     await checkEyes();
     await go("/login");
@@ -405,11 +391,11 @@ async function verify(width, theme) {
   await shot("backup-control");
   await go("/vault/password-managers");
   assert.equal(await loc(".add-button:visible").count(),1);
-  assert.equal(await loc("[data-pm-add], [data-guide-add], .pm-quick-slot").count(),0);
-  assert.equal(await loc("[data-guide-root] .empty-state").count(),0);
+  assert.equal(await loc("[data-pm-add], .pm-quick-slot").count(),0);
+  assert.equal(await loc("[data-guide-root]").count(),0);
   await shot("connections");
   await click("vault-picker");
-  assert.equal(await loc("[data-vault-choice]").count(),5);
+  assert.equal(await loc("[data-vault-choice]").count(),2);
   await shot("vault-picker");
   await loc("[data-vault-choice=connection]").click();
   await loc("[data-pm-seg=bitwarden]").click();
@@ -443,13 +429,6 @@ async function verify(width, theme) {
   await shot("bitwarden-error");
   await loc("[data-reconfigure]").click();
   await page.keyboard.press("Escape");
-  for (const kind of ["provider","entry","grant"]) {
-    await click("vault-picker");
-    await loc("[data-vault-choice="+kind+"]").click();
-    await loc("dialog[open] .modal-title").filter({hasText:"添加"}).waitFor();
-    assert.equal(await loc("dialog select:not(.cs-native):visible").count(),0);
-    await page.keyboard.press("Escape");
-  }
   const jump = async (path,title,tab,body) => {
     await page.evaluate(path=>{
       window.shown=null;
@@ -517,7 +496,7 @@ async function verify(width, theme) {
     ["/mcp-skills","MCP 与 Skills","MCP","[data-panel=mcp]"],
     ["/agenda","日程与待办聚合","日历",".agenda-filters"],
     ["/vault","保险库","验证码","[data-panel=vault]"],
-    ["/vault/password-managers","保险库","密码管理器","[data-guide-root]"],
+    ["/vault/password-managers","保险库","密码管理器",".pm-cards"],
     ["/gateway","模型网关","用量","[data-panel=usage]"],
     ["/notifications","通知中心","","#notifications-root"],
     ["/settings/system/sources","系统设置","数据源","#backup-panel"],

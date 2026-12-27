@@ -124,7 +124,6 @@ import {
 } from "./vault";
 import type { GatewayRow, VaultEntryRow } from "./vault";
 import { codeFromAuth, listAuth, VaultAuthError } from "./vault-auth";
-import { GuideError, listGuideForAgent } from "./vault-guide";
 import { callAgendaMcpTool } from "./agenda/mcp-tools";
 
 // 仓库切读/写入抛出的错误统一用它承接：带 HTTP 状态，但落到工具结果里
@@ -736,11 +735,6 @@ const TOOLS = [
     },
   },
   {
-    name: "vault_guide_list",
-    description: "列出管理员授权给你的外部保险库连接指引（服务商与连接说明、条目引用、用途、建议注入方式、允许主机、标签）。指引只有引用与说明、没有任何凭据值；取值要按连接说明在你自己那端完成。未被授权的条目不会出现在这里",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  },
-  {
     name: "password_manager_list",
     description: "列出已配置的密码管理器连接状态（1Password / Bitwarden 的名称、地址、启用状态与最近校验状态），不含任何凭据或密文",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -1231,18 +1225,6 @@ async function callTool(
   }
   if (name.startsWith("agents_")) {
     return await callAgentsTool(env, request, id, name, record as Record<string, unknown>, auth);
-  }
-  if (name === "vault_guide_list") {
-    // 三重门中的后两重（per-agent 技能开关 + grant 行级 ACL）在
-    // listGuideForAgent 里判：不过的条目不出现在结果里、不泄露存在性；
-    // 返回的每条都会逐条写 view 审计，审计失败整次按错误返回。
-    try {
-      const entries = await listGuideForAgent(env.DB, auth.agentId, Date.now());
-      return toolResult(id, { entries });
-    } catch (error) {
-      if (error instanceof GuideError) return toolResult(id, error.message, true);
-      throw error;
-    }
   }
   if (name === "password_manager_list") {
     const connections = await listPasswordManagersForMcp(env.DB);

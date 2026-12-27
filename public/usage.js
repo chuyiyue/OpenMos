@@ -30,13 +30,36 @@
     return (value >= 10 ? value.toFixed(0) : value.toFixed(1)) + "%";
   }
 
+  // 构成五色照搬 tokens.ci 统计图（--token-*，浅深两版在 tokens.css）。
   var PARTS = [
-    ["inputTokens", "输入", "var(--info)"],
-    ["outputTokens", "输出", "var(--accent)"],
-    ["cacheReadTokens", "缓存读取", "var(--success)"],
-    ["cacheWriteTokens", "缓存写入", "var(--warning)"],
-    ["reasoningTokens", "推理", "var(--text-3)"],
+    ["inputTokens", "输入", "var(--token-input)"],
+    ["outputTokens", "输出", "var(--token-output)"],
+    ["cacheReadTokens", "缓存读取", "var(--token-cache-read)"],
+    ["cacheWriteTokens", "缓存写入", "var(--token-cache-write)"],
+    ["reasoningTokens", "推理", "var(--token-reasoning)"],
   ];
+
+  // 按模型指示条照搬 tokens.ci 的服务商色：家族定基色，同族按名次
+  // 向白混（其 MODEL_SHADE_FACTORS）。近黑的 Grok 按其做法抬到石板灰。
+  var FAMILY_COLORS = [
+    [/gpt|codex|o\d/i, "#10b981"],
+    [/claude/i, "#f97316"],
+    [/gemini/i, "#8b5cf6"],
+    [/grok/i, "#64748b"],
+    [/deepseek/i, "#1a73e8"],
+    [/qwen/i, "#1a73e8"],
+    [/kimi/i, "#8b5cf6"],
+    [/glm/i, "#00a67d"],
+  ];
+  var SHADE_FACTORS = [0, 0.11, 0.22, 0.33, 0.44, 0.56, 0.67];
+  function modelColor(label, rankInFamily) {
+    var base = "#737373";
+    for (var i = 0; i < FAMILY_COLORS.length; i++) {
+      if (FAMILY_COLORS[i][0].test(label)) { base = FAMILY_COLORS[i][1]; break; }
+    }
+    var f = SHADE_FACTORS[Math.min(rankInFamily, SHADE_FACTORS.length - 1)];
+    return f ? "color-mix(in srgb, " + base + " " + Math.round((1 - f) * 100) + "%, #fff)" : base;
+  }
 
   function compositionHtml(stats) {
     var total = PARTS.reduce(function (sum, part) { return sum + (stats[part[0]] || 0); }, 0);
@@ -95,13 +118,17 @@
     }
     var rows = snapshot.data.rows.slice().sort(function (a, b) { return b.tokens - a.tokens; }).slice(0, 10);
     var max = Math.max.apply(null, rows.map(function (row) { return row.tokens; }).concat([1]));
+    var familyRank = {};
     var list = rows.map(function (row) {
+      var fam = row.label.split(/[\s/-]/)[0].toLowerCase();
+      var rank = familyRank[fam] || 0;
+      familyRank[fam] = rank + 1;
       var width = Math.max(1, (row.tokens / max) * 100).toFixed(1);
       var value = F.formatUsageTokens(row.tokens) + " Token";
       return '<div class="usage-rank-row" title="' + C.escapeHtml(row.label + " · " + value) +
         '"><span class="usage-rank-label">' + C.escapeHtml(row.label) +
         '</span><span class="usage-rank-track"><span class="usage-rank-fill" style="width:' + width +
-        '%"></span></span><span class="usage-rank-value">' + C.escapeHtml(value) + "</span></div>";
+        "%;background:" + modelColor(row.label, rank) + '"></span></span><span class="usage-rank-value">' + C.escapeHtml(value) + "</span></div>";
     }).join("");
     return '<div class="usage-block"><h3>' + C.escapeHtml(title) + '</h3><div class="usage-rank">' + list + "</div></div>";
   }

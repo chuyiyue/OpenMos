@@ -180,9 +180,9 @@
     } else {
       html += '<div class="form-grid">' +
         '<label>接收地址<span class="copy-row"><input type="text" readonly value="' + C.escapeHtml(inbound.url || "") + '" />' +
-        '<button type="button" class="button secondary small" data-action="inbound-copy" data-copy="' + C.escapeHtml(inbound.url || "") + '">复制</button></span></label>' +
+        '<button type="button" class="button secondary small icon-action" title="复制" aria-label="复制" data-action="inbound-copy" data-copy="' + C.escapeHtml(inbound.url || "") + '"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-copy"/></svg></button></span></label>' +
         '<label>密钥<span class="copy-row"><input type="text" readonly data-secret-input value="' + C.escapeHtml(inbound.secret || "") + '" />' +
-        '<button type="button" class="button secondary small" data-action="inbound-copy" data-copy="' + C.escapeHtml(inbound.secret || "") + '">复制</button></span></label>' +
+        '<button type="button" class="button secondary small icon-action" title="复制" aria-label="复制" data-action="inbound-copy" data-copy="' + C.escapeHtml(inbound.secret || "") + '"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-copy"/></svg></button></span></label>' +
         '<div class="notify-actions">' +
         '<label class="notify-switch"><input type="checkbox" data-inbound-enabled' + (inbound.enabled ? " checked" : "") + " /> 接收</label>" +
         '<button type="button" class="button secondary" data-action="inbound-rotate">轮换密钥</button>' +

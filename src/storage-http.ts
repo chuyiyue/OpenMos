@@ -1,8 +1,7 @@
-// 存储空间（R2）：备份包、Agent 产物、配置文件附件与临时分享链接。
+// 存储空间（R2）：Agent 产物、配置文件附件与临时分享链接。备份归备份与恢复。
 //   GET    /api/storage                    用量 + 文件列表（顺带清理已过期文件）
 //   GET    /api/storage/usage              侧栏用量条（轻量）
 //   POST   /api/storage/upload?name=&category=   原始字节上传（单文件 ≤64MB）
-//   POST   /api/storage/backup             生成备份包 ZIP 并落 R2
 //   GET    /api/storage/files/:id/download 管理员下载
 //   DELETE /api/storage/files/:id          删除（R2 + 元数据）
 //   POST   /api/storage/files/:id/share    生成临时分享链接 {days}
@@ -17,15 +16,12 @@
 
 import type { Env } from "./env";
 import { sha256Hex } from "./auth";
-import { buildBackupPackage } from "./backup-export";
-import { backupFileName } from "./backup-webdav";
-import { zipStore } from "./backup-zip";
 import { json, methodNotAllowed, mutationGate, readJsonBody } from "./http";
 import { logOp, panelActor } from "./oplog";
 
 export const STORAGE_QUOTA_BYTES = 10 * 1024 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
-const CATEGORIES = new Set(["backup", "artifact", "attachment", "share", "collect"]);
+const CATEGORIES = new Set(["artifact", "attachment", "collect"]);
 
 interface StorageRow {
   id: string;
@@ -97,7 +93,7 @@ async function purgeExpired(env: Env, now: number): Promise<void> {
 
 async function listFiles(env: Env, now: number): Promise<StorageRow[]> {
   const rows = await env.DB.prepare(
-    "SELECT f.id, f.r2_key, f.name, f.category, f.size, f.content_type, f.source, f.created_at, f.expires_at, f.share_expires_at, f.collect_id, f.uploader_name, f.uploader_note, t.title AS collect_title FROM storage_files f LEFT JOIN collect_tasks t ON t.id = f.collect_id ORDER BY f.created_at DESC LIMIT 500",
+    "SELECT f.id, f.r2_key, f.name, f.category, f.size, f.content_type, f.source, f.created_at, f.expires_at, f.share_expires_at, f.collect_id, f.uploader_name, f.uploader_note, t.title AS collect_title FROM storage_files f LEFT JOIN collect_tasks t ON t.id = f.collect_id WHERE f.category <> 'backup' ORDER BY f.created_at DESC LIMIT 500",
   ).all<StorageRow>();
   return Array.isArray(rows) ? rows : rows.results || [];
 }
@@ -296,9 +292,7 @@ export async function handleStorageRequest(request: Request, env: Env, path: str
     const bytes = new Uint8Array(await request.arrayBuffer());
     if (!bytes.byteLength) return json({ ok: false, error: "文件为空" }, 400);
     if (bytes.byteLength > MAX_UPLOAD_BYTES) return json({ ok: false, error: "单文件不能超过 64 MB" }, 413);
-    const days = Number(url.searchParams.get("days") || 0);
-    const expiresAt = category === "share" && days > 0
-      ? Date.now() + Math.min(days, 365) * 86400000 : null;
+    const expiresAt = null;
     try {
       const row = await storeBytes(env, {
         name, category,
@@ -310,27 +304,6 @@ export async function handleStorageRequest(request: Request, env: Env, path: str
     } catch (error) {
       const status = (error as { status?: number }).status || 500;
       return json({ ok: false, error: error instanceof Error ? error.message : "上传失败" }, status);
-    }
-  }
-
-  if (path === "/api/storage/backup") {
-    if (method !== "POST") return methodNotAllowed("POST");
-    const gate = await mutationGate(request);
-    if (gate) return gate;
-    if (!env.STORAGE) return noBucket();
-    const now = Date.now();
-    const pkg = await buildBackupPackage(env.DB, now);
-    const zip = zipStore(pkg.files, new Date(now));
-    try {
-      const row = await storeBytes(env, {
-        name: backupFileName(now), category: "backup",
-        contentType: "application/zip", source: "backup", bytes: zip, expiresAt: null,
-      });
-      await logOp(env.DB, { actor: await panelActor(request, env), module: "存储空间", action: "备份", targetId: row.id, targetName: row.name, text: `备份包落存储空间 ${row.name}` });
-      return json({ ok: true, file: publicFile(row, now), files: pkg.files.length });
-    } catch (error) {
-      const status = (error as { status?: number }).status || 500;
-      return json({ ok: false, error: error instanceof Error ? error.message : "备份失败" }, status);
     }
   }
 

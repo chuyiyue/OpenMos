@@ -381,6 +381,51 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 
 .topbar-tabs:empty { display: none; }
 
+/* 搜索归标题右（Roye 2026-12-27）：平时只露放大镜，点击横向展开。 */
+.topbar.has-title-search .topbar-title { margin-right: 0; }
+.title-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  min-width: 0;
+}
+.title-search[hidden] { display: none; }
+.title-search-btn {
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.title-search-btn:hover { background: var(--surface-hover); color: var(--text); }
+.title-search-btn .icon { width: 18px; height: 18px; }
+.title-search-box {
+  display: block;
+  width: 0;
+  overflow: hidden;
+  transition: width .22s ease;
+}
+.title-search.is-open .title-search-box { width: 240px; }
+.title-search-box .page-head-search {
+  width: 100%;
+  min-height: 36px;
+  border-radius: 999px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-search-box { transition: none; }
+}
+@media (max-width: 639px) {
+  .title-search { grid-column: 2; grid-row: 1; justify-self: end; margin-right: 0; }
+  .title-search.is-open .title-search-box { width: min(200px, 52vw); }
+}
+
 /* 功能按钮组：贴切换条左边成组相邻，切换条贴页面最右（共用组件定死） */
 .topbar-actions {
   flex: 0 1 auto;
@@ -838,7 +883,7 @@ button.account-btn {
   cursor: pointer;
 }
 
-.notify-entry .icon { width: 20px; height: 20px; }
+.notify-entry .icon { width: 20px; height: 20px; transform: translateY(-1px); }
 
 .notify-entry:hover,
 .notify-entry:focus-visible { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }

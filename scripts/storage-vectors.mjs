@@ -84,17 +84,16 @@ sqlite.prepare("UPDATE storage_files SET share_expires_at = ? WHERE id = ?").run
 res = await handleStorageShare(req("GET", "/s/" + token), env, token);
 check("分享过期 404", res.status === 404);
 
-// 备份包落 R2
+// 备份不进存储空间：端点已删，备份/分享分类上传被拒
 res = await handleStorageRequest(req("POST", "/api/storage/backup", "{}"), env, "/api/storage/backup");
-data = await res.json();
-check("备份包落桶", data.ok && data.file.category === "backup" && data.file.name.endsWith(".zip"), JSON.stringify(data));
-const backupId = data.file.id;
-res = await handleStorageRequest(req("GET", `/api/storage/files/${backupId}/download`), env, `/api/storage/files/${backupId}/download`);
-const zip = new Uint8Array(await res.arrayBuffer());
-check("备份包是 ZIP", zip[0] === 0x50 && zip[1] === 0x4b);
+check("存储无备份端点", res === null || res.status === 404);
+res = await handleStorageRequest(req("POST", "/api/storage/upload?name=b.zip&category=backup", "x"), env, "/api/storage/upload");
+check("备份分类上传被拒", res.status === 400);
+res = await handleStorageRequest(req("POST", "/api/storage/upload?name=s.txt&category=share", "x"), env, "/api/storage/upload");
+check("分享分类上传被拒", res.status === 400);
 
 // 过期文件清理
-res = await handleStorageRequest(req("POST", "/api/storage/upload?name=tmp.txt&category=share&days=1", "tmp"), env, "/api/storage/upload");
+res = await handleStorageRequest(req("POST", "/api/storage/upload?name=tmp.txt&category=attachment", "tmp"), env, "/api/storage/upload");
 data = await res.json();
 sqlite.prepare("UPDATE storage_files SET expires_at = ? WHERE id = ?").run(Date.now() - 1, data.file.id);
 res = await handleStorageRequest(req("GET", "/api/storage"), env, "/api/storage");

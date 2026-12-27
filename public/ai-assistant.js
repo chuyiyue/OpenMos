@@ -23,15 +23,14 @@
   drawer.innerHTML =
     '<div class="ai-drawer-head">' +
     '<span class="ai-drawer-title">AI 助手</span>' +
-    '<button type="button" class="ghost" data-ai-history>历史</button>' +
-    '<button type="button" class="ghost" data-ai-new>新对话</button>' +
-    '<button type="button" class="ghost" data-ai-close aria-label="关闭">关闭</button>' +
+    '<button type="button" class="ghost icon-action" data-ai-history title="历史" aria-label="历史"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-clock"/></svg></button>' +
+    '<button type="button" class="ghost icon-action" data-ai-new title="新对话" aria-label="新对话"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-edit"/></svg></button>' +
+    '<button type="button" class="ghost icon-action" data-ai-close title="关闭" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-x"/></svg></button>' +
     "</div>" +
     '<div class="ai-history" data-ai-history-list hidden></div>' +
     '<div class="ai-messages" data-ai-messages></div>' +
     '<div class="ai-input-row">' +
     '<textarea data-ai-input rows="1" placeholder="问面板，或让它操作"></textarea>' +
-    '<button type="button" data-ai-send>发送</button>' +
     "</div>";
 
   // 悬浮球开关（系统设置 AI 功能页，默认开）：先藏，服务端确认显示
@@ -44,7 +43,7 @@
       function (result) {
         var visible = !(result.data && result.data.ok) || result.data.visible !== false;
         fab.hidden = !visible;
-        if (!visible) drawer.hidden = true;
+        if (!visible) closeDrawer();
       },
       function () { fab.hidden = false; },
     );
@@ -187,13 +186,29 @@
     });
   }
 
-  fab.addEventListener("click", function () {
-    drawer.hidden = !drawer.hidden;
-    if (!drawer.hidden) inputEl.focus();
-  });
-  drawer.querySelector("[data-ai-close]").addEventListener("click", function () {
+  var fabLogo = fab.innerHTML;
+  function openDrawer() {
+    drawer.hidden = false;
+    requestAnimationFrame(function () { drawer.classList.add("is-open"); });
+    fab.classList.add("is-send");
+    fab.innerHTML = '<svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-send"/></svg>';
+    fab.setAttribute("aria-label", "发送");
+    fab.title = "发送";
+    inputEl.focus();
+  }
+  function closeDrawer() {
+    drawer.classList.remove("is-open");
     drawer.hidden = true;
+    fab.classList.remove("is-send");
+    fab.innerHTML = fabLogo;
+    fab.setAttribute("aria-label", "AI 助手");
+    fab.title = "AI 助手";
+  }
+  fab.addEventListener("click", function () {
+    if (drawer.hidden) openDrawer();
+    else send();
   });
+  drawer.querySelector("[data-ai-close]").addEventListener("click", closeDrawer);
   drawer.querySelector("[data-ai-new]").addEventListener("click", function () {
     conversationId = null;
     messagesEl.innerHTML = "";
@@ -204,7 +219,6 @@
     historyEl.hidden = !historyEl.hidden;
     if (!historyEl.hidden) loadHistory();
   });
-  drawer.querySelector("[data-ai-send]").addEventListener("click", send);
   inputEl.addEventListener("keydown", function (event) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();

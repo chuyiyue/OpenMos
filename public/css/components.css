@@ -667,30 +667,28 @@ article.soul-version .ver-rename .manage-actions { margin-top: 0; }
 
 .manage-body .confirm-panel { margin-top: 14px; }
 
+/* 二级面板全站统一居中悬浮（Roye 2026-12-27）：不再有右边栏形态，
+   文件收集/分享、Agent 管理、事项详情、通知设置、验证码设置与
+   居中对话框同一层级语言。类名保留 side-panel 兼容调用方。 */
 dialog.side-panel {
-  inset: 0 0 0 auto;
-  margin: 0;
-  width: min(50vw, 520px);
+  inset: 0;
+  margin: auto;
+  width: min(92vw, 600px);
   max-width: none;
-  height: 100dvh;
-  max-height: 100dvh;
+  height: fit-content;
+  max-height: min(88dvh, 760px);
 }
 
 dialog.side-panel .modal-card {
-  height: 100%;
-  max-height: none;
-  border-radius: var(--r-lg) 0 0 var(--r-lg);
+  max-height: min(88dvh, 760px);
+  border-radius: var(--r-lg);
   overflow-y: auto;
 }
 
-@media (max-width: 639px) {
-  dialog.side-panel { width: 92vw; }
-}
-
-dialog.side-panel[open] { animation: side-panel-in 0.22s ease; }
+dialog.side-panel[open] { animation: side-panel-in 0.2s ease; }
 
 @keyframes side-panel-in {
-  from { transform: translateX(36px); opacity: 0.3; }
+  from { transform: translateY(10px) scale(0.985); opacity: 0.3; }
 }
 
 /* Vault entry rows: list rows, not cards. The row body is the management
