@@ -52,7 +52,7 @@ function u32(view: DataView, offset: number, value: number): void {
   view.setUint32(offset, value >>> 0, true);
 }
 
-export function zipStore(files: ZipInput[], at: Date): Uint8Array {
+export function zipStore(files: ZipInput[], at: Date): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder();
   const stamp = dosStamp(at);
   const entries = files.map((file) => {

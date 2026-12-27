@@ -342,10 +342,20 @@ const fallTo = Date.UTC(2026, 10, 3, 5, 0, 0);
 expect("秋令时边界自然日差是 2 天", calendarDaysBetween(fallFrom, fallTo, "America/New_York"), 2);
 // 日期串差值。
 expect("日期串自然日差", calendarDaysBetweenDate(Date.UTC(2026, 5, 30), "2026-07-02", "Asia/Shanghai"), 2);
+expect("平年不存在二月二十九日", calendarDaysBetweenDate(T0, "2026-02-29", "UTC"), null);
+expect("闰日有效", calendarDaysBetweenDate(Date.UTC(2024, 1, 28), "2024-02-29", "UTC"), 1);
+const dailyPin = await createPin(db, { item_kind: "event", item_id: "agev_daily#" + Date.UTC(2026, 7, 2, 1) }, T0);
+expect("实例置顶回读主事件", dailyPin.item_id, "agev_daily");
+expect("主事件重复置顶复用记录", (await createPin(db, { item_kind: "event", item_id: "agev_daily" }, T0)).id, dailyPin.id);
+await deletePin(db, dailyPin.id);
 
 // 置顶：事件 + 无截止待办。
 await createPin(db, { item_kind: "event", item_id: "agev_meeting" }, T0);
 await createPin(db, { item_kind: "todo", item_id: "agtd_nodate", countdown_mode: "none" }, T0);
+run("UPDATE agenda_todos SET due_date = ? WHERE id = ?", "2026-02-29", "agtd_nodate");
+const badDatePin = (await listCountdowns(db, { now: T0, tzid: "UTC" })).find(p => p.item_id === "agtd_nodate");
+expect("不存在的截止日期不会显示为今天", [badDatePin.days, badDatePin.state], [null, "none"]);
+run("UPDATE agenda_todos SET due_date = NULL WHERE id = ?", "agtd_nodate");
 const pinsDefault = await listCountdowns(db, { now: T0, tzid: "Asia/Shanghai" });
 const meetingPin = pinsDefault.find((pin) => pin.item_id === "agev_meeting");
 expect("事件置顶倒数按自然日", [meetingPin.state, meetingPin.days], ["upcoming", 3]);

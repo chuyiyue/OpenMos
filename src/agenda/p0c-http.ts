@@ -148,7 +148,7 @@ export async function handleAgendaP0cRequest(
       const body = await readJsonBody(request, MAX_BODY_BYTES);
       if (!body.ok) return body.response;
       return wrap(async () => {
-        const pin = await createPin(env.DB, body.value, now);
+        const pin = await createPin(env.DB, { ...body.value, item_id: body.value.item_id, item_kind: body.value.item_kind }, now);
         await logOp(env.DB, {
           actor: admin.username,
           module: "日程与待办",

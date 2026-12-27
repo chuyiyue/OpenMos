@@ -9,7 +9,7 @@ import type { D1Database } from "../env";
 import { prepare } from "../registry";
 import { newIdHex as newId, rowsOf } from "../util";
 import { expandMaster, utcToLocalParts, type EventRow, type Instance } from "../calendar";
-import type { AgendaEventRow, AgendaPinRow, AgendaTodoRow } from "./types";
+import type { AgendaEventRow, AgendaTodoRow } from "./types";
 import { AgendaError } from "./types";
 import { getAgendaItem, listEventInstances, isoDateOfMs, type AgendaItemView } from "./items";
 import { loadAgendaSettings, type AgendaSettings } from "./settings";
@@ -57,7 +57,8 @@ export function calendarDaysBetweenDate(aMs: number, dateStr: string, tzid: stri
   if (!match) return null;
   const a = utcToLocalParts(aMs, tzid);
   const dayA = Date.UTC(a.y, a.mo - 1, a.d);
-  const dayB = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const dayB = Date.parse(dateStr + "T00:00:00Z");
+  if (!Number.isFinite(dayB) || new Date(dayB).toISOString().slice(0, 10) !== dateStr) return null;
   return Math.round((dayB - dayA) / 86400000);
 }
 
@@ -69,13 +70,14 @@ export async function createPin(
   now: number,
 ): Promise<AgendaPinRow> {
   const kind = input.item_kind === "event" || input.item_kind === "todo" ? (input.item_kind as "event" | "todo") : null;
-  const itemId = typeof input.item_id === "string" ? input.item_id.trim() : "";
+  const rawId = typeof input.item_id === "string" ? input.item_id.trim() : "";
+  const itemId = kind === "event" ? rawId.split("#")[0] : rawId;
   if (!kind || !itemId) throw new AgendaError(400, "parse", "请提供事项类型与 id");
   const mode =
     input.countdown_mode === "elapsed" || input.countdown_mode === "none" ? input.countdown_mode : "countdown";
   const label = typeof input.display_label === "string" ? input.display_label.trim().slice(0, 128) : null;
   // 只允许置顶已同步的事项（不提供独立创建倒数日入口）。
-  const exists = await getAgendaItem(db, kind, (itemId.split("#")[0] ?? itemId), null, now, null);
+  const exists = await getAgendaItem(db, kind, itemId, null, now, null);
   if (!exists) throw new AgendaError(404, "parse", "事项不存在或已删除");
   const id = newId("agpn_");
   await prepare(
@@ -83,7 +85,7 @@ export async function createPin(
     `INSERT INTO agenda_pins (id, item_kind, item_id, display_label, countdown_mode, pinned_at, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(item_kind, item_id) DO UPDATE SET display_label = excluded.display_label, countdown_mode = excluded.countdown_mode, pinned_at = excluded.pinned_at`,
-    [id, kind, kind === "event" ? itemId.split("#")[0] ?? itemId : itemId, label, mode, now, now],
+    [id, kind, itemId, label, mode, now, now],
   ).run();
   const row = await prepare(db, "SELECT * FROM agenda_pins WHERE item_kind = ? AND item_id = ?", [kind, itemId]).first<AgendaPinRow>();
   if (!row) throw new AgendaError(500, "unknown", "置顶失败");
@@ -154,8 +156,9 @@ function countdownOfPin(
   if (invalidReason) return { days: null, state: "invalid" };
   if (anchorMs == null && anchorDateStr == null) return { days: null, state: "none" };
   const days = anchorDateStr != null
-    ? (calendarDaysBetweenDate(nowMs, anchorDateStr, tzid) ?? 0)
+    ? calendarDaysBetweenDate(nowMs, anchorDateStr, tzid)
     : calendarDaysBetween(nowMs, anchorMs!, tzid);
+  if (days == null) return { days: null, state: "none" };
   if (days === 0) return { days: 0, state: "today" };
   if (days < 0) return { days, state: "elapsed" };
   return { days, state: "upcoming" };

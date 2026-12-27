@@ -141,7 +141,7 @@ async function syncCalendar(ctx: ProviderContext, input: SyncInput): Promise<Syn
   for (const item of items) {
     if (!item.id) continue;
     if (item.status === "cancelled") {
-      deletedRemoteKeys.push(eventKeyOf(item));
+      deletedRemoteKeys.push(eventKeyOf({ id: item.id, originalStartTime: item.originalStartTime }));
       continue;
     }
     const normalized = normalizedEventOf(item, input.windowFromMs, input.windowToMs);

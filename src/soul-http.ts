@@ -1,3 +1,4 @@
+import type { SoulRow } from "./soul";
 import { repoCutoverOn, repoDelete, repoGetEntity, repoListEntities, repoWrite, repoWriteGate, syncDomainToRepo } from "./repo-storage";
 // Panel REST for the Soul tab. The caller in index.ts has already checked
 // the admin session; mutations additionally pass the cross-site gate, same
@@ -69,7 +70,7 @@ function soulNum(value: unknown, fallback: number): number {
 
 // 仓库行 → 与 SoulRow 同形状的行：soulSummary/soulDetail/soulFullView 只读
 // id / agent_name / version / created_at / updated_at / content 六列。
-function soulRepoRow(row: Record<string, any>, now: number): Record<string, any> {
+function soulRepoRow(row: Record<string, any>, now: number): SoulRow {
   return {
     id: String(row.id),
     agent_name: typeof row.agent_name === "string" ? row.agent_name : "",

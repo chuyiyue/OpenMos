@@ -149,7 +149,9 @@ export async function createRule(db: D1Database, env: Env, input: ReminderRuleIn
     [id, parsed.scope_kind, parsed.scope_id, parsed.offset_minutes, parsed.local_time, parsed.timezone, parsed.channels_json, parsed.enabled, now, now],
   ).run();
   await recomputeRuleScope(db, env, { ...parsed, id }, now);
-  return getRule(db, id)!;
+  const rule = await getRule(db, id);
+  if (!rule) throw new AgendaError(404, "parse", "提醒规则不存在");
+  return rule;
 }
 
 export async function updateRule(db: D1Database, env: Env, id: string, input: ReminderRuleInput, now: number): Promise<AgendaReminderRuleRow | null> {

@@ -118,6 +118,7 @@ function readSettingsPatch(
   const result: {
     cronIntervalHours?: number;
     sidebarPinLimit?: number;
+    sidebarWidgets?: unknown;
     tokensCiUser?: string;
     cronTaskHours?: Partial<Record<CronTaskKey, number>>;
   } = {};

@@ -503,6 +503,16 @@ await ok("绑定只看得到 owner 本人时是 ready 且 shared_count 为 0", a
   assert.deepEqual(view.shared_names, []);
   assert.equal(view.repo_full_name, "chuyiyue/openmos-config");
 });
+await ok("每日检查到期后完成核验，第二次跳过", async () => {
+  sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
+  const { dailyRepoCheck } = await import("../src/repo-storage.ts");
+  await withGitHub(bindRoutes({ collaboratorLogins: ["chuyiyue"] }), () => dailyRepoCheck(env));
+  const row = configRow();
+  assert.equal(row.status, "ready");
+  assert.ok(row.last_checked_at);
+  await withGitHub([], () => dailyRepoCheck(env, Date.parse(row.last_checked_at) + 1000));
+  assert.equal(configRow().status, "ready");
+});
 
 await ok("排除 owner 是大小写不敏感的，owner 写在 full_name 里大小写随意", async () => {
   const { body } = await bind(bindRoutes({ fullName: "ChuYiYue/openmos-config", collaboratorLogins: ["chuyiyue"] }));

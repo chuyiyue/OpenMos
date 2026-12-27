@@ -1,3 +1,4 @@
+import type { D1Database } from "./env";
 import { isMissingSchemaMeta } from "./util";
 // Custom admin avatar, ported from SMSinBox's avatar design. The avatar is a
 // data URL stored verbatim in schema_meta. The cap is the length of that

@@ -5,7 +5,7 @@ export interface D1PreparedStatement {
   bind(...values: Array<string | number | Uint8Array | null>): D1PreparedStatement;
   first<T>(): Promise<T | null>;
   all<T>(): Promise<{ results?: T[] } | T[]>;
-  run(): Promise<unknown>;
+  run(): Promise<{ success: boolean; meta: { changes: number } }>;
 }
 
 export interface D1Database {

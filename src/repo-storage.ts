@@ -1,3 +1,4 @@
+import { rowsOf } from "./util";
 import type { Env, D1PreparedStatement } from "./env";
 import { json, readJsonLimited } from "./http";
 import { decryptString, sealString, vaultKeyOf } from "./crypto";
@@ -216,7 +217,7 @@ async function mergeD1Rows(env:Env,d:RepoDomain,repoRows:any[]):Promise<any[]>{
   if(d!=="memory"&&d!=="soul"&&d!=="skill")return repoRows;
   try{
     const table=d==="memory"?"memories":d==="soul"?"souls":"skills";
-    const d1Rows=((await env.DB.prepare("SELECT * FROM "+table).all<any>()).results||[]) as any[];
+    const d1Rows=rowsOf(await env.DB.prepare("SELECT * FROM "+table).all<any>());
     if(!d1Rows.length)return repoRows;
     const now=Date.now();
     const byId=new Map<string,any>();
@@ -245,7 +246,7 @@ async function repoListEntitiesInner(env:Env,d:RepoDomain,c:Config):Promise<any[
   // 影子索引的 commit 只要都等于分支头，就是同一份快照，不必再读一次分支头
   // （一次 readTree 是 3 个请求）。读影子索引失败不能拖垮读路径，退回全量读取。
   try{
-    const at=(await env.DB.prepare("SELECT commit_sha FROM repo_shadow_index WHERE domain=?").bind(d).all<{commit_sha:string|null}>()).results||[];
+    const at=rowsOf(await env.DB.prepare("SELECT commit_sha FROM repo_shadow_index WHERE domain=?").bind(d).all<{commit_sha:string|null}>());
     const shas=at.map(r=>r.commit_sha).filter((v):v is string=>!!v);
     if(shas.length&&shas.length===at.length&&shas.every(v=>v===shas[0])){
       const hit=entityCacheGet(key+shas[0]);
@@ -255,7 +256,7 @@ async function repoListEntitiesInner(env:Env,d:RepoDomain,c:Config):Promise<any[
   const x=await readTree(c,env),commitSha=String(x.commit.sha||"");
   const cached=commitSha?entityCacheGet(key+commitSha):null;
   if(cached)return cached.map(r=>({...r}));
-  const now=Date.now(),out:Decoded=[];
+  const now=Date.now(),out:Decoded[]=[];
   const entries:[string,string][]=[];
   for(const e of treeEntries(x.tr))if(entityPathOf(d,e.path))entries.push([e.path,e.sha]);
   for(const[path,sha]of entries.sort((l,r)=>(l[0]<r[0]?-1:l[0]>r[0]?1:0))){
@@ -516,11 +517,12 @@ export async function dailyRepoCheck(env:Env,now=Date.now()){
   const c=await cfg(env);
   if(!c)return;
   const due=!!c.repo_id&&(!c.last_checked_at||now-Date.parse(c.last_checked_at)>=86400000);
-  if(due)await verify(c,env);
+  if(!due)return;
+  const status=await verify(c,env);
   // 双存每日对账（与 verify 同频，每日一次）：先读仓库镜像/合并到 D1，再把
   // D1 现状同步回仓库（含剪枝），仓库不可用期间的 D1 改动由此补齐。失败只
   // 记审计，不重试风暴。
-  if(due&&fresh?.status==="ready"){
+  if(status==="ready"){
     for(const d of ["memory","soul","skill"] as RepoDomain[]){
       if(!(await repoCutoverOn(env,d)))continue;
       await repoListEntities(env,d).catch(()=>null);

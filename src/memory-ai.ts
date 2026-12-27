@@ -373,6 +373,7 @@ export async function processPendingMemories(
         },
         channel,
         now,
+        env,
       );
       children.push(child.id);
     }

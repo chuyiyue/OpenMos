@@ -177,8 +177,6 @@ export interface AiConfigInput {
   assistantVisible: boolean;
   assistantVisibleDesktop: boolean;
   assistantVisibleMobile: boolean;
-  assistantVisibleDesktop: boolean;
-  assistantVisibleMobile: boolean;
   assistantPrompt: string;
   source: AiSource;
   model: string;

@@ -173,8 +173,10 @@
     if (largeId) {
       var weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
       var cols = "";
-      for (var d = 6; d >= 0; d--) {
-        var label = d === 0 ? "今日" : weekdays[new Date(Date.now() - d * 86400000).getDay()];
+      // 与 pulseActivity 的 UTC+8 自然日及 shell.js 的从早到晚顺序一致。
+      var today = new Date(Date.now() + 8 * 3600000).getUTCDay();
+      for (var d = 0; d < 7; d++) {
+        var label = d === 0 ? "今日" : weekdays[(today + 7 - d) % 7];
         cols = '<div class="widget-activity-col' + (d === 0 ? " is-today" : "") + '">' +
           '<span class="widget-activity-value">&nbsp;</span>' +
           '<span class="widget-activity-barwrap"><span class="widget-activity-bar" style="height:4%"></span></span>' +

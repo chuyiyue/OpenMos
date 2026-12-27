@@ -7,7 +7,6 @@
 import { prepare } from "./registry";
 import type { D1Database, Env, WaitCtx } from "./env";
 import { runChat } from "./ai-config";
-import type { D1Database, Env } from "./env";
 import { markMemoryVectorDirty, rrfFuse, vectorSearchIds } from "./memory-vector";
 import { rowsOf } from "./util";
 

@@ -406,7 +406,7 @@ async function agentAvatar(request: Request, env: Env, id: string): Promise<Resp
     try {
       const image = await getAgentAvatar(env.DB, id);
       if (!image) return json({ ok: false, error: "未找到" }, 404);
-      return new Response(image.data, {
+      return new Response(image.data.buffer instanceof ArrayBuffer ? image.data as Uint8Array<ArrayBuffer> : image.data.slice(), {
         status: 200,
         headers: {
           "content-type": image.content_type,

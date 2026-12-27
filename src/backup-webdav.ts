@@ -113,7 +113,7 @@ export interface WebdavUploadResult {
 
 export async function wdUpload(
   config: WebdavConfig,
-  zip: Uint8Array,
+  zip: Uint8Array<ArrayBuffer>,
   filename: string,
 ): Promise<WebdavUploadResult> {
   const url = webdavRemoteUrl(config, filename);
