@@ -201,15 +201,23 @@ for (const [prefix, scope, path] of [["user.","api","sync"],["organization.","ap
   ok(scope+" list",![pair.client_id,pair.client_secret,jwt].some(v=>JSON.stringify(entry).includes(v)));
   ok(scope+" recheck",(await checkPasswordManager(db,key,entry.id,now,mock)).ok);
   if(prefix==="user.") {
-    for(const [status,label] of [[400,"凭据无效"],[401,"认证失败"],[403,"权限不足"],[404,"接口不存在"],[503,"暂不可用"],[302,"跨源"],[200,"1 MiB"]]) {
+    for(const [status,label] of [[400,"凭据无效"],[401,"认证失败"],[403,"权限不足"],[404,"接口不存在"],[503,"暂不可用"],[302,"跨源"],[200,"16 MiB"]]) {
       await rejectsWith("BW "+status,()=>createPasswordManager(db,key,pair,now,async(url,init)=>
         init.method==="POST" && status!==400 ? mock(url,init) :
-        new Response(status===200?"x".repeat(1048577):"",{status,headers:{location:"https://other.example.com/"}})),502,label);
+        new Response(status===200?"x".repeat(16*1024*1024+1):"",{status,headers:{location:"https://other.example.com/"}})),502,label);
     }
     await rejectsWith("BW timeout",()=>createPasswordManager(db,key,pair,now,async(url,init)=>
       new Promise((_,reject)=>init.signal.addEventListener("abort",()=>reject(Error())))),504,"超时");
   }
   await deletePasswordManager(db,entry.id);
+}
+
+// 7b. 大库同步 >1 MiB 成功
+{
+  const pair={provider:"bitwarden",name:"Big",base_url:"https://vw.example.com",client_id:"user."+orgId,client_secret:crypto.randomUUID()};
+  const big=await createPasswordManager(db,key,pair,now,async(url,init)=>init.method==="POST"?Response.json({access_token:jwt}):Response.json({ciphers:[{name:"x".repeat(2*1024*1024)}]}));
+  ok("大库同步",big.detail.item_count,1);
+  await deletePasswordManager(db,big.id);
 }
 
 // 8. Bitwarden Secrets Manager 校验（不发送 :<key>）

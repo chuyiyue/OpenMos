@@ -1,3 +1,4 @@
+html[data-ai-off="1"] .ai-entry { display: none; }
 /* AI 助手：顶栏右上角页面组件入口（老 logo 加文字胶囊），面板从右上角展开。 */
 .ai-entry {
   order: 10;

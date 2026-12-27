@@ -53,3 +53,14 @@ if (document.readyState === "loading") {
   }
   document.documentElement.setAttribute("data-theme", theme || "light");
 })();
+
+// AI 入口可见性缓存首帧定，避免骨架闪现/迟到（服务端确认后回写）。
+(function () {
+  try {
+    var v = JSON.parse(localStorage.getItem("openmos-ai-visible") || "null");
+    if (v) {
+      var mobile = window.matchMedia("(max-width: 639px)").matches;
+      if ((mobile ? v.mobile : v.desktop) === false) document.documentElement.setAttribute("data-ai-off", "1");
+    }
+  } catch (error) {}
+})();

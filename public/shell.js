@@ -891,7 +891,7 @@
   function fetchPage(url) {
     return fetch(url.pathname + url.search, {
       headers: { accept: "text/html" },
-      cache: "no-store",
+      cache: "default",
       credentials: "same-origin",
     }).then(function (response) {
       if (!response.ok) throw new Error("page fetch failed");
@@ -916,7 +916,7 @@
       var scripts = [];
       doc.querySelectorAll("script[src]").forEach(function (node) {
         var src = node.getAttribute("src") || "";
-        if (src && !SHARED_SCRIPTS[src]) scripts.push(src);
+        if (src && !SHARED_SCRIPTS[src.split("?")[0]]) scripts.push(src);
       });
       return {
         pageEl: pageEl,
@@ -1131,7 +1131,21 @@
         '<button type="button" class="title-search-btn" aria-label="搜索" title="搜索">' +
         '<svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-search"></use></svg></button>' +
         '<span class="title-search-box"></span>';
-      slot.querySelector(".title-search-btn").addEventListener("click", function () {
+    }
+    bindSearchSlot(slot);
+    if (slot.parentElement !== strip || strip.firstElementChild !== slot) strip.prepend(slot);
+    return slot;
+  }
+  function bindSearchSlot(slot) {
+    if (slot.dataset.searchBound) return;
+    slot.dataset.searchBound = "1";
+    if (!slot.querySelector(".title-search-btn")) {
+      slot.innerHTML =
+        '<button type="button" class="title-search-btn" aria-label="搜索" title="搜索">' +
+        '<svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-search"></use></svg></button>' +
+        '<span class="title-search-box"></span>';
+    }
+    slot.querySelector(".title-search-btn").addEventListener("click", function () {
         var input = slot.querySelector(".page-head-search");
         // PC 搜索条常显，点放大镜只聚焦不收起；移动端图标展开/收起。
         if (window.matchMedia("(min-width: 640px)").matches) {
@@ -1159,9 +1173,6 @@
         slot.classList.remove("is-open");
         if (input) input.blur();
       });
-    }
-    if (slot.parentElement !== strip || strip.firstElementChild !== slot) strip.prepend(slot);
-    return slot;
   }
 
   function placeTitleSearch(page) {
@@ -1672,6 +1683,6 @@
 // AI 助手：顶栏右上角页面组件，脚本自带防重复。
 (function () {
   var script = document.createElement("script");
-  script.src = "/ai-assistant.js";
+  var meta=document.querySelector('meta[name="openmos-build"]'); script.src = "/ai-assistant.js" + (meta&&meta.content?"?v="+encodeURIComponent(meta.content):"");
   document.body.appendChild(script);
 })();

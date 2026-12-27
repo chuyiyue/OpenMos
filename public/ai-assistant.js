@@ -9,13 +9,16 @@
   var conversationId = null;
   var sending = false;
 
-  var fab = document.createElement("button");
-  fab.type = "button";
-  fab.className = "ai-entry";
-  fab.innerHTML = '<img src="/logo-old.png" width="22" height="22" alt="" /><span>AI 助手</span>';
-  fab.setAttribute("aria-label", "AI 助手");
-  fab.setAttribute("aria-expanded", "false");
-  fab.title = "AI 助手";
+  var fab = document.querySelector("[data-ai-entry]");
+  if (!fab) {
+    fab = document.createElement("button");
+    fab.type = "button";
+    fab.className = "ai-entry";
+    fab.innerHTML = '<img src="/logo-old.png" width="22" height="22" alt="" /><span>AI 助手</span>';
+    fab.setAttribute("aria-label", "AI 助手");
+    fab.setAttribute("aria-expanded", "false");
+    fab.title = "AI 助手";
+  }
 
   var drawer = document.createElement("section");
   drawer.className = "ai-drawer";
@@ -38,7 +41,6 @@
   // 入口开关（系统设置 AI 功能页，默认开）：先藏，服务端确认显示
   // 再露出，关掉时刷新不闪现；设置页保存后经事件即时生效。
   // 入口是主面板外上方条页面组件，固定最右（切换条左侧），不是浮标。
-  fab.hidden = true;
   var strip = document.querySelector("[data-top-strip]");
   if (strip) strip.appendChild(fab); else document.body.appendChild(fab);
   document.body.appendChild(drawer);
@@ -58,9 +60,11 @@
           desktop: (data.visible_desktop === undefined ? data.visible : data.visible_desktop) !== false,
           mobile: (data.visible_mobile === undefined ? data.visible : data.visible_mobile) !== false,
         };
+        try { localStorage.setItem("openmos-ai-visible", JSON.stringify(visibleState)); } catch (e) {}
+        document.documentElement.removeAttribute("data-ai-off");
         applyVisibility();
       },
-      function () { visibleState = { desktop: true, mobile: true }; applyVisibility(); },
+      function () { visibleState = { desktop: true, mobile: true }; document.documentElement.removeAttribute("data-ai-off"); applyVisibility(); },
     );
   }
   syncVisibility();

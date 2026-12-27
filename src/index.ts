@@ -167,7 +167,7 @@ export default {
     try {
       const canonical = canonicalRedirect(request, url, path);
       if (canonical) return canonical;
-      if (isPublicAsset(path)) return env.ASSETS.fetch(request);
+      if (isPublicAsset(path)) return serveAsset(request, env, path);
       if (path === "/api/health") return json({ ok: true, service: "openmos" });
       const version = handleVersionRequest(request, env, path);
       if (version) return version;
@@ -202,7 +202,7 @@ export default {
       if (/^\/c\/[A-Za-z0-9_-]{20,}$/.test(path) && request.method.toUpperCase() === "GET") {
         const assetUrl = new URL(request.url);
         assetUrl.pathname = "/collect";
-        return env.ASSETS.fetch(new Request(assetUrl, request));
+        return serveAsset(new Request(assetUrl, request), env, assetUrl.pathname);
       }
       if (path.startsWith("/api/collect/")) {
         const collected = await handleCollectPublic(request, env, path);
@@ -303,9 +303,9 @@ export default {
       if (pageAsset) {
         const assetUrl = new URL(request.url);
         assetUrl.pathname = pageAsset;
-        return env.ASSETS.fetch(new Request(assetUrl, request));
+        return serveAsset(new Request(assetUrl, request), env, assetUrl.pathname);
       }
-      return env.ASSETS.fetch(request);
+      return serveAsset(request, env, path);
     } catch {
       return json({ ok: false, error: "服务器错误" }, 500);
     }
@@ -396,6 +396,50 @@ export default {
     }
   },
 };
+
+
+// 共用资源缓存：HTML 带 BUILD_ID 版本号引用 JS/CSS，版本资源一年 immutable，
+// 浏览器不再每次重新加载骨架脚本样式；HTML 本身 no-cache + ETag 校验，
+// 部署后新版本号自然换新资源。未带版本的静态资源短缓存 + SWR 兜底。
+async function serveAsset(request: Request, env: Env, path: string): Promise<Response> {
+  const url = new URL(request.url);
+  const build = (env.BUILD_ID || "dev").trim() || "dev";
+  const clean = new URL(url);
+  clean.searchParams.delete("v");
+  const assetReq = new Request(clean.toString(), request);
+  const res = await env.ASSETS.fetch(assetReq);
+  if (res.status === 304 || !res.ok) return res;
+  const type = res.headers.get("content-type") || "";
+  const headers = new Headers(res.headers);
+  if (type.includes("text/html")) {
+    const etag = '"' + build + "-" + (res.headers.get("etag") || "").replace(/"/g, "") + '"';
+    if (request.headers.get("if-none-match") === etag) {
+      return new Response(null, { status: 304, headers: { etag, "cache-control": "private, no-cache" } });
+    }
+    let html = await res.text();
+    html = html.replace(/(src|href)="(\/[^"?]+\.(?:js|css))"/g, '$1="$2?v=' + build + '"');
+    html = html.replace("</head>", '<meta name="openmos-build" content="' + build + '" /></head>');
+    headers.set("etag", etag);
+    headers.set("cache-control", "private, no-cache");
+    headers.delete("content-length");
+    return new Response(html, { status: res.status, headers });
+  }
+  const versioned = url.searchParams.get("v") === build;
+  if (type.includes("text/css")) {
+    const css = (await res.text()).replace(/@import\s+url\("([^"?]+\.css)"\)/g, '@import url("$1?v=' + build + '")');
+    headers.set("cache-control", versioned ? "public, max-age=31536000, immutable" : "public, max-age=300, stale-while-revalidate=86400");
+    headers.delete("content-length");
+    return new Response(css, { status: res.status, headers });
+  }
+  if (/\.(js|css)$/.test(path)) {
+    headers.set("cache-control", versioned ? "public, max-age=31536000, immutable" : "public, max-age=300, stale-while-revalidate=86400");
+  } else if (/\.(woff2?|ttf)$/.test(path)) {
+    headers.set("cache-control", "public, max-age=2592000, immutable");
+  } else if (/\.(png|jpg|jpeg|svg|ico|webp|webmanifest)$/.test(path)) {
+    headers.set("cache-control", "public, max-age=3600, stale-while-revalidate=86400");
+  }
+  return new Response(res.body, { status: res.status, headers });
+}
 
 function isPublicAsset(path: string): boolean {
   return PUBLIC_ASSETS.has(path) || path.startsWith("/css/") || path.startsWith("/fonts/");

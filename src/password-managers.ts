@@ -6,7 +6,7 @@
 //   - 仅允许 HTTPS 默认端口 443，无 userinfo
 //   - 拒绝 IPv4/IPv6/十进制/十六进制 IP 字面量、localhost、.local/.internal、云元数据主机
 //   - 手动跟随重定向并逐跳校验安全与同源（防凭据随重定向跨源泄露）
-//   - 单次超时 8 秒、不重试（retry: false）、响应体封顶 1 MiB
+//   - 单次超时 30 秒、不重试（retry: false）、响应体流式封顶 16 MiB（大库同步）
 
 import { agendaFetchSafe, assertSafeHttpsUrl, readBoundedBytes } from "./agenda/http";
 import { AgendaError } from "./agenda/types";
@@ -18,8 +18,8 @@ import { rowsOf } from "./util";
 export const PM_PROVIDERS = ["1password", "bitwarden"] as const;
 export type PmProvider = (typeof PM_PROVIDERS)[number];
 
-export const PM_TIMEOUT_MS = 8_000;
-const PM_MAX_RESPONSE_BYTES = 1024 * 1024;
+export const PM_TIMEOUT_MS = 30_000;
+const PM_MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 const NAME_MAX = 60;
 const URL_MAX = 500;
 const CRED_MAX = 4096;
@@ -241,7 +241,7 @@ async function safeCheckFetch(
       throw new PasswordManagerError("连接超时，请检查服务地址与网络后重试", 504);
     }
     if (error instanceof AgendaError) {
-      if (error.code === "parse") throw new PasswordManagerError("响应超过 1 MiB，请检查地址与库大小", 502);
+      if (error.code === "parse") throw new PasswordManagerError("响应超过 16 MiB，库过大无法同步", 502);
       if (error.code === "ssrf") {
         if (error.message.includes("重定向")) throw new PasswordManagerError("重定向次数过多，请检查地址", 502);
         throw new PasswordManagerError("仅允许 HTTPS 公网地址，禁止内网、回环、IP 与元数据地址", 400);
