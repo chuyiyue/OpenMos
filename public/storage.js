@@ -7,6 +7,7 @@
     files: [], collections: [], used: 0, quota: 10 * 1024 * 1024 * 1024,
     filter: "all", category: "attachment", error: "", busy: false, refreshing: false,
   };
+  var uploadCategories = ["attachment", "artifact", "share"];
   var CATS = { backup: "备份", artifact: "产物", attachment: "附件", share: "分享", collect: "收集" };
 
   function fmtSize(bytes) {
@@ -89,13 +90,9 @@
     var rows = state.files.filter(function (f) { return state.filter === "all" || f.category === state.filter; });
     var html = "";
     // 与全站一致：来源筛选走共用 .page-tabs（shell 挪到顶栏最右），
-    // 功能按钮成组相邻在切换条左边；上传来源选单移出按钮组、留在行首。
+    // 功能按钮成组相邻在切换条左边；上传来源紧邻上传按钮。
     // 生成备份包已归备份与恢复，存储页只留文件与用量（入口去掉、功能保留）。
     html += '<div class="page-head">' +
-      '<label class="storage-cat">上传来源 <select id="storage-category">' +
-      [["attachment", "附件"], ["artifact", "产物"], ["share", "分享（7 天过期）"]].map(function (item) {
-        return '<option value="' + item[0] + '"' + (state.category === item[0] ? " selected" : "") + ">" + item[1] + "</option>";
-      }).join("") + "</select></label>" +
       '<div class="page-tabs" role="tablist" aria-label="来源筛选">' +
       [["all", "全部"], ["artifact", "产物"], ["attachment", "附件"], ["backup", "备份"], ["collect", "收集"], ["share", "分享"]].map(function (item) {
         return '<button type="button" class="page-tab" role="tab" data-filter="' + item[0] +
@@ -106,6 +103,8 @@
       (state.refreshing ? "刷新中…" : "刷新") + "</button>" +
       '<button type="button" class="button secondary" id="collect-open-btn">文件收集' +
       (state.collections.length ? "（" + state.collections.length + "）" : "") + "</button>" +
+      '<button type="button" class="button secondary storage-cat" id="storage-category" aria-label="上传来源" title="上传来源" aria-haspopup="menu">' +
+      CATS[state.category] + '</button>' +
       '<button type="button" class="button" id="storage-upload-btn">上传文件</button>' +
       "</div>" +
       '<input type="file" id="storage-file" multiple hidden />' +
@@ -503,12 +502,12 @@
 
   function bind() {
     var host = page();
-    var collectBtn = document.getElementById("collect-open-btn");
+    var collectBtn = host.querySelector("#collect-open-btn");
     if (collectBtn) collectBtn.addEventListener("click", openCollectPanel);
     host.querySelectorAll("[data-filter]").forEach(function (btn) {
       btn.addEventListener("click", function () { state.filter = btn.getAttribute("data-filter"); paint(); });
     });
-    var refreshBtn = document.getElementById("storage-refresh-btn");
+    var refreshBtn = host.querySelector("#storage-refresh-btn");
     if (refreshBtn) refreshBtn.addEventListener("click", function () {
       if (state.refreshing) return;
       state.refreshing = true; paint();
@@ -517,12 +516,25 @@
         C.toast(state.error ? "刷新失败" : "已刷新", state.error ? "danger" : undefined);
       });
     });
-    var categorySelect = document.getElementById("storage-category");
-    if (categorySelect) categorySelect.addEventListener("change", function () {
-      state.category = categorySelect.value;
+    var category = host.querySelector("#storage-category");
+    category.addEventListener("click", function () {
+      // 顶栏转发点击时按钮暂回页面，等它归位后再测量菜单坐标。
+      queueMicrotask(function () {
+        C.openMenu(category, uploadCategories.map(function (key) {
+          return {
+            label: key === "share" ? "分享（7 天过期）" : CATS[key],
+            checked: state.category === key,
+            onSelect: function () {
+              state.category = key;
+              category.textContent = CATS[key];
+              category.focus();
+            },
+          };
+        }), { down: true });
+      });
     });
-    var uploadBtn = document.getElementById("storage-upload-btn");
-    var fileInput = document.getElementById("storage-file");
+    var uploadBtn = host.querySelector("#storage-upload-btn");
+    var fileInput = host.querySelector("#storage-file");
     if (uploadBtn && fileInput) {
       uploadBtn.addEventListener("click", function () { fileInput.click(); });
       fileInput.addEventListener("change", function () {

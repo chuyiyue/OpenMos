@@ -1163,8 +1163,15 @@
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "pop-menu-item" + (item.danger ? " danger" : "");
-      btn.setAttribute("role", "menuitem");
+      btn.setAttribute("role", typeof item.checked === "boolean" ? "menuitemradio" : "menuitem");
+      if (typeof item.checked === "boolean") btn.setAttribute("aria-checked", String(item.checked));
       btn.textContent = item.label || "";
+      if (item.checked === true) {
+        var check = document.createElement("span");
+        check.setAttribute("aria-hidden", "true");
+        check.textContent = "✓";
+        btn.append(check);
+      }
       if (item.disabled) btn.disabled = true;
       btn.addEventListener("click", function () {
         state.restoreFocus = false;

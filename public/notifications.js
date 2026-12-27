@@ -19,23 +19,41 @@
     onpushError: "",
     onpushStatus: "",
     onpushBusy: false,
+    editing: false,
     inbound: null,
   };
   function infoHint(text) {
     return '<span class="agenda-hint" tabindex="0" role="note" data-hint="' + C.escapeHtml(text) + '" aria-label="' + C.escapeHtml(text) + '">i</span>';
   }
-  function render() {
+  var panel = null;
+  function openSettings() {
+    if (panel) return;
+    panel = C.openSidePanel({
+      title: "通知设置",
+      onClose: function () { panel = null; },
+    });
+    panel.bodyEl.addEventListener("input", onInput);
+    panel.bodyEl.addEventListener("change", onChange);
+    panel.bodyEl.addEventListener("click", onClick);
+    renderSettings();
+  }
+  function renderSettings() {
+    if (!panel) return;
     var active = document.activeElement;
-    var field = active && active.getAttribute ? active.getAttribute("data-field") : "";
-    var pos = active && typeof active.selectionStart === "number" ? active.selectionStart : null;
-    root.innerHTML = notificationsPanel();
+    var field = panel.bodyEl.contains(active) && active.getAttribute("data-field");
+    var selection = field && [active.selectionStart, active.selectionEnd, active.selectionDirection];
+    var scroll = panel.bodyEl.scrollTop;
+    panel.setBody(settingsHtml());
     if (field) {
-      var again = root.querySelector('[data-field="' + field + '"]');
-      if (again && again.focus) {
-        again.focus();
-        if (pos != null && again.setSelectionRange) again.setSelectionRange(Math.min(pos, again.value.length), Math.min(pos, again.value.length));
-      }
+      var again = panel.bodyEl.querySelector('[data-field="' + field + '"]');
+      again.focus({ preventScroll: true });
+      again.setSelectionRange.apply(again, selection);
     }
+    panel.bodyEl.scrollTop = scroll;
+  }
+  function render() {
+    root.innerHTML = notificationsPanel();
+    renderSettings();
   }
   // 站内通知列表 + 按事件类型开关 + OnPush 链接与渠道勾选。事件类型由
   // 服务端注册表下发，后续功能登记新类型后这里自动多一行开关。
@@ -48,14 +66,14 @@
     if (state.notifyPending) return '<p class="subtle">正在加载通知…</p>';
     var html = "";
     if (state.notifyError) html += '<p class="callout danger" role="alert">' + C.escapeHtml(state.notifyError) + "</p>";
-    html += '<div class="notify-head"><h3>通知' +
+    html += '<div class="page-head"><h3>通知' +
       (state.notifyUnread ? "（" + state.notifyUnread + " 条未读）" : "") + "</h3>" +
-      '<div class="notify-actions">' +
+      '<div class="page-head-actions">' +
       '<button type="button" class="button secondary small" data-action="notify-refresh">刷新</button>' +
       (state.notifyUnread
         ? '<button type="button" class="button secondary small" data-action="notify-read-all">全部已读</button>'
         : "") +
-      "</div></div>";
+      '<button type="button" class="button secondary small" data-action="notify-settings">设置</button></div></div>';
     if (!state.notifications.length) {
       html += C.emptyState("还没有通知", "文件收集有人上传时，通知会出现在这里");
     } else {
@@ -77,6 +95,10 @@
       }).join("") + "</div>";
     }
 
+    return html;
+  }
+  function settingsHtml() {
+    var html = state.notifyError ? '<p class="callout danger" role="alert">' + C.escapeHtml(state.notifyError) + '</p>' : "";
     html += '<div class="notify-section"><h3>事件开关</h3>' +
       state.notifyEvents.map(function (event) {
         return '<div class="notify-pref-row"><div class="notify-pref-main">' +
@@ -129,7 +151,7 @@
     html += "</div>";
 
     var inbound = state.inbound || {};
-    html += '<div class="notify-section"><h3>接收推送' + infoHint("把接收地址与密钥填进 OnPush 的 webhook，推送会进上面的通知列表") + "</h3>";
+    html += '<div class="notify-section"><h3>接收推送' + infoHint("把接收地址与密钥填进 OnPush 的 webhook，推送会进通知列表") + "</h3>";
     if (!inbound.configured) {
       html += '<div class="notify-actions"><button type="button" class="button" data-action="inbound-rotate">生成密钥</button></div>';
     } else {
@@ -153,11 +175,16 @@
     state.notifyEvents = Array.isArray(data.events) ? data.events : [];
     state.onpush = data.onpush || null;
     state.inbound = data.inbound || null;
-    if (state.onpush) {
+    if (state.onpush && !state.editing) {
       state.onpushBase = state.onpush.base_url || "";
       state.onpushKey = state.onpush.api_key || "";
     }
     window.dispatchEvent(new Event("openmos:notifications-changed"));
+  }
+  function settingsRequest(method, path, body) {
+    return C.api(method, path, body).catch(function () {
+      return { data: { ok: false, error: "网络异常，请重试" } };
+    });
   }
   function loadNotifications() {
     return C.api("GET", "/api/notifications").then(function (result) {
@@ -176,7 +203,13 @@
     });
   }
   function onNotifyAction(action, control) {
-    if (action === "notify-refresh") { loadNotifications(); return true; }
+    if (action === "notify-settings") { openSettings(); return true; }
+    if (action === "notify-refresh") {
+      loadNotifications().then(function () {
+        if (!state.notifyError) C.toast("已刷新");
+      });
+      return true;
+    }
     if (action === "notify-read-all") {
       C.api("POST", "/api/notifications/read-all", {}).then(function () { loadNotifications(); });
       return true;
@@ -192,16 +225,19 @@
       return false;
     }
     if (action === "onpush-link") {
+      var submittedKey = state.onpushKey;
+      var submittedBase = state.onpushBase;
       state.onpushBusy = true;
       state.onpushError = "";
       state.onpushStatus = "";
       render();
-      C.api("PUT", "/api/notifications/onpush", {
+      settingsRequest("PUT", "/api/notifications/onpush", {
         base_url: state.onpushBase.trim(),
         api_key: state.onpushKey.trim(),
       }).then(function (result) {
         state.onpushBusy = false;
         if (result.data && result.data.ok) {
+          state.editing = submittedKey !== state.onpushKey || submittedBase !== state.onpushBase;
           state.onpush = result.data.onpush;
           state.onpushChannels = result.data.channels || [];
           state.onpushStatus = "已链接 OnPush，拉到 " + state.onpushChannels.length + " 个渠道，勾选要用的即可";
@@ -218,9 +254,10 @@
       return true;
     }
     if (action === "onpush-channels-refresh") {
-      C.api("GET", "/api/notifications/onpush/channels").then(function (result) {
+      settingsRequest("GET", "/api/notifications/onpush/channels").then(function (result) {
         if (result.data && result.data.ok) {
           state.onpushChannels = result.data.channels || [];
+          state.onpushStatus = "已拉取 " + state.onpushChannels.length + " 个渠道";
           if (state.onpush) state.onpush.channel_ids = result.data.channel_ids || [];
           state.onpushError = "";
         } else {
@@ -231,7 +268,7 @@
       return true;
     }
     if (action === "onpush-test") {
-      C.api("POST", "/api/notifications/onpush/test", {}).then(function (result) {
+      settingsRequest("POST", "/api/notifications/onpush/test", {}).then(function (result) {
         if (result.data && result.data.ok) {
           state.onpushStatus = "测试通知已发送，看看勾选渠道收到没有";
           state.onpushError = "";
@@ -245,7 +282,7 @@
     }
     if (action === "inbound-rotate") {
       var rotate = function () {
-        C.api("POST", "/api/notifications/inbound/rotate", {}).then(function (result) {
+        settingsRequest("POST", "/api/notifications/inbound/rotate", {}).then(function (result) {
           if (result.data && result.data.ok) {
             state.inbound = result.data.inbound;
             state.onpushStatus = "接收密钥已生成，旧密钥已失效";
@@ -266,9 +303,7 @@
     }
     if (action === "inbound-copy") {
       var text = control.getAttribute("data-copy") || "";
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(text).then(function () { toast("已复制"); }, function () {});
-      }
+      C.copyText(text).then(function () { C.toast("已复制"); }, function () { C.toast("复制失败", "danger"); });
       return true;
     }
     if (action === "onpush-unlink") {
@@ -278,7 +313,12 @@
         confirmLabel: "断开",
         danger: true,
         onConfirm: function () {
-          C.api("DELETE", "/api/notifications/onpush").then(function () {
+          settingsRequest("DELETE", "/api/notifications/onpush").then(function (result) {
+            if (!result.data || !result.data.ok) {
+              C.toast((result.data && result.data.error) || "断开失败", "danger");
+              return;
+            }
+            state.editing = false;
             state.onpush = null;
             state.onpushChannels = null;
             state.onpushKey = "";
@@ -293,23 +333,26 @@
   }
 
 
-  root.addEventListener("input", function (event) {
+  function onInput(event) {
     var field = event.target.getAttribute && event.target.getAttribute("data-field");
-    if (field && Object.prototype.hasOwnProperty.call(state, field)) state[field] = event.target.value;
-  });
-  root.addEventListener("click", function (event) {
+    if (field && Object.prototype.hasOwnProperty.call(state, field)) {
+      state[field] = event.target.value;
+      state.editing = true;
+    }
+  }
+  function onClick(event) {
     var control = event.target.closest ? event.target.closest("[data-action]") : null;
     if (!control) return;
     onNotifyAction(control.getAttribute("data-action"), control);
-  });
-  root.addEventListener("change", function (event) {
+  }
+  function onChange(event) {
     var pref = event.target.closest ? event.target.closest("[data-notify-pref]") : null;
     if (pref) {
       var payload = { event_type: pref.getAttribute("data-notify-pref") };
       payload[pref.getAttribute("data-pref-field")] = pref.checked;
-      C.api("PUT", "/api/notifications/prefs", payload).then(function (result) {
+      settingsRequest("PUT", "/api/notifications/prefs", payload).then(function (result) {
         if (!(result.data && result.data.ok)) {
-          state.notifyError = (result.data && result.data.error) || "开关保存失败";
+          C.toast((result.data && result.data.error) || "开关保存失败", "danger");
         }
         loadNotifications();
       });
@@ -317,9 +360,9 @@
     }
     var inboundToggle = event.target.closest ? event.target.closest("[data-inbound-enabled]") : null;
     if (inboundToggle) {
-      C.api("PUT", "/api/notifications/inbound", { enabled: inboundToggle.checked }).then(function (result) {
+      settingsRequest("PUT", "/api/notifications/inbound", { enabled: inboundToggle.checked }).then(function (result) {
         if (result.data && result.data.ok) state.inbound = result.data.inbound;
-        else state.notifyError = (result.data && result.data.error) || "开关保存失败";
+        else C.toast((result.data && result.data.error) || "开关保存失败", "danger");
         render();
       });
       return;
@@ -330,18 +373,22 @@
       var channelId = channel.getAttribute("data-notify-channel");
       if (channel.checked && ids.indexOf(channelId) < 0) ids.push(channelId);
       if (!channel.checked) ids = ids.filter(function (id) { return id !== channelId; });
+      var previous = state.onpush.channel_ids;
       state.onpush.channel_ids = ids;
-      C.api("PUT", "/api/notifications/onpush/channels", { channel_ids: ids }).then(function (result) {
+      settingsRequest("PUT", "/api/notifications/onpush/channels", { channel_ids: ids }).then(function (result) {
         if (result.data && result.data.ok) {
           state.onpushStatus = ids.length ? "已选 " + ids.length + " 个通知渠道" : "未选渠道，通知只留站内";
           state.onpushError = "";
         } else {
+          if (state.onpush) state.onpush.channel_ids = previous;
+          state.onpushStatus = "";
           state.onpushError = (result.data && result.data.error) || "渠道保存失败";
         }
         render();
       });
     }
-  });
+  }
+  root.addEventListener("click", onClick);
   C.mount();
   render();
   loadNotifications();

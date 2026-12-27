@@ -1677,7 +1677,15 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .storage-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--text); transition: width var(--dur-base) var(--ease); }
 .storage-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 14px; }
 .storage-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.storage-cat { margin-right: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--fs-sm); }
+.topbar-actions button.storage-cat { border-radius: 999px; gap: 8px; }
+.topbar-actions .page-head-actions:has(.storage-cat) > button { padding-inline: 9px; }
+@media (min-width: 640px) {
+  .topbar:has(.storage-cat) { flex-wrap: nowrap; }
+  .topbar:has(.storage-cat) .topbar-actions { flex-shrink: 0; }
+  .topbar:has(.storage-cat) .page-tab { padding-inline: 8px; }
+}
+.storage-cat::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.notify-section + .notify-section { margin-top: 24px; }
 .storage-list { display: grid; gap: 8px; }
 .storage-row {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
@@ -1743,7 +1751,7 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 }
 
 /* ---- 通知中心 ---- */
-.notify-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+#notifications-root .page-head { justify-content: flex-start; margin-bottom: 0; }
 .notify-list { display: grid; gap: 8px; }
 .notify-row {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
