@@ -22,6 +22,8 @@ export type AiSource = "workers" | "custom";
 export interface AiConfig {
   enabled: boolean;
   assistantVisible: boolean;
+  assistantVisibleDesktop: boolean;
+  assistantVisibleMobile: boolean;
   assistantPrompt: string;
   source: AiSource;
   model: string;
@@ -41,6 +43,8 @@ export const AI_DAILY_LIMIT_MAX = 100000000;
 interface AiConfigRow {
   enabled: number;
   assistant_visible?: number;
+  assistant_visible_desktop?: number;
+  assistant_visible_mobile?: number;
   assistant_prompt?: string;
   source: string;
   model: string;
@@ -55,6 +59,8 @@ export function defaultAiConfig(env: Env): AiConfig {
   return {
     enabled: true,
     assistantVisible: true,
+    assistantVisibleDesktop: true,
+    assistantVisibleMobile: true,
     assistantPrompt: "",
     source: "workers",
     model: env.AI_MODEL?.trim() || DEFAULT_AI_MODEL,
@@ -74,9 +80,15 @@ export async function loadAiConfig(env: Env): Promise<AiConfig> {
   try {
     row = await prepare(
       env.DB,
-      "SELECT enabled, assistant_visible, assistant_prompt, source, model, base_url, api_key_enc, temperature, max_tokens, daily_token_limit FROM ai_config WHERE id = 1",
+      "SELECT enabled, assistant_visible, assistant_visible_desktop, assistant_visible_mobile, assistant_prompt, source, model, base_url, api_key_enc, temperature, max_tokens, daily_token_limit FROM ai_config WHERE id = 1",
     ).first<AiConfigRow>();
   } catch {
+    try {
+      row = await prepare(
+        env.DB,
+        "SELECT enabled, assistant_visible, assistant_prompt, source, model, base_url, api_key_enc, temperature, max_tokens, daily_token_limit FROM ai_config WHERE id = 1",
+      ).first<AiConfigRow>();
+    } catch {
     // 0106 未迁移的库没有新列：退回旧列读，开关/提示词走缺省，
     // 不让整份配置因加列未迁移而回落缺省。
     try {
@@ -86,6 +98,7 @@ export async function loadAiConfig(env: Env): Promise<AiConfig> {
       ).first<AiConfigRow>();
     } catch {
       return fallback;
+    }
     }
   }
   if (!row) return fallback;
@@ -98,6 +111,8 @@ export async function loadAiConfig(env: Env): Promise<AiConfig> {
   return {
     enabled: row.enabled !== 0,
     assistantVisible: row.assistant_visible === undefined ? true : row.assistant_visible !== 0,
+    assistantVisibleDesktop: row.assistant_visible_desktop === undefined ? (row.assistant_visible === undefined ? true : row.assistant_visible !== 0) : row.assistant_visible_desktop !== 0,
+    assistantVisibleMobile: row.assistant_visible_mobile === undefined ? (row.assistant_visible === undefined ? true : row.assistant_visible !== 0) : row.assistant_visible_mobile !== 0,
     assistantPrompt: typeof row.assistant_prompt === "string" ? row.assistant_prompt : "",
     source,
     model: row.model?.trim() || fallback.model,
@@ -160,6 +175,10 @@ export function isPrivateHost(host: string): boolean {
 export interface AiConfigInput {
   enabled: boolean;
   assistantVisible: boolean;
+  assistantVisibleDesktop: boolean;
+  assistantVisibleMobile: boolean;
+  assistantVisibleDesktop: boolean;
+  assistantVisibleMobile: boolean;
   assistantPrompt: string;
   source: AiSource;
   model: string;
@@ -176,7 +195,10 @@ export function validateAiConfigInput(value: unknown): AiConfigInput | { error: 
   const record = value as Record<string, unknown>;
   if (typeof record.enabled !== "boolean") return { error: "启用状态不正确" };
   const assistantVisible = record.assistant_visible === undefined ? true : record.assistant_visible;
-  if (typeof assistantVisible !== "boolean") return { error: "悬浮球开关不正确" };
+  if (typeof assistantVisible !== "boolean") return { error: "AI 助手入口开关不正确" };
+  const assistantVisibleDesktop = record.assistant_visible_desktop === undefined ? assistantVisible : record.assistant_visible_desktop;
+  const assistantVisibleMobile = record.assistant_visible_mobile === undefined ? assistantVisible : record.assistant_visible_mobile;
+  if (typeof assistantVisibleDesktop !== "boolean" || typeof assistantVisibleMobile !== "boolean") return { error: "AI 助手入口开关不正确" };
   const assistantPrompt = record.assistant_prompt === undefined ? "" : record.assistant_prompt;
   if (typeof assistantPrompt !== "string" || assistantPrompt.length > 20000) return { error: "提示词太长" };
   if (record.source !== "workers" && record.source !== "custom") return { error: "来源不正确" };
@@ -205,7 +227,9 @@ export function validateAiConfigInput(value: unknown): AiConfigInput | { error: 
   }
   return {
     enabled: record.enabled,
-    assistantVisible,
+    assistantVisible: assistantVisibleDesktop || assistantVisibleMobile,
+    assistantVisibleDesktop,
+    assistantVisibleMobile,
     assistantPrompt: assistantPrompt.trim(),
     source: record.source,
     model,
@@ -227,10 +251,12 @@ export async function saveAiConfig(env: Env, input: AiConfigInput, now: number):
   }
   await prepare(
     env.DB,
-    "INSERT INTO ai_config (id, enabled, assistant_visible, assistant_prompt, source, model, base_url, api_key_enc, temperature, max_tokens, daily_token_limit, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, assistant_visible = excluded.assistant_visible, assistant_prompt = excluded.assistant_prompt, source = excluded.source, model = excluded.model, base_url = excluded.base_url, api_key_enc = excluded.api_key_enc, temperature = excluded.temperature, max_tokens = excluded.max_tokens, daily_token_limit = excluded.daily_token_limit, updated_at = excluded.updated_at",
+    "INSERT INTO ai_config (id, enabled, assistant_visible, assistant_visible_desktop, assistant_visible_mobile, assistant_prompt, source, model, base_url, api_key_enc, temperature, max_tokens, daily_token_limit, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, assistant_visible = excluded.assistant_visible, assistant_visible_desktop = excluded.assistant_visible_desktop, assistant_visible_mobile = excluded.assistant_visible_mobile, assistant_prompt = excluded.assistant_prompt, source = excluded.source, model = excluded.model, base_url = excluded.base_url, api_key_enc = excluded.api_key_enc, temperature = excluded.temperature, max_tokens = excluded.max_tokens, daily_token_limit = excluded.daily_token_limit, updated_at = excluded.updated_at",
     [
       input.enabled ? 1 : 0,
       input.assistantVisible === false ? 0 : 1,
+      input.assistantVisibleDesktop === false ? 0 : 1,
+      input.assistantVisibleMobile === false ? 0 : 1,
       input.assistantPrompt ?? "",
       input.source,
       input.model,

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 顶栏归一验收：逐页坐标断言（功能按钮在切换条左边、切换条贴页面最右）
+// 顶栏归一验收：逐页坐标断言（功能按钮在切换条左边、AI 助手贴页面最右）
 // + 通知入口/头像菜单外观条 + 存储/收集/分享专项截图。
 // 复用 layout-harness 的 mock 服务与页面清单，不碰生产。
 //   node scripts/topbar-geometry.mjs [--out shots-add-a]
@@ -56,6 +56,8 @@ const GEO = `(() => {
   const topbar = document.querySelector(".topbar");
   const tabs = document.querySelector("[data-topbar-tabs] .page-tabs");
   const actions = document.querySelector("[data-topbar-actions] .page-head-actions:not([hidden])");
+  const ai = document.querySelector("[data-top-strip] .ai-entry:not([hidden])");
+  const strip = document.querySelector("[data-top-strip]");
   const padR = topbar ? parseFloat(getComputedStyle(topbar).paddingRight) : 0;
   const btns = actions ? [...actions.querySelectorAll("button, a.button")].filter(visible) : [];
   const gaps = [];
@@ -63,13 +65,20 @@ const GEO = `(() => {
   return {
     topbar: r(topbar), tabs: visible(tabs) ? r(tabs) : null,
     actions: visible(actions) ? r(actions) : null,
-    contentRight: topbar ? Math.round(topbar.getBoundingClientRect().right - padR) : null,
+    ai: visible(ai) ? r(ai) : null,
+    contentRight: strip && strip.getBoundingClientRect().width ? Math.round(strip.getBoundingClientRect().right - parseFloat(getComputedStyle(strip).paddingRight)) : document.documentElement.clientWidth - 16,
+    panelRight: topbar ? Math.round(topbar.getBoundingClientRect().right - padR) : null,
+    stripBottom: strip ? Math.round(strip.getBoundingClientRect().bottom) : null,
+    panelTop: topbar ? Math.round(topbar.getBoundingClientRect().top) : null,
     actionInTopbar: !!actions && !!topbar && topbar.contains(actions),
     gaps,
     overflowX: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
     notifyEntry: !!document.querySelector(".notify-entry"),
     themeCycle: !!document.querySelector("[data-theme-cycle]"),
     badge: (document.querySelector(".notify-entry .notify-badge") || {}).textContent || "",
+    nonSquare: [...document.querySelectorAll(".icon-btn,.icon-action,.refresh-btn")].filter(visible)
+      .map((el) => { const b = el.getBoundingClientRect(); return Math.round(b.width) + "x" + Math.round(b.height); })
+      .filter((v) => { const [w, h] = v.split("x").map(Number); return Math.abs(w - h) > 1; }),
   };
 })()`;
 
@@ -110,15 +119,17 @@ for (const theme of ["light", "dark"]) {
       const geo = await page.evaluate(GEO);
       const tag = `${name} ${width} ${theme}`;
       check(tag + " 无横向溢出", geo.overflowX <= 1, "overflowX=" + geo.overflowX);
+      check(tag + " 图标钮正方形", geo.nonSquare.length === 0, geo.nonSquare.join(","));
       check(tag + " 通知入口在侧栏", geo.notifyEntry && !geo.themeCycle);
-      if (geo.tabs) check(tag + " 切换条贴最右", Math.abs(geo.tabs.right - geo.contentRight) <= 2,
-        `tabs.right=${geo.tabs.right} contentRight=${geo.contentRight}`);
+      if (width > 639) check(tag + " 上方条与面板空隙", geo.panelTop - geo.stripBottom >= 10, `gap=${geo.panelTop - geo.stripBottom}`);
+      check(tag + " AI 助手贴最右", !!geo.ai && Math.abs(geo.ai.right - geo.contentRight) <= 2,
+        geo.ai ? `ai.right=${geo.ai.right} contentRight=${geo.contentRight}` : "ai missing");
+      if (geo.tabs && geo.ai) check(tag + " 切换条在 AI 左边", geo.tabs.right <= geo.ai.left - 4,
+        `tabs.right=${geo.tabs.right} ai.left=${geo.ai.left}`);
       if (geo.actions) {
         check(tag + " 功能按钮在顶栏", geo.actionInTopbar);
-        if (geo.tabs && width > 639) check(tag + " 功能按钮在切换条左边", geo.actions.right <= geo.tabs.left - 4,
+        if (false) check(tag + " 功能按钮在切换条左边", geo.actions.right <= geo.tabs.left - 4,
           `actions.right=${geo.actions.right} tabs.left=${geo.tabs.left}`);
-        if (!geo.tabs) check(tag + " 无切换条时按钮贴右", Math.abs(geo.actions.right - geo.contentRight) <= 2,
-          `actions.right=${geo.actions.right} contentRight=${geo.contentRight}`);
         check(tag + " 按钮成组相邻", geo.gaps.every((g) => g >= 0 && g <= 12), "gaps=" + geo.gaps.join(","));
       }
       await page.screenshot({ path: join(OUT, `${name}-${width}-${theme}.png`) });

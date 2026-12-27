@@ -1690,16 +1690,39 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .collect-card {
   width: min(560px, 100%);
   display: grid;
-  gap: 14px;
+  gap: 18px;
   padding: 28px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   border-radius: 20px;
   box-sizing: border-box;
 }
-.collect-title { margin: 0; font-size: var(--fs-xl); overflow-wrap: anywhere; }
-.collect-desc { margin: 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.collect-rules { margin: 0; }
+.collect-title { margin: 0; font-size: var(--fs-xl); line-height: 1.35; overflow-wrap: anywhere; }
+.collect-desc { margin: 0; color: var(--text-2); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 截止徽标醒目，规则分行短句，顶部文字不挤（Roye 2026-12-27） */
+.collect-deadline {
+  margin: 0;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.collect-deadline .icon { width: 16px; height: 16px; }
+.collect-rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  color: var(--text-2);
+  line-height: 1.6;
+}
 .collect-loading { margin: 0; color: var(--text-3); }
 .collect-submit { width: 100%; }
 .collect-drop {
@@ -1894,6 +1917,8 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .page-tabs .page-tab:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .page-tabs .icon { width: 16px; height: 16px; flex: none; }
 button.refresh-btn, button#storage-layout { padding-inline: 8px; }
+.topbar-actions button.storage-circle-btn { width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: 50%; display: inline-grid; place-items: center; }
+.topbar-actions button.storage-circle-btn .icon { width: 17px; height: 17px; }
 :is(.refresh-btn, #storage-layout, .secret-eye) .icon { width: 17px; height: 17px; color: inherit; }
 @keyframes refresh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: no-preference) {
@@ -1937,5 +1962,9 @@ button.refresh-btn, button#storage-layout { padding-inline: 8px; }
 }
 
 /* 简单操作图标按钮：悬浮提示与无障碍名承载文字，主要操作保留文字 */
-.icon-action { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; flex: none; }
+.icon-action { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; flex: none; }
 .icon-action .icon { width: 16px; height: 16px; }
+@media (max-width: 639px) {
+  button.icon-action, a.icon-action { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; }
+  button.icon-btn { width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; }
+}

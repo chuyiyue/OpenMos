@@ -84,8 +84,8 @@ input:focus, textarea:focus, select:focus {
   position: absolute;
   right: 4px;
   bottom: 4px;
-  width: 36px;
-  min-width: 36px;
+  width: 32px;
+  min-width: 32px;
   height: 32px;
   min-height: 32px;
   padding: 0;
@@ -94,9 +94,19 @@ input:focus, textarea:focus, select:focus {
 }
 .password-field .icon-btn:hover { background: transparent; color: var(--text); }
 
+/* 单图标按钮全站 1x1 正方形（Roye 2026-12-27） */
+.icon-btn, .icon-action, .refresh-btn, .secret-eye, .title-search-btn, .ai-send, .notify-entry {
+  aspect-ratio: 1;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
 .icon-btn {
   width: 38px;
   min-width: 38px;
+  height: 38px;
+  min-height: 38px;
   padding: 0;
   background: var(--surface);
   color: var(--text-2);
@@ -1295,3 +1305,7 @@ article.record .card-actions { margin-top: auto; }
 .manage-info-card { padding: 0; }
 .card-meta > div:has(> dd .perm-cloud) { grid-column: 1 / -1; }
 .pop-menu-item[aria-checked="true"] > span { margin-left: auto; }
+@media (max-width: 639px) {
+  .icon-action { min-height: 32px; }
+  .icon-btn { min-height: 38px; }
+}

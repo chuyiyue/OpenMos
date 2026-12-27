@@ -329,9 +329,19 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
   transition: margin-left var(--dur-base) var(--ease);
 }
 
-/* Tencent-drive frame: the whole main area is one inset rounded panel
-   fixed inside the viewport (all four corners always visible); .topbar is
-   its head, .page its body and the only scroller. */
+/* Tencent-drive frame: 搜索/切换条/AI 在主面板外上方条，空隙留大；
+   .topbar 是面板头（标题+功能按钮），.page 是面板体唯一滚动区。 */
+.top-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 16px 14px 0;
+  padding: 2px 28px 0;
+  min-height: 44px;
+}
+.top-strip .title-search { margin-right: 0; }
+.top-strip .topbar-tabs { margin-left: auto; }
 .main > .topbar,
 .main > .page {
   margin-left: 14px;
@@ -342,7 +352,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 }
 .main > .topbar {
   flex: none;
-  margin-top: 14px;
+  margin-top: 20px;
   border-top: 1px solid var(--panel-border);
   border-radius: 20px 20px 0 0;
 }
@@ -372,7 +382,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 }
 
 .topbar-tabs {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   display: flex;
   justify-content: flex-end;
   min-width: 0;
@@ -490,6 +500,7 @@ button.account-logout:hover { background: var(--sidebar-bg-hover); color: var(--
 
   .topbar {
     align-items: center;
+    flex-wrap: nowrap;
     padding: 20px 28px 12px;
   }
 
@@ -1359,4 +1370,34 @@ a.account-menu-item:focus-visible { color: var(--text); text-decoration: none; }
   .topbar-tabs .page-tab .page-tab-label { display: none; }
   .topbar-tabs .page-tab[aria-selected="true"] { background: var(--text); color: var(--bg); font-weight: 600; padding: 0 12px 0 10px; }
   .topbar-tabs .page-tab[aria-selected="true"] .page-tab-label { display: inline; }
+}
+
+/* 主面板外上方条移动端：搜索/切换条/AI 一行，面板头菜单+标题+按钮 */
+@media (max-width: 639px) {
+  .top-strip { margin: 0; padding: calc(8px + env(safe-area-inset-top)) 16px 0; min-height: 42px; gap: 8px; }
+  .top-strip .topbar-tabs { grid-column: auto; grid-row: auto; justify-self: auto; }
+  .top-strip .title-search { grid-column: auto; grid-row: auto; justify-self: auto; }
+  .main > .topbar { margin-top: 12px; }
+  .topbar { grid-template-columns: auto minmax(0, 1fr); min-height: 52px; padding-top: 8px; }
+  .topbar-actions { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* 移动端回上一版顶栏（Roye 2026-12-27）：菜单+标题+切换条+AI 一行，
+   功能按钮第二行；桌面保留主面板外上方条新版。 */
+@media (max-width: 639px) {
+  .main {
+    display: grid;
+    grid-template-columns: auto minmax(0, auto) auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    background: var(--panel-bg);
+  }
+  .top-strip, .main > .topbar { display: contents; }
+  .topbar #menu-toggle { grid-column: 1; grid-row: 1; margin: 10px 0 0 12px; }
+  .topbar-title { grid-column: 2; grid-row: 1; align-self: center; padding-top: 10px; }
+  .top-strip .title-search { grid-column: 3; grid-row: 1; align-self: center; padding-top: 10px; }
+  .top-strip .topbar-tabs { grid-column: 4; grid-row: 1; align-self: center; justify-self: end; margin: 10px 0 0 auto; min-width: 0; }
+  .top-strip .ai-entry { grid-column: 5; grid-row: 1; align-self: center; margin: 10px 16px 0 8px; }
+  .topbar-actions { grid-column: 1 / -1; grid-row: 2; padding: 6px 16px 0; }
+  .topbar-actions:empty { display: none; }
+  .main > .page { grid-column: 1 / -1; grid-row: 3; margin-top: 8px; }
 }

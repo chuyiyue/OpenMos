@@ -1070,28 +1070,42 @@
     return false;
   }
 
-  // 顶栏共用组件定死顺序：标题 | 功能按钮组 | 页面切换条贴最右。
-  // 功能按钮（.page-head-actions）与切换条（.page-tabs）都由各页渲染、
-  // shell 统一挪进顶栏，逐页坐标一致，不靠各页自己排。
+  // 主面板外上方条（Roye 2026-12-27 参考腾讯网盘）：搜索左、
+  // 切换条与 AI 助手右，全部在主面板外面；标题与功能按钮留面板内。
+  function topStrip() {
+    var main = document.querySelector(".main");
+    var topbar = document.querySelector(".topbar");
+    if (!main || !topbar) return null;
+    var strip = document.querySelector("[data-top-strip]");
+    if (!strip) {
+      strip = document.createElement("div");
+      strip.className = "top-strip";
+      strip.setAttribute("data-top-strip", "");
+    }
+    if (strip.parentElement !== main || strip.nextElementSibling !== topbar) {
+      main.insertBefore(strip, topbar);
+    }
+    return strip;
+  }
+
   function tabSlot() {
     var topbar = document.querySelector(".topbar");
-    if (!topbar) return null;
+    var strip = topStrip();
+    if (!topbar || !strip) return null;
     var slot = document.querySelector("[data-topbar-tabs]");
     if (!slot) {
       slot = document.createElement("div");
       slot.className = "topbar-tabs";
       slot.setAttribute("data-topbar-tabs", "");
-      topbar.append(slot);
     }
+    if (slot.parentElement !== strip) strip.append(slot);
     var actions = document.querySelector("[data-topbar-actions]");
     if (!actions) {
       actions = document.createElement("div");
       actions.className = "topbar-actions";
       actions.setAttribute("data-topbar-actions", "");
     }
-    if (actions.parentElement !== topbar || actions.nextElementSibling !== slot) {
-      topbar.insertBefore(actions, slot);
-    }
+    if (actions.parentElement !== topbar) topbar.append(actions);
     return slot;
   }
 
@@ -1100,14 +1114,13 @@
     return document.querySelector("[data-topbar-actions]");
   }
 
-  // 全站搜索归标题右（Roye 2026-12-27）：各页 .page-head-search 由
-  // shell 统一挪到标题右边，平时只露放大镜图标，点击横向展开搜索框，
+  // 搜索在主面板外上方条左边（Roye 2026-12-27）：各页 .page-head-search
+  // 由 shell 统一挪到上方条，平时只露放大镜图标，点击横向展开搜索框，
   // 失焦且为空或按 Esc 收起。输入委托绑在 #page 上，桥接同功能按钮：
   // 临时挪回原处重发 input 再挪回，恢复焦点与光标。
   function searchSlot() {
-    var topbar = document.querySelector(".topbar");
-    var title = document.querySelector(".topbar-title");
-    if (!topbar || !title) return null;
+    var strip = topStrip();
+    if (!strip) return null;
     var slot = document.querySelector("[data-title-search]");
     if (!slot) {
       slot = document.createElement("div");
@@ -1141,7 +1154,7 @@
         if (input) input.blur();
       });
     }
-    if (slot.previousElementSibling !== title) title.after(slot);
+    if (slot.parentElement !== strip || strip.firstElementChild !== slot) strip.prepend(slot);
     return slot;
   }
 
@@ -1159,7 +1172,7 @@
     var current = box.querySelector(".page-head-search");
     var show = !!(current && !current.hidden);
     slot.hidden = !show;
-    document.querySelector(".topbar").classList.toggle("has-title-search", show);
+    var stripEl = document.querySelector("[data-top-strip]"); if (stripEl) stripEl.classList.toggle("has-title-search", show);
     if (!show) slot.classList.remove("is-open");
     else if (current.value) slot.classList.add("is-open");
   }
@@ -1650,7 +1663,7 @@
   paintAccount();
 })();
 
-// AI 助手抽屉：全站悬浮入口，脚本自带防重复。
+// AI 助手：顶栏右上角页面组件，脚本自带防重复。
 (function () {
   var script = document.createElement("script");
   script.src = "/ai-assistant.js";

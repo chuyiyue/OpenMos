@@ -42,10 +42,15 @@
     card.innerHTML = BRAND +
       '<h1 class="collect-title">' + esc(meta.title) + "</h1>" +
       (meta.description ? '<p class="collect-desc">' + esc(meta.description) + "</p>" : "") +
-      '<p class="subtle collect-rules">可上传' + esc(meta.allowed_label) +
-      "，单文件 " + fmtSize(meta.max_file_bytes) + " 以内，不能上传可执行文件" +
-      (meta.expires_at ? " · 有效期至 " + fmtTime(meta.expires_at) : "") +
-      (meta.burn_after_upload ? " · 上传后链接即销毁" : "") + "</p>" +
+      (meta.expires_at
+        ? '<p class="collect-deadline"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-clock"/></svg>截止 ' + fmtTime(meta.expires_at) + "</p>"
+        : "") +
+      '<ul class="collect-rules">' +
+      "<li>类型：" + esc(meta.allowed_label) + "</li>" +
+      "<li>单文件不超过 " + fmtSize(meta.max_file_bytes) + "</li>" +
+      "<li>不能上传可执行文件</li>" +
+      (meta.burn_after_upload ? "<li>上传后链接即销毁</li>" : "") +
+      "</ul>" +
       (needsPassword
         ? '<form class="form-grid" id="collect-verify">' +
           '<label>访问密码<input type="password" id="collect-password" autocomplete="current-password" required /></label>' +

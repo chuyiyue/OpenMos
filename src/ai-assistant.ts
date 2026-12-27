@@ -302,7 +302,7 @@ async function currentStatePrompt(env: Env, page: string, actor: string): Promis
     `- 登录管理员：${actor || "管理员"}`,
     `- 部署版本 BUILD_ID：${env.BUILD_ID?.trim() || "dev"}`,
     `- 计数：记忆 ${memories}、MCP 服务 ${mcp}、未完成待办 ${todos}、未读通知 ${unread}、Agent ${agents}`,
-    `- AI 配置：${config.enabled ? "启用" : "停用"}，来源 ${config.source === "custom" ? "自定义 API" : "Workers AI"}，模型 ${config.model}，悬浮球${config.assistantVisible ? "显示" : "隐藏"}`,
+    `- AI 配置：${config.enabled ? "启用" : "停用"}，来源 ${config.source === "custom" ? "自定义 API" : "Workers AI"}，模型 ${config.model}，入口桌面${config.assistantVisibleDesktop ? "显示" : "隐藏"}、移动${config.assistantVisibleMobile ? "显示" : "隐藏"}`,
   ].join("\n");
 }
 
@@ -329,7 +329,7 @@ export async function handleAiRequest(request: Request, env: Env, path: string):
     if (path === "/api/ai/config" && method === "GET") return await readConfig(env);
     if (path === "/api/ai/assistant-state" && method === "GET") {
       const config = await loadAiConfig(env);
-      return json({ ok: true, visible: config.assistantVisible, enabled: config.enabled });
+      return json({ ok: true, visible: config.assistantVisible, visible_desktop: config.assistantVisibleDesktop, visible_mobile: config.assistantVisibleMobile, enabled: config.enabled });
     }
     if (path === "/api/ai/config" && method === "PUT") return await writeConfig(request, env);
     if (path === "/api/ai/usage" && method === "GET") {
@@ -359,6 +359,8 @@ async function readConfig(env: Env): Promise<Response> {
     config: {
       enabled: config.enabled,
       assistant_visible: config.assistantVisible,
+      assistant_visible_desktop: config.assistantVisibleDesktop,
+      assistant_visible_mobile: config.assistantVisibleMobile,
       assistant_prompt: config.assistantPrompt,
       default_prompt: defaultAssistantPrompt(),
       source: config.source,

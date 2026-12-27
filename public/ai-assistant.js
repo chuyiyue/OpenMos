@@ -1,4 +1,4 @@
-// 面板 AI 助手抽屉：全站悬浮入口（shell.js 加载本脚本）。
+// 面板 AI 助手：顶栏右上角页面组件入口（shell.js 加载本脚本），面板从右上角展开。
 // 只读工具服务端直接执行；写操作回确认卡，点确认才执行。
 (function () {
   if (window.__openmosAiAssistant) return;
@@ -11,9 +11,10 @@
 
   var fab = document.createElement("button");
   fab.type = "button";
-  fab.className = "ai-fab";
-  fab.innerHTML = '<img src="/logo-old.png" width="36" height="36" alt="" />';
+  fab.className = "ai-entry";
+  fab.innerHTML = '<img src="/logo-old.png" width="22" height="22" alt="" /><span>AI 助手</span>';
   fab.setAttribute("aria-label", "AI 助手");
+  fab.setAttribute("aria-expanded", "false");
   fab.title = "AI 助手";
 
   var drawer = document.createElement("section");
@@ -31,24 +32,39 @@
     '<div class="ai-messages" data-ai-messages></div>' +
     '<div class="ai-input-row">' +
     '<textarea data-ai-input rows="1" placeholder="问面板，或让它操作"></textarea>' +
+    '<button type="button" class="ai-send" data-ai-send aria-label="发送" title="发送"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-send"/></svg></button>' +
     "</div>";
 
-  // 悬浮球开关（系统设置 AI 功能页，默认开）：先藏，服务端确认显示
+  // 入口开关（系统设置 AI 功能页，默认开）：先藏，服务端确认显示
   // 再露出，关掉时刷新不闪现；设置页保存后经事件即时生效。
+  // 入口是主面板外上方条页面组件，固定最右（切换条左侧），不是浮标。
   fab.hidden = true;
-  document.body.appendChild(fab);
+  var strip = document.querySelector("[data-top-strip]");
+  if (strip) strip.appendChild(fab); else document.body.appendChild(fab);
   document.body.appendChild(drawer);
+  var visibleState = null;
+  function applyVisibility() {
+    if (!visibleState) return;
+    var mobile = window.matchMedia("(max-width: 639px)").matches;
+    var visible = mobile ? visibleState.mobile : visibleState.desktop;
+    fab.hidden = !visible;
+    if (!visible) closeDrawer();
+  }
   function syncVisibility() {
     C.api("GET", "/api/ai/assistant-state").then(
       function (result) {
-        var visible = !(result.data && result.data.ok) || result.data.visible !== false;
-        fab.hidden = !visible;
-        if (!visible) closeDrawer();
+        var data = result.data && result.data.ok ? result.data : {};
+        visibleState = {
+          desktop: (data.visible_desktop === undefined ? data.visible : data.visible_desktop) !== false,
+          mobile: (data.visible_mobile === undefined ? data.visible : data.visible_mobile) !== false,
+        };
+        applyVisibility();
       },
-      function () { fab.hidden = false; },
+      function () { visibleState = { desktop: true, mobile: true }; applyVisibility(); },
     );
   }
   syncVisibility();
+  window.addEventListener("resize", applyVisibility);
   window.addEventListener("openmos:ai-assistant-changed", syncVisibility);
 
   var messagesEl = drawer.querySelector("[data-ai-messages]");
@@ -186,28 +202,22 @@
     });
   }
 
-  var fabLogo = fab.innerHTML;
   function openDrawer() {
     drawer.hidden = false;
     requestAnimationFrame(function () { drawer.classList.add("is-open"); });
-    fab.classList.add("is-send");
-    fab.innerHTML = '<svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-send"/></svg>';
-    fab.setAttribute("aria-label", "发送");
-    fab.title = "发送";
+    fab.setAttribute("aria-expanded", "true");
     inputEl.focus();
   }
   function closeDrawer() {
     drawer.classList.remove("is-open");
     drawer.hidden = true;
-    fab.classList.remove("is-send");
-    fab.innerHTML = fabLogo;
-    fab.setAttribute("aria-label", "AI 助手");
-    fab.title = "AI 助手";
+    fab.setAttribute("aria-expanded", "false");
   }
   fab.addEventListener("click", function () {
     if (drawer.hidden) openDrawer();
-    else send();
+    else closeDrawer();
   });
+  drawer.querySelector("[data-ai-send]").addEventListener("click", send);
   drawer.querySelector("[data-ai-close]").addEventListener("click", closeDrawer);
   drawer.querySelector("[data-ai-new]").addEventListener("click", function () {
     conversationId = null;

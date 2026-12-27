@@ -20,8 +20,10 @@
     '<form class="ai-settings-form" data-ai-form>' +
     '<div class="ai-settings-row"><span>启用</span>' +
     '<button type="button" class="switch" role="switch" aria-checked="true" data-ai-enabled aria-label="启用"><span class="switch-knob"></span></button></div>' +
-    '<div class="ai-settings-row"><span>悬浮球</span>' +
-    '<button type="button" class="switch" role="switch" aria-checked="true" data-ai-fab aria-label="悬浮球"><span class="switch-knob"></span></button></div>' +
+    '<div class="ai-settings-row"><span>AI 助手入口（桌面）</span>' +
+    '<button type="button" class="switch" role="switch" aria-checked="true" data-ai-fab-desktop aria-label="AI 助手入口桌面"><span class="switch-knob"></span></button></div>' +
+    '<div class="ai-settings-row"><span>AI 助手入口（移动）</span>' +
+    '<button type="button" class="switch" role="switch" aria-checked="true" data-ai-fab-mobile aria-label="AI 助手入口移动"><span class="switch-knob"></span></button></div>' +
     '<label>来源<select data-ai-source>' +
     '<option value="workers">Workers AI</option>' +
     '<option value="custom">自定义 API</option>' +
@@ -47,7 +49,8 @@
 
   var form = host.querySelector("[data-ai-form]");
   var enabledBtn = host.querySelector("[data-ai-enabled]");
-  var fabBtn = host.querySelector("[data-ai-fab]");
+  var fabDesktopBtn = host.querySelector("[data-ai-fab-desktop]");
+  var fabMobileBtn = host.querySelector("[data-ai-fab-mobile]");
   var promptEl = host.querySelector("[data-ai-prompt]");
   var defaultPrompt = "";
   var sourceEl = host.querySelector("[data-ai-source]");
@@ -67,8 +70,10 @@
   enabledBtn.addEventListener("click", function () {
     enabledBtn.setAttribute("aria-checked", enabledBtn.getAttribute("aria-checked") === "true" ? "false" : "true");
   });
-  fabBtn.addEventListener("click", function () {
-    fabBtn.setAttribute("aria-checked", fabBtn.getAttribute("aria-checked") === "true" ? "false" : "true");
+  [fabDesktopBtn, fabMobileBtn].forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      btn.setAttribute("aria-checked", btn.getAttribute("aria-checked") === "true" ? "false" : "true");
+    });
   });
   host.querySelector("[data-ai-prompt-reset]").addEventListener("click", function () {
     promptEl.value = defaultPrompt;
@@ -98,7 +103,8 @@
       var config = result.data && result.data.config;
       if (!config) return;
       enabledBtn.setAttribute("aria-checked", config.enabled ? "true" : "false");
-      fabBtn.setAttribute("aria-checked", config.assistant_visible === false ? "false" : "true");
+      fabDesktopBtn.setAttribute("aria-checked", (config.assistant_visible_desktop === undefined ? config.assistant_visible : config.assistant_visible_desktop) === false ? "false" : "true");
+      fabMobileBtn.setAttribute("aria-checked", (config.assistant_visible_mobile === undefined ? config.assistant_visible : config.assistant_visible_mobile) === false ? "false" : "true");
       defaultPrompt = config.default_prompt || "";
       promptEl.value = config.assistant_prompt || defaultPrompt;
       sourceEl.value = config.source;
@@ -122,7 +128,8 @@
     saveBtn.textContent = "校验中";
     C.api("PUT", "/api/ai/config", {
       enabled: enabledBtn.getAttribute("aria-checked") === "true",
-      assistant_visible: fabBtn.getAttribute("aria-checked") === "true",
+      assistant_visible_desktop: fabDesktopBtn.getAttribute("aria-checked") === "true",
+      assistant_visible_mobile: fabMobileBtn.getAttribute("aria-checked") === "true",
       assistant_prompt: promptEl.value.trim() === defaultPrompt.trim() ? "" : promptEl.value,
       source: sourceEl.value,
       base_url: baseUrlEl.value.trim(),
