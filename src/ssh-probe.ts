@@ -756,7 +756,7 @@ function pick(serverList: string, preference: string[]): string | null {
 
 function deriveKeyMaterial(sharedMpint: Uint8Array, hashH: Uint8Array, sessionId: Uint8Array, letter: string, length: number): Promise<Uint8Array> {
   return (async () => {
-    let out = new Uint8Array(0);
+    let out: Uint8Array = new Uint8Array(0);
     let block = await sha256(concat(sharedMpint, hashH, te.encode(letter), sessionId));
     out = concat(out, block);
     while (out.length < length) {
@@ -801,7 +801,7 @@ async function probeOver(io: SocketIo, layer: PacketLayer, target: SshProbeTarge
   await io.write(te.encode(CLIENT_VERSION + "\r\n"));
   let serverVersion = "";
   {
-    let acc = new Uint8Array(0);
+    let acc: Uint8Array = new Uint8Array(0);
     for (let lines = 0; lines < 20; lines++) {
       // Read byte by byte until LF — banner traffic is tiny.
       for (;;) {

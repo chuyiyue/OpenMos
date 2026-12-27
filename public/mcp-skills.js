@@ -4,6 +4,8 @@
    中央高级菜单组件 */
 (function () {
   var C = window.HiveCommon;
+  var ownerPage = document.getElementById("page");
+  var mountPage = C.mount.bind(null, ownerPage);
   var repoGateStatus = null;
   var repoGateKnown = false;
   var repoGateTimer = 0;
@@ -15,6 +17,7 @@
     return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : 'MCP 与 Skills 数据存于 GitHub 仓库，请先完成安装与绑定 <a class="secondary button" href="/settings/system/storage">去设置</a>') + '</div>';
   }
   function applyRepoGate() {
+    if (!ownerPage.isConnected) return;
     if (!repoGateBlocked()) return;
     var selectors = '[data-action="add"], [data-action="edit"], [data-action="delete"], [data-action="local-add"], [data-action="local-edit"], [data-action="local-delete"], [data-action="add-group"], [data-action="local-add-group"]';
     document.querySelectorAll(selectors).forEach(function (button) {
@@ -565,7 +568,12 @@
     );
   }
 
-  function activateTab(name) {
+  window.addEventListener("popstate", function () {
+    if (!ownerPage.isConnected || !location.pathname.startsWith("/mcp-skills")) return;
+    var next = Object.keys(TAB_PATHS).find(function (key) { return TAB_PATHS[key] === location.pathname; }) || "mcp";
+    if (next !== activeTab) activateTab(next, true);
+  });
+  function activateTab(name, restoring) {
     activeTab = name;
     document.querySelectorAll(".page-tab[data-tab]").forEach(function (btn) {
       btn.setAttribute("aria-selected", btn.getAttribute("data-tab") === name ? "true" : "false");
@@ -585,7 +593,7 @@
       }
       paintCloudMail();
     }
-    history.pushState(null, "", TAB_PATHS[name] || "/mcp-skills");
+    if (!restoring) history.pushState(null, "", TAB_PATHS[name] || "/mcp-skills");
   }
 
   function projectListHtml() {
@@ -651,7 +659,7 @@
       ">" +
       C.addBar({ addLabel: "添加 API", addAction: "local-add", groupAction: "add-group" }) +
       "</div></div>";
-    C.mount(
+    mountPage(
       C.layout(
         repoGateHtml() + head +
           "<div data-panel=\"mcp\"" +
@@ -685,7 +693,7 @@
     repoGateStatus = result.data.status; repoGateKnown = true; render(); applyRepoGate();
   }).catch(function () {});
   function bind() {
-    var page = document.getElementById("page");
+    var page = ownerPage;
     if (!page || bound) return;
     bound = true;
     page.addEventListener("input", onInput);

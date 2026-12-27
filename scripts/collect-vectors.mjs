@@ -160,8 +160,9 @@ check("OnPush 错密钥拒绝保存", res.status === 502, String(res.status));
 res = await handleNotifyRequest(jsonReq("PUT", "/api/notifications/onpush",
   { base_url: "https://push.example.com/", api_key: "test-mcp-key" }), env, "/api/notifications/onpush", fakeOnPush);
 data = await res.json();
-check("OnPush 链接校验并拉渠道", data.ok && data.channels.length === 2 && data.onpush.api_key === "test-mcp-key",
-  JSON.stringify(data));
+check("OnPush 链接校验并拉渠道", data.ok && data.channels.length === 2 && data.onpush.api_key === "test-mcp-key");
+res = await handleNotifyRequest(req("GET", "/api/notifications"), env, "/api/notifications", fakeOnPush);
+check("列表不回显 OnPush 密钥", !("api_key" in (await res.json()).onpush));
 res = await handleNotifyRequest(jsonReq("PUT", "/api/notifications/onpush/channels",
   { channel_ids: ["ch-cmcc"] }), env, "/api/notifications/onpush/channels", fakeOnPush);
 check("勾选渠道", (await res.json()).ok);
@@ -328,7 +329,7 @@ res = await handleNotifyRequest(jsonReq("POST", "/api/notifications/inbound/rota
   env, "/api/notifications/inbound/rotate", fakeOnPush);
 data = await res.json();
 check("生成入站密钥全量回显", data.ok && data.inbound.configured && data.inbound.secret.length >= 32 &&
-  data.inbound.url.endsWith("/api/notifications/inbound"), JSON.stringify(data.inbound));
+  data.inbound.url.endsWith("/api/notifications/inbound"), "inbound state");
 const inboundSecret = data.inbound.secret;
 res = await handleNotifyInbound(jsonReq("POST", "/api/notifications/inbound",
   { title: "错密钥" }, { authorization: "Bearer wrong-secret" }), env, "/api/notifications/inbound");
@@ -344,7 +345,9 @@ data = await res.json();
 check("入站进通知中心展示", data.notifications.some((n) => n.event_type === "onpush.inbound" &&
   n.title === "外部推送标题" && n.source === "OnPush"), JSON.stringify(data.notifications[0]));
 check("入站不回环外发", onpushCalls.filter((c) => c.tool === "send_push").length === sendsBeforeInbound);
-check("通知列表带入站状态", data.inbound && data.inbound.secret === inboundSecret && data.inbound.enabled === true);
+check("列表不回显入站密钥", data.inbound.configured && !("secret" in data.inbound));
+res = await handleNotifyRequest(req("GET", "/api/notifications/settings"), env, "/api/notifications/settings", fakeOnPush);
+check("设置详情返回入站密钥", (await res.json()).inbound.secret === inboundSecret && res.headers.get("cache-control") === "no-store");
 res = await handleNotifyRequest(jsonReq("PUT", "/api/notifications/inbound", { enabled: false }),
   env, "/api/notifications/inbound", fakeOnPush);
 check("关闭入站接收", (await res.json()).ok);

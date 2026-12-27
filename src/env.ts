@@ -2,7 +2,7 @@
 // generated worker-configuration.d.ts or an npm types package.
 
 export interface D1PreparedStatement {
-  bind(...values: Array<string | number | null>): D1PreparedStatement;
+  bind(...values: Array<string | number | Uint8Array | null>): D1PreparedStatement;
   first<T>(): Promise<T | null>;
   all<T>(): Promise<{ results?: T[] } | T[]>;
   run(): Promise<unknown>;

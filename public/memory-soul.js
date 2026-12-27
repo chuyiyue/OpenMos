@@ -1,6 +1,8 @@
 /* mock: 记忆与 Soul 合并板块。记忆为占位摘要（接入后 GET /api/memories），Soul 走 /api/soul 真实接口，全量版本与历史都在服务端。记忆添加先在页内生效 */
 (function () {
   var C = window.HiveCommon;
+  var ownerPage = document.getElementById("page");
+  var mountPage = C.mount.bind(null, ownerPage);
   var activeTab = location.pathname === "/memory-soul/soul" || location.hash === "#soul" ? "soul" : "memory";
   if (location.hash === "#soul" || location.hash === "#memory") {
     history.replaceState(null, "", activeTab === "soul" ? "/memory-soul/soul" : "/memory-soul");
@@ -16,6 +18,7 @@
     return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : '记忆与 Soul 数据存于 GitHub 仓库，请先完成安装与绑定 <a class="secondary button" href="/settings/system/storage">去设置</a>') + '</div>';
   }
   function applyRepoGate() {
+    if (!ownerPage.isConnected) return;
     if (!repoGateBlocked()) return;
     var selectors = '[data-add], [data-card-act="edit"], [data-card-act="delete"], [data-mem-act="tag-all"], [data-mem-act="merge-tags"], [data-prop-act="approve"], [data-prop-act="reject"], [data-ver-act="edit"], [data-ver-act="rename"], [data-ver-act="rename-save"], [data-ver-act="rollback"], [data-ver-act="delete"], [data-ver-act="approve"], [data-ver-act="reject"], [data-ver-act="up"], [data-ver-act="down"]';
     document.querySelectorAll(selectors).forEach(function (button) {
@@ -402,7 +405,7 @@
           '<button type="button" class="add-button" data-add="memory">添加记忆</button>'
         : '<button type="button" class="add-button" data-add="soul">添加 Soul</button>') +
       "</div></div>";
-    C.mount(
+    mountPage(
       C.layout(
         repoGateHtml() + head +
           "<div data-panel=\"memory\"" + (activeTab === "memory" ? "" : " hidden") + ">" + memoryHtml + "</div>" +
@@ -1310,7 +1313,15 @@
       });
   }
 
-  var page = document.getElementById("page");
+  window.addEventListener("popstate", function () {
+    if (!ownerPage.isConnected || !location.pathname.startsWith("/memory-soul")) return;
+    var next = location.pathname === "/memory-soul/soul" ? "soul" : "memory";
+    if (activeTab === next) return;
+    activeTab = next;
+    render();
+  });
+
+  var page = ownerPage;
   page.addEventListener("click", handleClick);
 
   function handleClick(event) {

@@ -218,6 +218,15 @@ export async function handleNotifyRequest(
     return json({ ok: true, unread: await unreadCount(env).catch(() => 0) });
   }
 
+  if (path === "/api/notifications/settings") {
+    if (method !== "GET") return methodNotAllowed("GET");
+    return json({
+      ok: true,
+      onpush: await onpushState(env),
+      inbound: await inboundState(request, env),
+    });
+  }
+
   if (path === "/api/notifications") {
     if (method !== "GET") return methodNotAllowed("GET");
     const rows = rowsOf(await env.DB.prepare(
@@ -237,8 +246,8 @@ export async function handleNotifyRequest(
         event_label: notificationEventDef(row.event_type)?.label || row.event_type,
       })),
       events,
-      onpush: await onpushState(env),
-      inbound: await inboundState(request, env),
+      onpush: await readOnPushLink(env) ? { configured: true } : null,
+      inbound: { configured: !!(await readInbound(env)) },
     });
   }
 

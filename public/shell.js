@@ -832,6 +832,7 @@
     var main = document.querySelector(".main");
     var old = document.getElementById("page");
     if (!main || !old) return false;
+    stashCurrentPage();
     main.replaceChild(entry.pageEl, old);
     return true;
   }
@@ -877,6 +878,16 @@
     return attrs;
   }
 
+  // 首屏已在顶栏排好版的控件也走同一套页面锚点和缓存生命周期。
+  function adoptInitialHead(doc, page) {
+    var head = page.querySelector(".page-head");
+    if (!head) return;
+    doc.querySelectorAll(".topbar [data-initial-head]").forEach(function (node) {
+      node.removeAttribute("data-initial-head");
+      head.append(node);
+    });
+  }
+
   function fetchPage(url) {
     return fetch(url.pathname + url.search, {
       headers: { accept: "text/html" },
@@ -889,6 +900,7 @@
       var doc = new DOMParser().parseFromString(html, "text/html");
       var fetchedPage = doc.getElementById("page");
       if (!fetchedPage) throw new Error("page markup missing");
+      adoptInitialHead(doc, fetchedPage);
       var pageEl = document.createElement("div");
       pageEl.className = fetchedPage.className || "page";
       pageEl.id = "page";
@@ -964,7 +976,6 @@
       return;
     }
     navigating = true;
-    stashCurrentPage();
     var cached = pageCache[root];
     var fresh = cached && Date.now() - cached.at < PAGE_CACHE_TTL_MS;
     var done = function (entry, wasCached) {
@@ -987,6 +998,7 @@
       // 先落 URL 再跑页面脚本：脚本按 location 选页签/分区，顺序反了
       // 会把当前历史条目改写成目标页的默认路径。
       if (push !== false) history.pushState(null, "", url.pathname + url.search + url.hash);
+      applyRouteChrome(root, entry);
       return runPageScripts(entry.scripts || []).then(function () {
         entry.at = Date.now();
         done(entry, false);
@@ -1003,6 +1015,7 @@
     currentRoot = root;
     var page = document.getElementById("page");
     if (page) {
+      adoptInitialHead(document, page);
       page.setAttribute("data-openmos-root", root);
       var titleEl = document.querySelector(".topbar-title");
       pageCache[root] = {
@@ -1177,9 +1190,7 @@
   }
 
   function placePrimaryTabs() {
-    // 换页进行中不挪页签：stash 已把页签送回缓存页，观察器此时再挪回
-    // 顶栏会在换页后被清理误删，标题与内容随之串页。
-    if (navigating) return;
+    // stash 与 swap 同步完成，等待脚本期间只提升当前节点内的控件。
     var slot = tabSlot();
     var page = document.getElementById("page");
     if (!slot || !page) return;

@@ -21,7 +21,7 @@
     function p(n) { return String(n).padStart(2, "0"); }
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
-  function page() { return document.getElementById("page"); }
+  var storagePage = document.getElementById("page");
   function esc(value) { return C.escapeHtml(value == null ? "" : String(value)); }
 
   function collectionMeta(task) {
@@ -88,34 +88,23 @@
   try { grid = localStorage.getItem("openmos-storage-layout") === "grid"; } catch {}
 
   function paint() {
-    var host = page();
+    var host = storagePage;
     if (!host) return;
     var rows = state.files.filter(function (f) { return state.filter === "all" || f.category === state.filter; });
     var html = "";
-    // 与全站一致：来源筛选走共用 .page-tabs（shell 挪到顶栏最右），
-    // 功能按钮成组相邻在切换条左边；上传来源紧邻上传按钮。
-    // 生成备份包已归备份与恢复，存储页只留文件与用量（入口去掉、功能保留）。
-    html += '<div class="page-head">' +
-      '<div class="page-tabs" role="tablist" aria-label="来源筛选">' +
-      [["all", "全部"], ["artifact", "产物"], ["attachment", "附件"], ["backup", "备份"], ["collect", "收集"], ["share", "分享"]].map(function (item) {
-        return '<button type="button" class="page-tab" role="tab" data-filter="' + item[0] +
-          '" aria-selected="' + (state.filter === item[0]) + '">' + item[1] + "</button>";
-      }).join("") + "</div>" +
-      '<div class="page-head-actions">' +
-      C.refreshButton('id="storage-refresh-btn"', "刷新", state.refreshing) +
-      '<button type="button" class="button secondary" id="storage-layout" aria-pressed="' + grid +
-      '" title="宫格布局" aria-label="宫格布局">' + C.iconSvg(grid ? "list" : "grid") + '</button>' +
-      '<button type="button" class="button" id="collect-open-btn">文件收集' +
-      (state.collections.length ? "（" + state.collections.length + "）" : "") + "</button>" +
-      '<button type="button" class="button secondary storage-cat" id="storage-category" aria-label="上传来源" title="上传来源" aria-haspopup="menu">' +
-      CATS[state.category] + '</button>' +
-      '<button type="button" class="button secondary" id="storage-upload-btn">上传文件</button>' +
-      "</div>" +
-      '<input type="file" id="storage-file" multiple hidden />' +
-      "</div>";
-
+    filters.querySelectorAll("[data-filter]").forEach(function (btn) {
+      btn.setAttribute("aria-selected", String(btn.dataset.filter === state.filter));
+    });
+    var refresh = actions.querySelector("#storage-refresh-btn");
+    refresh.disabled = state.refreshing;
+    refresh.setAttribute("aria-busy", String(state.refreshing));
+    var layout = actions.querySelector("#storage-layout");
+    layout.setAttribute("aria-pressed", String(grid));
+    layout.querySelector("use").setAttribute("href", "/icons.svg#icon-" + (grid ? "list" : "grid"));
+    actions.querySelector("#collect-open-btn").title = "文件收集（" + state.collections.length + "）";
     if (state.error) html += '<p class="callout danger" role="alert">' + esc(state.error) + "</p>";
-    if (!rows.length) {
+    if (!state.loaded && !state.error) html += C.emptyState("正在加载文件", "");
+    else if (!rows.length && !state.error) {
       html += C.emptyState("还没有文件", "点上传文件，或把文件拖到此处");
     } else {
       html += '<div class="storage-list' + (grid ? " storage-grid" : "") + '">' + rows.map(function (f) {
@@ -140,11 +129,11 @@
           "</div></div>";
       }).join("") + "</div>";
     }
-    host.innerHTML = html;
-    bind();
+    host.querySelector("[data-storage-body]").innerHTML = html;
+    bindRows();
     paintCollectPanel();
     var hash = String(location.hash || "").replace(/^#/, "");
-    if (hash.indexOf("collect-") === 0 && !collectPanel) {
+    if (host.isConnected && hash.indexOf("collect-") === 0 && !collectPanel) {
       openCollectPanel();
       var target = document.getElementById(hash);
       if (target) {
@@ -161,17 +150,18 @@
     ]).then(function (results) {
       var result = results[0];
       if (result.data && result.data.ok) {
+        state.loaded = true;
         state.files = result.data.files || [];
         state.used = result.data.used_bytes || 0;
         state.quota = result.data.quota_bytes || state.quota;
         state.error = "";
       } else {
-        state.error = (result.data && result.data.error) || "存储空间加载失败";
+        state.error = (result.data && result.data.error) || "存储空间加载失败，请点击刷新重试";
       }
       var collections = results[1];
       if (collections.data && collections.data.ok) state.collections = collections.data.collections || [];
       paint();
-    }).catch(function () { state.error = "存储空间加载失败"; paint(); });
+    }).catch(function () { state.error = "存储空间加载失败，请点击刷新重试"; paint(); });
   }
 
   var uploadQueue = [];
@@ -504,19 +494,21 @@
     });
   }
 
+  var actions = document.getElementById("storage-actions");
+  var filters = document.getElementById("storage-filters");
   function bind() {
-    var host = page();
-    host.querySelector("#storage-layout").addEventListener("click", function () {
+    var host = storagePage;
+    actions.querySelector("#storage-layout").addEventListener("click", function () {
       grid = !grid;
       try { localStorage.setItem("openmos-storage-layout", grid ? "grid" : "list"); } catch {}
       paint();
     });
-    var collectBtn = host.querySelector("#collect-open-btn");
+    var collectBtn = actions.querySelector("#collect-open-btn");
     if (collectBtn) collectBtn.addEventListener("click", openCollectPanel);
-    host.querySelectorAll("[data-filter]").forEach(function (btn) {
+    filters.querySelectorAll("[data-filter]").forEach(function (btn) {
       btn.addEventListener("click", function () { state.filter = btn.getAttribute("data-filter"); paint(); });
     });
-    var refreshBtn = host.querySelector("#storage-refresh-btn");
+    var refreshBtn = actions.querySelector("#storage-refresh-btn");
     if (refreshBtn) refreshBtn.addEventListener("click", function () {
       if (state.refreshing) return;
       state.refreshing = true; paint();
@@ -525,7 +517,7 @@
         C.toast(state.error ? "刷新失败" : "已刷新", state.error ? "danger" : undefined);
       });
     });
-    var category = host.querySelector("#storage-category");
+    var category = actions.querySelector("#storage-category");
     category.addEventListener("click", function () {
       // 顶栏转发点击时按钮暂回页面，等它归位后再测量菜单坐标。
       queueMicrotask(function () {
@@ -542,7 +534,7 @@
         }), { down: true });
       });
     });
-    var uploadBtn = host.querySelector("#storage-upload-btn");
+    var uploadBtn = actions.querySelector("#storage-upload-btn");
     var fileInput = host.querySelector("#storage-file");
     if (uploadBtn && fileInput) {
       uploadBtn.addEventListener("click", function () { fileInput.click(); });
@@ -572,7 +564,10 @@
         if (files && files.length) enqueueUploads(files);
       });
     }
-    host.querySelectorAll(".storage-row[data-id]").forEach(function (row) {
+  }
+
+  function bindRows() {
+    storagePage.querySelectorAll(".storage-row[data-id]").forEach(function (row) {
       var id = row.getAttribute("data-id");
       row.querySelectorAll("[data-act]").forEach(function (btn) {
         btn.addEventListener("click", function () {
@@ -600,9 +595,10 @@
     });
   }
 
+  bind();
   paint();
   load();
   window.addEventListener("openmos:page-show", function (event) {
-    if (event.detail && event.detail.path === "/storage") load();
+    if (storagePage.isConnected && event.detail && event.detail.cached && event.detail.path === "/storage") load();
   });
 })();

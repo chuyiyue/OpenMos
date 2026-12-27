@@ -822,7 +822,7 @@ button.account-btn {
 .main.has-page-tabs .page { padding-top: 8px; }
 .main.has-page-tabs .page-head { margin-bottom: 10px; }
 
-.theme-cycle {
+.notify-entry {
   display: grid;
   place-items: center;
   flex: none;
@@ -838,14 +838,14 @@ button.account-btn {
   cursor: pointer;
 }
 
-.theme-cycle .icon { width: 20px; height: 20px; }
+.notify-entry .icon { width: 20px; height: 20px; }
 
-.theme-cycle:hover,
-.theme-cycle:focus-visible { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
+.notify-entry:hover,
+.notify-entry:focus-visible { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
 
-.theme-cycle:active { background: var(--sidebar-active-bg); }
+.notify-entry:active { background: var(--sidebar-active-bg); }
 
-/* 通知中心入口占原颜色切换位，角标挂其右上角 */
+/* 通知中心入口，角标挂其右上角；颜色切换只在个人信息菜单横条 */
 .notify-entry { position: relative; text-decoration: none; }
 .notify-entry .notify-badge { top: -2px; right: -2px; }
 

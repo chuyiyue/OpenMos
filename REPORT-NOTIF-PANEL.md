@@ -96,3 +96,38 @@
 
 - `node scripts/check.mjs` 通过。存储、AI 助手、仓库存储向量分别通过 13/13、38/38、70/70。另跑仓储 UI 向量仍为 8 通过、15 失败，错误与上文记录一致
 - `node scripts/notif-panel-acceptance.mjs` 四组全部通过，使用 Chromium 和本地模拟接口，未调用生产服务。截图共 70 张，保留原 20 个场景文件，新增四组 `{1280,390}-{light,dark}-{storage-list,storage-grid,refresh,vault,eye,eye-off,tabs-storage,tabs-vault}.png` 和其余 18 张选择条特写
+
+## 追加交付 ⑪ 至 ⑮
+
+本批从同分支 `8fa640f` 续做。前文的“未改后端”仅适用于当时批次。本批修改了密码管理器与通知接口。没有新迁移，不需要手动 apply，没有合并 main 或部署。
+
+### ⑪ Bitwarden
+
+- `public/password-managers.js` 接受个人、组织和机器账号 ID 与密钥。支持整段 Secrets Manager 令牌、带英文或中文标签的文本、两行值及单独的前缀 ID。原生令牌尾部的解密密钥在浏览器拆分时丢弃。无法拆分时有提示。1Password 继续使用 Connect 令牌。
+- `src/password-managers.ts` 在原列中保存两个独立的 enc1 密文，以不属于密文编码的竖线分隔。旧的单密文可继续读取，原 Bearer 校验和 Secrets Manager 解析仍保留。使用双字段重配才改写为双密文。管理员详情分别展示、复制两项，长值可换行。
+- 保存与复检都先认证，再只读读取。个人使用 api 和 sync，组织使用 api.organization 和 public/collections，机器账号使用 api.secrets 和组织 projects。官方 API 主机直接拼路径，自托管根地址使用 /identity/connect/token 和 /api 前缀。机器账号从令牌读取组织 UUID，只用作路径参数。仅保存模式、身份主机和本次响应中的条目、集合或项目数量，未遍历分页。失败保留表单，可重新配置。
+- 当前没有 Bitwarden 主密码解锁、prelogin/KDF 或条目解密流程。面板不接收、不保存主密码，不导入明文。查看条目请在 Bitwarden 客户端解锁。大库超出 1 MiB 时拒绝校验。
+
+#### 验证与审计
+
+- `node --experimental-transform-types scripts/password-managers-vectors.mjs` 本地 66 项通过。真实业务代码、内存 SQLite 和模拟出站请求覆盖三个 scope、官方和自托管路径、独立密封、详情、复检、旧连接、400/401/403/404/503、跨源跳转、超时、超限与失败不写入。
+- 另跑 `BW_OFFICIAL_NEGATIVE=1 node --experimental-strip-types scripts/password-managers-vectors.mjs` 共 67 项通过。用随机无效组织凭据访问美国官方身份端点，确认认证失败被转为中文并提示重新配置。单独请求实测 HTTP 400。没有真实库凭据，成功换令牌、三类同步及自托管路径均仅做模拟，未读取任何真实库。
+- 认证和读取共用 HTTPS 公网校验、逐跳同源校验、每次 8 秒超时、无重试和 1 MiB 上限。超时覆盖读取响应体。错误不转发上游正文。列表与 MCP 摘要不带凭据，详情沿用 src/index.ts 管理员会话门及查看审计，JSON 响应禁止缓存。审计记录使用连接名称、服务商、主机或结果，不记录请求体、认证头、同步内容和密钥。名称与备注为公开元数据，请勿填入凭据。
+
+### ⑫ 至 ⑭ 保险库与存储
+
+- 顶栏只有一个“添加”。类型为保险库条目、密码管理器连接、指引服务商、指引条目、指引授权。跨页选择通过临时类型参数进入对应表单，消费后移除参数。原分组管理保留。删除待添加连接卡、指引区重复按钮和空服务商卡，保留已有服务商管理及审计。
+- 存储页首屏 HTML 直接在顶栏排好真实控件。shell 接管后复用节点，更新文件时只换列表。收集数量放在标题提示与收集面板内。每种尺寸和主题均阻塞 shell 脚本做加载前后各 5 帧采样，另在 SPA 慢响应前、中、后各采 5 帧。筛选条和按钮组的 x、y、宽、高逐帧偏差均在 1px 以内。
+- 930ba9b 处理了缓存节点与页签归位。旧回调通过共用 mount 或 storage.page() 重新取得当前 #page，即便根标记正确，仍可覆盖别页内容。现在各页绑定创建时的节点，缓存归位与替换同步执行，目标页脚本加载时就应用标题。浏览器测试在同一文档中交替延迟服务器和存储响应，同时核对标题、按钮和页签锚点、主体及子页签。
+
+### ⑮ 复扫
+
+详见 [全项目扫描清单](REPORT-SWEEP-20261227.md)。原仓库存储 UI 向量的 15 项失败已处理，现为 23/23。通知列表不再携带 OnPush 与入站密钥，管理员打开抽屉后从 GET /api/notifications/settings 获取详情，前后端需配套发布。
+
+截图位于 `acceptance-notif-panel/`，新增四组 `{1280,390}-{light,dark}-{connections,vault-picker,bitwarden,bitwarden-split,bitwarden-error,storage-after-switch,machines-after-switch,backup-control}.png`。双字段测试仅用随机模拟数据且保持隐藏，完整凭据详情只做 DOM 断言，不截图。
+
+### ⑯ 颜色切换进个人信息菜单
+
+实查结论：已落地。shell.js 个人信息小菜单内有「外观」横条图标选择条（浅色/深色/跟随系统，icon-sun/icon-moon/icon-monitor），选中态 aria-pressed，点击即时生效并持久化；顶栏与侧栏无单独颜色切换入口，侧栏原位置是通知中心铃铛。本批清理命名残留：各页通知入口的 theme-cycle 类名与 shell.css 对应选择器统一改名为 notify-entry，全站无 theme-cycle 残留。验收脚本新增断言：菜单打开前页面无 data-theme-choice、菜单内三档标签与选中态正确、切换后 html data-theme 即时变化并切回；截图四组 account-menu（1280/390 × 浅/暗）。
+
+引擎说明：Codex@box3 在 ⑪–⑮ 收尾时工作区额度耗尽（out of credits），Grok@box2 402 额度耗尽、agy@box3 额度耗尽（约 39 小时后重置）、cmd@box3 credits 不足，均已实查；⑯ 与最终验收、提交、集成部署由协调员亲自在 box3 完成。

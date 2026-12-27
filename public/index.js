@@ -1,8 +1,10 @@
 /* 总览：第一页是真数据，GET /api/overview（各模块计数、最近动态、告警）；第二页「调用记录」只看 Agent 经 MCP 的调用，GET /api/records；第三页「系统日志」是管理员在面板里的操作记录，GET /api/oplog */
 (function () {
   var C = window.HiveCommon;
+  var ownerPage = document.getElementById("page");
+  var mountPage = C.mount.bind(null, ownerPage);
 
-  C.mount(
+  mountPage(
     C.layout(
       "<div class=\"page-tabs\" role=\"tablist\">" +
         "<button class=\"page-tab\" type=\"button\" role=\"tab\" data-tab=\"overview\" aria-selected=\"true\">总览</button>" +
@@ -56,7 +58,7 @@
   // ---- 总览页签：真数据 ----
 
   function renderOverview(html) {
-    var panel = document.querySelector("[data-panel=\"overview\"]");
+    var panel = ownerPage.querySelector("[data-panel=\"overview\"]");
     if (panel) panel.innerHTML = html;
   }
 
@@ -216,7 +218,7 @@
       started: false,
     };
     function panel() {
-      return document.querySelector('[data-panel="' + cfg.panel + '"]');
+      return ownerPage.querySelector('[data-panel="' + cfg.panel + '"]');
     }
     function chipsHtml() {
       return (

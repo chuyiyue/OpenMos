@@ -137,7 +137,6 @@
   }
 
   function paint() {
-    var page = document.getElementById("page");
     if (!page) return;
     var hint = page.querySelector("[data-panel='usage'] .section-head .subtle");
     if (hint) hint.textContent = sourceText();
@@ -184,7 +183,7 @@
   }
 
   function panelVisible() {
-    var node = document.querySelector("[data-panel='usage']");
+    var node = page && page.isConnected && page.querySelector("[data-panel='usage']");
     return !!node && !node.hidden && document.visibilityState === "visible";
   }
 

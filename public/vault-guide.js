@@ -190,7 +190,7 @@
   };
 
   function rootEl() {
-    return document.querySelector("[data-guide-root]");
+    return page && page.querySelector("[data-guide-root]");
   }
 
   function findIn(rows, id) {
@@ -255,18 +255,19 @@
       var grants = pickList(results[2], "grants");
       var audit = pickList(results[3], "audit");
       if (!providers || !entries || !grants || !audit) {
-        S.loadError = "指引数据加载失败";
+        S.loadError = "指引加载失败，请刷新页面重试";
       } else {
         S.providers = providers;
         S.entries = entries;
         S.grants = grants;
         S.audit = audit;
         S.loaded = true;
+        if (page.isConnected) C.consumeVaultChoice(["provider","entry","grant"], addGuide);
       }
       paint();
     }).catch(function () {
       S.loading = false;
-      S.loadError = "指引数据加载失败";
+      S.loadError = "指引加载失败，请刷新页面重试";
       paint();
     });
   }
@@ -307,17 +308,11 @@
       '<div class="stack"><div class="page-tabs guide-subtabs" role="tablist" aria-label="指引目录">' + tabs + "</div>" + body + "</div>";
   }
 
-  function addButton(kind, label) {
-    return '<button type="button" class="add-button" data-guide-add="' + kind + '">' + label + "</button>";
-  }
-
   // ---- 服务商 ----
   function providersHtml() {
     var rows = S.providers || [];
-    var body = !rows.length
-      ? C.emptyState("还没有服务商", "点右上方「添加服务商」登记第一个外部保险库")
-      : C.cardList(rows.map(providerCard).join(""));
-    return C.section("服务商", rows.length ? rows.length + " 个" : "", body, addButton("provider", "添加服务商"));
+    if (!rows.length) return '<p class="subtle">需要登记外部保险库时，点右上方「添加」并选择指引服务商。</p>';
+    return C.section("服务商", rows.length + " 个", C.cardList(rows.map(providerCard).join("")));
   }
 
   function providerCard(item) {
@@ -347,9 +342,9 @@
   function entriesHtml() {
     var rows = S.entries || [];
     var body = !rows.length
-      ? C.emptyState("还没有条目", "点右上方「添加条目」登记第一条指引")
+      ? C.emptyState("还没有条目", "点右上方「添加」登记第一条指引")
       : C.list(rows.map(entryRow).join(""));
-    return C.section("条目", rows.length ? rows.length + " 条" : "", body, addButton("entry", "添加条目"));
+    return C.section("条目", rows.length ? rows.length + " 条" : "", body);
   }
 
   function entryRow(item) {
@@ -379,7 +374,7 @@
             (g.expires_at ? "到期 " + esc(fmtTime(g.expires_at)) : "长期有效") + " · " + state + "</span></div>"
           );
         }).join("")
-      : C.emptyState("暂无授权", "在「授权」页添加后，对应 Agent 才能看到这条指引");
+      : C.emptyState("暂无授权", "点右上方「添加」并选择指引授权后，对应 Agent 才能看到这条指引");
     var viewHtml = views.length
       ? views.map(function (a) {
           return '<div class="guide-line"><span>' + esc(agentName(a.agent_id)) + '</span><span class="subtle">' + esc(fmtTime(a.ts)) + " 查看</span></div>";
@@ -416,9 +411,9 @@
   function grantsHtml() {
     var rows = S.grants || [];
     var body = !rows.length
-      ? C.emptyState("还没有授权", "点右上方「添加授权」把条目指引开放给某个 Agent")
+      ? C.emptyState("还没有授权", "点右上方「添加」把条目指引开放给某个 Agent")
       : C.list(rows.map(grantRow).join(""));
-    return C.section("授权", rows.length ? rows.length + " 条" : "", body, addButton("grant", "添加授权"));
+    return C.section("授权", rows.length ? rows.length + " 条" : "", body);
   }
 
   function grantRow(item) {
@@ -701,20 +696,21 @@
     }).catch(function () { C.toast("网络异常，请重试", "danger"); });
   }
 
+  function addGuide(kind) {
+    if (!S.loaded) return C.toast("请等待指引加载完成后重试");
+    S.sub = kind === "provider" ? "providers" : kind === "entry" ? "entries" : "grants";
+    paint();
+    if (kind === "provider") openProviderDialog(null);
+    if (kind === "entry") openEntryDialog(null);
+    if (kind === "grant") openGrantDialog(null);
+  }
+
   function onGuideClick(event) {
     var target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest("[data-copy]")) return;
     var tab = target.closest("[data-guide-tab]");
     if (tab) { S.sub = tab.getAttribute("data-guide-tab"); paint(); return; }
-    var add = target.closest("[data-guide-add]");
-    if (add) {
-      var kind = add.getAttribute("data-guide-add");
-      if (kind === "provider") openProviderDialog(null);
-      else if (kind === "entry") openEntryDialog(null);
-      else if (kind === "grant") openGrantDialog(null);
-      return;
-    }
     var expand = target.closest("[data-guide-expand]");
     if (expand) {
       var eid = expand.getAttribute("data-guide-expand");
@@ -794,5 +790,5 @@
   // 脚本在页面首轮 render 之后才加载：存在指引容器时直接接管并拉取数据
   if (rootEl()) afterRender(true);
 
-  window.HiveVaultGuide = { afterRender: afterRender };
+  window.HiveVaultGuide = { afterRender: afterRender, add: addGuide };
 })();

@@ -27,6 +27,8 @@ async function verify(width, theme) {
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   const calls = [];
+  let slow, unblock, holdShell, releaseShell, showConnection = false;
+  const detail = {client_id:"user."+crypto.randomUUID(),client_secret:crypto.randomUUID().repeat(5)};
   let reply, finishRefresh, release, holding = false;
   const event = { key: "collect.upload", label: "收到新文件", source: "文件收集", enabled: true };
   const data = { ok: true, events: [event], unread: 1, notifications: [
@@ -40,6 +42,7 @@ async function verify(width, theme) {
     const url = new URL(req.url());
     const path = url.pathname;
     if (url.origin !== "http://localhost") return route.abort();
+    if (holdShell && path === "/shell.js") await new Promise(resolve=>{releaseShell=resolve;});
     if (!path.startsWith("/api/")) {
       const file = path.startsWith("/c/") ? "/collect.html" : path === "/" ? "/index.html" : path === "/vault/password-managers" ? "/password-managers.html" :
         path.includes(".") ? path : "/" + path.split("/")[1] + ".html";
@@ -49,7 +52,13 @@ async function verify(width, theme) {
     const body = req.headers()["content-type"]?.includes("application/json") ? req.postDataJSON() : null;
     calls.push({ key, body });
     let json = { ok: true };
+    if(path===slow) await new Promise(resolve=>{unblock=resolve;});
+    if(path==="/api/storage/collections") json.collections=[{id:"1",title:"周报"}];
+    if(path.startsWith("/api/vault-broker/")) json[path.split("/").pop()]=[];
+    if(path==="/api/password-managers") json=req.method()==="POST" ? {ok:false,error:"认证失败，客户端凭据无效，请重新配置"} : {ok:true,connections:[]};
     if (holding && /(?:storage$|notifications$|sessions$|gateway-usage$|refresh$|refresh-snapshot$)/.test(path)) await new Promise(resolve => { release = resolve; });
+    if (showConnection && path === "/api/password-managers") json.connections=[{id:"pm_demo",provider:"bitwarden",name:"Demo",status:"connected",base_url:"https://api.bitwarden.com",detail:{mode:"personal",item_count:2}}];
+    if (path === "/api/password-managers/pm_demo/detail") json.connection={credential:"",...detail};
     if (path === "/api/collect/demo") json.collection = {title:"周报", needs_password:true};
     if (path === "/api/machines") json.machines = [{id:"host",name:"Test",kind:"cloud",connection_id:"1"}];
     if (path === "/api/mcp-servers") json.servers = [{id:"demo", title:"Demo", transport:"http", endpoint_url:"https://example.test"}];
@@ -61,7 +70,8 @@ async function verify(width, theme) {
     if (path === "/api/vault/groups") json.groups = [{id:"team", name:"团队"}];
     if (path === "/api/vault/entries") json.entries = ["工作邮箱","文档中心","开发环境","项目管理","测试账号"].map((name,i) =>
       ({id:String(i), name, group_id:i < 4 ? "team" : null}));
-    if (path === "/api/notifications") json = data;
+    if (path === "/api/notifications") json = { ...data, onpush:undefined, inbound:undefined };
+    if (path === "/api/notifications/settings") json = {ok:true,onpush:data.onpush,inbound:data.inbound};
     if (path === "/api/notifications/unread") json.unread = data.unread;
     if (path === "/api/notifications/prefs") Object.assign(event, body);
     if (path === "/api/notifications/read-all") {
@@ -103,6 +113,23 @@ async function verify(width, theme) {
   await loc(".notify-dot").waitFor();
   assert.equal(await loc(".notify-section, [data-notify-pref], [data-field=onpushKey], [data-action=inbound-rotate]").count(), 0);
   await layout("通知中心");
+  // ⑯ 颜色切换只在个人信息菜单横条，顶栏/侧栏无单独入口
+  assert.equal(await loc("[data-theme-choice]").count(), 0);
+  if (width === 390) await loc("#menu-toggle").click();
+  await loc(".account-btn").click();
+  const themeBar = loc(".account-menu-theme");
+  await themeBar.waitFor();
+  assert.deepEqual(await themeBar.locator("[data-theme-choice]").evaluateAll(els => els.map(e => e.getAttribute("aria-label"))), ["浅色", "深色", "跟随系统"]);
+  assert.equal(await themeBar.locator('[data-theme-choice="' + theme + '"]').getAttribute("aria-pressed"), "true");
+  await shot("account-menu");
+  const other = theme === "light" ? "dark" : "light";
+  await themeBar.locator('[data-theme-choice="' + other + '"]').click();
+  assert.equal(await loc("html").getAttribute("data-theme"), other);
+  await themeBar.locator('[data-theme-choice="' + theme + '"]').click();
+  assert.equal(await loc("html").getAttribute("data-theme"), theme);
+  await loc(".account-btn").click();
+  await loc(".account-menu-theme").waitFor({ state: "detached" }).catch(() => {});
+  if (width === 390) { await loc("#menu-toggle").click(); await page.waitForTimeout(350); }
   await loc(".ai-fab img").waitFor();
   assert.equal(await loc(".ai-fab img").getAttribute("src"), "/logo-old.png");
   assert.equal(await loc(".sidebar .mark img").first().getAttribute("src"), "/logo.svg");
@@ -112,6 +139,7 @@ async function verify(width, theme) {
   await click("notify-settings");
   const panel = loc('dialog.side-panel[aria-label="通知设置"]');
   await panel.waitFor();
+  await panel.locator(".notify-section").first().waitFor();
   assert.deepEqual(await panel.locator(".notify-section h3").allTextContents(), ["事件开关", "OnPush", "接收推送i"]);
   await shot("settings");
   await checkEyes();
@@ -176,7 +204,27 @@ async function verify(width, theme) {
     reply({ ok, reply: "已整理" });
     await loc(".ai-thinking").waitFor({ state: "detached" });
   }
-  await page.goto("http://localhost/storage");
+  const measure = ()=>page.evaluate(async()=>{
+    const samples=[];
+    for(let i=0;i<5;i++){
+      await new Promise(requestAnimationFrame);
+      samples.push([".topbar .page-tabs",".topbar .page-head-actions"].flatMap(sel=>{
+        const {x,y,width,height}=document.querySelector(sel).getBoundingClientRect();
+        return [x,y,width,height];
+      }));
+    }
+    return samples;
+  });
+  holdShell = true;
+  await page.goto("http://localhost/storage",{waitUntil:"commit"});
+  await loc(".topbar #storage-filters").waitFor();
+  await page.evaluate(()=>document.fonts.ready);
+  const initial = await measure();
+  holdShell = false;
+  releaseShell();
+  await loc(".storage-row").first().waitFor();
+  initial.push(...await measure());
+  assert(initial.every(row=>row.every((v,i)=>Math.abs(v-initial[0][i])<=1)), JSON.stringify(initial));
   const category = loc(".topbar .page-head-actions button#storage-category");
   await category.waitFor();
   await layout("存储空间");
@@ -289,7 +337,8 @@ async function verify(width, theme) {
   assert.equal(bounds.filter(b => b.y === bounds[0].y).length, width === 390 ? 1 : 2);
   assert(bounds.every(b => b.fits && b.height === bounds[0].height));
   await shot("vault");
-  await click("add-secret");
+  await click("vault-picker");
+  await loc("[data-vault-choice=secret]").click();
   const field = loc('dialog input[name=password]');
   await field.focus();
   await field.fill("demo-2026");
@@ -350,6 +399,134 @@ async function verify(width, theme) {
     await go("/login");
     await checkEyes();
   }
+  await go("/settings/system/backup");
+  await loc("#backup-restore-file").waitFor();
+  await loc("#backup-restore-file").scrollIntoViewIfNeeded();
+  await shot("backup-control");
+  await go("/vault/password-managers");
+  assert.equal(await loc(".add-button:visible").count(),1);
+  assert.equal(await loc("[data-pm-add], [data-guide-add], .pm-quick-slot").count(),0);
+  assert.equal(await loc("[data-guide-root] .empty-state").count(),0);
+  await shot("connections");
+  await click("vault-picker");
+  assert.equal(await loc("[data-vault-choice]").count(),5);
+  await shot("vault-picker");
+  await loc("[data-vault-choice=connection]").click();
+  await loc("[data-pm-seg=bitwarden]").click();
+  const id = loc('[name=client_id]'), secret = loc('[name=client_secret]');
+  assert(await id.isVisible() && await secret.isVisible() && !await loc('[name=credential]').isVisible());
+  await loc('[name=base_url]').fill("https://api.bitwarden.com");
+  await shot("bitwarden");
+  const uuid = crypto.randomUUID(), value = crypto.randomUUID();
+  const paste = raw => id.evaluate((node,raw)=>{
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain",raw);
+    node.dispatchEvent(new ClipboardEvent("paste",{clipboardData,bubbles:true,cancelable:true}));
+  },raw);
+  await paste("bad format");
+  assert((await loc("[data-split]").textContent()).includes("分开"));
+  for (const [prefix,raw] of [["user.","user."+uuid],["organization.","organization."+uuid],
+    ["user.","client_id: user."+uuid+"\nclient_secret: "+value],
+    ["organization.","organization."+uuid+"\n"+value],["","0."+uuid+"."+value+":discard"]]) {
+    await secret.focus();
+    await secret.fill("");
+    await paste(raw);
+    assert(await id.inputValue() === prefix + uuid);
+    if(raw.includes(value)) assert(await secret.inputValue() === value);
+  }
+  assert((await loc("[data-split]").textContent()).includes("已拆分"));
+  await shot("bitwarden-split");
+  await loc("dialog button[type=submit]").click();
+  await loc("[data-reconfigure]").waitFor();
+  assert((await loc(".modal-error").textContent()).includes("凭据无效"));
+  assert(calls.some(c=>c.key==="POST /api/password-managers" && c.body.client_secret===value && c.body.client_id===uuid && !c.body.credential));
+  await shot("bitwarden-error");
+  await loc("[data-reconfigure]").click();
+  await page.keyboard.press("Escape");
+  for (const kind of ["provider","entry","grant"]) {
+    await click("vault-picker");
+    await loc("[data-vault-choice="+kind+"]").click();
+    await loc("dialog[open] .modal-title").filter({hasText:"添加"}).waitFor();
+    assert.equal(await loc("dialog select:not(.cs-native):visible").count(),0);
+    await page.keyboard.press("Escape");
+  }
+  const jump = async (path,title,tab,body) => {
+    await page.evaluate(path=>{
+      window.shown=null;
+      window.addEventListener("openmos:page-show",e=>window.shown=e.detail.path,{once:true});
+      const a=document.createElement("a"); a.href=path; document.body.append(a); a.click(); a.remove();
+    },path);
+    await page.waitForFunction(([path,title])=>window.shown===path && location.pathname===path && document.querySelector(".topbar-title").textContent===title,[path,title],{timeout:4000});
+    await loc("#page "+body).first().waitFor({state:"attached"});
+    await layout(title);
+    assert.equal(await loc("select:not(.cs-native):visible").count(),0,path);
+    if (tab) {
+      const tabsBox = await top.boundingBox();
+      assert(Math.abs(tabsBox.x + tabsBox.width - (width - (width === 390 ? 16 : 34))) <= 16, path+" "+JSON.stringify(tabsBox));
+      assert(await top.locator(".page-tab:visible").evaluateAll(nodes=>nodes.every(n=>n.querySelector("use") && !n.innerHTML.includes("icon-layout"))),path);
+    }
+    assert.equal(await top.count(),tab?1:0,path);
+    if(tab) assert((await top.textContent()).includes(tab),path);
+    assert(await page.evaluate(()=>window.sameDocument && [...document.querySelectorAll(".topbar .page-tabs,.topbar .page-head-actions")].every(n=>document.querySelector("#page").contains(n.__openmosAnchor))),path);
+  };
+  showConnection = true;
+  await go("/vault/password-managers");
+  const listText = await loc("#page").textContent();
+  assert(!listText.includes(detail.client_id) && !listText.includes(detail.client_secret));
+  await loc("[data-pm-detail]").click();
+  const values = loc("[data-pm-cred-slot] .pm-secret-full");
+  await values.first().waitFor();
+  assert(await values.evaluateAll((nodes,expected)=>nodes.length===2 && nodes.every((n,i)=>
+    n.textContent===expected[i] && n.dataset.copy===expected[i] && n.scrollWidth<=n.clientWidth+1),Object.values(detail)));
+  showConnection = false;
+  slow = "/api/machines";
+  await go("/machines");
+  await page.evaluate(()=>window.sameDocument=true);
+  const machinesDone = unblock;
+  slow = "/api/storage";
+  const storage = ()=>jump("/storage","存储空间","产物","#storage-file");
+  const machines = ()=>jump("/machines","云计算资源","服务器","[data-panel=servers]");
+  await storage();
+  const frames = await measure();
+  machinesDone();
+  frames.push(...await measure());
+  assert.equal(await loc("[data-panel=servers]").count(),0);
+  slow="";
+  unblock();
+  await loc(".storage-row").first().waitFor();
+  frames.push(...await measure());
+  assert(frames.every(row=>row.every((v,i)=>Math.abs(v-frames[0][i])<=1)),JSON.stringify(frames));
+  await shot("storage-after-switch");
+  await machines();
+  await loc(".topbar [data-tab=hosts]").click();
+  await loc("[data-panel=hosts]:visible").waitFor();
+  slow = "/api/storage";
+  unblock = null;
+  await storage();
+  for(let i=0;!unblock && i<40;i++) await page.waitForTimeout(25);
+  assert(unblock);
+  await machines();
+  slow = "";
+  unblock();
+  await page.waitForTimeout(120);
+  assert.equal(await loc("#storage-file").count(),0);
+  await loc("[data-panel=servers]:visible").waitFor();
+  await shot("machines-after-switch");
+  for (const row of [
+    ["/memory-soul","记忆与 Soul","记忆","[data-panel=memory]"],
+    ["/mcp-skills","MCP 与 Skills","MCP","[data-panel=mcp]"],
+    ["/agenda","日程与待办聚合","日历",".agenda-filters"],
+    ["/vault","保险库","验证码","[data-panel=vault]"],
+    ["/vault/password-managers","保险库","密码管理器","[data-guide-root]"],
+    ["/gateway","模型网关","用量","[data-panel=usage]"],
+    ["/notifications","通知中心","","#notifications-root"],
+    ["/settings/system/sources","系统设置","数据源","#backup-panel"],
+    ["/","总览","调用","[data-panel=overview]"],
+    ["/agents","Agents","",".page-head"],
+    ["/settings/personal/account","个人设置","账号","#account-panel"]
+  ]) await jump(...row);
+  await loc("#account-panel:visible").waitFor();
+  await storage();
   assert.deepEqual(errors, []);
   await page.close();
   console.log("PASS", width, theme);

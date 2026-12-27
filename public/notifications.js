@@ -26,19 +26,40 @@
     return '<span class="agenda-hint" tabindex="0" role="note" data-hint="' + C.escapeHtml(text) + '" aria-label="' + C.escapeHtml(text) + '">i</span>';
   }
   var panel = null;
+  var settingsReady = false;
   function openSettings() {
     if (panel) return;
     panel = C.openSidePanel({
       title: "通知设置",
-      onClose: function () { panel = null; },
+      onClose: function () {
+        panel = null;
+        settingsReady = false;
+        state.onpushKey = "";
+        state.editing = false;
+        state.inbound = state.onpush = null;
+      },
     });
     panel.bodyEl.addEventListener("input", onInput);
     panel.bodyEl.addEventListener("change", onChange);
     panel.bodyEl.addEventListener("click", onClick);
-    renderSettings();
+    var current = panel;
+    panel.setBody('<p class="subtle">正在加载通知设置…</p>');
+    settingsRequest("GET", "/api/notifications/settings").then(function (result) {
+      if (panel !== current) return;
+      if (!result.data || !result.data.ok) {
+        panel.setBody('<p role="alert">设置读取失败，请关闭后重新打开</p>');
+        return;
+      }
+      settingsReady = true;
+      state.onpush = result.data.onpush || null;
+      state.inbound = result.data.inbound || null;
+      state.onpushBase = state.onpush ? state.onpush.base_url : "https://push.outtw.com";
+      state.onpushKey = state.onpush ? state.onpush.api_key : "";
+      renderSettings();
+    });
   }
   function renderSettings() {
-    if (!panel) return;
+    if (!panel || !settingsReady) return;
     var active = document.activeElement;
     var field = panel.bodyEl.contains(active) && active.getAttribute("data-field");
     var selection = field && [active.selectionStart, active.selectionEnd, active.selectionDirection];
@@ -63,7 +84,6 @@
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
   function notificationsPanel() {
-    if (state.notifyPending) return '<p class="subtle">正在加载通知…</p>';
     var html = "";
     if (state.notifyError) html += '<p class="callout danger" role="alert">' + C.escapeHtml(state.notifyError) + "</p>";
     html += '<div class="page-head"><h3>通知' +
@@ -74,6 +94,8 @@
         ? '<button type="button" class="button secondary small" data-action="notify-read-all">全部已读</button>'
         : "") +
       '<button type="button" class="button secondary small" data-action="notify-settings">设置</button></div></div>';
+    if (state.notifyPending) return html + '<p class="subtle">正在加载通知…</p>';
+    if (state.notifyError && !state.notifications.length) return html;
     if (!state.notifications.length) {
       html += C.emptyState("还没有通知", "文件收集有人上传时，通知会出现在这里");
     } else {
@@ -123,6 +145,7 @@
       '<label>OnPush MCP 密钥<input type="text" data-secret-input data-field="onpushKey" value="' +
       C.escapeHtml(state.onpushKey) + '" placeholder="在 OnPush 的 MCP 密钥页创建（推送档即可）" /></label>' +
       '<div class="notify-actions">' +
+      (state.onpushKey ? '<button type="button" class="secondary" data-action="copy-onpush">复制密钥</button>' : "") +
       '<button type="button" class="button" data-action="onpush-link"' + (state.onpushBusy ? " disabled" : "") + ">" +
       (state.onpush ? "保存并校验" : "链接 OnPush") + "</button>" +
       (state.onpush
@@ -173,12 +196,6 @@
     state.notifications = Array.isArray(data.notifications) ? data.notifications : [];
     state.notifyUnread = Number(data.unread) || 0;
     state.notifyEvents = Array.isArray(data.events) ? data.events : [];
-    state.onpush = data.onpush || null;
-    state.inbound = data.inbound || null;
-    if (state.onpush && !state.editing) {
-      state.onpushBase = state.onpush.base_url || "";
-      state.onpushKey = state.onpush.api_key || "";
-    }
     window.dispatchEvent(new Event("openmos:notifications-changed"));
   }
   function settingsRequest(method, path, body) {
@@ -193,12 +210,12 @@
         state.notifyError = "";
         applyNotifyState(result.data);
       } else {
-        state.notifyError = (result.data && result.data.error) || "通知加载失败";
+        state.notifyError = (result.data && result.data.error) || "通知加载失败，请点击刷新重试";
       }
       render();
     }).catch(function () {
       state.notifyPending = false;
-      state.notifyError = "通知加载失败";
+      state.notifyError = "通知加载失败，请点击刷新重试";
       render();
     });
   }
@@ -227,6 +244,10 @@
       // 查看即已读，但不拦跳转
       C.api("POST", "/api/notifications/read", { id: control.getAttribute("data-id") }).catch(function () {});
       return false;
+    }
+    if (action === "copy-onpush") {
+      C.copyText(state.onpushKey).then(function () { C.toast("已复制"); }).catch(function () { C.toast("请手动复制密钥"); });
+      return true;
     }
     if (action === "onpush-link") {
       var submittedKey = state.onpushKey;

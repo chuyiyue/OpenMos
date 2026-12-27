@@ -334,7 +334,7 @@ export async function createGateway(db: D1Database, env: Env, body: Record<strin
   const key = body["key"];
   if (typeof key !== "string" || !key) throw new VaultError("请填写密钥");
   if (key.length > SECRET_MAX) throw new VaultError("密钥太长了");
-  const row: GatewayRow = {
+  const row = {
     id: newId("gw"),
     name,
     kind: cleanGatewayKind(body["kind"], "api"),
@@ -345,7 +345,7 @@ export async function createGateway(db: D1Database, env: Env, body: Record<strin
     group_id: groupId,
     created_at: now,
     updated_at: now,
-  };
+  } satisfies GatewayRow;
   await prepare(
     db,
     "INSERT INTO gateways (id, name, kind, account, base_url, key_enc, status, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

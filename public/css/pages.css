@@ -1072,7 +1072,7 @@ article.node-card .card-meta {
 .pm-slot-sub { margin: 0; }
 .pm-card-err { margin: 0; }
 .pm-card-note { margin: 0; }
-.pm-secret-full { overflow-wrap: anywhere; word-break: break-all; }
+.copy-text.pm-secret-full { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; text-overflow: clip; }
 .pm-guide-wrap { margin-top: 8px; display: grid; gap: 8px; }
 .pm-guide-title { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text-2); }
 .pm-sec-hint { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; font-size: var(--fs-sm); }
@@ -1946,3 +1946,15 @@ button.refresh-btn, button#storage-layout { padding-inline: 8px; }
   .page-tabs:not(.topbar-tabs .page-tabs) { overflow-x: auto; }
 }
 [data-panel="vault"] .entry-row .session-row:focus-visible { outline: 2px solid var(--focus-ring); }
+
+#backup-restore-file::file-selector-button {
+  appearance: none;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--bg-sunken);
+  color: var(--text);
+  font: inherit;
+  padding: 8px 14px;
+  margin-right: 10px;
+  cursor: pointer;
+}

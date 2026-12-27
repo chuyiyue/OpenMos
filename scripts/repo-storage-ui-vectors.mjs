@@ -118,6 +118,7 @@ const C = {
   explain: (value, fallback) => (typeof value === "string" && value.trim() ? value.trim() : fallback || ""),
   api: (method, url, body, options) => fakeApi(method, url, body, options),
   refreshSelects() {},
+  refreshButton(attrs, label, busy) { return '<button ' + attrs + (busy ? ' disabled' : '') + '>' + label + '</button>'; },
   mount() {},
 };
 
@@ -262,6 +263,7 @@ const clickBlock = sliceBetween('    if (action === "repo-migrate") {', '    if 
 
 // state 只保留仓库存储用得到的字段，撤销状态一律留空。
 const harness = `
+  ${sliceBetween("  function infoHint(", "  function cronSegment(")}
   var C = window.HiveCommon;
   var state = { repoStatus: null, repoError: "", repoBusy: false, repoInstallations: [], repoSelected: "",
     repoResults: {}, repoExport: { domain: "", since: 0 }, repoCutover: {}, repoAppEdit: false, repoAppId: "", repoAppSlug: "" };
@@ -387,7 +389,7 @@ ok("绑定后卡片显示已绑定仓库，复检与解绑可用", () => {
   state.repoStatus = BOUND;
   state.repoInstallations = [];
   const html = render();
-  assert.match(html, /<p><strong>仓库<\/strong> · chuyiyue\/openmos-config<\/p>/);
+  assert.match(html, /<dt>仓库<\/dt><dd>chuyiyue\/openmos-config<\/dd>/);
   assert.equal(buttonState(html, "repo-check"), false, "已绑定后复检必须可点");
   assert.equal(buttonState(html, "repo-unbind"), false, "已绑定后解绑必须可点");
   assert.match(html, /data-status="ok">已就绪/);
@@ -408,7 +410,7 @@ ok("共享只读时卡片列出他人共享者，导出与切读仍不可用", (
   state.repoStatus = { ...BOUND, status: "shared_readonly", shared_count: 1, shared_names: ["someone-else"] };
   state.repoInstallations = [];
   const html = render();
-  assert.match(html, /<p><strong>共享者<\/strong> · 1（someone-else）<\/p>/);
+  assert.match(html, /<dt>共享者<\/dt><dd>1（someone-else）<\/dd>/);
   assert.match(html, /data-status="warn">共享只读/);
   assert.equal(buttonState(html, "repo-migrate"), true, "只读时导出必须禁用");
   assert.equal(buttonState(html, "repo-check"), false, "只读状态仍然可以复检");
@@ -604,7 +606,7 @@ ok("repository_secret_blocked 显示敏感凭据被拦截的说明", () =>
   expectExportFailure("memory", "repository_secret_blocked", 400, /敏感凭据/, /换掉明文密钥/));
 
 ok("repository_conflict 与 repository_readonly 也有对应中文说明", () =>
-  expectExportFailure("memory", "repository_conflict", 409, /不一致/, /复检/).then(() =>
+  expectExportFailure("memory", "repository_conflict", 409, /不一致/, /重新检查/).then(() =>
     expectExportFailure("memory", "repository_readonly", 403, /只读/, /只读/)));
 
 ok("HTTP 200 但 data.ok===false 也按失败处理并显示后端原文", () => {
@@ -632,7 +634,7 @@ ok("unchanged 成功文案与普通成功可区分，行内仍显示 commit 短 
     const text = String(lastToast() || "");
     assert.match(text, /内容未变/);
     assert.doesNotMatch(text, /已导出 \d+ 条/, "unchanged 不能报成新导出");
-    const row = render().match(/data-action="repo-migrate" data-domain="memory"[^>]*>[^<]*<\/button><span class="subtle">([^<]*)<\/span>/);
+    const row = render().match(/<strong>记忆<\/strong><span class="subtle">([^<]*)<\/span><\/span><span class="repo-domain-actions"><button[^>]*data-action="repo-migrate" data-domain="memory"/);
     assert.ok(row, "行内结果必须保留");
     assert.equal(row[1], "内容未变，已是最新 · abcdef1", "unchanged 也要显示 commit 短 sha");
   });
@@ -648,10 +650,10 @@ ok("普通导出成功提示条数，行内显示「已导出 N 条 · 短 sha�
   return settle().then(() => {
     assert.match(String(lastToast() || ""), /已导出 43 条/);
     const html = render();
-    const row = html.match(/data-action="repo-migrate" data-domain="memory"[^>]*>([^<]*)<\/button><span class="subtle">([^<]*)<\/span>/);
+    const row = html.match(/<strong>记忆<\/strong><span class="subtle">([^<]*)<\/span><\/span><span class="repo-domain-actions"><button[^>]*data-action="repo-migrate" data-domain="memory"[^>]*>([^<]*)<\/button>/);
     assert.ok(row, "行内结果必须出现");
-    assert.equal(row[1], "导出", "结束后按钮文案回到「导出」");
-    assert.equal(row[2], "已导出 43 条 · 1234567");
+    assert.equal(row[2], "导出", "结束后按钮文案回到「导出」");
+    assert.equal(row[1], "已导出 43 条 · 1234567");
     assert.doesNotMatch(html, /导出中/);
     assert.equal(buttonState(html, "repo-migrate"), false, "结束后可选导出");
     assert.equal(/[。.]$/.test(String(lastToast() || "")), false, "提示不加句号");

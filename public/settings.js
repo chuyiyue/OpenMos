@@ -7,6 +7,8 @@
    是系统设置自己的分区。 */
 (function () {
   var C = window.HiveCommon;
+  var settingsPage = document.getElementById("page");
+  var pendingRender = false;
   var restore = { file: null, preview: null, snapshot: false, message: "", error: false, busy: false };
   var state = {
     accountError: "",
@@ -2140,7 +2142,7 @@
     // 与 settings.html 首帧脚本、shell.js 无刷新换页共用同一对属性，
     // CSS 按它决定标签/分区显隐，任何入口首帧都不闪错误分区。
     document.documentElement.setAttribute("data-settings-scope", scopeName);
-    var title = document.getElementById("settings-title");
+    var title = document.querySelector(".topbar-title");
     if (title) title.textContent = scope.title;
     document.title = scope.title + " · OpenMos";
     document.querySelectorAll("#settings-tabs .page-tab").forEach(function (tab) {
@@ -2166,7 +2168,8 @@
   // 分区深链只选中标签并回到页顶；分区内部的锚点仍滚到那个节点。
   function pinSettingsTop() {
     if (hashId(location.hash)) return;
-    var scroller = document.getElementById("page");
+    if (!settingsPage.isConnected) return;
+    var scroller = settingsPage;
     if (scroller) scroller.scrollTop = 0;
     window.scrollTo(0, 0);
   }
@@ -2176,7 +2179,7 @@
     var token = (pinToken += 1);
     var started = Date.now();
     function beat() {
-      if (token !== pinToken) return;
+      if (token !== pinToken || !settingsPage.isConnected) return;
       pinSettingsTop();
       if (Date.now() - started < 800) window.requestAnimationFrame(beat);
     }
@@ -2249,7 +2252,8 @@
 
   function onSettingsHash() {
     // 无刷新换页离开设置页后本处理仍挂在 window 上，非设置路径不干预。
-    if (location.pathname.indexOf("/settings") !== 0) return;
+    if (!settingsPage.isConnected || location.pathname.indexOf("/settings") !== 0) return;
+    if (pendingRender) render();
     if (normalizeSettingsUrl()) return;
     lastScrolledHash = "";
     applySettingsScope();
@@ -2259,6 +2263,8 @@
   }
 
   function render() {
+    pendingRender = !settingsPage.isConnected;
+    if (pendingRender) return;
     var active = document.activeElement;
     var activeField = active && active.getAttribute ? active.getAttribute("data-field") : "";
     var selectionStart = active && typeof active.selectionStart === "number" ? active.selectionStart : null;
@@ -2299,7 +2305,7 @@
   }
 
   function bind() {
-    var page = document.getElementById("page");
+    var page = settingsPage;
     if (!page || bound) return;
     bound = true;
     page.addEventListener("input", onInput);

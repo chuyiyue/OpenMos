@@ -3,6 +3,8 @@
 /* eslint-disable */
 (function () {
   var C = window.HiveCommon;
+  var ownerPage = document.getElementById("page");
+  var mountPage = C.mount.bind(null, ownerPage);
   var A = window.AgendaCore;
   var R = window.AgendaReminders;
   var state = A.state;
@@ -57,7 +59,7 @@
       }).join("") +
       "</div></div>";
     var banner = state.error ? '<p class="callout danger" role="alert">' + C.escapeHtml(state.error) + "</p>" : "";
-    C.mount(head + filterBar + banner + bodyHtml);
+    mountPage(head + filterBar + banner + bodyHtml);
   }
 
   function refreshTab() {
@@ -287,11 +289,12 @@
 
   state.tab = currentTab();
   if (location.hash) history.replaceState(null, "", tabPath(state.tab));
-  var page = document.getElementById("page");
+  var page = ownerPage;
   page.addEventListener("click", handleClick);
   render();
   ensureLoaded();
   window.addEventListener("popstate", function () {
+    if (!ownerPage.isConnected || !location.pathname.startsWith("/agenda")) return;
     state.tab = currentTab();
     render();
     ensureLoaded();

@@ -2484,8 +2484,7 @@
     return body;
   }
 
-  function mount(html) {
-    var page = document.getElementById("page");
+  function mount(page, html) {
     if (!page) return;
     if (html === undefined) return;
     page.innerHTML = html;
@@ -3762,6 +3761,33 @@
     copyLine: copyLine,
     layout: layout,
     mount: mount,
+    vaultPicker: function (choose) {
+      var choices = [["secret","保险库条目"],["connection","密码管理器连接"],["provider","指引服务商"],["entry","指引条目"],["grant","指引授权"]];
+      var ctrl = openFormDialog({
+        title: "选择添加类型",
+        bodyHtml: choices.map(function (item) {
+          return '<button class="secondary" type="button" data-vault-choice="' + item[0] + '">' + item[1] + '</button>';
+        }).join("")
+      });
+      ctrl.form.querySelector('[type="submit"]').hidden = true;
+      ctrl.form.addEventListener("click", function (event) {
+        var btn = event.target.closest("[data-vault-choice]");
+        if (!btn) return;
+        var kind = btn.dataset.vaultChoice;
+        ctrl.close();
+        var dest = kind === "secret" ? "/vault" : "/vault/password-managers";
+        if (location.pathname === dest) choose(kind);
+        else location.assign(dest + "?add=" + kind);
+      });
+    },
+    consumeVaultChoice: function (choices, choose) {
+      var url = new URL(location.href);
+      var kind = url.searchParams.get("add");
+      if (choices.indexOf(kind) < 0) return;
+      url.searchParams.delete("add");
+      history.replaceState(null, "", url);
+      choose(kind);
+    },
     safeNext: safeNext,
     currentUser: currentUser,
     currentMe: currentMe,
