@@ -72,6 +72,7 @@ const PUBLIC_ASSETS = new Set([
   "/login",
   "/logo-mark.png",
   "/logo.svg",
+  "/logo-old.png",
   "/favicon.ico",
   "/apple-touch-icon.png",
   "/manifest.webmanifest",
