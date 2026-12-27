@@ -112,7 +112,7 @@ export async function cloudMailRequest(
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const { response } = await agendaFetchSafe(url.toString(), { method, headers, body, signal: controller.signal },
-      { fetchImpl: fetcher, retry: false });
+      { fetchImpl: fetcher, retry: false, returnHttpErrors: true });
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
       if (response.status === 401) throw new CloudMailError("unauthorized");
