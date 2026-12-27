@@ -41,7 +41,7 @@
   top: 132px;
   z-index: 61;
   width: min(400px, calc(100vw - 24px));
-  height: min(600px, calc(100dvh - 100px));
+  height: min(600px, calc(100dvh - 148px));
   display: flex;
   flex-direction: column;
   background: var(--panel-bg);
@@ -68,6 +68,7 @@
 .ai-drawer-title { font-weight: 600; color: var(--text); margin-right: auto; }
 .ai-messages {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 12px;
   display: flex;
@@ -87,6 +88,7 @@
 }
 .ai-confirm-actions { display: flex; gap: 8px; margin-top: 8px; }
 .ai-input-row {
+  flex: none;
   display: flex;
   gap: 8px;
   padding: 10px 12px;
