@@ -121,7 +121,7 @@ for (const theme of ["light", "dark"]) {
       check(tag + " 无横向溢出", geo.overflowX <= 1, "overflowX=" + geo.overflowX);
       check(tag + " 图标钮正方形", geo.nonSquare.length === 0, geo.nonSquare.join(","));
       check(tag + " 通知入口在侧栏", geo.notifyEntry && !geo.themeCycle);
-      if (width > 639) check(tag + " 上方条与面板空隙", geo.panelTop - geo.stripBottom >= 10, `gap=${geo.panelTop - geo.stripBottom}`);
+      if (width > 639) check(tag + " 上方条与面板空隙", geo.panelTop - geo.stripBottom >= 6 && geo.panelTop - geo.stripBottom <= 8, `gap=${geo.panelTop - geo.stripBottom}`);
       check(tag + " AI 助手贴最右", !!geo.ai && Math.abs(geo.ai.right - geo.contentRight) <= 2,
         geo.ai ? `ai.right=${geo.ai.right} contentRight=${geo.contentRight}` : "ai missing");
       if (geo.tabs && geo.ai) check(tag + " 切换条在 AI 左边", geo.tabs.right <= geo.ai.left - 4,
