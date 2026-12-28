@@ -12,7 +12,7 @@
         "<button class=\"page-tab\" type=\"button\" role=\"tab\" data-tab=\"oplog\" aria-selected=\"false\">日志</button>" +
         "</div>" +
         "<div data-panel=\"overview\">" +
-        C.section("最近动态", "", C.emptyState("正在读取", "")) +
+        statCards(null) + C.section("最近动态", "", C.emptyState("正在读取", "")) +
         "</div>" +
         "<div data-panel=\"calls\" hidden>" +
         C.section("调用记录", "", C.emptyState("正在读取", "")) +
@@ -66,33 +66,35 @@
     return String(number).padStart(2, "0");
   }
 
+  function enabledSummary(group) {
+    if (!group.total) return null;
+    if (!group.active) return ["已停用"];
+    return group.disabled ? ["部分停用", "warn"] : ["已启用", "ok"];
+  }
+
   function statCards(stats) {
-    var cards = [];
-    var agents = stats.agents || { total: 0, active: 0, disabled: 0 };
-    cards.push(["Agent", agents.total, agents.disabled ? agents.active + " 个启用，" + agents.disabled + " 个停用" : agents.active + " 个启用"]);
-    var servers = stats.mcp_servers || { total: 0, active: 0, disabled: 0 };
-    cards.push(["MCP", servers.total, servers.disabled ? servers.active + " 个启用，" + servers.disabled + " 个停用" : servers.active + " 个启用"]);
-    var machines = stats.machines || { total: 0, by_kind: { server: 0, cloud: 0, worker: 0 } };
-    var kind = machines.by_kind || { server: 0, cloud: 0, worker: 0 };
-    cards.push([
-      "云主机",
-      machines.total,
-      machines.total ? kind.server + " 台服务器 · " + kind.cloud + " 台云主机 · " + kind.worker + " 个 Worker" : "还没有机器",
-    ]);
-    var tasks = stats.tasks || { total: 0, open: 0, done: 0 };
-    cards.push(["待办", tasks.total, tasks.total ? tasks.open + " 个未完成，" + tasks.done + " 个已完成" : "还没有待办"]);
-    cards.push(["记忆", stats.memories || 0, stats.memories ? "" : "还没有记忆"]);
-    cards.push(["Soul", stats.souls || 0, stats.souls ? "个 Agent 的人格定义" : "还没有 Soul"]);
-    var calendars = stats.calendars || { total: 0, events_next_7d: 0 };
-    cards.push(["日历", calendars.total, calendars.total ? "未来 7 天 " + calendars.events_next_7d + " 个日程" : "还没有日历"]);
-    if (stats.vault_entries !== null && stats.vault_entries !== undefined) {
-      cards.push(["保险库", stats.vault_entries, ""]);
-    }
-    return (
-      "<div class=\"stat-grid\">" +
-      cards.map(function (item) { return C.stat(item[0], item[1], item[2]); }).join("") +
-      "</div>"
-    );
+    var loading = !stats;
+    stats = stats || {};
+    var agents = stats.agents || {};
+    var servers = stats.mcp_servers || {};
+    var machines = stats.machines || {};
+    var kind = machines.by_kind || {};
+    var tasks = stats.tasks || {};
+    var calendars = stats.calendars || {};
+    var cards = [
+      ["Agent", "bot", agents.total, agents.total ? agents.active + " 个启用 · " + agents.disabled + " 个停用" : "", enabledSummary(agents)],
+      ["MCP", "plug", servers.total, servers.total ? servers.active + " 个启用 · " + servers.disabled + " 个停用" : "", enabledSummary(servers)],
+      ["云主机", "monitor", machines.total, machines.total ? kind.server + " 台服务器 · " + kind.cloud + " 台云主机 · " + kind.worker + " 个 Worker" : ""],
+      ["待办", "tasks", tasks.total, tasks.total ? tasks.open + " 个未完成 · " + tasks.done + " 个已完成" : ""],
+      ["记忆", "memory", stats.memories, ""],
+      ["Soul", "soul", stats.souls, "Agent 的人格定义"],
+      ["日历", "calendar", calendars.total, calendars.total ? "未来 7 天 · " + calendars.events_next_7d + " 个日程" : ""],
+    ];
+    if (loading || stats.vault_entries != null) cards.push(["保险库", "lock", stats.vault_entries, ""]);
+    return '<div class="stat-grid' + (loading ? ' is-loading" aria-busy="true" aria-label="正在读取运行概况"' : '"') + '>' +
+      cards.map(function (item) {
+        return C.stat(item[0], loading ? "—" : item[2] || 0, item[3], { icon: item[1], status: item[4], loading: loading });
+      }).join("") + "</div>";
   }
 
   function feedList(items) {
@@ -163,11 +165,11 @@
       var alerts = Array.isArray(data.alerts) ? data.alerts : [];
       var html =
         "<div class=\"stack\">" +
+        statCards(data.stats) +
         '<div class="overview-split">' +
         C.section("最近动态", "", activity.length ? feedList(activity.slice(0, 10)) : C.emptyState("还没有动态", "")) +
         C.section("告警", alerts.length ? alerts.length + " 条" : "", alerts.length ? alertList(alerts) : C.emptyState("还没有告警", "")) +
         "</div>" +
-        statCards(data.stats) +
         "</div>";
       renderOverview(html);
     })

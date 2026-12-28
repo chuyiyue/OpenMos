@@ -127,6 +127,18 @@ function agentRow(i, overrides) {
 }
 
 const SEED = {
+  "/api/collect/layout-fixture": () => ({
+    ok: true,
+    collection: { title: "测试文件收集", allowed_label: "文档", max_file_bytes: 10485760 },
+  }),
+  "/api/password-managers": () => ({
+    ok: true,
+    vault_ready: true,
+    connections: [
+      { id: "local-connect", name: "共享 1Password 连接", provider: "1password", host: LONG_DOMAIN, status: "connected", last_check_at: NOW - HOUR },
+      { id: "local-bitwarden", name: "Bitwarden 测试保险库", provider: "bitwarden", host: "vault.example.test", status: "disconnected" },
+    ],
+  }),
   "/api/auth/me": () => ({
     ok: true,
     username: "royechuyi",
@@ -915,6 +927,7 @@ function startServer(port) {
       "/mcp-skills/skills": "/mcp-skills", "/mcp-skills/api": "/mcp-skills",
       "/agenda/calendar": "/agenda", "/agenda/todos": "/agenda", "/agenda/sources": "/agenda",
       "/vault/guide": "/vault", "/vault/totp": "/vault",
+      "/vault/password-managers": "/password-managers", "/c/layout-fixture": "/collect",
       "/gateway/channels": "/gateway", "/gateway/cli": "/gateway",
       "/settings/personal/account": "/settings", "/settings/personal/sessions": "/settings",
       "/settings/system/features": "/settings", "/settings/system/sources": "/settings",
@@ -978,6 +991,8 @@ const PAGES = [
   { name: "notifications", path: "/notifications" },
   { name: "settings-ai", path: "/settings/system/ai" },
   { name: "storage", path: "/storage" },
+  { name: "password-managers", path: "/vault/password-managers" },
+  { name: "collect", path: "/c/layout-fixture" },
   { name: "login", path: "/login" },
   { name: "notfound", path: "/this-page-does-not-exist" },
 ];

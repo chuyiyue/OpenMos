@@ -470,10 +470,10 @@ article.record {
   align-items: stretch;
   grid-template-columns: none;
   gap: 14px;
-  padding: 18px 20px;
+  padding: 24px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--r-xl);
+  border-radius: 18px;
   box-shadow: none;
   scroll-margin-top: calc(var(--topbar-height, 56px) + 12px);
 }
@@ -703,19 +703,18 @@ dialog.side-panel[open] { animation: side-panel-in 0.2s ease; }
 }
 
 @media (max-width: 639px) {
-  article.record { padding: 16px; }
+  article.record { padding: 20px; }
   .segment { min-height: 44px; }
 }
 
-/* ---- Card lists: responsive grid ----
-   卡片定合理宽度（下限 360px），一行排几个由容器宽度自动决定，
-   不写死列数：容器够宽就多列，窄了自然一列；单张卡封顶 560px，
-   不被拉满整行。每行等高，卡内动作行钉底。 */
+/* Fixed desktop tracks fit as many cards as the container can hold.
+   On narrow screens a single card follows the container width. */
 .card-grid {
   align-items: stretch;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  grid-template-columns: repeat(auto-fill, min(100%, 400px));
 }
-.card-grid > * { min-width: 0; max-width: 560px; }
+.list.card-grid { gap: 16px; }
+.card-grid > * { min-width: 0; }
 
 /* Two-step delete (common.js confirm-arm): armed button state. */
 :is(button, .button).is-armed, .unsaved-actions button.danger {
@@ -1167,12 +1166,11 @@ article.record .card-actions { margin-top: auto; }
   line-height: 1.3;
   white-space: nowrap;
   opacity: 0;
-  visibility: hidden;
+  display: none;
   pointer-events: none;
-  transition: opacity var(--dur-fast) var(--ease);
   z-index: 40;
 }
-.perm-badge:hover::after, .perm-badge:focus-visible::after, .perm-badge.is-tip-open::after { opacity: 1; visibility: visible; }
+.perm-badge:hover::after, .perm-badge:focus-visible::after, .perm-badge.is-tip-open::after { display: block; opacity: 1; }
 .modal-card .perm-badge::after { bottom: auto; top: calc(100% + 6px); }
 .perm-legend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-3); font-size: 11px; font-weight: 400; }
 .perm-legend-item { display: inline-flex; align-items: center; gap: 4px; }
@@ -1230,3 +1228,51 @@ article.record .card-actions { margin-top: auto; }
   .icon-action { min-height: 32px; }
   .icon-btn { min-height: 38px; }
 }
+
+:is(.icon-btn, .icon-action, .refresh-btn, .secret-eye, .title-search-btn, .ai-send, .notify-entry) {
+  border-radius: var(--r-sm);
+}
+:is(article.record, .stat) .status-indicator {
+  min-height: 22px;
+  padding-inline: 7px;
+  background: var(--bg-sunken);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+}
+:is(article.record, .stat) .status-indicator::before { width: 6px; height: 6px; }
+article.record .card-meta {
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--border);
+}
+.card-meta > [data-date-fact] {
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 8px;
+}
+.card-meta > [data-date-fact] dd { text-align: end; }
+.record-primary { margin: 0; font-size: var(--fs-xl); font-weight: 600; }
+.record-primary .subtle { font-weight: 400; }
+
+/* Keep label and control aligned across ordinary settings and dialog forms. */
+:where(.settings-body, .modal-body) :is(form, .form-grid, .stack) > label:not([class]):has(> :is(input:not([type="radio"], [type="checkbox"]), textarea, select, .cs-wrap, .secret-field)) {
+  display: grid;
+  grid-template-columns: clamp(76px, 28%, 120px) minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 12px;
+  max-width: 640px;
+}
+:where(.settings-body, .modal-body) :is(form, .form-grid, .stack) > label:not([class]) > :is(.field-hint, .subtle):not(:first-child) {
+  grid-column: 2;
+  margin: 0;
+}
+
+.record-info:has(> .record-primary) .record-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.record-info:has(> .record-primary) .record-name {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.record-info:has(> .record-primary) .record-head .status-indicator { justify-self: end; }

@@ -92,10 +92,10 @@
       title: agent.name,
       status: active ? "enabled" : "disabled",
       corner: pinCorner(agent),
+      primary: { label: "次调用", value: agent.call_count || 0 },
       facts: [
         ["权限", C.permTagsOf(agent)],
         ["最近调用", C.escapeHtml(seen || "还没有调用")],
-        ["调用次数", C.escapeHtml(String(agent.call_count || 0) + " 次")],
       ],
       actions:
         "<button type=\"button\" class=\"secondary\" data-action=\"agent-perms\" data-id=\"" +
