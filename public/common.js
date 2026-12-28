@@ -2473,7 +2473,7 @@
     return '<article class="card stat"' + loading + '><div class="stat-head">' +
       (options.icon ? '<span class="stat-icon">' + iconSvg(options.icon) + '</span>' : "") +
       '<p class="stat-label">' + escapeHtml(label) + '</p>' +
-      (options.status ? statusPill(options.status) : "") +
+      (options.status ? badge(options.status[0], options.status[1]) : "") +
       '</div><p class="stat-value">' + escapeHtml(value) + "</p>" +
       (hint ? '<p class="subtle stat-caption">' + escapeHtml(hint) + "</p>" : "") +
       "</article>";

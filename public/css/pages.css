@@ -34,7 +34,7 @@
 .stat-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .stat-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--bg-sunken); }
 .stat-icon .icon { width: 16px; height: 16px; }
-.stat-head .status-indicator { margin-inline-start: auto; }
+.stat-head .badge { margin-inline-start: auto; font-size: var(--fs-xs); }
 .stat-grid.is-loading .stat-value { width: 2ch; border-radius: 6px; color: transparent; background: var(--bg-sunken); }
 .stat-label { margin: 0; color: var(--text-3); font-size: var(--fs-sm); }
 .stat-value {
@@ -640,6 +640,10 @@ html[data-settings-panel="account-panel"] #settings-tabs .page-tab[data-tab="acc
 @media (max-width: 767px) {
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .card.stat { padding: 16px; }
+  .stat-head { gap: 4px; }
+  .stat-icon { width: 22px; height: 22px; }
+  .stat-icon .icon { width: 14px; height: 14px; }
+  .stat-label { font-size: var(--fs-xs); }
   .usage-stats { grid-template-columns: minmax(0, 1fr); }
 }
 

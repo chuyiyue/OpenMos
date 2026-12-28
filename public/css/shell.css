@@ -1351,7 +1351,7 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   .top-strip, .main > .topbar, .main > .page { padding-inline: 36px; }
   .sidebar-storage { padding-inline: 4px; }
   .sidebar-storage-head > :first-child { white-space: nowrap; }
-  :root:not([data-sidebar="collapsed"]) .nav-group-links a { padding-inline: 4px; }
+  :root:not([data-sidebar="collapsed"]) .nav-group-links a { padding-inline: 4px; font-size: 13px; }
   .nav-group-links a .icon { width: 16px; height: 16px; }
   :root:not([data-sidebar="collapsed"]) .nav-group-links {
     margin-inline-start: 9px;

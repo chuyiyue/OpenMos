@@ -66,6 +66,12 @@
     return String(number).padStart(2, "0");
   }
 
+  function enabledSummary(group) {
+    if (!group.total) return null;
+    if (!group.active) return ["已停用"];
+    return group.disabled ? ["部分停用", "warn"] : ["已启用", "ok"];
+  }
+
   function statCards(stats) {
     var loading = !stats;
     stats = stats || {};
@@ -76,8 +82,8 @@
     var tasks = stats.tasks || {};
     var calendars = stats.calendars || {};
     var cards = [
-      ["Agent", "bot", agents.total, agents.total ? agents.active + " 个启用 · " + agents.disabled + " 个停用" : "", agents.total ? agents.active ? "enabled" : "disabled" : ""],
-      ["MCP", "plug", servers.total, servers.total ? servers.active + " 个启用 · " + servers.disabled + " 个停用" : "", servers.total ? servers.active ? "enabled" : "disabled" : ""],
+      ["Agent", "bot", agents.total, agents.total ? agents.active + " 个启用 · " + agents.disabled + " 个停用" : "", enabledSummary(agents)],
+      ["MCP", "plug", servers.total, servers.total ? servers.active + " 个启用 · " + servers.disabled + " 个停用" : "", enabledSummary(servers)],
       ["云主机", "monitor", machines.total, machines.total ? kind.server + " 台服务器 · " + kind.cloud + " 台云主机 · " + kind.worker + " 个 Worker" : ""],
       ["待办", "tasks", tasks.total, tasks.total ? tasks.open + " 个未完成 · " + tasks.done + " 个已完成" : ""],
       ["记忆", "memory", stats.memories, ""],
