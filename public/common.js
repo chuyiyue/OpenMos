@@ -111,21 +111,27 @@
     return { update: row };
   }
 
-  // 板块标题不展示（Roye 2026-12-27：只展示页面标题，分区靠间距与列表）；
-  // title 只作 aria-label，hint 与操作按钮保留。
-  function section(title, hint, body, actionsHtml) {
-    var head = hint || actionsHtml
-      ? '<div class="section-head">' +
-        (hint ? '<p class="subtle">' + escapeHtml(hint) + "</p>" : "") +
-        (actionsHtml ? '<div class="section-actions">' + actionsHtml + "</div>" : "") +
-        "</div>"
-      : "";
-    return (
-      '<section class="panel" aria-label="' + escapeHtml(title) + '">' +
-      head +
-      body +
-      "</section>"
-    );
+  var SECTION_ICONS = {
+    "最近动态": "pulse", "告警": "bell", "调用记录": "calls", "系统日志": "log",
+    "日历": "calendar", "待办": "tasks", "今日安排": "calendar", "近期安排": "clock",
+    "逾期待办": "tasks", "重要日期": "star", "设备": "monitor", "服务": "plug",
+    "记忆": "memory", "置顶": "pin", "Soul": "soul", "模型用量": "chart",
+    "数据源": "storage", "日历与清单": "list", "账户": "user",
+    "Auth 验证码": "lock", "密码管理器连接": "key", "回收站": "trash",
+  };
+
+  function section(title, hint, body, actionsHtml, icon) {
+    icon = icon || SECTION_ICONS[title];
+    var count = /^\d+\s*(?:个|条|份|项|台)$/.test(hint || "");
+    return '<section class="panel" aria-label="' + escapeHtml(title) + '">' +
+      '<header class="section-head"><div class="section-title">' +
+      (icon ? iconSvg(icon) : "") +
+      "<h2>" + escapeHtml(title) + "</h2>" +
+      (count ? badge(hint) : "") +
+      '</div>' +
+      (hint && !count ? '<p class="subtle">' + escapeHtml(hint) + "</p>" : "") +
+      (actionsHtml ? '<div class="section-actions">' + actionsHtml + "</div>" : "") +
+      "</header>" + body + "</section>";
   }
 
   // Top action row shared by list pages and by every tab inside a section:
@@ -253,9 +259,10 @@
         : emptyState("还没有成员", options.emptyGroupText || "添加时选择这个分组即可归入");
       html += section(
         group.name,
-        members.length ? members.length + " 个" : "",
+        members.length + " 个",
         body,
         options.groupActions ? options.groupActions(group) : "",
+        "folder",
       );
     });
     if (loose.length || !groups.length) {
@@ -371,7 +378,8 @@
       "<dl class=\"card-meta\">" +
       pairs
         .map(function (pair) {
-          return "<div><dt>" + escapeHtml(pair[0]) + "</dt><dd>" + pair[1] + "</dd></div>";
+          var date = /^(?:创建时间|更新时间|到期时间|最后活动|最近调用)$/.test(pair[0]);
+          return (date ? "<div data-date-fact>" : "<div>") + "<dt>" + escapeHtml(pair[0]) + "</dt><dd>" + pair[1] + "</dd></div>";
         })
         .join("") +
       "</dl>"
@@ -406,6 +414,8 @@
       head +
       (options.lede ? "<p class=\"lede\">" + escapeHtml(options.lede) + "</p>" : "") +
       (options.extra || "") +
+      (options.primary ? '<p class="record-primary">' + escapeHtml(options.primary.value) +
+        ' <span class="subtle">' + escapeHtml(options.primary.label) + "</span></p>" : "") +
       metaGrid(options.facts || []) +
       "</div>" +
       (options.actions ? "<div class=\"card-actions\">" + options.actions + "</div>" : "") +
@@ -2457,16 +2467,16 @@
     return list(html, "card-grid");
   }
 
-  function stat(label, value, hint) {
-    return (
-      '<article class="card stat"><p class="stat-label">' +
-      escapeHtml(label) +
-      '</p><p class="stat-value">' +
-      escapeHtml(value) +
-      "</p>" +
-      (hint ? '<p class="subtle">' + escapeHtml(hint) + "</p>" : "") +
-      "</article>"
-    );
+  function stat(label, value, hint, options) {
+    options = options || {};
+    var loading = options.loading ? ' aria-hidden="true"' : "";
+    return '<article class="card stat"' + loading + '><div class="stat-head">' +
+      (options.icon ? '<span class="stat-icon">' + iconSvg(options.icon) + '</span>' : "") +
+      '<p class="stat-label">' + escapeHtml(label) + '</p>' +
+      (options.status ? statusPill(options.status) : "") +
+      '</div><p class="stat-value">' + escapeHtml(value) + "</p>" +
+      (hint ? '<p class="subtle stat-caption">' + escapeHtml(hint) + "</p>" : "") +
+      "</article>";
   }
 
   function copyLine(value, label) {
