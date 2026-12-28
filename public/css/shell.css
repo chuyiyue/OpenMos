@@ -1303,11 +1303,14 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   .topbar-actions { grid-column: 1 / -1; grid-row: 3; padding: 6px 16px 0; }
   .topbar-actions:empty { display: none; }
   .main > .page { grid-column: 1 / -1; grid-row: 4; margin-top: 8px; }
-}.sidebar-nav a { min-height: 42px; }@media (min-width: 1024px), (max-width: 639px) {
-  :root:not([data-sidebar="collapsed"]) .sidebar { padding-inline: 20px; }
+}.sidebar-nav a { min-height: 42px; }/* 侧栏按钮加宽（Roye 2026-12-28）：左右空隙 20px 收至 8px，导航胶囊/
+   切换栏/小部件同宽齐平；移动抽屉右距多留主面板压住的 16px，可见
+   左右空隙同为 8px。 */
+@media (min-width: 1024px) {
+  :root:not([data-sidebar="collapsed"]) .sidebar { padding-inline: 8px; }
 }
 @media (max-width: 639px) {
-  :root[data-sidebar="collapsed"] .sidebar { padding-inline: 20px; }
+  .sidebar, :root[data-sidebar="collapsed"] .sidebar { padding-left: 8px; padding-right: 24px; }
 }
 @media (min-width: 1024px) {
   .main > .topbar, .main > .page { padding-inline: 36px; }

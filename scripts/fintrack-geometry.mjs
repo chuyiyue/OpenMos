@@ -72,6 +72,12 @@ async function verify(width) {
     const machines = page.locator('.sidebar-nav [data-nav-key=machines]');
     const machineRow = await rect(machines);
     assert.ok(machineRow.height >= 40 && machineRow.height <= 44);
+    const sidebarBox = await rect(page.locator(".sidebar"));
+    assert.equal(machineRow.x - sidebarBox.x, 8, "Sidebar button left gap is 8px");
+    assert.equal(machineRow.width, mobile ? 232 : 192, "Sidebar button widened, side gaps 8px");
+    const switchBox = await rect(page.locator(".sidebar-switch"));
+    assert.equal(switchBox.x, machineRow.x, "Sidebar switcher aligns with nav buttons");
+    assert.equal(switchBox.width, machineRow.width, "Sidebar switcher same width as nav buttons");
     const navKeys = await page.locator(".sidebar-nav a[data-nav-key]:visible").evaluateAll((links) => links.map((l) => l.dataset.navKey));
     assert.deepEqual(navKeys.filter((k) => k !== "overview" && k !== "agents"), ["machines", "memory-soul", "mcp-skills", "agenda", "vault", "gateway"]);
     if (!mobile) {
