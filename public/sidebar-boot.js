@@ -244,11 +244,11 @@
     switcher.className = "segmented sidebar-switch";
     switcher.setAttribute("role", "tablist");
     switcher.setAttribute("aria-label", "侧边栏页面");
-    [["overview", "总览"], ["agents", "Agents"]].forEach(function (entry) {
+    [["overview", "总览", "icon-overview"], ["agents", "Agents", "icon-bot"]].forEach(function (entry) {
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "segment";
-      btn.textContent = entry[1];
+      btn.append(svgIcon(entry[2]), document.createTextNode(entry[1]));
       btn.setAttribute("role", "tab");
       btn.setAttribute("data-sidebar-page-btn", entry[0]);
       btn.setAttribute("aria-pressed", (entry[0] === "agents") === onAgents ? "true" : "false");

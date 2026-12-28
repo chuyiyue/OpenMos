@@ -140,12 +140,13 @@
     var alert = state.vaultReady
       ? ""
       : '<p class="callout danger" role="alert">未配置加密密钥 VAULT_KEY，暂时无法保存凭据</p>';
-    var cards = state.connections.map(connectionCardHtml);
-    if (!cards.length) cards.push(C.emptyState("暂无连接", "点右上方「添加」连接密码管理器"));
+    var cards = state.connections.length
+      ? C.cardList(state.connections.map(connectionCardHtml).join(""))
+      : C.emptyState("暂无连接", "点右上方「添加」连接密码管理器");
     return C.section(
       "密码管理器连接",
       "",
-      tipRow + alert + '<div class="pm-cards">' + cards.join("") + "</div>"
+      tipRow + alert + cards
     );
   }
 

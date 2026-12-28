@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { resolveCore, startServer } from "./layout-harness.mjs";
+
+const core = resolveCore(process.env.PLAYWRIGHT_CORE);
+assert.ok(core, "Point PLAYWRIGHT_CORE to an existing Playwright installation");
+const { default: { chromium } } = await import(pathToFileURL(join(core, "index.js")).href);
+const server = await startServer(0);
+const base = "http://127.0.0.1:" + server.address().port;
+let browser;
+
+async function rect(locator) {
+  const box = await locator.boundingBox();
+  assert.ok(box, "Expected a visible element");
+  return Object.fromEntries(Object.entries(box).map(([key, value]) => [key, Math.round(value)]));
+}
+
+async function verify(width) {
+  const mobile = width === 390;
+  const context = await browser.newContext({ viewport: { width, height: mobile ? 844 : 900 }, reducedMotion: "reduce" });
+  let signedIn = false;
+  let releaseOverview;
+  const overviewReady = new Promise((resolve) => { releaseOverview = resolve; });
+  try {
+    await context.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      if (url.pathname === "/api/auth/me" && !signedIn) {
+        return route.fulfill({ status: 401, json: { ok: false } });
+      }
+      if (url.pathname === "/api/auth/login" && route.request().method() === "POST") {
+        if (route.request().postDataJSON().username !== "layout-fixture") {
+          return route.fulfill({ status: 400, json: { ok: false } });
+        }
+        signedIn = true;
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (url.pathname === "/api/overview") await overviewReady;
+      return route.continue();
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(base + "/login");
+    await page.locator("#username").fill("layout-fixture");
+    await page.locator("#password").fill("local-fixture");
+    await page.locator("#login-submit").click();
+    await page.waitForURL(base + "/");
+    assert.equal(signedIn, true);
+    const title = page.locator(".topbar-title");
+    const stats = page.locator(".stat-grid .stat");
+    await page.locator('.stat-grid[aria-busy="true"]').waitFor();
+    const skeleton = await Promise.all([rect(stats.first()), rect(stats.nth(4))]);
+    releaseOverview();
+    await page.locator('.stat-grid:not([aria-busy])').waitFor();
+    const loaded = await Promise.all([rect(stats.first()), rect(stats.nth(4))]);
+    assert.deepEqual(loaded, skeleton, "Overview skeleton and cards have the same geometry");
+    const adjacent = await rect(stats.nth(1));
+    const statsGap = adjacent.x - loaded[0].x - loaded[0].width;
+    assert.equal(statsGap, 16);
+    const heading = await rect(title);
+    assert.ok(heading.y >= 8 && heading.y <= 90);
+    assert.equal(heading.x - (await rect(page.locator(".main > .page"))).x, mobile ? 50 : 37);
+    assert.equal(await page.locator(".page-breadcrumb:visible").count(), 0);
+
+    async function openDrawer() {
+      if (mobile) await page.locator("#menu-toggle").click();
+    }
+    await openDrawer();
+    const group = page.locator('.nav-group-toggle[aria-controls="openmos-nav-group-resources"]');
+    const machines = page.locator('.sidebar-nav [data-nav-key="machines"]');
+    const machineRow = await rect(machines);
+    assert.ok(machineRow.height >= 40 && machineRow.height <= 44);
+    assert.ok(machineRow.x > (await rect(group)).x);
+    await page.locator('.sidebar-nav [data-nav-key="mcp-skills"] .nav-count').waitFor({ state: "visible" });
+    assert.equal(await page.locator('.sidebar-nav [data-nav-key="mcp-skills"] .nav-count').textContent(), "12");
+    await group.click();
+    assert.equal(await group.getAttribute("aria-expanded"), "false");
+    assert.equal(await machines.isVisible(), false);
+    await page.reload();
+    await openDrawer();
+    assert.equal(await group.getAttribute("aria-expanded"), "false");
+    if (!mobile) {
+      await page.locator(".sidebar-collapse").click();
+      assert.equal(await machines.isVisible(), true, "A folded group remains accessible in the icon rail");
+      await page.locator(".sidebar-collapse").click();
+    }
+    await group.click();
+    await machines.click();
+    await page.waitForURL(base + "/machines");
+    await openDrawer();
+    await machines.locator("xpath=self::a[@aria-current='page']").waitFor();
+    const capsule = await machines.evaluate((link) => {
+      const style = getComputedStyle(link);
+      return { radius: parseFloat(style.borderTopLeftRadius), background: style.backgroundColor };
+    });
+    assert.ok(capsule.radius >= machineRow.height / 2);
+    assert.notEqual(capsule.background, "rgba(0, 0, 0, 0)");
+    if (mobile) await page.keyboard.press("Escape");
+    await page.locator('.topbar-tabs .page-tab[data-tab="hosts"]').click();
+    const breadcrumb = page.locator(".page-breadcrumb [aria-current]");
+    await breadcrumb.waitFor();
+    assert.equal(await breadcrumb.textContent(), "云主机");
+    await page.goBack();
+    await breadcrumb.waitFor({ state: "hidden" });
+
+    await page.goto(base + "/agents");
+    const cards = page.locator(".card-grid > article.record");
+    await cards.first().waitFor();
+    const firstCard = await rect(cards.nth(0));
+    const secondCard = await rect(cards.nth(1));
+    const listGap = firstCard.y === secondCard.y
+      ? secondCard.x - firstCard.x - firstCard.width
+      : secondCard.y - firstCard.y - firstCard.height;
+    assert.equal(listGap, 16);
+    assert.equal(firstCard.width, mobile ? 358 : 400);
+
+    await page.locator('.topbar-actions [data-action="open-create"]').click();
+    const select = page.locator("dialog[open] .cs-btn").first();
+    await select.click();
+    const dropdown = page.locator("dialog[open] .cs-list:visible").first();
+    const trigger = await rect(select);
+    const menu = await rect(dropdown);
+    const check = await rect(dropdown.locator(".cs-check"));
+    assert.ok(menu.y >= trigger.y + trigger.height && menu.x + menu.width <= width);
+    assert.ok(check.x > menu.x + menu.width / 2);
+
+    await page.goto(base + "/settings/personal/account");
+    assert.equal(await breadcrumb.textContent(), "账号");
+    const input = page.locator('[data-field="profileInput"]');
+    await input.waitFor();
+    const field = await rect(input);
+    const label = await rect(input.locator(".."));
+    assert.ok(field.x - label.x >= 88 && field.x + field.width <= label.x + label.width + 1);
+    assert.equal(field.y, label.y);
+    assert.deepEqual(errors, []);
+    return { width, heading, machineRow, capsule, statsGap, listGap, firstCard, dropdownOffset: menu.y - trigger.y - trigger.height, settingsLabelX: label.x, settingsInputX: field.x, skeleton, loaded };
+  } finally {
+    releaseOverview();
+    await context.close();
+  }
+}
+
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
+  for (const width of [1280, 390]) console.log(JSON.stringify(await verify(width)));
+} finally {
+  if (browser) await browser.close();
+  server.close();
+}

@@ -1059,9 +1059,14 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   flex: none;
 }
 .segmented.sidebar-switch .segment {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
   flex: 1 1 0;
-  text-align: center;
+  padding-inline: 4px;
 }
+.sidebar-switch .segment .icon { width: 14px; height: 14px; flex: none; }
 
 .sidebar-pages {
   flex: 1 1 auto;
@@ -1277,24 +1282,26 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   .topbar-actions { grid-column: 1 / -1; grid-row: 2; }
 }
 
-/* 移动端回上一版顶栏（Roye 2026-12-27）：菜单+标题+切换条+AI 一行，
-   功能按钮第二行；桌面保留主面板外上方条新版。 */
+/* The phone header keeps search and AI on the title row and gives the
+   scrollable tab strip its own row so every tab can retain its label. */
 @media (max-width: 639px) {
   .main {
     display: grid;
-    grid-template-columns: auto minmax(0, auto) auto minmax(0, 1fr) auto;
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
     background: var(--panel-bg);
   }
   .top-strip, .main > .topbar { display: contents; }
   .topbar #menu-toggle { grid-column: 1; grid-row: 1; margin: 10px 0 0 12px; }
   .topbar-title { grid-column: 2; grid-row: 1; align-self: center; padding-top: 10px; }
   .top-strip .title-search { grid-column: 3; grid-row: 1; align-self: center; padding-top: 10px; }
-  .top-strip .topbar-tabs { grid-column: 4; grid-row: 1; align-self: center; justify-self: end; margin: 10px 0 0 auto; min-width: 0; }
-  .top-strip .ai-entry { grid-column: 5; grid-row: 1; align-self: center; margin: 10px 16px 0 8px; }
-  .topbar-actions { grid-column: 1 / -1; grid-row: 2; padding: 6px 16px 0; }
+  .top-strip .ai-entry { grid-column: 4; grid-row: 1; align-self: center; margin: 10px 16px 0 8px; }
+  .top-strip .topbar-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; justify-content: start; margin: 8px 16px 0; }
+  .top-strip .topbar-tabs .page-tab-label { display: inline; }
+  .top-strip .topbar-tabs .page-tab { min-height: 34px; }
+  .topbar-actions { grid-column: 1 / -1; grid-row: 3; padding: 6px 16px 0; }
   .topbar-actions:empty { display: none; }
-  .main > .page { grid-column: 1 / -1; grid-row: 3; margin-top: 8px; }
+  .main > .page { grid-column: 1 / -1; grid-row: 4; margin-top: 8px; }
 }
 
 /* Expanded navigation and the two compact icon rails share the same links. */
@@ -1366,7 +1373,9 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
 }
 @media (min-width: 640px) and (max-width: 1023px) {
   .sidebar-nav { gap: 2px; }
-  .nav-group-toggle, .nav-count { display: none; }
+  .nav-group-toggle, .nav-count, .sidebar-widgets, .segmented.sidebar-switch { display: none; }
+  :root[data-sidebar-page] .sidebar-page[data-sidebar-page-panel="agents"] { display: none; }
+  :root[data-sidebar-page] .sidebar-page[data-sidebar-page-panel="overview"] { display: flex; }
 }
 
 .topbar-heading { min-width: 0; margin-inline-end: auto; }

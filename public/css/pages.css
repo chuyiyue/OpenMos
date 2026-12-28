@@ -718,14 +718,14 @@ html[data-settings-panel="account-panel"] #settings-tabs .page-tab[data-tab="acc
      仍拿得到自己的宽度，不会把文字挤出按钮。 */
   .page-tab { flex: 1 1 auto; min-width: 0; white-space: nowrap; padding-left: 6px; padding-right: 6px; text-align: center; }
 }
-/* 验证码卡片同卡片口径：下限 280px，容器决定一行几个。 */
+/* 紧凑验证码卡按容器排布。 */
 .totp-grid {
   display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, min(100%, 310px));
   align-items: start;
 }
-.totp-grid > * { min-width: 0; max-width: 440px; }
+.totp-grid > * { min-width: 0; }
 .totp-card {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
@@ -781,14 +781,6 @@ html[data-settings-panel="account-panel"] #settings-tabs .page-tab[data-tab="acc
   opacity: .55;
 }
 
-/* 密码管理器独立页：两列自适应卡片，不写死列数，无卡套卡/阴影 */
-.pm-cards {
-  display: grid;
-  gap: 16px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
-  align-items: start;
-}
-.pm-cards > article.record { min-width: 0; }
 .pm-info-btn {
   min-height: 24px;
   width: 24px;
@@ -1244,10 +1236,10 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .source-cards {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  grid-template-columns: repeat(auto-fill, min(100%, 400px));
   align-items: start;
 }
-.source-cards > .source-card { min-width: 0; max-width: 560px; }
+.source-cards > .source-card { min-width: 0; }
 .source-card {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
@@ -1588,17 +1580,17 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 .page-tabs .page-tab:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .page-tabs .icon { width: 16px; height: 16px; flex: none; }
 button.refresh-btn, button#storage-layout { padding-inline: 8px; }
-.topbar-actions button.storage-circle-btn { width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: 50%; display: inline-grid; place-items: center; }
+.topbar-actions button.storage-circle-btn { width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: var(--r-sm); display: inline-grid; place-items: center; }
 .topbar-actions button.storage-circle-btn .icon { width: 17px; height: 17px; }
 /* 图标钮与同行文字胶囊等高（Roye 2026-12-27）：顶栏胶囊的横向内边距
-   不许撑大圆钮，桌面 38px、移动 44px，正圆。 */
+   不许撑大图标钮，桌面 38px、移动 44px。 */
 :is(.topbar-actions, .page-head-actions) :is(button.refresh-btn, button.icon-btn, button#storage-layout, button.storage-circle-btn) {
   width: 38px;
   min-width: 38px;
   height: 38px;
   min-height: 38px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--r-sm);
 }
 @media (max-width: 639px) {
   :is(.topbar-actions, .page-head-actions) :is(button.refresh-btn, button.icon-btn, button#storage-layout, button.storage-circle-btn) {
@@ -1617,14 +1609,14 @@ button.refresh-btn, button#storage-layout { padding-inline: 8px; }
 .secret-field :is(input, textarea) { width: 100%; padding-right: 42px; }
 .secret-masked { -webkit-text-security: disc; }
 .secret-field input::-ms-reveal { display: none; }
-.storage-grid { grid-template-columns: repeat(auto-fill, min(310px, 100%)); gap: 12px; }
+.storage-grid { grid-template-columns: repeat(auto-fill, min(310px, 100%)); gap: 16px; }
 .storage-grid .storage-row { flex-direction: column; align-items: stretch; min-width: 0; gap: 16px; box-shadow: none; }
 .storage-file { overflow-wrap: anywhere; }
 [data-panel="vault"] .list:has(> .entry-row) {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(340px, 50% - 6px)), 1fr));
+  grid-template-columns: repeat(auto-fill, min(100%, 400px));
   grid-auto-rows: 1fr;
-  gap: 12px;
+  gap: 16px;
 }
 [data-panel="vault"] .entry-row { min-width: 0; }
 [data-panel="vault"] .entry-row .session-row {

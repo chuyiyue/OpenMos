@@ -712,8 +712,8 @@ dialog.side-panel[open] { animation: side-panel-in 0.2s ease; }
 .card-grid {
   align-items: stretch;
   grid-template-columns: repeat(auto-fill, min(100%, 400px));
-  gap: 16px;
 }
+.list.card-grid { gap: 16px; }
 .card-grid > * { min-width: 0; }
 
 /* Two-step delete (common.js confirm-arm): armed button state. */
@@ -1253,7 +1253,6 @@ article.record .card-meta {
 .card-meta > [data-date-fact] dd { text-align: end; }
 .record-primary { margin: 0; font-size: var(--fs-xl); font-weight: 600; }
 .record-primary .subtle { font-weight: 400; }
-.card-meta > div:has(> dd > .perm-cloud) { grid-column: 1 / -1; }
 
 /* Keep label and control aligned across ordinary settings and dialog forms. */
 :where(.settings-body, .modal-body) :is(form, .form-grid, .stack) > label:not([class]):has(> :is(input:not([type="radio"], [type="checkbox"]), textarea, select, .cs-wrap, .secret-field)) {

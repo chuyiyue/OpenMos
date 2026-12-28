@@ -3215,7 +3215,7 @@
     var left = Math.min(Math.max(rect.left, margin), window.innerWidth - width - margin);
     var spaceBelow = window.innerHeight - rect.bottom - gap - margin;
     var spaceAbove = rect.top - gap - margin;
-    var openUp = spaceBelow < 180 && spaceAbove > spaceBelow;
+    var openUp = spaceBelow < 120 && spaceAbove > spaceBelow;
     var maxHeight = Math.max(120, Math.min(260, openUp ? spaceAbove : spaceBelow));
     list.style.position = "fixed";
     list.style.left = left + "px";
@@ -3233,6 +3233,9 @@
     csBuildList(wrap);
     var list = wrap.querySelector(".cs-list");
     var btn = wrap.querySelector(".cs-btn");
+    if (btn && window.innerHeight - btn.getBoundingClientRect().bottom < 134) {
+      btn.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    }
     if (list) list.hidden = false;
     if (btn) btn.setAttribute("aria-expanded", "true");
     csOpenWrap = wrap;

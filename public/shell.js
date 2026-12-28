@@ -353,15 +353,18 @@
       var badge = link.querySelector(".nav-count");
       if (!Number.isInteger(count) || count < 0) {
         if (badge) badge.remove();
+        link.removeAttribute("aria-label");
         return;
       }
       if (!badge) {
         badge = document.createElement("span");
         badge.className = "nav-count";
+        badge.setAttribute("aria-hidden", "true");
         link.append(badge);
       }
       badge.textContent = formatWidgetValue(count);
-      badge.setAttribute("aria-label", count + " " + item[2]);
+      badge.title = count + " " + item[2];
+      link.setAttribute("aria-label", link.title + "，" + badge.title);
     });
 
     var rows = data && data.widgets && data.widgets.rows === 1 ? 1 : 2;
@@ -1305,6 +1308,16 @@
     var parentPath = path === "/vault/password-managers" ? "/vault" : root;
     var parent = (window.OPENMOS_MODULES || []).find(function (item) { return item.href === parentPath; });
     var selected = slot.querySelector('.page-tab[aria-selected="true"]:not([hidden])');
+    if (selected && slot.__openmosSelectedTab !== selected) {
+      var track = selected.parentElement;
+      if (track && track.scrollWidth > track.clientWidth) {
+        var itemBounds = selected.getBoundingClientRect();
+        var trackBounds = track.getBoundingClientRect();
+        if (itemBounds.right > trackBounds.right) track.scrollLeft += itemBounds.right - trackBounds.right + 3;
+        else if (itemBounds.left < trackBounds.left) track.scrollLeft += itemBounds.left - trackBounds.left - 3;
+      }
+    }
+    slot.__openmosSelectedTab = selected;
     var current = path === "/vault/password-managers" ? "密码管理器" : selected && selected.textContent.trim();
     var breadcrumb = heading.querySelector(".page-breadcrumb");
     var show = !!(parent && path !== parentPath && current);
