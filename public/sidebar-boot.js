@@ -56,43 +56,12 @@
     var nav = document.querySelector(".sidebar-nav");
     if (!nav) return;
     var items = window.OPENMOS_MODULES || [];
-    var groupLists = new Map();
     nav.replaceChildren();
-    (window.OPENMOS_NAV_GROUPS || []).forEach(function (group) {
-      var key = "openmos-nav-group-" + group.key;
-      var section = document.createElement("div");
-      section.className = "nav-group";
-      var button = document.createElement("button");
-      button.type = "button";
-      button.className = "ghost nav-group-toggle";
-      button.setAttribute("aria-controls", key);
-      var block = document.createElement("span");
-      block.className = "nav-group-icon";
-      block.append(svgIcon(group.icon));
-      var label = document.createElement("span");
-      label.textContent = group.title;
-      var chevron = svgIcon("icon-chevron-left");
-      chevron.classList.add("nav-group-chevron");
-      button.append(block, label, chevron);
-      var list = document.createElement("div");
-      list.className = "nav-group-links";
-      list.id = key;
-      var expanded = true;
-      try { expanded = localStorage.getItem(key) !== "collapsed"; } catch (error) { /* storage disabled */ }
-      button.setAttribute("aria-expanded", String(expanded));
-      button.addEventListener("click", function () {
-        expanded = !expanded;
-        button.setAttribute("aria-expanded", String(expanded));
-        try { localStorage.setItem(key, expanded ? "expanded" : "collapsed"); } catch (error) { /* storage disabled */ }
-      });
-      section.append(button, list);
-      groupLists.set(group.key, { section: section, list: list });
-    });
     items.forEach(function (item) {
       if (item.nav === false) return;
       var link = document.createElement("a");
       link.href = item.href;
-      // The switcher owns these routes when the sidebar is expanded.
+      // 总览 / Agents 归切换栏管：展开侧栏藏起，图标栏才露出（shell.css）
       if (item.key === "overview" || item.key === "agents") link.className = "nav-switcher-item";
       link.setAttribute("data-nav-key", item.key);
       link.title = item.title;
@@ -100,13 +69,7 @@
       label.className = "nav-label";
       label.textContent = item.title;
       link.append(svgIcon(item.icon), label);
-      var group = groupLists.get(item.group);
-      if (group) {
-        if (!group.section.parentElement) nav.append(group.section);
-        group.list.append(link);
-      } else {
-        nav.append(link);
-      }
+      nav.append(link);
     });
     updateNav();
   }

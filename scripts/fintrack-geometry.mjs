@@ -68,25 +68,12 @@ async function verify(width) {
       if (mobile) await page.locator("#menu-toggle").click();
     }
     await openDrawer();
-    const group = page.locator('.nav-group-toggle[aria-controls="openmos-nav-group-resources"]');
-    const machines = page.locator('.sidebar-nav [data-nav-key="machines"]');
+    assert.equal(await page.locator(".nav-group-toggle, .nav-count").count(), 0, "Sidebar is flat: no groups, no count badges");
+    const machines = page.locator('.sidebar-nav [data-nav-key=machines]');
     const machineRow = await rect(machines);
     assert.ok(machineRow.height >= 40 && machineRow.height <= 44);
-    assert.ok(machineRow.x > (await rect(group)).x);
-    await page.locator('.sidebar-nav [data-nav-key="mcp-skills"] .nav-count').waitFor({ state: "visible" });
-    assert.equal(await page.locator('.sidebar-nav [data-nav-key="mcp-skills"] .nav-count').textContent(), "12");
-    await group.click();
-    assert.equal(await group.getAttribute("aria-expanded"), "false");
-    assert.equal(await machines.isVisible(), false);
-    await page.reload();
-    await openDrawer();
-    assert.equal(await group.getAttribute("aria-expanded"), "false");
-    if (!mobile) {
-      await page.locator(".sidebar-collapse").click();
-      assert.equal(await machines.isVisible(), true, "A folded group remains accessible in the icon rail");
-      await page.locator(".sidebar-collapse").click();
-    }
-    await group.click();
+    const navKeys = await page.locator(".sidebar-nav a[data-nav-key]:visible").evaluateAll((links) => links.map((l) => l.dataset.navKey));
+    assert.deepEqual(navKeys.filter((k) => k !== "overview" && k !== "agents"), ["machines", "memory-soul", "mcp-skills", "agenda", "vault", "gateway"]);
     await machines.click();
     await page.waitForURL(base + "/machines");
     await openDrawer();

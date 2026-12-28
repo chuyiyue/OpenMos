@@ -341,32 +341,6 @@
     });
     var pages = data && data.widgets && Array.isArray(data.widgets.pages) ? data.widgets.pages : [];
     var values = (data && data.values) || {};
-    // These counts describe one named dataset within each destination.
-    [
-      ["mcp-skills", "mcp", "个 MCP 服务"],
-      ["memory-soul", "memories", "条记忆"],
-      ["agenda", "todos", "项待办"],
-    ].forEach(function (item) {
-      var link = document.querySelector('.sidebar-nav [data-nav-key="' + item[0] + '"]');
-      if (!link) return;
-      var count = values[item[1]];
-      var badge = link.querySelector(".nav-count");
-      if (!Number.isInteger(count) || count < 0) {
-        if (badge) badge.remove();
-        link.removeAttribute("aria-label");
-        return;
-      }
-      if (!badge) {
-        badge = document.createElement("span");
-        badge.className = "nav-count";
-        badge.setAttribute("aria-hidden", "true");
-        link.append(badge);
-      }
-      badge.textContent = formatWidgetValue(count);
-      badge.title = count + " " + item[2];
-      link.setAttribute("aria-label", link.title + "，" + badge.title);
-    });
-
     var rows = data && data.widgets && data.widgets.rows === 1 ? 1 : 2;
     // 配置落本地：下次刷新 sidebar-boot 同步读它渲染骨架，一行设置
     // 首帧就是一行，不再先闪两行空框等接口回来。

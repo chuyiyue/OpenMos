@@ -1302,46 +1302,7 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   .topbar-actions { grid-column: 1 / -1; grid-row: 3; padding: 6px 16px 0; }
   .topbar-actions:empty { display: none; }
   .main > .page { grid-column: 1 / -1; grid-row: 4; margin-top: 8px; }
-}
-
-/* Expanded navigation and the two compact icon rails share the same links. */
-.sidebar-nav { gap: 24px; }
-.nav-group-toggle {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  gap: 8px;
-  min-height: 42px;
-  padding: 0 6px;
-  border-radius: var(--r-pill);
-  text-align: left;
-  font-size: var(--fs-sm);
-  color: var(--sidebar-text-strong);
-}
-.nav-group-icon {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--sidebar-active-bg);
-}
-.nav-group-icon .icon, .nav-group-chevron { width: 16px; height: 16px; }
-.nav-group-chevron { margin-inline-start: auto; transform: rotate(-90deg); }
-.nav-group-toggle[aria-expanded="true"] .nav-group-chevron { transform: rotate(90deg); }
-.nav-group-links { display: grid; gap: 2px; }
-.sidebar-nav a { min-height: 42px; }
-.nav-count {
-  margin-inline-start: auto;
-  padding-inline: 6px;
-  border-radius: var(--r-pill);
-  background: var(--sidebar-active-bg);
-  color: var(--sidebar-text-strong);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-@media (min-width: 1024px), (max-width: 639px) {
+}.sidebar-nav a { min-height: 42px; }@media (min-width: 1024px), (max-width: 639px) {
   :root:not([data-sidebar="collapsed"]) .sidebar { padding-inline: 20px; }
 }
 @media (max-width: 639px) {
@@ -1350,31 +1311,10 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
 @media (min-width: 1024px) {
   .top-strip, .main > .topbar, .main > .page { padding-inline: 36px; }
   .sidebar-storage { padding-inline: 4px; }
-  .sidebar-storage-head > :first-child { white-space: nowrap; }
-  :root:not([data-sidebar="collapsed"]) .nav-group-links a { padding-inline: 4px; font-size: 13px; }
-  .nav-group-links a .icon { width: 16px; height: 16px; }
-  :root:not([data-sidebar="collapsed"]) .nav-group-links {
-    margin-inline-start: 9px;
-    padding-inline-start: 8px;
-    border-inline-start: 1px solid var(--border-strong);
-  }
-  :root:not([data-sidebar="collapsed"]) .nav-group-toggle[aria-expanded="false"] + .nav-group-links { display: none; }
-  :root[data-sidebar="collapsed"] .sidebar-nav { gap: 2px; }
-  :root[data-sidebar="collapsed"] .nav-group-toggle,
-  :root[data-sidebar="collapsed"] .nav-count { display: none; }
-}
-@media (max-width: 639px) {
-  .nav-group-links {
-    margin-inline-start: 19px;
-    padding-inline-start: 8px;
-    border-inline-start: 1px solid var(--border-strong);
-  }
-  .nav-group-toggle[aria-expanded="false"] + .nav-group-links { display: none; }
-}
+  .sidebar-storage-head > :first-child { white-space: nowrap; }  :root[data-sidebar="collapsed"] .sidebar-nav { gap: 2px; }}
+@media (max-width: 639px) {}
 @media (min-width: 640px) and (max-width: 1023px) {
-  .sidebar-nav { gap: 2px; }
-  .nav-group-toggle, .nav-count, .sidebar-widgets, .segmented.sidebar-switch { display: none; }
-  :root[data-sidebar-page] .sidebar-page[data-sidebar-page-panel="agents"] { display: none; }
+  .sidebar-nav { gap: 2px; }  :root[data-sidebar-page] .sidebar-page[data-sidebar-page-panel="agents"] { display: none; }
   :root[data-sidebar-page] .sidebar-page[data-sidebar-page-panel="overview"] { display: flex; }
 }
 
@@ -1398,12 +1338,4 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   .topbar-heading { grid-column: 2; grid-row: 1; align-self: center; padding-block-start: 10px; }
   .topbar-heading-line { gap: 0 6px; }
   .page-subtitle { font-size: var(--fs-xs); }
-}
-
-.nav-group-links a { gap: 6px; padding-inline: 8px; }
-.nav-group-links .icon { flex: none; }
-.nav-group-links .nav-label { min-width: 0; line-height: 1.2; }
-.nav-count { flex: none; }
-@media (min-width: 1024px) {
-  :root[data-sidebar="collapsed"] .nav-group-links a { padding-inline: 0; }
-}
+}@media (min-width: 1024px) {}
