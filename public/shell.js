@@ -120,32 +120,6 @@
     return svg;
   }
 
-  function renderNav() {
-    var nav = document.querySelector(".sidebar-nav");
-    if (!nav) return;
-    var active = canonicalPath(location.pathname);
-    var items = window.OPENMOS_MODULES || [];
-    nav.replaceChildren();
-    items.forEach(function (item) {
-      if (item.nav === false) return;
-      var icon = /^icon-[a-z0-9-]+$/.test(item.icon || "") ? item.icon : "icon-layout";
-      var link = document.createElement("a");
-      link.href = item.href;
-      if (item.key === "overview" || item.key === "agents") link.className = "nav-switcher-item";
-      link.setAttribute("data-nav-key", item.key || "");
-      link.title = item.title;
-      if (canonicalPath(item.href) === active) {
-        link.classList.add("active");
-        link.setAttribute("aria-current", "page");
-      }
-      var label = document.createElement("span");
-      label.className = "nav-label";
-      label.textContent = item.title;
-      link.append(svgIcon(icon), label);
-      nav.append(link);
-    });
-  }
-
   function fullSeenText(value) {
     var time = Number(value);
     if (!Number.isFinite(time) || time <= 0) return "还没有调用记录";
@@ -367,6 +341,29 @@
     });
     var pages = data && data.widgets && Array.isArray(data.widgets.pages) ? data.widgets.pages : [];
     var values = (data && data.values) || {};
+    // These counts describe one named dataset within each destination.
+    [
+      ["mcp-skills", "mcp", "个 MCP 服务"],
+      ["memory-soul", "memories", "条记忆"],
+      ["agenda", "todos", "项待办"],
+    ].forEach(function (item) {
+      var link = document.querySelector('.sidebar-nav [data-nav-key="' + item[0] + '"]');
+      if (!link) return;
+      var count = values[item[1]];
+      var badge = link.querySelector(".nav-count");
+      if (!Number.isInteger(count) || count < 0) {
+        if (badge) badge.remove();
+        return;
+      }
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "nav-count";
+        link.append(badge);
+      }
+      badge.textContent = formatWidgetValue(count);
+      badge.setAttribute("aria-label", count + " " + item[2]);
+    });
+
     var rows = data && data.widgets && data.widgets.rows === 1 ? 1 : 2;
     // 配置落本地：下次刷新 sidebar-boot 同步读它渲染骨架，一行设置
     // 首帧就是一行，不再先闪两行空框等接口回来。
@@ -762,9 +759,6 @@
     "/vault/password-managers": "保险库", "/gateway": "模型网关",
     "/notifications": "通知中心", "/storage": "存储空间",
   };
-  var NAV_ROOTS = {
-    "/vault/password-managers": "/vault",
-  };
   var SHARED_SCRIPTS = {
     "/theme-boot.js": true, "/registry.js": true, "/sidebar-boot.js": true,
     "/common.js": true, "/shell.js": true,
@@ -815,14 +809,7 @@
     var titleEl = document.querySelector(".topbar-title");
     if (titleEl && canonicalTitle) titleEl.textContent = canonicalTitle;
     else if (titleEl && entry && entry.topbarTitle) titleEl.textContent = entry.topbarTitle;
-    var navRoot = NAV_ROOTS[root] || root;
-    document.querySelectorAll(".sidebar-nav a[data-nav-key]").forEach(function (link) {
-      var href = canonicalPath(new URL(link.href).pathname);
-      var on = href === navRoot;
-      link.classList.toggle("active", on);
-      if (on) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
-    });
+    if (window.openmosUpdateNav) window.openmosUpdateNav();
     // 侧栏页跟随路由：Agents 页展示固定 Agents，其余页展示导航
     setSidebarPage(root === "/agents" ? "agents" : "overview");
     placePrimaryTabs();
@@ -1283,6 +1270,67 @@
     return true;
   }
 
+  var PAGE_SUBTITLES = {
+    "/": "运行概况",
+    "/agents": "设备与权限",
+    "/machines": "主机与服务商",
+    "/memory-soul": "上下文与人格",
+    "/mcp-skills": "工具与能力",
+    "/agenda": "日历与任务",
+    "/vault": "凭据与验证",
+    "/gateway": "模型与用量",
+    "/storage": "文件与备份",
+  };
+
+  function updatePageHeading(slot) {
+    var title = document.querySelector(".topbar-title");
+    if (!title) return;
+    var heading = title.closest(".topbar-heading");
+    if (!heading) {
+      heading = document.createElement("div");
+      heading.className = "topbar-heading";
+      var line = document.createElement("div");
+      line.className = "topbar-heading-line";
+      var trail = document.createElement("nav");
+      trail.className = "page-breadcrumb";
+      trail.setAttribute("aria-label", "当前位置");
+      var subtitle = document.createElement("p");
+      subtitle.className = "page-subtitle";
+      title.before(heading);
+      line.append(title, subtitle);
+      heading.append(trail, line);
+    }
+    var path = canonicalPath(location.pathname);
+    var root = routeRoot(path);
+    var parentPath = path === "/vault/password-managers" ? "/vault" : root;
+    var parent = (window.OPENMOS_MODULES || []).find(function (item) { return item.href === parentPath; });
+    var selected = slot.querySelector('.page-tab[aria-selected="true"]:not([hidden])');
+    var current = path === "/vault/password-managers" ? "密码管理器" : selected && selected.textContent.trim();
+    var breadcrumb = heading.querySelector(".page-breadcrumb");
+    var show = !!(parent && path !== parentPath && current);
+    var parentTitle = root === "/settings"
+      ? (document.documentElement.getAttribute("data-settings-scope") === "system" ? "系统设置" : "个人设置")
+      : parent && parent.title;
+    var signature = show ? [parent.icon, parentTitle, current].join("/") : "";
+    breadcrumb.hidden = !show;
+    if (show && breadcrumb.dataset.route !== signature) {
+      var ancestor = document.createElement("span");
+      ancestor.textContent = parentTitle;
+      var separator = document.createElement("span");
+      separator.setAttribute("aria-hidden", "true");
+      separator.textContent = "›";
+      var leaf = document.createElement("span");
+      leaf.setAttribute("aria-current", "page");
+      leaf.textContent = current;
+      breadcrumb.replaceChildren(svgIcon(parent.icon), ancestor, separator, leaf);
+      breadcrumb.dataset.route = signature;
+    }
+    var caption = heading.querySelector(".page-subtitle");
+    var text = !show && root === path ? PAGE_SUBTITLES[root] || "" : "";
+    if (caption.textContent !== text) caption.textContent = text;
+    caption.hidden = !text;
+  }
+
   function placePrimaryTabs() {
     // stash 与 swap 同步完成，等待脚本期间只提升当前节点内的控件。
     var slot = tabSlot();
@@ -1316,6 +1364,7 @@
     }
     placeTitleSearch(page);
     syncTabPresence();
+    updatePageHeading(slot);
   }
 
   function bindPrimaryTabs() {
@@ -1335,7 +1384,7 @@
       var observer = new MutationObserver(function () {
         placePrimaryTabs();
       });
-      observer.observe(main, { childList: true, subtree: true });
+      observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
     }
     placePrimaryTabs();
     document.addEventListener("input", function (event) {
@@ -1660,7 +1709,6 @@
   var chromeDone = !!window.__OPENMOS_SIDEBAR_BOOT__ &&
     !!document.querySelector(".sidebar-collapse[data-bound=\"1\"]");
   if (!chromeDone) {
-    renderNav();
     markAccount();
     injectCollapseButton();
     applySidebarState(readCollapsed(), false);
