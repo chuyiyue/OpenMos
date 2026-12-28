@@ -129,9 +129,13 @@
     }
   }
 
+  var desktopViewport = window.matchMedia("(min-width: 640px)");
+  var desktopCollapsed = readCollapsed();
+
   function applySidebarState(collapsed, persist) {
     document.documentElement.setAttribute("data-sidebar", collapsed ? "collapsed" : "expanded");
     if (persist) {
+      desktopCollapsed = collapsed;
       try {
         localStorage.setItem(SIDEBAR_KEY, collapsed ? "collapsed" : "expanded");
       } catch (error) {
@@ -296,6 +300,10 @@
   markAccount();
   injectCollapseButton();
   injectSidebarPages();
-  applySidebarState(readCollapsed(), false);
+  function syncViewportSidebar() {
+    applySidebarState(desktopViewport.matches && desktopCollapsed, false);
+  }
+  syncViewportSidebar();
+  desktopViewport.addEventListener("change", syncViewportSidebar);
 
 })();

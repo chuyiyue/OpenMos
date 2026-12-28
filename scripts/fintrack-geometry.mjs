@@ -134,6 +134,14 @@ async function verify(width) {
     const label = await rect(input.locator(".."));
     assert.ok(field.x - label.x >= 88 && field.x + field.width <= label.x + label.width + 1);
     assert.equal(field.y, label.y);
+    if (mobile) {
+      await page.evaluate(() => localStorage.setItem("openmos-sidebar", "collapsed"));
+      await page.reload();
+      await openDrawer();
+      await page.locator(".sidebar-switch").waitFor();
+      await page.locator(".sidebar-storage").waitFor();
+      assert.equal(await page.evaluate(() => localStorage.getItem("openmos-sidebar")), "collapsed");
+    }
     assert.deepEqual(errors, []);
     return { width, heading, machineRow, capsule, statsGap, listGap, firstCard, dropdownOffset: menu.y - trigger.y - trigger.height, settingsLabelX: label.x, settingsInputX: field.x, skeleton, loaded };
   } finally {
