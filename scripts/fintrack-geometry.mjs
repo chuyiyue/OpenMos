@@ -74,6 +74,14 @@ async function verify(width) {
     assert.ok(machineRow.height >= 40 && machineRow.height <= 44);
     const navKeys = await page.locator(".sidebar-nav a[data-nav-key]:visible").evaluateAll((links) => links.map((l) => l.dataset.navKey));
     assert.deepEqual(navKeys.filter((k) => k !== "overview" && k !== "agents"), ["machines", "memory-soul", "mcp-skills", "agenda", "vault", "gateway"]);
+    if (!mobile) {
+      const panel = await rect(page.locator('.main > .topbar'));
+      const stripKids = page.locator('.top-strip > *:visible');
+      const first = await rect(stripKids.first());
+      const last = await rect(stripKids.last());
+      assert.equal(first.x, panel.x, 'Top strip left edge aligns with floating panel');
+      assert.equal(last.x + last.width, panel.x + panel.width, 'Top strip right edge aligns with floating panel');
+    }
     await machines.click();
     await page.waitForURL(base + "/machines");
     await openDrawer();

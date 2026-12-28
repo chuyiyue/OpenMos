@@ -322,7 +322,7 @@ a.account-logout:hover, button.account-logout:hover { background: var(--sidebar-
   align-items: center;
   gap: 8px 12px;
   margin: 6px 14px 0;
-  padding: 0 28px;
+  padding: 0;
   min-height: 44px;
 }
 .top-strip .title-search { margin-right: 0; }
@@ -634,6 +634,7 @@ a.account-logout:hover, button.account-logout:hover { background: var(--sidebar-
   }
   .sidebar-nav a.nav-switcher-item { display: flex; }
   .main > .topbar, .main > .page { margin-left: 10px; margin-right: 10px; }
+  .top-strip { margin-left: 10px; margin-right: 10px; }
   .main > .topbar { margin-top: 10px; padding: 16px 20px 10px; }
   .main > .page { margin-bottom: 10px; padding: 8px 20px 40px; }
 }
@@ -1309,7 +1310,7 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   :root[data-sidebar="collapsed"] .sidebar { padding-inline: 20px; }
 }
 @media (min-width: 1024px) {
-  .top-strip, .main > .topbar, .main > .page { padding-inline: 36px; }
+  .main > .topbar, .main > .page { padding-inline: 36px; }
   .sidebar-storage { padding-inline: 4px; }
   .sidebar-storage-head > :first-child { white-space: nowrap; }  :root[data-sidebar="collapsed"] .sidebar-nav { gap: 2px; }}
 @media (max-width: 639px) {}
