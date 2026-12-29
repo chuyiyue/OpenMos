@@ -1051,6 +1051,9 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
 }
 .widget-dot[aria-current="true"] { background: var(--accent); }
 
+/* 总览 / Agents 切换栏两层同为全胶囊（Roye 2026-12-30）：外层轨道与
+   选中胶囊圆角统一 --r-pill，同心协调；只作用于侧栏切换栏，
+   其他 .segmented 不动。 */
 .segmented.sidebar-switch {
   display: flex;
   flex-wrap: nowrap;
@@ -1058,6 +1061,7 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   align-self: stretch;
   justify-content: center;
   flex: none;
+  border-radius: var(--r-pill);
 }
 .segmented.sidebar-switch .segment {
   display: inline-flex;
@@ -1066,6 +1070,7 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   gap: 4px;
   flex: 1 1 0;
   padding-inline: 4px;
+  border-radius: var(--r-pill);
 }
 .sidebar-switch .segment .icon { width: 14px; height: 14px; flex: none; }
 
@@ -1322,24 +1327,10 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   :root[data-sidebar-page] .sidebar-page[data-sidebar-page-panel="overview"] { display: flex; }
 }
 
+/* 页头只留大标题（Roye 2026-12-30）：路径面包屑与标题旁副标题全站删除，
+   共享层源头删净，不留占位。 */
 .topbar-heading { min-width: 0; margin-inline-end: auto; }
-.topbar-heading-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
 .topbar-heading .topbar-title { margin: 0; padding: 0; }
-.page-breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-block-end: 4px;
-  font-size: var(--fs-xs);
-  color: var(--text-2);
-  white-space: nowrap;
-}
-.page-breadcrumb[hidden], .page-subtitle[hidden] { display: none; }
-.page-breadcrumb .icon { width: 14px; height: 14px; flex: none; }
-.page-breadcrumb [aria-current] { color: var(--text); font-weight: 600; }
-.page-subtitle { margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
 @media (max-width: 639px) {
   .topbar-heading { grid-column: 2; grid-row: 1; align-self: center; padding-block-start: 10px; }
-  .topbar-heading-line { gap: 0 6px; }
-  .page-subtitle { font-size: var(--fs-xs); }
 }@media (min-width: 1024px) {}

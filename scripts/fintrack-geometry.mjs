@@ -62,7 +62,8 @@ async function verify(width) {
     const heading = await rect(title);
     assert.ok(heading.y >= 8 && heading.y <= 90);
     assert.equal(heading.x - (await rect(page.locator(".main > .page"))).x, mobile ? 50 : 37);
-    assert.equal(await page.locator(".page-breadcrumb:visible").count(), 0);
+    assert.equal(await page.locator(".page-breadcrumb").count(), 0, "No breadcrumb nodes anywhere");
+    assert.equal(await page.locator(".page-subtitle").count(), 0, "No subtitle nodes anywhere");
 
     async function openDrawer() {
       if (mobile) await page.locator("#menu-toggle").click();
@@ -78,6 +79,17 @@ async function verify(width) {
     const switchBox = await rect(page.locator(".sidebar-switch"));
     assert.equal(switchBox.x, machineRow.x, "Sidebar switcher aligns with nav buttons");
     assert.equal(switchBox.width, machineRow.width, "Sidebar switcher same width as nav buttons");
+    const switchRadii = await page.locator(".sidebar-switch").evaluate((el) => {
+      const pressed = el.querySelector('.segment[aria-pressed="true"]');
+      return {
+        outer: parseFloat(getComputedStyle(el).borderTopLeftRadius),
+        outerHeight: el.getBoundingClientRect().height,
+        inner: pressed ? parseFloat(getComputedStyle(pressed).borderTopLeftRadius) : 0,
+        innerHeight: pressed ? pressed.getBoundingClientRect().height : 0,
+      };
+    });
+    assert.ok(switchRadii.outer >= switchRadii.outerHeight / 2, "Switcher outer track is a full capsule");
+    assert.ok(switchRadii.inner >= switchRadii.innerHeight / 2, "Switcher selected segment is a full capsule");
     const navKeys = await page.locator(".sidebar-nav a[data-nav-key]:visible").evaluateAll((links) => links.map((l) => l.dataset.navKey));
     assert.deepEqual(navKeys.filter((k) => k !== "overview" && k !== "agents"), ["machines", "memory-soul", "mcp-skills", "agenda", "vault", "gateway"]);
     if (!mobile) {
@@ -100,11 +112,9 @@ async function verify(width) {
     assert.notEqual(capsule.background, "rgba(0, 0, 0, 0)");
     if (mobile) await page.keyboard.press("Escape");
     await page.locator('.topbar-tabs .page-tab[data-tab="hosts"]').click();
-    const breadcrumb = page.locator(".page-breadcrumb [aria-current]");
-    await breadcrumb.waitFor();
-    assert.equal(await breadcrumb.textContent(), "云主机");
+    assert.equal(await page.locator(".page-breadcrumb").count(), 0, "No breadcrumb on nested tab page");
+    assert.equal(await page.locator(".page-subtitle").count(), 0, "No subtitle on nested tab page");
     await page.goBack();
-    await breadcrumb.waitFor({ state: "hidden" });
 
     await page.goto(base + "/agents");
     const cards = page.locator(".card-grid > article.record");
@@ -115,7 +125,16 @@ async function verify(width) {
       ? secondCard.x - firstCard.x - firstCard.width
       : secondCard.y - firstCard.y - firstCard.height;
     assert.equal(listGap, 16);
-    assert.equal(firstCard.width, mobile ? 358 : 400);
+    // 卡片自适应填满：首行右缘与网格右缘齐平，无右侧留空；
+    // 移动单列卡宽随容器（358）。
+    const gridBox = await rect(page.locator(".card-grid").first());
+    if (mobile) {
+      assert.equal(firstCard.width, 358);
+      assert.equal(firstCard.x + firstCard.width, gridBox.x + gridBox.width, "Mobile card fills grid width");
+    } else {
+      assert.ok(firstCard.width >= 400, "Desktop card stretches past the 400px floor to fill the row");
+      assert.equal(secondCard.x + secondCard.width, gridBox.x + gridBox.width, "Card row right edge flush with grid, no right blank");
+    }
 
     await page.locator('.topbar-actions [data-action="open-create"]').click();
     const select = page.locator("dialog[open] .cs-btn").first();
@@ -128,7 +147,8 @@ async function verify(width) {
     assert.ok(check.x > menu.x + menu.width / 2);
 
     await page.goto(base + "/settings/personal/account");
-    assert.equal(await breadcrumb.textContent(), "账号");
+    assert.equal(await page.locator(".page-breadcrumb").count(), 0, "No breadcrumb on settings deep link");
+    assert.equal(await page.locator(".page-subtitle").count(), 0, "No subtitle on settings deep link");
     const input = page.locator('[data-field="profileInput"]');
     await input.waitFor();
     const field = await rect(input);

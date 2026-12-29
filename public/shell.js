@@ -1247,18 +1247,6 @@
     return true;
   }
 
-  var PAGE_SUBTITLES = {
-    "/": "运行概况",
-    "/agents": "设备与权限",
-    "/machines": "主机与服务商",
-    "/memory-soul": "上下文与人格",
-    "/mcp-skills": "工具与能力",
-    "/agenda": "日历与任务",
-    "/vault": "凭据与验证",
-    "/gateway": "模型与用量",
-    "/storage": "文件与备份",
-  };
-
   function updatePageHeading(slot) {
     var title = document.querySelector(".topbar-title");
     if (!title) return;
@@ -1266,21 +1254,9 @@
     if (!heading) {
       heading = document.createElement("div");
       heading.className = "topbar-heading";
-      var line = document.createElement("div");
-      line.className = "topbar-heading-line";
-      var trail = document.createElement("nav");
-      trail.className = "page-breadcrumb";
-      trail.setAttribute("aria-label", "当前位置");
-      var subtitle = document.createElement("p");
-      subtitle.className = "page-subtitle";
       title.before(heading);
-      line.append(title, subtitle);
-      heading.append(trail, line);
+      heading.append(title);
     }
-    var path = canonicalPath(location.pathname);
-    var root = routeRoot(path);
-    var parentPath = path === "/vault/password-managers" ? "/vault" : root;
-    var parent = (window.OPENMOS_MODULES || []).find(function (item) { return item.href === parentPath; });
     var selected = slot.querySelector('.page-tab[aria-selected="true"]:not([hidden])');
     if (selected && slot.__openmosSelectedTab !== selected) {
       var track = selected.parentElement;
@@ -1292,30 +1268,6 @@
       }
     }
     slot.__openmosSelectedTab = selected;
-    var current = path === "/vault/password-managers" ? "密码管理器" : selected && selected.textContent.trim();
-    var breadcrumb = heading.querySelector(".page-breadcrumb");
-    var show = !!(parent && path !== parentPath && current);
-    var parentTitle = root === "/settings"
-      ? (document.documentElement.getAttribute("data-settings-scope") === "system" ? "系统设置" : "个人设置")
-      : parent && parent.title;
-    var signature = show ? [parent.icon, parentTitle, current].join("/") : "";
-    breadcrumb.hidden = !show;
-    if (show && breadcrumb.dataset.route !== signature) {
-      var ancestor = document.createElement("span");
-      ancestor.textContent = parentTitle;
-      var separator = document.createElement("span");
-      separator.setAttribute("aria-hidden", "true");
-      separator.textContent = "›";
-      var leaf = document.createElement("span");
-      leaf.setAttribute("aria-current", "page");
-      leaf.textContent = current;
-      breadcrumb.replaceChildren(svgIcon(parent.icon), ancestor, separator, leaf);
-      breadcrumb.dataset.route = signature;
-    }
-    var caption = heading.querySelector(".page-subtitle");
-    var text = !show && root === path ? PAGE_SUBTITLES[root] || "" : "";
-    if (caption.textContent !== text) caption.textContent = text;
-    caption.hidden = !text;
   }
 
   function placePrimaryTabs() {

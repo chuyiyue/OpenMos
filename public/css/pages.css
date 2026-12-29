@@ -722,11 +722,11 @@ html[data-settings-panel="account-panel"] #settings-tabs .page-tab[data-tab="acc
      仍拿得到自己的宽度，不会把文字挤出按钮。 */
   .page-tab { flex: 1 1 auto; min-width: 0; white-space: nowrap; padding-left: 6px; padding-right: 6px; text-align: center; }
 }
-/* 紧凑验证码卡按容器排布。 */
+/* 紧凑验证码卡按容器自适应填满，末行同列宽对齐。 */
 .totp-grid {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fill, min(100%, 310px));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
   align-items: start;
 }
 .totp-grid > * { min-width: 0; }
@@ -1235,12 +1235,12 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 
 /* 数据源页层次：每个数据源一张独立卡片，标题行（图标+名称+状态
    徽标）与配置区分层；卡内子分区标题降一档，不与卡片标题混排。 */
-/* 卡片定合理宽度（下限 340px），一行排几个由容器宽度自动决定：
-   宽屏多列、窄屏自然一列，不写死列数；单张也不被拉满整行。 */
+/* 数据源卡按容器自适应填满（Roye 2026-12-30）：一行个数随容器变、
+   卡片拉伸无右侧留空，末行同列宽对齐不拉巨卡。 */
 .source-cards {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fill, min(100%, 400px));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
   align-items: start;
 }
 .source-cards > .source-card { min-width: 0; }
@@ -1613,12 +1613,12 @@ button.refresh-btn, button#storage-layout { padding-inline: 8px; }
 .secret-field :is(input, textarea) { width: 100%; padding-right: 42px; }
 .secret-masked { -webkit-text-security: disc; }
 .secret-field input::-ms-reveal { display: none; }
-.storage-grid { grid-template-columns: repeat(auto-fill, min(310px, 100%)); gap: 16px; }
+.storage-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 16px; }
 .storage-grid .storage-row { flex-direction: column; align-items: stretch; min-width: 0; gap: 16px; box-shadow: none; }
 .storage-file { overflow-wrap: anywhere; }
 [data-panel="vault"] .list:has(> .entry-row) {
   display: grid;
-  grid-template-columns: repeat(auto-fill, min(100%, 400px));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
   grid-auto-rows: 1fr;
   gap: 16px;
 }

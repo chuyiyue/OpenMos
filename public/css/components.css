@@ -707,11 +707,12 @@ dialog.side-panel[open] { animation: side-panel-in 0.2s ease; }
   .segment { min-height: 44px; }
 }
 
-/* Fixed desktop tracks fit as many cards as the container can hold.
-   On narrow screens a single card follows the container width. */
+/* 页内功能卡按容器自适应填满（Roye 2026-12-30，取代定宽口径）：
+   一行个数随容器变，卡片拉伸填满整行、无右侧留空；auto-fill 保留
+   空轨道，末行不满时同列宽对齐、不拉成巨卡。窄屏单列随容器宽。 */
 .card-grid {
   align-items: stretch;
-  grid-template-columns: repeat(auto-fill, min(100%, 400px));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
 }
 .list.card-grid { gap: 16px; }
 .card-grid > * { min-width: 0; }
