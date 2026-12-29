@@ -414,8 +414,10 @@
       head +
       (options.lede ? "<p class=\"lede\">" + escapeHtml(options.lede) + "</p>" : "") +
       (options.extra || "") +
-      (options.primary ? '<p class="record-primary">' + escapeHtml(options.primary.value) +
-        ' <span class="subtle">' + escapeHtml(options.primary.label) + "</span></p>" : "") +
+      (options.primary ? '<div class="record-stats"><p class="record-primary">' + escapeHtml(options.primary.value) +
+        ' <span class="subtle">' + escapeHtml(options.primary.label) + "</span></p>" +
+        (options.primary.sideLabel ? '<p class="record-stat-side"><span>' + escapeHtml(options.primary.sideLabel) +
+          "</span><strong>" + escapeHtml(options.primary.sideValue || "") + "</strong></p>" : "") + "</div>" : "") +
       metaGrid(options.facts || []) +
       "</div>" +
       (options.actions ? "<div class=\"card-actions\">" + options.actions + "</div>" : "") +

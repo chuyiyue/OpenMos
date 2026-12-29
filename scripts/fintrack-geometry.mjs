@@ -136,6 +136,25 @@ async function verify(width) {
       assert.equal(secondCard.x + secondCard.width, gridBox.x + gridBox.width, "Card row right edge flush with grid, no right blank");
     }
 
+    // Agent 卡层级：头像与名称同行、状态与固定靠右、调用数与最近调用
+    // 同一数据行左右分置、两按钮等宽填满。
+    const agentCard = cards.first();
+    const avatarBox = await rect(agentCard.locator(".agent-avatar-tile"));
+    const nameBox = await rect(agentCard.locator(".record-name"));
+    assert.ok(Math.abs(nameBox.y - avatarBox.y) <= 8, "Agent name shares the avatar row");
+    const primaryBox = await rect(agentCard.locator(".record-primary"));
+    const sideBox = await rect(agentCard.locator(".record-stat-side"));
+    assert.ok(sideBox.x > primaryBox.x + primaryBox.width, "Last-call fact sits right of the call count");
+    assert.ok(Math.abs(sideBox.x + sideBox.width - (firstCard.x + firstCard.width - 21)) <= 1, "Last-call fact flush with card right padding");
+    if (mobile) {
+      const onlyAction = await rect(agentCard.locator(".card-actions > button").first());
+      assert.ok(Math.abs(onlyAction.x + onlyAction.width - (firstCard.x + firstCard.width - 21)) <= 1, "Mobile single agent action fills the card width");
+    } else {
+      const actionBoxes = await Promise.all([0, 1].map((i) => rect(agentCard.locator(".card-actions > button").nth(i))));
+      assert.ok(Math.abs(actionBoxes[0].width - actionBoxes[1].width) <= 1, "Agent actions equal width");
+      assert.ok(Math.abs(actionBoxes[1].x + actionBoxes[1].width - (firstCard.x + firstCard.width - 21)) <= 1, "Agent actions fill the card width");
+    }
+
     await page.locator('.topbar-actions [data-action="open-create"]').click();
     const select = page.locator("dialog[open] .cs-btn").first();
     await select.click();

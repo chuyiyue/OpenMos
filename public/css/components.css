@@ -724,11 +724,16 @@ dialog.side-panel[open] { animation: side-panel-in 0.2s ease; }
   border-color: transparent;
 }
 
-/* Agent cards: the button row sizes to its content instead of stretching
-   to equal widths (SMSinBox device-card row). Scoped to agent cards. */
-.record.agent-card .card-actions { flex-wrap: wrap; }
-
-.record.agent-card .card-actions > button { flex: 0 1 auto; }
+/* Agent card: tighter rhythm than the generic record card; the two
+   actions share the row equally like every other record card. */
+article.record.agent-card { gap: 12px; padding: 20px; }
+.record.agent-card .record-info { gap: 12px; }
+.record.agent-card .record-head { align-items: flex-start; }
+.record.agent-card .record-head .status-indicator { margin-top: 6px; }
+@media (max-width: 639px) {
+  /* 管理Agent 手机端隐藏，只剩设置权限一个按钮时整行宽，不留半行空。 */
+  .record.agent-card .card-actions { grid-template-columns: 1fr; }
+}
 
 /* Anchored dropdown menu (C.openMenu): white card, one row per item,
    danger rows in red, armed two-step rows solid danger. */
@@ -1268,12 +1273,35 @@ article.record .card-meta {
   margin: 0;
 }
 
-.record-info:has(> .record-primary) .record-head {
+/* Primary-metric cards (Agent): avatar and name share the head row,
+   status and corner pin group at the right edge; the metric and its
+   side fact (last call) form one stats row under the head. */
+.record-info:has(> .record-stats) .record-head .record-name { flex: 1 1 auto; }
+.record-info:has(> .record-stats) .record-head .status-indicator { margin-left: auto; }
+.record-info:has(> .record-stats) .record-corner { margin-left: 0; }
+.record-stats {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+.record-stat-side {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px;
+  margin: 0;
+  text-align: end;
+  min-width: 0;
 }
-.record-info:has(> .record-primary) .record-name {
-  grid-column: 1 / -1;
-  grid-row: 2;
+.record-stat-side span { font-size: var(--fs-sm); color: var(--text-3); }
+.record-stat-side strong {
+  font-size: var(--fs-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.record-info:has(> .record-primary) .record-head .status-indicator { justify-self: end; }
+.record-primary { font-variant-numeric: tabular-nums; }
+/* Permission legend rides the right edge of the tag row instead of
+   trailing the last badge wherever it wraps. */
+.card-meta dd .perm-cloud { display: flex; width: 100%; }
+.card-meta dd .perm-legend { margin-left: auto; padding-left: 12px; }
