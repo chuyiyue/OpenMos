@@ -146,7 +146,7 @@
           concurrent: row.max_concurrent,
           lastActivityAt: row.last_activity_at,
           createdAt: row.created_at,
-          mailScope: scopeList(row.accounts),
+          mailScope: scopeList(row.excludedAccounts),
           rateLimit: row.max_rate,
           grants: held,
           classCells: counted && counted.cells,
@@ -227,6 +227,7 @@
       status: row.enabled ? "已启用" : "未启用",
       lastActivityAt: row.lastActivityAt,
       menuAttr: "data-cm-more",
+      manage: "cloudmail:" + row.id,
     });
   }
 
@@ -282,7 +283,7 @@
       base: row.baseUrl,
       email: row.email,
       password: "",
-      accounts: row.mailScope.map(function (item) { return Number(item.accountId); }),
+      excludedAccounts: row.mailScope.map(function (item) { return Number(item.accountId); }),
       enabled: !row.enabled,
       rate: row.rateLimit || 30,
       concurrent: row.concurrent || 2,
@@ -458,7 +459,7 @@
       '<div class="cm-scope-list">' +
       list
         .map(function (address) {
-          var checked = draft.scope.some(function (item) {
+          var checked = !draft.scope.some(function (item) {
             return item.accountId === address.accountId;
           });
           return (
@@ -560,7 +561,7 @@
         '<span class="subtle">' + C.escapeHtml(draft.createdAt ? C.formatMinute(draft.createdAt) : "无记录") + '</span></div>' : "") +
       "</div></details>";
     return section("连接设置", "登录与调用限制", basics) +
-      section("邮箱范围", "选择 Agent 可访问的邮箱", '<div data-cm-scope-box>' + scopeHtml(draft) + '</div>') +
+      section("邮箱范围", "默认全部邮箱，取消勾选即排除", '<div data-cm-scope-box>' + scopeHtml(draft) + '</div>') +
       section("授权 Agent", "邮件正文随只读分类授权", '<div data-cm-grant-box>' + grantHtml(draft) + '</div>');
   }
 
@@ -598,7 +599,7 @@
       base: draft.baseUrl,
       email: draft.email,
       password: draft.password || "",
-      accounts: draft.scope.map(function (item) { return Number(item.accountId); }),
+      excludedAccounts: draft.scope.map(function (item) { return Number(item.accountId); }),
       enabled: draft.enabled,
       rate: Number.isFinite(rate) && rate > 0 ? Math.min(120, Math.round(rate)) : 30,
       concurrent: draft.concurrent || 2,
@@ -680,7 +681,7 @@
         draft.scope = draft.scope.filter(function (item) {
           return item.accountId !== accountId;
         });
-        if (target.checked) draft.scope.push({ accountId: accountId, email: email });
+        if (!target.checked) draft.scope.push({ accountId: accountId, email: email });
         return;
       }
     });
@@ -727,7 +728,7 @@
         draft.addressesBusy = true;
         draft.addressesError = "";
         repaintScope();
-        C.api("POST", PATH + "/connections/" + encodeURIComponent(draft.id) + "/addresses").then(
+        C.api("POST", PATH + "/connections/" + encodeURIComponent(draft.id) + "/addresses", {}).then(
           function (result) {
             draft.addressesBusy = false;
             if (result.status >= 400) {
@@ -735,7 +736,6 @@
             } else {
               var list = result.data && result.data.data;
               draft.addresses = scopeList(Array.isArray(list) ? list : []);
-              if (!draft.scope.length) draft.scope = draft.addresses.slice();
               C.toast("已拉到 " + draft.addresses.length + " 个地址");
             }
             repaintScope();
@@ -797,6 +797,12 @@
   function onClick(event) {
     var target = event.target;
     if (!(target instanceof Element)) return;
+    var zone = target.closest("[data-manage]");
+    if (zone && !target.closest("button, a, input, select, textarea")) {
+      var cmRow = rowOf(String(zone.getAttribute("data-manage") || "").replace(/^cloudmail:/, ""));
+      if (cmRow) openDialog(cmRow);
+      return;
+    }
     var more = target.closest("[data-cm-more]");
     if (more) {
       var id = more.getAttribute("data-cm-more");

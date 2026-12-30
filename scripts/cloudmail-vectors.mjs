@@ -170,7 +170,7 @@ const env = { DB, VAULT_KEY: randomBytes(32).toString("base64url") };
 const config = {
   alias: "test", name: "测试连接", email: "fixture@example.com", password: PASSWORD,
   base: "https://fixture.example.com/tenant/api/", enabled: true, rate: 120, concurrent: 2,
-  accounts: [7], grants: Object.keys(operations).map((operation) => ({ agent: "agent", operation })),
+  excludedAccounts: [8], grants: Object.keys(operations).map((operation) => ({ agent: "agent", operation })),
 };
 const ctx = { waitUntil() {} };
 let checks = 0;
@@ -479,7 +479,7 @@ try {
   check("未授权发现", (await rpc("tools/list", {}, "other")).result.tools.some((x) => x.name.startsWith("test_")), false);
   check("未授权直调", await call("identity", {}, "other"), "tool_denied");
   check("无 external 授权不扩权", await call("identity", {}, "noexternal"), "tool_denied");
-  check("越权邮箱拒绝", await call("list_email", { accountId: 8 }), "mailbox_denied");
+  check("排除邮箱拒绝", await call("list_email", { accountId: 8 }), "mailbox_denied");
   check("不能伪造删除归属", await call("delete_email", { accountId: 7, emailIds: [99] }), "mailbox_denied");
   check("未知字段拒绝", await call("identity", { Authorization: "foo" }), "invalid_arguments");
   check("正文单独授权", await call("list_email", { accountId: 7, full: 1 }), "body_denied");

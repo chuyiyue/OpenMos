@@ -61,12 +61,15 @@ async function uniqueAlias(db: Env["DB"], wanted: string): Promise<string> {
 }
 
 async function save(env: Env, body: Config, current?: Connection) {
-  const { name, base, email, password, accounts, enabled, rate, concurrent, grants, version } = body;
+  const { name, base, email, password, enabled, rate, concurrent, grants, version } = body;
+  const accounts = Array.isArray(body.accounts) ? body.accounts : [];
+  const excludedAccounts = Array.isArray(body.excludedAccounts) ? body.excludedAccounts : [];
   if (typeof name !== "string" || !name.trim() || name.length > 80 ||
     typeof base !== "string" || base.length > 1000 ||
     typeof email !== "string" || email.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) ||
     typeof password !== "string" || password.length > 1024 ||
-    !Array.isArray(accounts) || accounts.length > 100 || !accounts.every((id) => inRange(id, 1, Number.MAX_SAFE_INTEGER)) ||
+    accounts.length > 100 || !accounts.every((id) => inRange(id, 1, Number.MAX_SAFE_INTEGER)) ||
+    excludedAccounts.length > 100 || !excludedAccounts.every((id) => inRange(id, 1, Number.MAX_SAFE_INTEGER)) ||
     typeof enabled !== "boolean" ||
     !inRange(rate, 1, 120) || !inRange(concurrent, 1, 8) ||
     !Array.isArray(grants) || grants.length > 200 ||
@@ -110,17 +113,17 @@ async function save(env: Env, body: Config, current?: Connection) {
   const db = env.DB;
   const id = current?.id ?? crypto.randomUUID();
   const nextVersion = (current?.version ?? 0) + 1;
-  const values = [name.trim(), normalized, email, secret, JSON.stringify([...new Set(accounts)]),
+  const values = [name.trim(), normalized, email, secret, JSON.stringify([...new Set(excludedAccounts)]),
     Number(enabled), rate, concurrent];
   // The random edit token gates grant replacement within the same D1 batch.
   const edit = crypto.randomUUID();
   const update = current
-    ? db.prepare(`UPDATE cloudmail_connections SET name=?,base=?,email=?,credential_enc=?,accounts=?,enabled=?,
+    ? db.prepare(`UPDATE cloudmail_connections SET name=?,base=?,email=?,credential_enc=?,excluded_accounts=?,enabled=?,
       max_rate=?,max_concurrent=?,edit_token=?,version=version+1,failures=0,blocked_until=0 WHERE id=? AND version=?`)
       .bind(...values, edit, id, current.version)
     : db.prepare(`INSERT INTO cloudmail_connections
-      (name,base,email,credential_enc,accounts,enabled,max_rate,max_concurrent,edit_token,id,alias,created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(...values, edit, id, alias, Date.now());
+      (name,base,email,credential_enc,excluded_accounts,enabled,max_rate,max_concurrent,edit_token,id,alias,created_at,accounts)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'[]')`).bind(...values, edit, id, alias, Date.now());
   // 编辑令牌用来判断「连接本身确实改到了」：更新后版本号与令牌是这一批的定值，
   // 没改到（版本冲突）则批里其余语句都被 EXISTS 挡住、空转，不会静默换掉授权。
   const committed = "version=? AND edit_token=?";
@@ -149,13 +152,13 @@ export async function handleCloudMailAdmin(request: Request, env: Env, path: str
   try {
     if (!resource && method === "GET") {
       await cleanCloudMail(db);
-      const connections = await rows<Connection & { created_at: number | null; last_activity_at: number | null }>(db, `SELECT id,alias,name,base,email,accounts,enabled,
+      const connections = await rows<Connection & { created_at: number | null; last_activity_at: number | null }>(db, `SELECT id,alias,name,base,email,accounts,excluded_accounts,enabled,
         version,max_rate,max_concurrent,created_at,
         (SELECT max(started) FROM cloudmail_audit WHERE connection_id=c.id AND state<>'pending') AS last_activity_at
         FROM cloudmail_connections c ORDER BY name`);
       const grants = await rows<{ connection_id: string; agent: string; operation: string }>(db, "SELECT connection_id, agent_id AS agent, operation FROM cloudmail_grants");
       const agents = await rows(db, "SELECT id, name FROM agents ORDER BY name");
-      return json({ ok: true, connections: connections.map((row) => ({ ...row, accounts: JSON.parse(row.accounts) })),
+      return json({ ok: true, connections: connections.map((row) => ({ ...row, accounts: JSON.parse(row.accounts), excludedAccounts: JSON.parse(row.excluded_accounts || "[]") })),
         grants, agents, operations: operationNames.map((key) => ({ key, route: operations[key].route,
           write: operations[key].method !== "GET", admin: /^(allEmail|user|regKey)\//.test(operations[key].route) })),
         // 授权矩阵的四个分类、各自的展开结果，以及「按 Agent 归并后每个分类是否全勾」——
@@ -208,8 +211,9 @@ export async function handleCloudMailAdmin(request: Request, env: Env, path: str
         return json({ ok: true, ...await testCloudMail(env, current, await panelActor(request, env)) });
       }
       if (test === "/addresses" && method === "POST") {
+        // Empty body is fine: the panel just wants the admin mailbox list.
         const body = await readJsonBody(request, 1024);
-        return body.ok ? json({ ok: true, ...await listCloudMailAddresses(env, current, await panelActor(request, env), body.value) }) : body.response;
+        return json({ ok: true, ...await listCloudMailAddresses(env, current, await panelActor(request, env), body.ok ? body.value : {}) });
       }
       if (!test && method === "PUT") {
         const body = await readJsonBody(request, 64 * 1024);

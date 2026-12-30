@@ -1168,6 +1168,7 @@
       escapeHtml((row.name || "") + " 操作") +
       '"><span aria-hidden="true">⋯</span></button>';
     return record({
+      manage: row.manage,
       className: "api-card",
       iconHtml: dot,
       title: row.name || "",

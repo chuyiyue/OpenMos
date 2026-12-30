@@ -13,6 +13,7 @@ export interface Connection {
   email: string;
   credential_enc: string;
   accounts: string;
+  excluded_accounts?: string;
   enabled: number;
   version: number;
   max_rate: number;
@@ -113,9 +114,11 @@ async function begin(db: D1Database, c: Connection, actor: string, op: Operation
   return { id, now };
 }
 
-async function checkScope(db: D1Database, c: Connection, op: Operation, args: Record<string, unknown>, accounts: number[]) {
+// Mailbox scope defaults to ALL admin mailboxes (Roye 2026-12-31): only
+// explicitly excluded account ids are denied; unchecked is not a gate.
+async function checkScope(db: D1Database, c: Connection, op: Operation, args: Record<string, unknown>, excluded: number[]) {
   if (op === "list_email" || op === "send_email" || op === "delete_email" || op === "delete_account") {
-    if (!accounts.includes(Number(args.accountId))) throw new CloudMailError("mailbox_denied");
+    if (excluded.includes(Number(args.accountId))) throw new CloudMailError("mailbox_denied");
   }
   if (op === "delete_email" || (op === "send_email" && args.emailId)) {
     const ids = op === "delete_email" ? args.emailIds as number[] : [Number(args.emailId)];
@@ -157,7 +160,7 @@ async function execute(env: Env, c: Connection, actor: string, op: Operation, ar
   try {
     const password = await revealCredential(env, c.credential_enc);
     if (!password) throw new CloudMailError("credential_unavailable");
-    const accounts: number[] = JSON.parse(c.accounts);
+    const accounts: number[] = JSON.parse(c.excluded_accounts || "[]");
     await checkScope(db, c, op, args, accounts);
     const { method, route } = operations[op];
     const wire = { ...args };
@@ -186,7 +189,7 @@ async function execute(env: Env, c: Connection, actor: string, op: Operation, ar
       if (!Array.isArray(payload)) throw new CloudMailError("upstream_business");
       if (!admin) payload = payload.filter((item) => {
         const record = asRecord(item);
-        return accounts.includes(Number(record?.accountId ?? record?.id));
+        return !accounts.includes(Number(record?.accountId ?? record?.id));
       });
     }
     if (op === "list_email") {

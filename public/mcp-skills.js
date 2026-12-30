@@ -540,6 +540,7 @@
       id: item.id, name: item.name, platform: "API", channel: channel,
       tone: enabled ? "ok" : "idle", status: enabled ? "已启用" : "未启用",
       menuAttr: "data-api-more",
+      manage: "api:" + item.id,
     });
   }
 

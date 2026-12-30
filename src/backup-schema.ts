@@ -35,7 +35,7 @@ export const BACKUP_BOARDS = [
   board("connections", "云主机连接", "provider_connections", "machines/connections", "id", "id provider name config_enc created_at updated_at", "last_test_at last_test_ok last_error"),
   board("agenda_accounts", "聚合账户", "agenda_accounts", "agenda/accounts", "id", "id provider label remote_account_id credential_ref enabled auth_status created_at updated_at"),
   board("souls", "Soul", "souls", "soul", "id", "id agent_name version ai_status ai_summary created_at updated_at content"),
-  board("cloudmail_connections", "云邮箱连接", "cloudmail_connections", "cloudmail/connections", "id", "id alias name base email credential_enc accounts enabled max_rate max_concurrent created_at"),
+  board("cloudmail_connections", "云邮箱连接", "cloudmail_connections", "cloudmail/connections", "id", "id alias name base email credential_enc accounts excluded_accounts enabled max_rate max_concurrent created_at"),
   board("agenda_collections", "聚合集合", "agenda_collections", "agenda/collections", "id", "id account_id remote_id kind name color timezone enabled visible reminder_enabled created_at updated_at", "last_success_at"),
   board("mcp_servers", "MCP", "mcp_servers", "mcp/servers", "id", "id name title description endpoint_url transport auth_type tags_json category summary summary_source status version ttl_seconds ai_status group_id created_at updated_at", "launch_config_json config_json snapshot_status snapshot_at"),
   board("skills", "Skills", "skills", "mcp/skills", "id", "id name description source content status version used_by group_id created_at updated_at"),

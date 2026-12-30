@@ -64,6 +64,7 @@ export interface PublicConnection {
   provider_label: string;
   name: string;
   device_count: number;
+  has_secret: boolean;
   last_test_at: number | null;
   last_test_ok: boolean;
   last_error: string;
@@ -78,6 +79,24 @@ async function getConnection(db: D1Database, id: string): Promise<ConnectionRow 
   return rows[0] ?? null;
 }
 
+// Audited access path for machines_get_access / panel reveal: decrypt the
+// connection config so the cloud entry returns its own provider key.
+export async function getProviderAccess(db: D1Database, key: ContentKey, connectionId: string) {
+  const conn = await getConnection(db, connectionId);
+  if (!conn || !conn.config_enc) return null;
+  const plain = await openMachineSecret(key, conn.config_enc);
+  let config: ProviderConfig = {};
+  try { config = JSON.parse(plain) as ProviderConfig; } catch { config = {}; }
+  return {
+    provider: conn.provider,
+    provider_label: PROVIDER_LABELS[conn.provider] ?? conn.provider,
+    connection_id: conn.id,
+    connection_name: conn.name,
+    api_key: mainSecretOf(conn.provider, config),
+    config,
+  };
+}
+
 export async function listConnections(db: D1Database): Promise<PublicConnection[]> {
   const rows = rowsOf<ConnectionRow>(await prepare(db, "SELECT " + CONN_COLUMNS + " FROM provider_connections ORDER BY created_at ASC, rowid ASC", []).all<ConnectionRow>());
   const counts = rowsOf<{ connection_id: string; n: number }>(
@@ -90,6 +109,7 @@ export async function listConnections(db: D1Database): Promise<PublicConnection[
     provider_label: PROVIDER_LABELS[row.provider] ?? row.provider,
     name: row.name,
     device_count: byId.get(row.id) ?? 0,
+    has_secret: Boolean(row.config_enc),
     last_test_at: row.last_test_at,
     last_test_ok: row.last_test_ok === 1,
     last_error: row.last_error,

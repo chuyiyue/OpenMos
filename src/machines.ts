@@ -115,6 +115,8 @@ export interface PublicMachine {
   group_id: string | null;
   icon: string | null;
   icon_manual: boolean;
+  ai_summary: string | null;
+  ai_tags: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -155,7 +157,7 @@ export function machinePublic(row: MachineRow): PublicMachine {
     cf_account_id: row.cf_account_id,
     platform: row.platform || "cloudflare",
     team_id: row.team_id,
-    has_api_token: Boolean(row.api_token_enc),
+    has_api_token: Boolean(row.api_token_enc || row.connection_id),
     connection_id: row.connection_id,
     remote_id: row.remote_id,
     remote_name: row.remote_name,
@@ -164,6 +166,8 @@ export function machinePublic(row: MachineRow): PublicMachine {
     group_id: row.group_id,
     icon: row.icon ?? null,
     icon_manual: !!row.icon_manual,
+    ai_summary: row.ai_summary ?? null,
+    ai_tags: row.ai_tags ?? null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -598,7 +602,16 @@ export async function revealMachineSecret(
 ): Promise<{ kind: string; secret: string; ssh_user: string }> {
   const row = await getMachine(db, id);
   if (!row) throw new MachineError(404, "机器不存在");
-  if (row.kind === "cloud") throw new MachineError(400, "云主机没有保存机密");
+  if (row.kind === "cloud") {
+    await writeAudit(db, { machineId: id, actor, source: "panel", action: "reveal", detail: { kind: row.kind } }, now);
+    if (row.connection_id) {
+      const { getProviderAccess } = await import("./providers");
+      const access = await getProviderAccess(db, key, row.connection_id);
+      if (access) return { kind: row.kind, secret: access.api_key, ssh_user: "" };
+    }
+    if (row.api_token_enc) return { kind: row.kind, secret: await openMachineSecret(key, row.api_token_enc), ssh_user: "" };
+    throw new MachineError(400, "这台云主机没有保存服务商密钥");
+  }
   // Worker tokens are shown in full on the panel. The audit row lands before
   // the sealed token is opened, same order as machines_get_access. Server
   // passwords keep the previous order.
@@ -798,7 +811,28 @@ export async function getMachineAccessForAgent(
     }
     return { ...base, platform: "cloudflare", cloudflare: { account_id: row.cf_account_id, api_token: token } };
   }
-  return { ...base, vendor: row.vendor, access_note: row.access_note };
+  // Cloud hosts: the provider API key lives in the provider connection the
+  // entry was imported from (connection_id), sealed in provider_connections.
+  // Return it here (audited above) so agents do not hunt the vault for a
+  // duplicate copy. Roye 2026-12-31.
+  if (row.connection_id) {
+    const { getProviderAccess } = await import("./providers");
+    const access = await getProviderAccess(db, key, row.connection_id);
+    if (access) {
+      return { ...base, vendor: row.vendor, access_note: row.access_note,
+        provider: access.provider, provider_label: access.provider_label,
+        connection_id: access.connection_id, connection_name: access.connection_name,
+        remote_id: row.remote_id, remote_name: row.remote_name,
+        api_key: access.api_key, config: access.config };
+    }
+  }
+  if (row.api_token_enc) {
+    const token = await openMachineSecret(key, row.api_token_enc);
+    return { ...base, vendor: row.vendor, access_note: row.access_note,
+      remote_id: row.remote_id, remote_name: row.remote_name, api_key: token };
+  }
+  return { ...base, vendor: row.vendor, access_note: row.access_note,
+    remote_id: row.remote_id, remote_name: row.remote_name };
 }
 
 // An agent reports itself: heartbeat always lands at now; status only moves
