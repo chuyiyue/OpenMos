@@ -164,7 +164,7 @@
         "<div class=\"manage-actions\">" +
         "<button type=\"button\" class=\"secondary\" data-card-act=\"ai-tag\" data-kind=\"memory\" data-id=\"" + id + "\">AI 打标签</button>" +
         "<button type=\"button\" class=\"secondary\" data-card-act=\"edit\" data-kind=\"memory\" data-id=\"" + id + "\">编辑</button>" +
-        "<button type=\"button\" class=\"danger\" data-confirm-delete data-card-act=\"delete\" data-kind=\"memory\" data-id=\"" + id + "\">删除</button>" +
+        "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-label=\"删除记忆\" data-card-act=\"delete\" data-kind=\"memory\" data-id=\"" + id + "\">删除</button>" +
         "</div>",
     });
     ctrl.dialog.addEventListener("click", handleClick);
@@ -182,7 +182,7 @@
         "</dl>" +
         "<div class=\"manage-actions\">" +
         "<button type=\"button\" class=\"secondary\" data-card-act=\"edit\" data-kind=\"soul\" data-id=\"" + id + "\">编辑</button>" +
-        "<button type=\"button\" class=\"danger\" data-confirm-delete data-card-act=\"delete\" data-kind=\"soul\" data-id=\"" + id + "\">删除</button>" +
+        "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-label=\"删除 Soul\" data-card-act=\"delete\" data-kind=\"soul\" data-id=\"" + id + "\">删除</button>" +
         "</div>"
     });
     ctrl.dialog.addEventListener("click", handleClick);
@@ -293,7 +293,7 @@
     var toolbar = memoryToolbar();
     if (memoryError) return C.section("记忆", countHint(regularStock()), toolbar + C.emptyState("记忆加载失败", memoryError));
     if (!memoryLoaded) return C.section("记忆", countHint(regularStock()), C.emptyState("正在加载记忆", ""));
-    if (!MEMORIES.length) return C.section("记忆", countHint(0), C.emptyState("还没有记忆", "点上方按钮添加第一条"));
+    if (!MEMORIES.length) return C.section("记忆", countHint(0), C.emptyState("还没有记忆", "", '<button type="button" class="button" data-add="memory">添加记忆</button>'));
     var rows = MEMORIES.filter(function (item) {
       if (memTagFilter && (item.tags || []).indexOf(memTagFilter) === -1) return false;
       return true;
@@ -376,7 +376,7 @@
         actions:
           "<button type=\"button\" class=\"secondary\" data-card-act=\"edit\" data-kind=\"soul\" data-id=\"" + C.escapeHtml(item.id) + "\">编辑</button>" +
           "<button type=\"button\" class=\"secondary\" data-card-act=\"history\" data-kind=\"soul\" data-id=\"" + C.escapeHtml(item.id) + "\">历史版本</button>" +
-          "<button type=\"button\" class=\"secondary\" data-confirm-delete data-card-act=\"delete\" data-kind=\"soul\" data-id=\"" + C.escapeHtml(item.id) + "\">删除</button>",
+          "<button type=\"button\" class=\"secondary\" data-confirm-delete data-delete-label=\"删除 Soul\" data-card-act=\"delete\" data-kind=\"soul\" data-id=\"" + C.escapeHtml(item.id) + "\">删除</button>",
         manage: "soul:" + item.id,
       });
     }).join("");
@@ -527,7 +527,7 @@
         "<label>内容<textarea name=\"text\" rows=\"6\" maxlength=\"20000\" placeholder=\"用自然语言写下要记住的事，一段里可以包含多个事实，保存时 AI 会拆成一条条记忆点并打上标签\"></textarea></label>" +
         "<label>作用域<input name=\"scope\" maxlength=\"40\" autocomplete=\"off\" placeholder=\"例如 全局、工作区或某个 Agent，可留空\"></label>" +
         tagFieldHtml([]),
-      submitLabel: "保存",
+      submitLabel: "添加记忆",
       onSubmit: function (ctrl) {
         if (done) {
           ctrl.close();
@@ -768,8 +768,9 @@
       anchor: anchor || srcEl,
       title: "合并近义标签",
       text: overCap
-        ? "当前标签已超过 " + MAX_MEMORY_TAGS + " 个上限，AI 会把全库收敛成不超过 " + MAX_MEMORY_TAGS + " 个大分类，所有记忆的标签都会被改写；完整映射会记入系统日志。要继续吗？"
-        : "AI 会把意思相近的标签合并成一个，所有记忆的标签都会被改写；完整映射会记入系统日志。要继续吗？",
+        ? "当前标签已超过 " + MAX_MEMORY_TAGS + " 个上限，AI 会把全库收敛成不超过 " + MAX_MEMORY_TAGS + " 个大分类，所有记忆的标签都会被改写；完整映射会记入系统日志"
+        : "AI 会把意思相近的标签合并成一个，所有记忆的标签都会被改写；完整映射会记入系统日志",
+      confirmLabel: "合并标签",
     }).then(function (yes) {
       if (srcEl) srcEl.disabled = false;
       if (!yes) return;
@@ -921,7 +922,7 @@
       buttons += '<button type="button" class="danger" data-ver-act="delete" data-version="' + version + '">删除</button>';
     } else {
       buttons +=
-        '<button type="button" class="danger" data-confirm-delete data-ver-act="delete" data-version="' +
+        '<button type="button" class="danger" data-confirm-delete data-delete-label="删除版本" data-delete-effect="删除后无法回滚到这个版本" data-ver-act="delete" data-version="' +
         version +
         '">删除</button>';
     }
@@ -1303,12 +1304,12 @@
           loadProposals();
           if (action === "approve") refreshMemories();
         } else {
-          setMemNotice((result.data && result.data.error) || "操作失败，请重试", "danger");
+          setMemNotice((result.data && result.data.error) || (action === "approve" ? "批准失败，提案未改变，请重试" : "拒绝失败，提案未改变，请重试"), "danger");
           render();
         }
       })
       .catch(function () {
-        setMemNotice("操作失败，请重试", "danger");
+        setMemNotice((action === "approve" ? "批准" : "拒绝") + "失败：网络异常，提案未改变", "danger");
         render();
       });
   }

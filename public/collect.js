@@ -112,7 +112,7 @@
         '<div class="collect-file-head"><span class="collect-file-name">' + esc(item.file.name) + "</span>" +
         '<span class="collect-file-meta"><span class="subtle">' + fmtSize(item.file.size) + " · " + status + "</span>" +
         (item.state === "pending"
-          ? '<button type="button" class="button secondary small icon-action" data-collect-remove="' + index + '" title="删除" aria-label="删除"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-trash"/></svg></button>'
+          ? '<button type="button" class="button secondary small icon-action" data-collect-remove="' + index + '" title="移除文件" aria-label="移除文件"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-trash"/></svg></button>'
           : "") +
         "</span></div>" +
         (item.state === "pending" ? ""

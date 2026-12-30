@@ -112,7 +112,7 @@
         ? ""
         : '<button type="button" class="secondary icon-action" data-pm-disconnect="' + id + '" title="断开" aria-label="断开"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-power"/></svg></button>') +
       '<button type="button" class="secondary icon-action" data-pm-edit="' + id + '" title="编辑" aria-label="编辑"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-edit"/></svg></button>' +
-      '<button type="button" class="danger icon-action" data-confirm-delete data-pm-delete="' + id + '" title="删除" aria-label="删除"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-trash"/></svg></button>';
+      '<button type="button" class="danger icon-action" data-confirm-delete data-delete-label="删除连接" data-pm-delete="' + id + '" title="删除连接" aria-label="删除连接"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-trash"/></svg></button>';
     return C.record({
       id: "pm-" + item.id,
       icon: "lock",
@@ -419,7 +419,7 @@
           C.toast("已删除连接");
           load();
         } else {
-          C.toast((res.data && res.data.error) || "删除失败", "danger");
+          C.toast((res.data && res.data.error) || "删除连接失败，连接仍保留", "danger");
         }
       })
       .catch(function () { C.toast("网络异常，请重试", "danger"); });

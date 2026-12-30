@@ -321,7 +321,7 @@
       anchor: anchor,
       title: "删除连接",
       text: "删除后 Agent 立刻失去这个连接的全部工具",
-      confirmLabel: "删除",
+      confirmLabel: "删除连接",
       danger: true,
     }).then(function (yes) {
       if (!yes) return;

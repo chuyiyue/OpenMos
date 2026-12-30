@@ -440,8 +440,8 @@
         C.askConfirm({
           anchor: slot,
           title: "删除分组",
-          text: "确认删除分组「" + group.name + "」吗？组内条目会回到未分组，不会被删除",
-          confirmLabel: "删除",
+          text: "「" + group.name + "」组内条目会回到未分组，不会被删除",
+          confirmLabel: "删除分组",
           danger: true,
         }).then(function (yes) {
           if (yes) deleteGroupFlow(scope, group);
@@ -503,7 +503,7 @@
         "<dl class=\"kv\">" + facts + "</dl>" +
         "<div class=\"manage-actions\">" +
         "<button type=\"button\" class=\"secondary\" data-action=\"local-edit\" data-scope=\"" + scope + "\" data-id=\"" + id + "\">编辑</button>" +
-        "<button type=\"button\" class=\"danger\" data-confirm-delete data-action=\"local-delete\" data-scope=\"" + scope + "\" data-id=\"" + id + "\">删除</button>" +
+        "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-label=\"删除" + (scope === "skills" ? "技能" : " API") + "\" data-action=\"local-delete\" data-scope=\"" + scope + "\" data-id=\"" + id + "\">删除</button>" +
         "</div>"
     });
     wireDialog(ctrl);

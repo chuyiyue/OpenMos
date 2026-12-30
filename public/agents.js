@@ -127,8 +127,8 @@
     C.askConfirm({
       anchor: slot,
       title: "删除分组",
-      text: "确认删除分组「" + group.name + "」吗？组内条目会回到未分组，不会被删除",
-      confirmLabel: "删除",
+      text: "「" + group.name + "」组内条目会回到未分组，不会被删除",
+      confirmLabel: "删除分组",
       danger: true,
     }).then(function (yes) {
       if (yes) run();
@@ -487,7 +487,7 @@
     C.askConfirm({
       anchor: anchor,
       title: "轮换令牌",
-      text: "确认轮换「" + agent.name + "」的密钥吗？旧密钥会立即失效",
+      text: "「" + agent.name + "」的旧密钥会立即失效",
       confirmLabel: "轮换令牌",
       danger: true,
     }).then(function (yes) {
@@ -599,10 +599,10 @@
           anchor: anchor,
           title: "删除 Agent",
           text:
-            "确定要删除 Agent「" +
+            "删除「" +
             agent.name +
-            "」吗？删除后不可恢复，该 Agent 将无法再访问，它写下的 Soul、记忆等数据会保留",
-          confirmLabel: "删除",
+            "」后不可恢复，该 Agent 将无法再访问，它写下的 Soul、记忆等数据会保留",
+          confirmLabel: "删除 Agent",
           danger: true,
         }).then(function (yes) {
           if (yes) deleteAgent(agent);

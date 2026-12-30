@@ -332,7 +332,7 @@
         C.askConfirm({
           title: "轮换接收密钥",
           text: "旧密钥立即失效，OnPush 那边要换新密钥",
-          confirmLabel: "轮换",
+          confirmLabel: "轮换接收密钥",
           onConfirm: rotate,
         });
       } else rotate();
@@ -347,7 +347,7 @@
       C.askConfirm({
         title: "断开 OnPush 链接",
         text: "断开后通知只留站内，不再经 OnPush 外发",
-        confirmLabel: "断开",
+        confirmLabel: "断开 OnPush",
         danger: true,
         onConfirm: function () {
           settingsRequest("DELETE", "/api/notifications/onpush").then(function (result) {

@@ -118,12 +118,12 @@
           if (result.data && result.data.ok) {
             addMessage("assistant", confirm ? "已执行：" + action.summary : "已取消");
           } else {
-            addMessage("assistant", (result.data && result.data.error) || "操作失败");
+            addMessage("assistant", (result.data && result.data.error) || (confirm ? "没有执行成功，请重试" : "没有取消成功，请重试"));
           }
           card.remove();
         },
         function () {
-          addMessage("assistant", "操作失败，请重试");
+          addMessage("assistant", (confirm ? "执行" : "取消") + "失败：网络异常，请重试");
           ok.disabled = false;
           no.disabled = false;
         },

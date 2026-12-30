@@ -112,8 +112,8 @@
         C.askConfirm({
           anchor: slot,
           title: "删除分组",
-          text: "确认删除分组「" + group.name + "」吗？组内条目会回到未分组，不会被删除",
-          confirmLabel: "删除",
+          text: "「" + group.name + "」组内条目会回到未分组，不会被删除",
+          confirmLabel: "删除分组",
           danger: true,
         }).then(function (yes) {
           if (yes) deleteGroup(group);
@@ -344,7 +344,7 @@
     var ctrl = C.openFormDialog({
       title: editing ? (item.name || kindLabel(kind)) : addLabel(kind),
       bodyHtml: (editing ? C.manageInfoHead({ icon: "gateway", title: item.name, sub: kindLabel(kind) }) : "") + gatewayFields(item, presetKind),
-      actionsLeftHtml: editing ? '<button type="button" class="danger" data-confirm-delete data-delete-effect="保存的凭据会随此记录删除" data-vact="delete" data-kind="gateway" data-id="' +
+      actionsLeftHtml: editing ? '<button type="button" class="danger" data-confirm-delete data-delete-label="删除' + kindLabel(kind) + '" data-delete-effect="保存的凭据会随此记录删除" data-vact="delete" data-kind="gateway" data-id="' +
         C.escapeHtml(item.id) + '">删除</button>' : "",
       submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {

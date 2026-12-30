@@ -106,7 +106,7 @@
         if (!await C.askConfirm({
           title: "断开 Auth",
           text: "只删除 OpenMos 保存的地址和令牌，Auth 中的数据会保留",
-          confirmLabel: "断开",
+          confirmLabel: "断开 Auth",
           danger: true,
         })) return;
         await run("断开", async function () {

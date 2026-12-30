@@ -2466,7 +2466,7 @@
       return;
     }
     if (action === "repo-unbind") {
-      C.askConfirm({ title: "解绑仓库", text: "解绑后仓库存储停止使用，已导出的数据仍保留在 GitHub 仓库", confirmLabel: "解绑", danger: true, onConfirm: function () { return repoAction("DELETE", "/api/repo-storage/repository", undefined, "解绑失败"); } });
+      C.askConfirm({ title: "解绑仓库", text: "解绑后仓库存储停止使用，已导出的数据仍保留在 GitHub 仓库", confirmLabel: "解绑仓库", danger: true, onConfirm: function () { return repoAction("DELETE", "/api/repo-storage/repository", undefined, "解绑失败"); } });
       return;
     }
     if (action === "repo-migrate") {
@@ -2491,7 +2491,7 @@
     if (action === "repo-cutover") {
       var cutDomain = control.getAttribute("data-domain"); var enabled = control.getAttribute("aria-checked") !== "true";
       function saveCutover() { repoAction("PUT", "/api/repo-storage/cutover", { domain: cutDomain, enabled: enabled }, "切换读取来源失败").then(function (ok) { if (ok) state.repoCutover[cutDomain] = enabled; render(); }); }
-      if (enabled) C.askConfirm({ title: "改从仓库读取", text: "开启后这一类数据改从 GitHub 仓库读取和写入，不再读数据库", confirmLabel: "开启", onConfirm: saveCutover }); else saveCutover();
+      if (enabled) C.askConfirm({ title: "改从仓库读取", text: "开启后这一类数据改从 GitHub 仓库读取和写入，不再读数据库", confirmLabel: "改从仓库读取", onConfirm: saveCutover }); else saveCutover();
       return;
     }
     if (action === "avatar-remove") removeAvatar();
@@ -2604,7 +2604,7 @@
       '<label class="button secondary" for="avatar-file">上传头像</label>' +
       '<input id="avatar-file" type="file" accept="image/*" hidden />' +
       (hasCustom
-        ? '<button type="button" class="ghost" data-confirm-delete data-delete-name="自定义头像" data-delete-effect="移除后会显示默认头像" data-action="avatar-remove">移除自定义头像</button>'
+        ? '<button type="button" class="ghost" data-confirm-delete data-delete-name="自定义头像" data-delete-label="移除自定义头像" data-delete-effect="移除后会显示默认头像" data-action="avatar-remove">移除自定义头像</button>'
         : "") +
       "</div></div>" +
       fieldError("avatar-error", state.avatarError) +
@@ -2950,9 +2950,9 @@
     var current = session.current === true;
     C.askConfirm({
       anchor: anchorFor(id),
-      title: current ? "退出当前会话？" : "撤销这个会话？",
-      text: current ? "退出当前会话？撤销后这个浏览器需要重新登录" : "撤销这个会话？撤销后，对应浏览器需要重新登录",
-      confirmLabel: current ? "退出" : "撤销",
+      title: current ? "退出当前会话" : "撤销会话",
+      text: current ? "撤销后这个浏览器需要重新登录" : "撤销后对应浏览器需要重新登录",
+      confirmLabel: current ? "退出当前会话" : "撤销会话",
       danger: true,
     }).then(function (yes) {
       if (!yes) return;
@@ -2989,8 +2989,8 @@
     }
     C.askConfirm({
       anchor: anchorFor("revoke-others") || control.parentNode,
-      title: "撤销其它会话？",
-      text: "撤销其它会话？当前会话会保留，其它浏览器需要重新登录",
+      title: "撤销其它会话",
+      text: "当前会话保留，其它浏览器需要重新登录",
       confirmLabel: "撤销其它会话",
       danger: true,
     }).then(function (yes) {

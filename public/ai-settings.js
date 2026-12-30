@@ -181,13 +181,13 @@
           window.dispatchEvent(new Event("openmos:ai-assistant-changed"));
           load();
         } else {
-          C.toast((result.data && result.data.error) || "保存失败", "danger");
+          C.toast((result.data && result.data.error) || "AI 设置没有保存成功，请重试", "danger");
         }
       },
       function () {
         saveBtn.disabled = false;
         saveBtn.textContent = "保存";
-        C.toast("保存失败，请重试", "danger");
+        C.toast("AI 设置没有保存成功：网络异常", "danger");
       },
     );
   });

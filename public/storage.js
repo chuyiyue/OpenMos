@@ -40,7 +40,7 @@
 
   function collectListHtml() {
     if (!state.collections.length) {
-      return C.emptyState("还没有收集", "");
+      return C.emptyState("还没有收集", "新建收集后，把链接发给对方即可免登录上传", '<button type="button" class="button" id="collect-create-empty-btn">新建收集</button>');
     }
     return '<div class="storage-list' + (grid ? " storage-grid" : "") + '">' + state.collections.map(function (task) {
       var burned = Boolean(task.burned_at);
@@ -153,7 +153,9 @@
     if (state.error) html += '<p class="callout danger" role="alert">' + esc(state.error) + "</p>";
     if (!state.loaded && !state.error) html += C.emptyState("正在加载文件", "");
     else if (!rows.length && !state.error) {
-      html += C.emptyState("还没有文件", "点上传文件，或把文件拖到此处");
+      html += state.files.length
+        ? C.emptyState("没有符合筛选的文件", "换个筛选看看")
+        : C.emptyState("还没有文件", "点上传文件，或把文件拖到此处");
     } else {
       html += '<div class="storage-list' + (grid ? " storage-grid" : "") + '">' + rows.map(function (f) {
         var meta = [fmtSize(f.size), fmtTime(f.created_at)];
@@ -462,11 +464,11 @@
           });
         } else {
           errorEl.hidden = false;
-          errorEl.textContent = (result.data && result.data.error) || "保存失败";
+          errorEl.textContent = (result.data && result.data.error) || "保存收集失败，请重试";
         }
       }).catch(function () {
         errorEl.hidden = false;
-        errorEl.textContent = "保存失败";
+        errorEl.textContent = "保存收集失败：网络异常";
       });
     });
   }
@@ -494,7 +496,7 @@
             ctrl.close();
             C.toast(deleteFiles ? "收集与文件已删除" : "收集已删除，文件保留");
             load().then(openCollectPanel);
-          } else C.toast((result.data && result.data.error) || "删除失败", "danger");
+          } else C.toast((result.data && result.data.error) || "删除收集失败，收集仍保留", "danger");
         });
     });
   }
@@ -503,6 +505,8 @@
     root = root || document;
     var createBtn = root.querySelector("#collect-create-btn");
     if (createBtn) createBtn.addEventListener("click", function () { openTaskDialog(null); });
+    var createEmptyBtn = root.querySelector("#collect-create-empty-btn");
+    if (createEmptyBtn) createEmptyBtn.addEventListener("click", function () { openTaskDialog(null); });
     root.querySelectorAll("[data-collect-id]").forEach(function (row) {
       var id = row.getAttribute("data-collect-id");
       var task = state.collections.filter(function (item) { return item.id === id; })[0];
@@ -520,13 +524,13 @@
           } else if (act === "toggle") {
             C.api("PATCH", "/api/storage/collections/" + id, { enabled: !task.enabled }).then(function (result) {
               if (result.data && result.data.ok) { C.toast(task.enabled ? "收集已停用" : "收集已启用"); load(); }
-              else C.toast((result.data && result.data.error) || "操作失败", "danger");
+              else C.toast((result.data && result.data.error) || (task.enabled ? "停用失败，收集仍启用" : "启用失败，收集仍停用"), "danger");
             });
           } else if (act === "rotate") {
             C.askConfirm({
               title: "轮换收集链接",
               text: "生成新链接与二维码，旧链接立即失效，已收集文件保留",
-              confirmLabel: "轮换",
+              confirmLabel: "轮换收集链接",
               onConfirm: function () {
                 C.api("POST", "/api/storage/collections/" + id + "/rotate", {}).then(function (result) {
                   if (result.data && result.data.ok) {
@@ -614,7 +618,7 @@
             C.askConfirm({
               title: "删除文件",
               text: "删除「" + (file ? file.name : "") + "」后无法恢复",
-              confirmLabel: "删除",
+              confirmLabel: "删除文件",
               danger: true,
               onConfirm: function () {
                 return C.api("DELETE", "/api/storage/files/" + id).then(function () { C.toast("已删除"); load(); });

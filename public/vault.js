@@ -122,7 +122,7 @@
       "<div class=\"manage-actions\">" +
       "<button type=\"button\" class=\"secondary\" data-vact=\"edit\" data-kind=\"secret\" data-id=\"" + id + "\">编辑</button>" +
       "<button type=\"button\" class=\"secondary\" data-vact=\"group\" data-kind=\"secret\" data-id=\"" + id + "\">设置分组</button>" +
-      "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-effect=\"保存的凭据会随此记录删除\" data-vact=\"delete\" data-kind=\"secret\" data-id=\"" + id + "\">删除</button>" +
+      "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-label=\"删除条目\" data-delete-effect=\"保存的凭据会随此记录删除\" data-vact=\"delete\" data-kind=\"secret\" data-id=\"" + id + "\">删除</button>" +
       "</div>"
     );
   }
@@ -196,8 +196,8 @@
         C.askConfirm({
           anchor: slot,
           title: "删除分组",
-          text: "确认删除分组「" + group.name + "」吗？组内条目会回到未分组，不会被删除",
-          confirmLabel: "删除",
+          text: "「" + group.name + "」组内条目会回到未分组，不会被删除",
+          confirmLabel: "删除分组",
           danger: true,
         }).then(function (yes) {
           if (yes) deleteVaultGroup(group);

@@ -60,12 +60,14 @@
     '<path d="M43 30h10M48 25v10" stroke="var(--text-3)" stroke-width="2" stroke-linecap="round"/>' +
     "</svg>";
 
-  function emptyState(title, text) {
+  // actionHtml 只放接真实已有行为的下一步按钮（如空状态的添加入口）
+  function emptyState(title, text, actionHtml) {
     var loading = /正在|稍等|马上/.test(String(title || ""));
     return '<div class="empty-state' + (loading ? " is-loading" : "") + '">' +
       (loading ? "" : EMPTY_ART) +
       '<p class="empty-title">' + escapeHtml(title) + "</p>" +
-      (text ? "<p>" + escapeHtml(text) + "</p>" : "") + "</div>";
+      (text ? "<p>" + escapeHtml(text) + "</p>" : "") +
+      (actionHtml ? '<div class="empty-action">' + actionHtml + "</div>" : "") + "</div>";
   }
 
   // 上传浮层（右下角）：文件名 + 逐个进度，多文件排队，成功/失败有反馈。
@@ -449,7 +451,7 @@
     askConfirm({
       title: target ? action + "「" + target + "」" : action,
       text: button.getAttribute("data-delete-effect") || "此操作无法撤销",
-      confirmLabel: action,
+      confirmLabel: button.getAttribute("data-delete-label") || action,
       danger: true,
       onConfirm: function () {
         if (!button.isConnected) return;
@@ -1502,7 +1504,7 @@
         actions.className = "unsaved-actions";
         var saveBtn = document.createElement("button");
         saveBtn.type = "button";
-        saveBtn.textContent = "保存";
+        saveBtn.textContent = "保存权限";
         var stayBtn = document.createElement("button");
         stayBtn.type = "button";
         stayBtn.className = "secondary";
@@ -1510,13 +1512,13 @@
         var discardBtn = document.createElement("button");
         discardBtn.type = "button";
         discardBtn.className = "danger";
-        discardBtn.textContent = "不保存";
+        discardBtn.textContent = "放弃改动";
         actions.append(saveBtn, stayBtn, discardBtn);
         var host = topOpenDialog();
         var panel = host
           ? openInlinePanel(host, {
               title: "权限未保存",
-              bodyHtml: "<p>权限改动还没有保存，离开前要保存吗？</p>",
+              bodyHtml: "<p>离开后未保存的权限改动会丢失</p>",
               footer: actions,
             })
           : null;
@@ -1531,7 +1533,7 @@
           heading.className = "modal-title";
           heading.textContent = "权限未保存";
           var text = document.createElement("p");
-          text.textContent = "权限改动还没有保存，离开前要保存吗？";
+          text.textContent = "离开后未保存的权限改动会丢失";
           card.append(heading, text, actions);
           dialog.append(card);
           document.body.append(dialog);
@@ -1821,7 +1823,7 @@
         '<p class="subtle" data-avatar-link-hint>输入 http 或 https 链接，预览加载成功后才能保存</p>' +
         "</div>" +
         '<div class="manage-actions avatar-picker-foot">' +
-        '<button type="button" class="secondary" data-confirm-delete data-delete-name="自定义头像" data-delete-effect="当前头像将换为默认头像" data-avatar-default>恢复默认</button>' +
+        '<button type="button" class="secondary" data-confirm-delete data-delete-name="自定义头像" data-delete-label="恢复默认头像" data-delete-effect="当前头像将换为默认头像" data-avatar-default>恢复默认</button>' +
         '<span class="avatar-picker-right">' +
         '<button type="button" class="secondary" data-avatar-cancel>取消</button>' +
         '<button type="button" data-avatar-save disabled hidden>保存</button>' +
@@ -2225,7 +2227,7 @@
       askConfirm({
         anchor: ctrl.confirmSlot,
         title: "轮换令牌",
-        text: "确认轮换「" + agent.name + "」的令牌吗？旧令牌会立即失效",
+        text: "「" + agent.name + "」的旧令牌会立即失效",
         confirmLabel: "轮换令牌",
         danger: true,
       }).then(function (yes) {
@@ -2326,10 +2328,10 @@
         anchor: ctrl.confirmSlot,
         title: "删除 Agent",
         text:
-          "确定要删除 Agent「" +
+          "删除「" +
           agent.name +
-          "」吗？删除后不可恢复，该 Agent 将无法再访问，它写下的 Soul、记忆等数据会保留",
-        confirmLabel: "删除",
+          "」后不可恢复，该 Agent 将无法再访问，它写下的 Soul、记忆等数据会保留",
+        confirmLabel: "删除 Agent",
         danger: true,
       }).then(function (yes) {
         if (!yes || busy) return;

@@ -190,7 +190,7 @@
             A.loadReminders().then(function () {
               ctrl.setBody(detailHtml(item, findPinOf(item.kind, item.id)));
             });
-          } else C.toast("删除失败", "danger");
+          } else C.toast("删除规则失败，规则仍保留", "danger");
         });
       }
     });
@@ -200,7 +200,7 @@
     C.openFormDialog({
       title: scopeKind === "global" ? "添加全局提醒规则" : "添加提醒规则",
       bodyHtml: R.addRuleFields(scopeKind, scopeId, item && item.all_day),
-      submitLabel: "保存",
+      submitLabel: "添加规则",
       onSubmit: function (ctrl) {
         var parsed = R.readRulePayload(ctrl.form);
         if (parsed.error) {
@@ -212,13 +212,13 @@
           ctrl.setBusy(false);
           if (res.data && res.data.ok) {
             ctrl.close();
-            C.toast("规则已保存，任务将在下次同步后重算");
+            C.toast("规则已添加，任务将在下次同步后重算");
             A.loadReminders().then(function () {
               if (detailCtrl) detailCtrl.setBody(detailHtml(item, findPinOf(item.kind, item.id)));
               render();
             });
           } else {
-            ctrl.setError((res.data && res.data.error) || "保存失败");
+            ctrl.setError((res.data && res.data.error) || "添加规则失败，请重试");
           }
         });
       },

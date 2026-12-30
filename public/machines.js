@@ -164,7 +164,7 @@
     }
     btns += "<button type=\"button\" class=\"secondary\" data-mact=\"group\" data-kind=\"" + kind + "\" data-id=\"" + id + "\">设置分组</button>";
     btns += "<button type=\"button\" class=\"secondary\" data-mact=\"edit\" data-kind=\"" + kind + "\" data-id=\"" + id + "\">编辑</button>";
-    btns += "<button type=\"button\" class=\"danger\" data-confirm-delete data-mact=\"delete\" data-kind=\"" + kind + "\" data-id=\"" + id + "\">删除</button>";
+    btns += "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-label=\"删除" + (kind === "server" ? "服务器" : kind === "worker" ? "边缘计算" : "云主机") + "\" data-mact=\"delete\" data-kind=\"" + kind + "\" data-id=\"" + id + "\">删除</button>";
     var kindLabel = kind === "server" ? "服务器" : kind === "worker" ? "边缘计算" : "云主机";
     var ctrl = C.openManageDialog({
       hideHead: true,
@@ -1057,8 +1057,8 @@
     C.askConfirm({
       anchor: anchor,
       title: "删除分组",
-      text: "确认删除分组「" + group.name + "」吗？组内条目会回到未分组，不会被删除",
-      confirmLabel: "删除",
+      text: "「" + group.name + "」组内条目会回到未分组，不会被删除",
+      confirmLabel: "删除分组",
       danger: true,
     }).then(function (yes) {
       if (!yes) return;
@@ -1125,14 +1125,14 @@
     C.askConfirm({
       anchor: mount,
       title: "删除服务商连接",
-      text: "确认删除连接「" + conn.name + "」吗？已接入的设备会保留为普通云主机条目，不会被删除",
+      text: "删除「" + conn.name + "」后，已接入的设备保留为普通云主机条目，不会被删除",
       confirmLabel: "删除连接",
       danger: true,
     }).then(function (yes) {
       if (!yes) return;
       C.api("DELETE", "/api/machines/providers/" + encodeURIComponent(conn.id)).then(function (res) {
         if (!res.data || !res.data.ok) {
-          setConnStatus((res.data && res.data.error) || "删除失败", true);
+          setConnStatus((res.data && res.data.error) || "删除连接失败，连接仍保留", true);
           return;
         }
         if (connPanelState) {
@@ -1223,9 +1223,9 @@
           C.toast("已发送" + (labels[action] || "操作") + "指令，状态刷新中");
           return load();
         }
-        C.toast((res.data && res.data.error) || "操作失败", "error");
+        C.toast((res.data && res.data.error) || (labels[action] || "操作") + "失败，主机状态未改变", "error");
       })
-      .catch(function () { C.toast("操作失败", "error"); })
+      .catch(function () { C.toast((labels[action] || "操作") + "失败：网络异常，主机状态未改变", "error"); })
       .then(function () {
         btn.disabled = false;
         btn.textContent = original;
@@ -1294,8 +1294,9 @@
       if (!del) return;
       var port = del.getAttribute("data-port-del");
       C.askConfirm(del, {
-        title: "取消公开端口 " + port + "？",
-        confirmLabel: "取消公开",
+        title: "取消公开端口 " + port,
+        text: "取消后这个端口不再公开访问",
+        confirmLabel: "取消公开端口",
         danger: true,
         onConfirm: function () {
           return C.api("DELETE", "/api/machines/" + encodeURIComponent(id) + "/ports/" + port).then(function (res) {
@@ -1466,7 +1467,7 @@
                 (meta.length ? "<span class=\"subtle\">" + C.escapeHtml(meta.join(" · ")) + "</span>" : "") +
                 "</div>" +
                 "<button type=\"button\" class=\"ghost\" data-snap-spawn=\"" + sid + "\"" + (snap.status && snap.status !== "ready" ? " disabled" : "") + ">新建机器</button>" +
-                "<button type=\"button\" class=\"ghost\" data-confirm-delete data-delete-effect=\"删除后无法用该快照创建新机器\" data-snap-del=\"" + sid + "\">删除</button></div>"
+                "<button type=\"button\" class=\"ghost\" data-confirm-delete data-delete-label=\"删除快照\" data-delete-effect=\"删除后无法用该快照创建新机器\" data-snap-del=\"" + sid + "\">删除</button></div>"
               );
             })
             .join("")
@@ -1508,7 +1509,7 @@
           if (res.data && res.data.ok) {
             C.toast("快照已删除");
             refresh();
-          } else C.toast((res.data && res.data.error) || "删除失败", "error");
+          } else C.toast((res.data && res.data.error) || "删除快照失败，快照仍保留", "error");
         });
         return;
       }
@@ -1518,7 +1519,7 @@
         C.askConfirm({
           anchor: ctrl.confirmSlot,
           title: "用快照新建机器",
-          text: "用这个快照新建一台机器吗？会占用一个机器名额，新机器会出现在云主机列表里",
+          text: "会占用一个机器名额，新机器会出现在云主机列表里",
           confirmLabel: "新建机器",
         }).then(function (yes) {
           if (!yes) return;
@@ -2235,9 +2236,9 @@
         "<label>导入到分组" + C.groupSelect("group_id", state.groups, "") + "</label>" +
         "<p class=\"subtle\" data-wiz-status>尚未测试</p>" +
         "<div class=\"wiz-devices\" data-wiz-devices></div>",
-      submitLabel: "保存",
+      submitLabel: "接入设备",
       onSubmit: function (c) {
-        if (!wiz.tested) { c.setError("请先点「测试连接」，拉到设备列表后才能保存"); return; }
+        if (!wiz.tested) { c.setError("请先点「测试连接」，拉到设备列表后才能接入"); return; }
         var ids = [];
         c.form.querySelectorAll("[data-wiz-device]:checked").forEach(function (box) { ids.push(box.getAttribute("data-wiz-device")); });
         if (!ids.length) { c.setError("请至少勾选一台要接入的设备"); return; }
@@ -2581,7 +2582,7 @@
         "<div class=\"manage-actions\">" +
         "<button type=\"button\" class=\"secondary\" data-mact=\"group\" data-kind=\"worker\" data-id=\"" + id + "\">设置分组</button>" +
         "<button type=\"button\" class=\"secondary\" data-mact=\"edit\" data-kind=\"worker\" data-id=\"" + id + "\">编辑</button>" +
-        "<button type=\"button\" class=\"danger\" data-confirm-delete data-mact=\"delete\" data-kind=\"worker\" data-id=\"" + id + "\">删除</button>" +
+        "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-label=\"删除服务商\" data-mact=\"delete\" data-kind=\"worker\" data-id=\"" + id + "\">删除</button>" +
         "</div>";
       ensureWorkerStats(item);
     }
@@ -2627,7 +2628,7 @@
       if (listState.accountId) {
         btns += "<button type=\"button\" class=\"secondary\" data-wact=\"console\" data-url=\"" + C.escapeHtml("https://dash.cloudflare.com/" + listState.accountId + "/workers/services/view/" + w.name + "/production") + "\">控制台</button>";
       }
-      btns += "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-effect=\"该 Worker 将停止提供服务\" data-wact=\"delete\" data-name=\"" + C.escapeHtml(w.name) + "\">删除</button>";
+      btns += "<button type=\"button\" class=\"danger\" data-confirm-delete data-delete-label=\"删除 Worker\" data-delete-effect=\"该 Worker 将停止提供服务\" data-wact=\"delete\" data-name=\"" + C.escapeHtml(w.name) + "\">删除</button>";
       return btns;
     }
     function loadWorkers() {
@@ -2682,12 +2683,12 @@
               loadWorkers();
             } else {
               btn.disabled = false;
-              C.toast((res.data && res.data.error) || "删除失败");
+              C.toast((res.data && res.data.error) || "删除 Worker 失败，Worker 仍保留");
             }
           })
           .catch(function () {
             btn.disabled = false;
-            C.toast("删除失败");
+            C.toast("删除 Worker 失败：网络异常");
           });
       }
     });
@@ -3302,7 +3303,7 @@
       auto_interval_hours: interval,
     })
       .then(function (res) {
-        if (!res.data || !res.data.ok) return onError((res.data && res.data.error) || "保存失败");
+        if (!res.data || !res.data.ok) return onError((res.data && res.data.error) || "添加 MiSub 失败，请重试");
         if (makeActive) {
           state.misub = null;
           state.misubSnapshotLoaded = false;
@@ -3475,7 +3476,7 @@
       .then(function (res) {
         if (!res.data || !res.data.ok) {
           if (button && button.isConnected) button.disabled = false;
-          setMisubPanelNotice((res.data && res.data.error) || "操作失败", true);
+          setMisubPanelNotice((res.data && res.data.error) || "没有保存成功，连接未改变，请重试", true);
           return null;
         }
         if (reloadSnapshot) {
@@ -3571,8 +3572,8 @@
       C.askConfirm({
         anchor: misubPanelCtrl.confirmSlot || del,
         title: "删除连接",
-        text: "删除「" + (conn.name || "未命名连接") + "」？MiSub 里的数据不受影响",
-        confirmLabel: "删除",
+        text: "只删除「" + (conn.name || "未命名连接") + "」这个连接，MiSub 里的数据不受影响",
+        confirmLabel: "删除连接",
         danger: true,
       }).then(function (yes) {
         if (!yes) return;
@@ -3591,7 +3592,7 @@
         misubAddFieldsHtml() +
         '<label class="misub-check"><input type="checkbox" name="set_active" checked />设为当前</label>',
       actionsLeftHtml: '<button type="button" class="secondary" data-misub-add-test' + (vaultOn ? "" : " disabled") + ">测试连接</button>",
-      submitLabel: "保存",
+      submitLabel: "添加 MiSub",
       onSubmit: function (c) {
         if (!vaultOn) return void c.setError("保险库未配置，暂时不能保存");
         var activeInput = c.form.querySelector('[name="set_active"]');

@@ -276,6 +276,7 @@ input:focus, textarea:focus, select:focus {
 .upload-item.is-error .upload-status { color: var(--danger-text); }
 
 .empty-title { font-size: 20px; margin: 0; }
+.empty-action { margin-top: 4px; }
 .empty-state p { margin: 0; max-width: 36rem; }
 .empty-state p:not(.empty-title) { color: var(--text-2); }
 
