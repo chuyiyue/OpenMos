@@ -207,6 +207,113 @@ async function execute(env: Env, c: Connection, actor: string, op: Operation, ar
       if (statements.length) await db.batch(statements);
       payload = { ...result, list, latestEmail: belongs(result.latestEmail) ? result.latestEmail : null };
     }
+    // 上游 allEmail/list 在旧 fork 上 full=1 也不回正文（edgemail 实测），而
+    // email/list 回。list_all_email:full 授权已在 callCloudMail 校验，这里只用
+    // 同一连接凭据内部补齐已授权正文：account/list 建邮箱到 accountId 的映射
+    // （映射不外泄），按邮箱+类型分组调 email/list 合并。补不到的保留原项，
+    // 映射外的邮箱不猜 accountId；顺序执行、总出站有界、429 立即停补。
+    if (op === "list_all_email" && args.full === 1) {
+      const result = asRecord(payload);
+      const list = Array.isArray(result?.list) ? result.list : [];
+      const missing = list.map(asRecord).filter((mail): mail is Record<string, unknown> =>
+        !!mail && typeof mail.emailId === "number" && Number.isSafeInteger(mail.emailId) && mail.emailId >= 1 &&
+        typeof mail.content !== "string" && typeof mail.text !== "string").slice(0, 50);
+      if (missing.length) {
+        let budget = 64;
+        let stopped = false;
+        const internal = async (route: string, wire: Record<string, unknown>): Promise<unknown> => {
+          if (stopped || budget-- <= 0) return null;
+          try {
+            return await request(c.base, "GET", route, wire, token);
+          } catch (error) {
+            if (error instanceof CloudMailError && error.state === "unauthorized") {
+              try {
+                token = await login(c, password, request, token);
+                secrets.push(token);
+                return await request(c.base, "GET", route, wire, token);
+              } catch { return null; }
+            }
+            if (error instanceof CloudMailError && error.state === "upstream_rate") stopped = true;
+            return null;
+          }
+        };
+        const byEmail = new Map<string, number>();
+        let lastSort: number | undefined;
+        for (let page = 0; page < 4 && !stopped; page++) {
+          const data = await internal("account/list",
+            lastSort === undefined ? { size: 30 } : { size: 30, lastSort });
+          if (!Array.isArray(data) || !data.length) break;
+          for (const item of data) {
+            const record = asRecord(item);
+            const accountId = record?.accountId ?? record?.id;
+            if (typeof record?.email === "string" && typeof accountId === "number" &&
+              Number.isSafeInteger(accountId) && accountId >= 1) {
+              byEmail.set(record.email.toLowerCase(), accountId);
+            }
+          }
+          if (data.length < 30) break;
+          const sort = asRecord(data.at(-1))?.sort;
+          if (typeof sort !== "number" || sort === lastSort) break;
+          lastSort = sort;
+        }
+        type Target = { mail: Record<string, unknown>; accountId: number; type: number };
+        const targets: Target[] = [];
+        for (const mail of missing) {
+          const type = mail.type === 1 ? 1 : 0;
+          const candidates = type === 1
+            ? [mail.sendEmail, mail.userEmail, mail.accountEmail]
+            : [mail.toEmail, mail.userEmail, mail.accountEmail, mail.receiveEmail];
+          const accountId = candidates
+            .map((value) => typeof value === "string" ? byEmail.get(value.toLowerCase()) : undefined)
+            .find((value) => value !== undefined);
+          if (accountId !== undefined) targets.push({ mail, accountId, type });
+        }
+        const merge = (data: unknown, group: Target[]) => {
+          const found = asRecord(data)?.list;
+          if (!Array.isArray(found)) return;
+          const byId = new Map(found.map(asRecord)
+            .filter((item): item is Record<string, unknown> => !!item)
+            .map((item) => [item.emailId, item]));
+          for (const target of group) {
+            const item = byId.get(target.mail.emailId);
+            if (!item || (typeof item.content !== "string" && typeof item.text !== "string")) continue;
+            for (const field of ["content", "text", "html", "attList"]) {
+              if (item[field] !== undefined) target.mail[field] = item[field];
+            }
+            target.mail.accountId = typeof item.accountId === "number" ? item.accountId : target.accountId;
+          }
+        };
+        const filled = (target: Target) =>
+          typeof target.mail.content === "string" || typeof target.mail.text === "string";
+        const groups = new Map<string, Target[]>();
+        for (const target of targets) {
+          const key = target.accountId + ":" + target.type;
+          groups.set(key, [...(groups.get(key) ?? []), target]);
+        }
+        for (const group of groups.values()) {
+          if (stopped) break;
+          const maxId = Math.max(...group.map((target) => target.mail.emailId as number));
+          merge(await internal("email/list", {
+            accountId: group[0].accountId, type: group[0].type, full: 1, allReceive: 0,
+            size: Math.min(50, group.length), emailId: maxId + 1, timeSort: 0,
+          }), group);
+        }
+        for (const target of targets) {
+          if (stopped || filled(target)) continue;
+          merge(await internal("email/list", {
+            accountId: target.accountId, type: target.type, full: 1, allReceive: 0,
+            size: 1, emailId: (target.mail.emailId as number) + 1, timeSort: 0,
+          }), [target]);
+          // 原项 type 不是 0/1 时分组按收件试的，逐封再试发件类型。
+          if (!stopped && !filled(target) && target.mail.type !== 0 && target.mail.type !== 1) {
+            merge(await internal("email/list", {
+              accountId: target.accountId, type: 1, full: 1, allReceive: 0,
+              size: 1, emailId: (target.mail.emailId as number) + 1, timeSort: 0,
+            }), [target]);
+          }
+        }
+      }
+    }
     const safe = projection(op, payload, args.full === 1, secrets);
     const list = asRecord(safe)?.list;
     count = Array.isArray(safe) ? safe.length : Array.isArray(list) ? list.length : safe == null ? 0 : 1;

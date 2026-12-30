@@ -88,6 +88,7 @@ let hold;
 let entered;
 let oversize;
 let redirect;
+let allMailNoBody;
 const mock = createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   const route = url.pathname.replace("/tenant/api/", "");
@@ -113,7 +114,18 @@ const mock = createServer(async (req, res) => {
     if (route === "my/loginUserInfo") result = { email: "fixture@example.com", token: "fixture.jwt." + login, password: PASSWORD };
     if (route === "account/list") result = [{ accountId: 7, email: "scope@example.com" }, { accountId: 8, email: "outside@example.com" }];
     if (route === "email/list" || route === "allEmail/list") {
-      result = { total: 1, list: [{ emailId: 42, accountId: 7, text: BODY, toEmail: TO }] };
+      if (allMailNoBody && route === "allEmail/list") {
+        // 旧 fork 形态：full=1 也不回正文，且有一封收件邮箱不在管理员账号映射内。
+        result = { total: 2, list: [
+          { emailId: 42, toEmail: "scope@example.com", userEmail: "scope@example.com", type: 0, subject: "s42" },
+          { emailId: 43, toEmail: "ling@fixture.example.com", userEmail: null, type: 0, subject: "s43" },
+        ] };
+      } else if (allMailNoBody && route === "email/list") {
+        result = { total: 1, list: [{ emailId: 42, accountId: 7, text: BODY, content: "<p>" + BODY + "</p>",
+          attList: [{ attId: 1, filename: "a.txt", size: 3 }] }] };
+      } else {
+        result = { total: 1, list: [{ emailId: 42, accountId: 7, text: BODY, toEmail: TO }] };
+      }
     }
   }
   if (hold && route === "my/loginUserInfo") {
@@ -652,6 +664,39 @@ try {
   check("出站只带裸 JWT", outbound.at(-1).init.headers.get("authorization"), "fixture.jwt." + login);
   check("出站不带中继头", outbound.at(-1).init.headers.get("x-cloudmail-destination"), null);
   check("未知 Agent 无连接访问", (await cloudMailTools(DB, { agentId: "unknown", permissions: parsePermissions(permission) })).length, 0);
+  // list_all_email full=1 上游无正文时内部补齐：account/list 建映射（不外泄），
+  // email/list 按邮箱+类型取正文合并；映射外邮箱保留原项，不猜 accountId。
+  sqlite.prepare("INSERT INTO cloudmail_grants VALUES (?,?,?)").run(id, "agent", "list_all_email:full");
+  allMailNoBody = true;
+  const fillStart = calls.length;
+  const filledAll = await call("list_all_email", { size: 5, full: 1 });
+  const filledList = filledAll.data.list;
+  check("list_all 无正文时补齐 text/content/attList/accountId",
+    [filledList[0].text, filledList[0].content, filledList[0].accountId, filledList[0].attList.length],
+    [BODY, "<p>" + BODY + "</p>", 7, 1]);
+  check("映射外邮箱保留原项无正文",
+    ["text" in filledList[1], "content" in filledList[1], filledList[1].subject], [false, false, "s43"]);
+  check("补齐出站顺序有界", calls.slice(fillStart).map((entry) => entry.route),
+    ["allEmail/list", "account/list", "email/list"]);
+  const fillQuery = calls.at(-1).url.searchParams;
+  check("补齐 email/list 参数", ["accountId", "type", "full", "allReceive", "size", "emailId", "timeSort"]
+    .map((key) => fillQuery.get(key)), ["7", "0", "1", "0", "1", "43", "0"]);
+  const plainStart = calls.length;
+  const plainAll = await call("list_all_email", { size: 5 });
+  check("无 full 不触发补齐", calls.slice(plainStart).map((entry) => entry.route), ["allEmail/list"]);
+  check("无 full 仍无正文", JSON.stringify(plainAll).includes(BODY), false);
+  failure = { route: "email/list" };
+  const unfilled = await call("list_all_email", { size: 5, full: 1 });
+  failure = null;
+  check("补不到保留原项不拖垮整表",
+    [unfilled.data.list.length, "text" in unfilled.data.list[0], unfilled.data.list[0].subject],
+    [2, false, "s42"]);
+  allMailNoBody = false;
+  const upstreamStart = calls.length;
+  const upstreamAll = await call("list_all_email", { size: 5, full: 1 });
+  check("上游已回正文不触发补齐", calls.slice(upstreamStart).map((entry) => entry.route), ["allEmail/list"]);
+  check("上游正文原样返回", upstreamAll.data.list[0].text, BODY);
+  sqlite.prepare("DELETE FROM cloudmail_grants WHERE connection_id=? AND operation='list_all_email:full'").run(id);
   check("禁用连接", (await update({ enabled: false })).ok);
   check("禁用立即拒绝", await call("identity"), "tool_denied");
   check("删除连接", (await admin("DELETE", "/connections/" + id)).ok);
