@@ -570,7 +570,7 @@
       if (a2 === "add-vgroup") { openVaultGroupManager(act2); return; }
     }
     var zone = target.closest("[data-manage]");
-    if (zone && !target.closest("button, a, input, select, textarea")) {
+    if (zone && !target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) {
       openManage(zone.getAttribute("data-manage"));
       return;
     }

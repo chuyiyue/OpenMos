@@ -3758,7 +3758,7 @@
       return;
     }
     var zone = target.closest("[data-manage]");
-    if (zone && !target.closest("button, a, input, select, textarea")) {
+    if (zone && !target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) {
       var manageKey = zone.getAttribute("data-manage") || "";
       if (manageKey.indexOf("provider:") === 0) {
         selectConnection(manageKey.slice("provider:".length));

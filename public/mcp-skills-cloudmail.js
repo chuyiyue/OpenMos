@@ -798,7 +798,7 @@
     var target = event.target;
     if (!(target instanceof Element)) return;
     var zone = target.closest("[data-manage]");
-    if (zone && !target.closest("button, a, input, select, textarea")) {
+    if (zone && !target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) {
       var cmRow = rowOf(String(zone.getAttribute("data-manage") || "").replace(/^cloudmail:/, ""));
       if (cmRow) openDialog(cmRow);
       return;

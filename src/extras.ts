@@ -54,6 +54,7 @@ export interface SkillSummary {
   version: string;
   used_by: string;
   group_id: string | null;
+  created_at: number;
   updated_at: number;
 }
 
@@ -67,6 +68,7 @@ export function skillSummary(row: SkillRow): SkillSummary {
     version: row.version,
     used_by: row.used_by,
     group_id: row.group_id,
+    created_at: row.created_at,
     updated_at: row.updated_at,
   };
 }
@@ -249,6 +251,7 @@ export interface ApiSummary {
   note: string;
   status: string;
   group_id: string | null;
+  created_at: number;
   updated_at: number;
 }
 
@@ -261,6 +264,7 @@ export function apiSummary(row: ApiRow): ApiSummary {
     note: row.note,
     status: row.status,
     group_id: row.group_id,
+    created_at: row.created_at,
     updated_at: row.updated_at,
   };
 }

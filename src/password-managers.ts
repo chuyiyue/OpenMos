@@ -421,11 +421,16 @@ export async function listPasswordManagersForMcp(db: D1Database): Promise<Array<
   provider: PmProvider;
   name: string;
   base_url: string;
+  host: string;
+  note: string;
+  has_credential: boolean;
   status: string;
   enabled: boolean;
   last_check_at: number | null;
   last_check_ok: boolean;
   last_error: string;
+  created_at: number;
+  updated_at: number;
 }>> {
   const items = await listPasswordManagers(db);
   return items.map((item) => ({
@@ -433,11 +438,16 @@ export async function listPasswordManagersForMcp(db: D1Database): Promise<Array<
     provider: item.provider,
     name: item.name,
     base_url: item.base_url,
+    host: item.host,
+    note: item.note,
+    has_credential: item.has_credential,
     status: item.status,
     enabled: item.enabled,
     last_check_at: item.last_check_at,
     last_check_ok: item.last_check_ok,
     last_error: item.last_error,
+    created_at: item.created_at,
+    updated_at: item.updated_at,
   }));
 }
 

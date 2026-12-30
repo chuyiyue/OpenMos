@@ -693,6 +693,13 @@ dialog.side-panel[open] { animation: side-panel-in 0.2s ease; }
   box-shadow: inset 0 0 0 2px var(--focus-ring);
 }
 
+.storage-file[data-manage] { cursor: pointer; border-radius: var(--r-md); -webkit-tap-highlight-color: transparent; }
+
+.storage-file[data-manage]:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+
 .entry-row .row-chev {
   width: 8px;
   height: 8px;

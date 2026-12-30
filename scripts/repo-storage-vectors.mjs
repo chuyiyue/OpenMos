@@ -1119,6 +1119,8 @@ await ok("双存三域：旧表全空也按仓库读出，并镜像回 D1", asyn
     assert.deepEqual(soul.map((r) => r.id), ["soul-1", "soul-2"]);
     assert.equal(soulDetail(soul[0]).content, "人格正文\n规则正文");
     assert.equal(soulSummary(soul[0]).agent_name, "码农");
+    assert.ok("ai_status" in soulSummary(soul[0]), "soulSummary 含 ai_status");
+    assert.ok("ai_summary" in soulSummary(soul[0]), "soulSummary 含 ai_summary");
     assert.equal(soul[0].version, 3);
 
     // Skill 补 source（仓库文件没有这一列），正文进 content。
@@ -1126,6 +1128,7 @@ await ok("双存三域：旧表全空也按仓库读出，并镜像回 D1", asyn
     assert.equal(skill[0].content, "技能正文");
     assert.equal(skill[0].source, null, "source 缺失时补 null，skillSummary 才不会读到 undefined");
     assert.equal(skillSummary(skill[0]).name, "技能一");
+    assert.equal(skillSummary(skill[0]).created_at, skill[0].created_at, "skillSummary 含 created_at");
 
   });
 });

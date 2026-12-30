@@ -276,7 +276,7 @@
     }
     // 事项详情：点击卡片本体直接打开（不重复加管理按钮）。
     var zone = target.closest("[data-manage]");
-    if (zone && !target.closest("button, a, input, select, textarea")) {
+    if (zone && !target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) {
       var parts = zone.getAttribute("data-manage").split(":");
       if (parts[0] === "item" && parts[1] && parts[2]) {
         openItemDetail(parts[1], parts[2], parts[3]);

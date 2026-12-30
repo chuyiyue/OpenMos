@@ -51,6 +51,8 @@ export function soulSummary(row: SoulRow): Record<string, unknown> {
     id: row.id,
     agent_name: row.agent_name,
     version: row.version,
+    ai_status: row.ai_status ?? null,
+    ai_summary: row.ai_summary ?? null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

@@ -167,7 +167,14 @@ ok("列表返回无凭据明文", JSON.stringify(await listPasswordManagers(db))
 ok("DB 存储为 enc1 密文", sqlite.prepare("SELECT credential_enc FROM password_managers WHERE id=?").get(opCreated.id).credential_enc.startsWith("enc1:"), true);
 const opDetail = await revealPasswordManagerDetail(db, key, opCreated.id);
 ok("详情接口全量返回未打码凭据", opDetail.credential, opSecret);
-ok("MCP 列表无密钥", JSON.stringify(await listPasswordManagersForMcp(db)).includes(opSecret), false);
+const mcpList = await listPasswordManagersForMcp(db);
+ok("MCP 列表无密钥", JSON.stringify(mcpList).includes(opSecret), false);
+const mcpOp = mcpList.find((item) => item.id === opCreated.id);
+ok("MCP 列表含 has_credential", mcpOp?.has_credential, true);
+ok("MCP 列表含 host", mcpOp?.host, "connect.example.com");
+ok("MCP 列表含 note", mcpOp?.note, "测试");
+ok("MCP 列表含 created_at", typeof mcpOp?.created_at, "number");
+ok("MCP 列表含 updated_at", typeof mcpOp?.updated_at, "number");
 
 // 7. 跨源重定向中止（防止凭据外泄）
 const redirFetcher = async () => new Response(null, { status: 302, headers: { location: "https://evil.example.com/steal" } });

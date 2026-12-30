@@ -45,7 +45,7 @@
     return '<div class="storage-list' + (grid ? " storage-grid" : "") + '">' + state.collections.map(function (task) {
       var burned = Boolean(task.burned_at);
       return '<div class="storage-row collect-row" id="collect-' + C.escapeHtml(task.id) + '" data-collect-id="' + C.escapeHtml(task.id) + '">' +
-        '<div class="storage-file"><span class="storage-name">' + esc(task.title) +
+        '<div class="storage-file" data-manage="storage-collect:' + C.escapeHtml(task.id) + '" tabindex="0" role="button" aria-haspopup="dialog" aria-label="编辑：' + esc(task.title) + '"><span class="storage-name">' + esc(task.title) +
         (burned ? ' <span class="file-tag is-burned">已焚毁</span>'
           : task.burn_after_upload ? ' <span class="file-tag">上传后即焚</span>' : "") + "</span>" +
         (task.description ? '<span class="subtle">' + esc(task.description) + "</span>" : "") +
@@ -89,7 +89,7 @@
     if (!shared.length) return C.emptyState("还没有分享", "在文件行点分享图标生成链接");
     return '<div class="storage-list">' + shared.map(function (f) {
       return '<div class="storage-row" data-share-id="' + C.escapeHtml(f.id) + '">' +
-        '<div class="storage-file"><span class="storage-name">' + esc(f.name) + "</span>" +
+        '<div class="storage-file" data-manage="storage-share:' + C.escapeHtml(f.id) + '" tabindex="0" role="button" aria-haspopup="dialog" aria-label="预览：' + esc(f.name) + '"><span class="storage-name">' + esc(f.name) + "</span>" +
         '<span class="subtle">' + esc(fmtSize(f.size) + " · 分享至 " + fmtTime(f.share_expires_at)) + "</span></div>" +
         '<div class="storage-row-actions">' +
         '<button type="button" class="button secondary small icon-action" data-share-act="preview" title="预览" aria-label="预览"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-eye"/></svg></button>' +
@@ -108,6 +108,13 @@
     rootEl.querySelectorAll("[data-share-id]").forEach(function (row) {
       var id = row.getAttribute("data-share-id");
       var file = state.files.filter(function (item) { return item.id === id; })[0];
+      var zone = row.querySelector("[data-manage]");
+      if (zone && file) {
+        zone.addEventListener("click", function (event) {
+          if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) return;
+          openPreview(file);
+        });
+      }
       row.querySelectorAll("[data-share-act]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           if (btn.getAttribute("data-share-act") === "preview" && file) openPreview(file);
@@ -167,7 +174,7 @@
         if (f.expires_at) meta.push("过期 " + fmtTime(f.expires_at));
         if (f.shared) meta.push("已分享至 " + fmtTime(f.share_expires_at));
         return '<div class="storage-row" data-id="' + C.escapeHtml(f.id) + '">' +
-          '<div class="storage-file"><span class="storage-name">' + esc(f.name) +
+          '<div class="storage-file" data-manage="storage-file:' + C.escapeHtml(f.id) + '" tabindex="0" role="button" aria-haspopup="dialog" aria-label="预览：' + esc(f.name) + '"><span class="storage-name">' + esc(f.name) +
           ' <span class="file-tag">' + esc(CATS[f.category] || f.category) + "</span></span>" +
           '<span class="subtle">' + esc(meta.join(" · ")) + "</span></div>" +
           '<div class="storage-row-actions">' +
@@ -511,6 +518,13 @@
       var id = row.getAttribute("data-collect-id");
       var task = state.collections.filter(function (item) { return item.id === id; })[0];
       if (!task) return;
+      var zone = row.querySelector("[data-manage]");
+      if (zone) {
+        zone.addEventListener("click", function (event) {
+          if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) return;
+          openTaskDialog(task);
+        });
+      }
       row.querySelectorAll("[data-collect-act]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           var act = btn.getAttribute("data-collect-act");
@@ -608,6 +622,14 @@
   function bindRows() {
     storagePage.querySelectorAll(".storage-row[data-id]").forEach(function (row) {
       var id = row.getAttribute("data-id");
+      var zone = row.querySelector("[data-manage]");
+      if (zone) {
+        zone.addEventListener("click", function (event) {
+          if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) return;
+          var file = state.files.filter(function (item) { return item.id === id; })[0];
+          if (file) openPreview(file);
+        });
+      }
       row.querySelectorAll("[data-act]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           var act = btn.getAttribute("data-act");

@@ -122,7 +122,7 @@
       facts: facts,
       extra: extra,
       actions: actions,
-      manage: null,
+      manage: "pm:" + item.id,
     });
   }
 
@@ -437,6 +437,15 @@
       C.vaultPicker(function (kind) {
         if (kind === "connection") openConnectDialog("1password", null);
       });
+      return;
+    }
+    var zone = target.closest("[data-manage]");
+    if (zone && !target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) {
+      var manageKey = zone.getAttribute("data-manage") || "";
+      if (manageKey.indexOf("pm:") === 0) {
+        var mitem = findConn(manageKey.slice(3));
+        if (mitem) openDetail(mitem);
+      }
       return;
     }
     var detailBtn = target.closest("[data-pm-detail]");

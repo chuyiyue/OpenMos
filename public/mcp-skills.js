@@ -753,7 +753,7 @@
     var zone = target.closest("[data-manage]");
     var projectCard = target.closest(".mcp-project-card");
     if (!zone && projectCard) zone = serverEntry(projectCard.id);
-    if (zone && !target.closest("button, a, input, select, textarea")) {
+    if (zone && !target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) {
       openManage(zone.getAttribute("data-manage"), zone);
       return;
     }
