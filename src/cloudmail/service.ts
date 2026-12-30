@@ -207,11 +207,13 @@ async function execute(env: Env, c: Connection, actor: string, op: Operation, ar
       if (statements.length) await db.batch(statements);
       payload = { ...result, list, latestEmail: belongs(result.latestEmail) ? result.latestEmail : null };
     }
-    // 上游 allEmail/list 在旧 fork 上 full=1 也不回正文（edgemail 实测），而
-    // email/list 回。list_all_email:full 授权已在 callCloudMail 校验，这里只用
-    // 同一连接凭据内部补齐已授权正文：account/list 建邮箱到 accountId 的映射
-    // （映射不外泄），按邮箱+类型分组调 email/list 合并。补不到的保留原项，
-    // 映射外的邮箱不猜 accountId；顺序执行、总出站有界、429 立即停补。
+    // 上游 allEmail/list 在旧 fork 上 full=1 也不回正文（edgemail 实测；
+    // v3.7.0 源码两个 list 都只取摘要列、忽略 full，正文只在详情接口）。
+    // list_all_email:full 授权已在 callCloudMail 校验，这里只用同一连接凭据
+    // 内部补齐已授权正文：先逐封 allEmail/message 管理员详情（映射外邮箱
+    // 也覆盖），仍缺再 account/list 建映射（不外泄）分组 email/list 合并，
+    // 兼容只有 email/list 回正文的 fork。补不到的保留原项、不猜 accountId；
+    // 顺序执行、总出站有界、429 立即停补。
     if (op === "list_all_email" && args.full === 1) {
       const result = asRecord(payload);
       const list = Array.isArray(result?.list) ? result.list : [];
@@ -237,9 +239,21 @@ async function execute(env: Env, c: Connection, actor: string, op: Operation, ar
             return null;
           }
         };
+        const hasBody = (mail: Record<string, unknown>) =>
+          typeof mail.content === "string" || typeof mail.text === "string";
+        for (const mail of missing) {
+          if (stopped) break;
+          const detail = asRecord(await internal("allEmail/message", { emailId: mail.emailId }));
+          if (!detail || detail.emailId !== mail.emailId || !hasBody(detail)) continue;
+          for (const field of ["content", "text", "html", "attList"]) {
+            if (detail[field] !== undefined) mail[field] = detail[field];
+          }
+          if (typeof detail.accountId === "number") mail.accountId = detail.accountId;
+        }
+        const stillMissing = missing.filter((mail) => !hasBody(mail));
         const byEmail = new Map<string, number>();
         let lastSort: number | undefined;
-        for (let page = 0; page < 4 && !stopped; page++) {
+        for (let page = 0; page < 4 && !stopped && stillMissing.length; page++) {
           const data = await internal("account/list",
             lastSort === undefined ? { size: 30 } : { size: 30, lastSort });
           if (!Array.isArray(data) || !data.length) break;
@@ -258,7 +272,7 @@ async function execute(env: Env, c: Connection, actor: string, op: Operation, ar
         }
         type Target = { mail: Record<string, unknown>; accountId: number; type: number };
         const targets: Target[] = [];
-        for (const mail of missing) {
+        for (const mail of stillMissing) {
           const type = mail.type === 1 ? 1 : 0;
           const candidates = type === 1
             ? [mail.sendEmail, mail.userEmail, mail.accountEmail]

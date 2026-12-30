@@ -99,7 +99,7 @@ const mock = createServer(async (req, res) => {
   calls.push({ route, method, url, body, auth: req.headers.authorization });
   let result = null;
   let code = 200;
-  if (failure?.route === route || failure?.route === "*") {
+  if (failure?.route === route || failure?.route === "*" || (Array.isArray(failure?.route) && failure.route.includes(route))) {
     const current = failure;
     if (current.once) failure = null;
     if (current.http) res.statusCode = current.http;
@@ -113,6 +113,11 @@ const mock = createServer(async (req, res) => {
     if (!failure || failure.route !== route) assert.equal(req.headers.authorization, "fixture.jwt." + login);
     if (route === "my/loginUserInfo") result = { email: "fixture@example.com", token: "fixture.jwt." + login, password: PASSWORD };
     if (route === "account/list") result = [{ accountId: 7, email: "scope@example.com" }, { accountId: 8, email: "outside@example.com" }];
+    if (allMailNoBody && route === "allEmail/message") {
+      const wanted = Number(url.searchParams.get("emailId"));
+      result = { emailId: wanted, accountId: 7, text: BODY, content: "<p>" + BODY + "</p>",
+        attList: [{ attId: 1, filename: "a.txt", size: 3 }] };
+    }
     if (route === "email/list" || route === "allEmail/list") {
       if (allMailNoBody && route === "allEmail/list") {
         // 旧 fork 形态：full=1 也不回正文，且有一封收件邮箱不在管理员账号映射内。
@@ -666,6 +671,7 @@ try {
   check("未知 Agent 无连接访问", (await cloudMailTools(DB, { agentId: "unknown", permissions: parsePermissions(permission) })).length, 0);
   // list_all_email full=1 上游无正文时内部补齐：account/list 建映射（不外泄），
   // email/list 按邮箱+类型取正文合并；映射外邮箱保留原项，不猜 accountId。
+  sqlite.exec("UPDATE cloudmail_connections SET max_rate=1000");
   sqlite.prepare("INSERT INTO cloudmail_grants VALUES (?,?,?)").run(id, "agent", "list_all_email:full");
   allMailNoBody = true;
   const fillStart = calls.length;
@@ -674,10 +680,22 @@ try {
   check("list_all 无正文时补齐 text/content/attList/accountId",
     [filledList[0].text, filledList[0].content, filledList[0].accountId, filledList[0].attList.length],
     [BODY, "<p>" + BODY + "</p>", 7, 1]);
-  check("映射外邮箱保留原项无正文",
-    ["text" in filledList[1], "content" in filledList[1], filledList[1].subject], [false, false, "s43"]);
+  check("映射外邮箱经详情接口同样补齐", filledList[1].text, BODY);
   check("补齐出站顺序有界", calls.slice(fillStart).map((entry) => entry.route),
-    ["allEmail/list", "account/list", "email/list"]);
+    ["allEmail/list", "allEmail/message", "allEmail/message"]);
+  check("详情补齐逐封带 emailId",
+    calls.slice(fillStart + 1).map((entry) => entry.url.searchParams.get("emailId")), ["42", "43"]);
+  // 详情接口不可用时退到 account/list 映射 + email/list 分组补齐；
+  // 映射外邮箱这条路补不到，保留原项不猜 accountId。
+  failure = { route: "allEmail/message" };
+  const mappedStart = calls.length;
+  const mappedAll = await call("list_all_email", { size: 5, full: 1 });
+  failure = null;
+  check("详情不可用时映射路补齐", mappedAll.data.list[0].text, BODY);
+  check("映射路映射外邮箱保留原项无正文",
+    ["text" in mappedAll.data.list[1], mappedAll.data.list[1].subject], [false, "s43"]);
+  check("映射路出站顺序", calls.slice(mappedStart).map((entry) => entry.route),
+    ["allEmail/list", "allEmail/message", "allEmail/message", "account/list", "email/list"]);
   const fillQuery = calls.at(-1).url.searchParams;
   check("补齐 email/list 参数", ["accountId", "type", "full", "allReceive", "size", "emailId", "timeSort"]
     .map((key) => fillQuery.get(key)), ["7", "0", "1", "0", "1", "43", "0"]);
@@ -685,7 +703,7 @@ try {
   const plainAll = await call("list_all_email", { size: 5 });
   check("无 full 不触发补齐", calls.slice(plainStart).map((entry) => entry.route), ["allEmail/list"]);
   check("无 full 仍无正文", JSON.stringify(plainAll).includes(BODY), false);
-  failure = { route: "email/list" };
+  failure = { route: ["allEmail/message", "account/list", "email/list"] };
   const unfilled = await call("list_all_email", { size: 5, full: 1 });
   failure = null;
   check("补不到保留原项不拖垮整表",
