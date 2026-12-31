@@ -55,6 +55,7 @@ import { runMisubSweep } from "./misub-store";
 import { handleVaultRequest } from "./vault-http";
 import { handlePasswordManagersRequest } from "./password-managers-http";
 import { handleExtrasRequest } from "./extras-http";
+import { handleAutoSkillRequest } from "./auto-skill-http";
 import { handleGithubAuthedRequest, handleGithubPublicRequest } from "./github";
 import { sweepDueAgendaSyncs } from "./agenda/sync";
 import { handleAgendaOauthCallback, handleAgendaRequest } from "./agenda/agenda-http";
@@ -293,6 +294,8 @@ export default {
       if (passwordManagers) return passwordManagers;
       const extras = await handleExtrasRequest(request, env, wait, path);
       if (extras) return extras;
+      const autoSkill = await handleAutoSkillRequest(request, env, path);
+      if (autoSkill) return autoSkill;
       // 日程与待办聚合管理面：账户/集合/OAuth 启动/手动同步/健康状态，
       // 全部在管理员会话门之后，与既有面板接口同一套校验。
       if (path === "/api/agenda" || path.startsWith("/api/agenda/")) {

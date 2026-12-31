@@ -17,6 +17,7 @@ import {
   updateApi,
   updateSkill,
 } from "./extras";
+import { autoRegenerateSkills } from "./auto-skill";
 import { logOp, panelActor } from "./oplog";
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -37,13 +38,14 @@ function skillNum(value: unknown, fallback: number): number {
   return Number.isFinite(number) ? Math.floor(number) : fallback;
 }
 
-// 仓库行 → SkillRow 形状：source 补 null，其余列原样。
+// 仓库行 → SkillRow 形状：source 缺失补 null、trigger 缺失补空串，其余列原样。
 function skillRepoRow(row: Record<string, any>, now: number): Record<string, any> {
   return {
     id: String(row.id),
     name: String(row.name ?? ""),
     description: typeof row.description === "string" ? row.description : "",
-    source: null,
+    source: typeof row.source === "string" ? row.source : null,
+    trigger: typeof row.trigger === "string" ? row.trigger : "",
     content: typeof row.content === "string" ? row.content : "",
     status: typeof row.status === "string" && row.status ? row.status : "enabled",
     version: typeof row.version === "string" ? row.version : row.version == null ? "" : String(row.version),
@@ -59,6 +61,8 @@ function skillWriteRow(row: Record<string, any>): Record<string, any> {
     id: String(row.id),
     name: String(row.name ?? ""),
     description: typeof row.description === "string" ? row.description : "",
+    source: typeof row.source === "string" ? row.source : undefined,
+    trigger: typeof row.trigger === "string" ? row.trigger : "",
     status: typeof row.status === "string" && row.status ? row.status : "enabled",
     version: typeof row.version === "string" ? row.version : row.version == null ? "" : String(row.version),
     used_by: typeof row.used_by === "string" ? row.used_by : "",
@@ -117,6 +121,7 @@ async function repoCreateSkill(env: Env, input: Record<string, unknown>, actor: 
     id: newSkillId(),
     name: readSkillName(input.name),
     description: readSkillText(input, "description", 300, "说明") ?? "",
+    trigger: readSkillText(input, "trigger", 300, "触发条件") ?? "",
     status: readSkillStatus(input) ?? "enabled",
     version: readSkillText(input, "version", 32, "版本") ?? "",
     used_by: readSkillText(input, "used_by", 120, "引用") ?? "",
@@ -142,6 +147,8 @@ async function repoUpdateSkill(
   if (Object.prototype.hasOwnProperty.call(input, "name")) next.name = readSkillName(input.name);
   const description = readSkillText(input, "description", 300, "说明");
   if (description !== undefined) next.description = description;
+  const trigger = readSkillText(input, "trigger", 300, "触发条件");
+  if (trigger !== undefined) next.trigger = trigger;
   const content = readSkillText(input, "content", 20000, "正文");
   if (content !== undefined) next.content = content;
   const version = readSkillText(input, "version", 32, "版本");
@@ -213,18 +220,21 @@ async function skillsCollection(request: Request, env: Env): Promise<Response> {
         targetName: created.name,
         text: `添加了Skills「${created.name}」`,
       });
+      await autoRegenerateSkills(env, { actor, reason: "Skill 索引已变化" });
       return json({ ok: true, skill: created }, 201);
     }
     return wrap(async () => {
       const created = await createSkill(env.DB, body.value, Date.now());
+      const actor = await panelActor(request, env);
       await logOp(env.DB, {
-        actor: await panelActor(request, env),
+        actor,
         module: "Skills",
         action: "添加",
         targetId: created.id,
         targetName: created.name,
         text: `添加了Skills「${created.name}」`,
       });
+      if (created.source !== "auto") await autoRegenerateSkills(env, { actor, reason: "Skill 索引已变化" });
       return json({ ok: true, skill: created }, 201);
     }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
@@ -251,18 +261,21 @@ async function skillOne(request: Request, env: Env, id: string): Promise<Respons
         targetName: updated.name,
         text: `修改了Skills「${updated.name}」`,
       });
+      if (updated.source !== "auto") await autoRegenerateSkills(env, { actor, reason: "Skill 索引已变化" });
       return json({ ok: true, skill: updated });
     }
     return wrap(async () => {
       const updated = await updateSkill(env.DB, id, body.value, Date.now());
+      const actor = await panelActor(request, env);
       await logOp(env.DB, {
-        actor: await panelActor(request, env),
+        actor,
         module: "Skills",
         action: "修改",
         targetId: id,
         targetName: updated.name,
         text: `修改了Skills「${updated.name}」`,
       });
+      if (updated.source !== "auto") await autoRegenerateSkills(env, { actor, reason: "Skill 索引已变化" });
       return json({ ok: true, skill: updated });
     }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
@@ -283,20 +296,23 @@ async function skillOne(request: Request, env: Env, id: string): Promise<Respons
         targetName: name,
         text: `删除了Skills「${name}」`,
       });
+      if (repoRow.source !== "auto") await autoRegenerateSkills(env, { actor, reason: "Skill 索引已变化" });
       return json({ ok: true });
     }
     return wrap(async () => {
       const before = (await listSkills(env.DB, null)).find((row) => row.id === id);
       await deleteSkill(env.DB, id);
       const name = before?.name ?? id;
+      const actor = await panelActor(request, env);
       await logOp(env.DB, {
-        actor: await panelActor(request, env),
+        actor,
         module: "Skills",
         action: "删除",
         targetId: id,
         targetName: name,
         text: `删除了Skills「${name}」`,
       });
+      if (before && before.source !== "auto") await autoRegenerateSkills(env, { actor, reason: "Skill 索引已变化" });
       return json({ ok: true });
     }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
@@ -319,14 +335,16 @@ async function apisCollection(request: Request, env: Env): Promise<Response> {
     if (!body.ok) return body.response;
     return wrap(async () => {
       const created = await createApi(env.DB, body.value, Date.now());
+      const actor = await panelActor(request, env);
       await logOp(env.DB, {
-        actor: await panelActor(request, env),
+        actor,
         module: "API",
         action: "添加",
         targetId: created.id,
         targetName: created.name,
         text: `添加了API「${created.name}」`,
       });
+      await autoRegenerateSkills(env, { actor, reason: "注册表与连接已变化" });
       return json({ ok: true, api: created }, 201);
     }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
@@ -342,14 +360,16 @@ async function apiOne(request: Request, env: Env, id: string): Promise<Response>
     if (!body.ok) return body.response;
     return wrap(async () => {
       const updated = await updateApi(env.DB, id, body.value, Date.now());
+      const actor = await panelActor(request, env);
       await logOp(env.DB, {
-        actor: await panelActor(request, env),
+        actor,
         module: "API",
         action: "修改",
         targetId: id,
         targetName: updated.name,
         text: `修改了API「${updated.name}」`,
       });
+      await autoRegenerateSkills(env, { actor, reason: "注册表与连接已变化" });
       return json({ ok: true, api: updated });
     }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }
@@ -360,14 +380,16 @@ async function apiOne(request: Request, env: Env, id: string): Promise<Response>
       const before = (await listApis(env.DB, null)).find((row) => row.id === id);
       await deleteApi(env.DB, id);
       const name = before?.name ?? id;
+      const actor = await panelActor(request, env);
       await logOp(env.DB, {
-        actor: await panelActor(request, env),
+        actor,
         module: "API",
         action: "删除",
         targetId: id,
         targetName: name,
         text: `删除了API「${name}」`,
       });
+      await autoRegenerateSkills(env, { actor, reason: "注册表与连接已变化" });
       return json({ ok: true });
     }, "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
   }

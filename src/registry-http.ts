@@ -31,6 +31,7 @@ import {
   updateAgent,
   updateServer,
 } from "./registry";
+import { autoRegenerateSkills, cleanupDeletedAgentGeneration } from "./auto-skill";
 import { logOp, panelActor } from "./oplog";
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -93,14 +94,16 @@ async function mcpCollection(request: Request, env: Env, ctx: WaitCtx): Promise<
     const created = await createServer(env, ctx, body.value);
     if (created.ok) {
       const name = created.server.title || created.server.name;
+      const actor = await panelActor(request, env);
       await logOp(env.DB, {
-        actor: await panelActor(request, env),
+        actor,
         module: "MCP",
         action: "添加",
         targetId: created.server.id,
         targetName: name,
         text: `添加了 MCP「${name}」`,
       });
+      await autoRegenerateSkills(env, { actor, reason: "注册表与连接已变化" });
     }
     return serverResponse(created, true);
   }
@@ -142,14 +145,16 @@ async function mcpOne(request: Request, env: Env, ctx: WaitCtx, id: string): Pro
     const updated = await updateServer(env, ctx, id, body.value);
     if (updated.ok) {
       const name = updated.server.title || updated.server.name;
+      const actor = await panelActor(request, env);
       await logOp(env.DB, {
-        actor: await panelActor(request, env),
+        actor,
         module: "MCP",
         action: "修改",
         targetId: id,
         targetName: name,
         text: `修改了 MCP「${name}」`,
       });
+      await autoRegenerateSkills(env, { actor, reason: "注册表与连接已变化" });
     }
     return serverResponse(updated, false);
   }
@@ -160,14 +165,16 @@ async function mcpOne(request: Request, env: Env, ctx: WaitCtx, id: string): Pro
     const removed = await deleteServer(env.DB, id);
     if (!removed.ok) return json({ ok: false, error: removed.error }, removed.status);
     const name = before ? before.title || before.name : id;
+    const actor = await panelActor(request, env);
     await logOp(env.DB, {
-      actor: await panelActor(request, env),
+      actor,
       module: "MCP",
       action: "删除",
       targetId: id,
       targetName: name,
       text: `删除了 MCP「${name}」`,
     });
+    await autoRegenerateSkills(env, { actor, reason: "注册表与连接已变化" });
     return json({ ok: true });
   }
   return methodNotAllowed("GET, PUT, DELETE");
@@ -350,14 +357,18 @@ async function agentOne(request: Request, env: Env, id: string): Promise<Respons
     } else if ("name" in value) {
       text = `把 Agent 改名为「${name}」`;
     }
+    const actor = await panelActor(request, env);
     await logOp(env.DB, {
-      actor: await panelActor(request, env),
+      actor,
       module: "Agent",
       action,
       targetId: id,
       targetName: name,
       text,
     });
+    if ("permissions" in value || "name" in value || "status" in value) {
+      await autoRegenerateSkills(env, { actor, reason: "Agent 权限已变化", agentId: id });
+    }
     return json({ ok: true, agent: updated.agent });
   }
   if (method === "DELETE") {
@@ -379,6 +390,7 @@ async function agentOne(request: Request, env: Env, id: string): Promise<Respons
     });
     const deleted = await deleteAgent(env.DB, id);
     if (!deleted.ok) return json({ ok: false, error: deleted.error }, deleted.status);
+    await cleanupDeletedAgentGeneration(env.DB, id);
     return json({ ok: true });
   }
   return methodNotAllowed("PATCH, DELETE");
