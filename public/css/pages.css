@@ -1583,18 +1583,20 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 
 .page-tabs .page-tab:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .page-tabs .icon { width: 16px; height: 16px; flex: none; }
-button.refresh-btn, button#storage-layout { padding-inline: 8px; }
-.topbar-actions button.storage-circle-btn { width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: var(--r-sm); display: inline-grid; place-items: center; }
+button.refresh-btn, button#storage-layout { padding: 0; }
+.topbar-actions button.storage-circle-btn { width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: var(--r-pill); display: inline-grid; place-items: center; }
 .topbar-actions button.storage-circle-btn .icon { width: 17px; height: 17px; }
-/* 图标钮与同行文字胶囊等高（Roye 2026-12-27）：顶栏胶囊的横向内边距
-   不许撑大图标钮，桌面 38px、移动 44px。 */
+/* 图标钮与同行文字胶囊等高同圆角（全胶囊 999px）：顶栏胶囊的横向内边距
+   不许撑大图标钮，桌面 38px、移动 44px，图标居中。 */
 :is(.topbar-actions, .page-head-actions) :is(button.refresh-btn, button.icon-btn, button#storage-layout, button.storage-circle-btn) {
   width: 38px;
   min-width: 38px;
   height: 38px;
   min-height: 38px;
   padding: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-pill);
+  display: inline-grid;
+  place-items: center;
 }
 @media (max-width: 639px) {
   :is(.topbar-actions, .page-head-actions) :is(button.refresh-btn, button.icon-btn, button#storage-layout, button.storage-circle-btn) {

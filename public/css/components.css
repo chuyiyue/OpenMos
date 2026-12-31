@@ -1244,7 +1244,7 @@ article.record .card-actions { margin-top: auto; }
 }
 
 :is(.icon-btn, .icon-action, .refresh-btn, .secret-eye, .title-search-btn, .ai-send, .notify-entry) {
-  border-radius: var(--r-sm);
+  border-radius: var(--r-pill);
 }
 :is(article.record, .stat) .status-indicator {
   min-height: 22px;

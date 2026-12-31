@@ -1,0 +1,28 @@
+{
+  "generatedAt": "2026-12-24T10:30:00.000Z",
+  "base": "http://127.0.0.1:43743",
+  "widths": [
+    1280,
+    390
+  ],
+  "themes": [
+    "light"
+  ],
+  "pages": [
+    "mcp",
+    "settings-storage",
+    "notifications",
+    "storage"
+  ],
+  "shots": [
+    "mcp-1280-light.png",
+    "settings-storage-1280-light.png",
+    "notifications-1280-light.png",
+    "storage-1280-light.png",
+    "mcp-390-light.png",
+    "settings-storage-390-light.png",
+    "notifications-390-light.png",
+    "storage-390-light.png"
+  ],
+  "problems": []
+}
