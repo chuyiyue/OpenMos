@@ -49,6 +49,7 @@ sqlite.exec(`
 sqlite.exec(readFileSync(new URL("../migrations/0084_cloudmail.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0086_cloudmail_created_at.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0095_drop_apps_oauth_server.sql", import.meta.url), "utf8"));
+sqlite.exec(readFileSync(new URL("../migrations/0109_cloudmail_excluded_accounts.sql", import.meta.url), "utf8"));
 const migration85 = readFileSync(new URL("../migrations/0085_cloudmail_permission_classes.sql", import.meta.url), "utf8");
 
 class Statement {

@@ -503,9 +503,10 @@ const SEED = {
     ok: true,
     skills: Array.from({ length: 5 }, (_, i) => ({
       id: "skill_" + i,
-      name: ["web-search", "wrangler-deploy", "vault-read", LONG_NOSPACE, "calendar-write"][i],
-      version: "1." + i + ".0",
-      source: ["官方注册表", "自建", "官方注册表"][i % 3],
+      name: ["openmos-对接", "wrangler-deploy", "vault-read", LONG_NOSPACE, "calendar-write"][i],
+      version: i === 0 ? "20270101-1" : "1." + i + ".0",
+      source: i === 0 ? "auto" : ["官方注册表", "自建", "官方注册表"][i % 3],
+      trigger: i === 0 ? "每次接入 OpenMos、涉及删除或权限变更前必读" : i === 1 ? "部署 Worker 前必读" : "",
       used_by: ["编排、研究、值守", LONG_NOSPACE, "网关"][i % 3],
       status: i === 2 ? "disabled" : "enabled",
       group_id: i < 2 ? "grp_skills_official" : null,
@@ -526,6 +527,34 @@ const SEED = {
       created_at: NOW - i * DAY,
     })),
   }),
+  "/api/auto-skill/status": () => {
+    const scope = (scopeName, agentName, stale) => ({
+      scope: scopeName,
+      agent_id: agentName ? scopeName : null,
+      agent_name: agentName,
+      agent_status: agentName ? "active" : null,
+      exists: true,
+      skill_id: "skill_auto_" + scopeName,
+      skill_name: agentName ? "openmos-对接-" + agentName : "openmos-对接",
+      version: "20270101-1",
+      generated_at: NOW - 2 * HOUR,
+      build_id: "layout1",
+      stale: !!stale,
+      stale_reason: stale ? "注册表与连接已变化" : "",
+      stale_reasons: stale ? ["注册表与连接已变化"] : [],
+      tool_count: agentName ? 42 : 60,
+      content: "# openmos-对接\n\n## 3. 办事顺序\n\n- 先查记忆再回答\n- 删除与高危操作先确认\n",
+    });
+    return {
+      ok: true,
+      build_id: "layout1",
+      rules: { content: "- 先查记忆再回答\n- 删除与高危操作先确认", updated_at: NOW - DAY, default_content: "- 先查记忆再回答" },
+      global: scope("global", null, false),
+      agents: [scope("agt_orchestrator_primary_1", "编排 Agent", false), scope("agt_orchestrator_primary_2", "研究 Agent", true)],
+      broken_refs: [{ skill_id: "skill_1", skill_name: "wrangler-deploy", invalid_tools: ["memory_teleport"] }],
+      summary: { generated_count: 3, stale_count: 1, latest_generated_at: NOW - 2 * HOUR, stale_reasons: ["注册表与连接已变化"] },
+    };
+  },
   // API 页签的 CloudMail 分组。相对时间按请求时刻算，截图里能稳定读到「2 天前」。
   "/api/cloudmail": () => {
     const now = Date.now();
@@ -870,6 +899,14 @@ function seedFor(pathname, url) {
   if (/^\/api\/agenda\/oauth-apps\//.test(pathname)) {
     const provider = pathname.split("/").pop();
     return { status: 200, text: JSON.stringify({ ok: true, app: provider === "dida365" ? { provider, client_id: "dida-client-id", secret_configured: true, tenant: null } : null }) };
+  }
+  if (/^\/api\/auto-skill\/agent\//.test(pathname)) {
+    return { status: 200, text: JSON.stringify({ ok: true, item: {
+      scope: pathname.split("/").pop(), agent_id: pathname.split("/").pop(), agent_name: "编排 Agent",
+      agent_status: "active", exists: true, skill_id: "skill_auto_agent", skill_name: "openmos-对接-编排 Agent",
+      version: "20270101-1", generated_at: NOW - 2 * HOUR, build_id: "layout1", stale: false,
+      stale_reason: "", stale_reasons: [], tool_count: 42, content: "# openmos-对接\n",
+    }, rules: { content: "- 先查记忆再回答", updated_at: NOW - DAY, default_content: "- 先查记忆再回答" } }) };
   }
   if (pathname === "/api/vault/auth/settings") {
     return { status: 200, text: JSON.stringify({ ok: true, configured: true, endpoint: "auth.oonn.me" }) };
