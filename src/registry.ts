@@ -1359,7 +1359,9 @@ export async function getGroup(db: D1Database, id: string): Promise<GroupRow | n
 
 async function countGroupMembers(db: D1Database, scope: string, groupId: string): Promise<number> {
   const table = GROUP_MEMBER_TABLES[scope] ?? "mcp_servers";
-  const row = await prepare(db, "SELECT COUNT(*) AS n FROM " + table + " WHERE group_id = ?", [groupId]).first<{ n: number | string }>();
+  // Skills 分组计数只算外部 Skill，生成产物（source=auto）不进板块
+  const extra = scope === "skills" ? " AND source != 'auto'" : "";
+  const row = await prepare(db, "SELECT COUNT(*) AS n FROM " + table + " WHERE group_id = ?" + extra, [groupId]).first<{ n: number | string }>();
   return asNumber(row?.n) ?? 0;
 }
 
@@ -1369,7 +1371,9 @@ export async function listGroups(db: D1Database, scope: string): Promise<PublicG
     db,
     "SELECT g.id, g.scope, g.name, g.created_at, g.sort_order, (SELECT COUNT(*) FROM " +
       table +
-      " AS m WHERE m.group_id = g.id) AS member_count FROM groups AS g WHERE g.scope = ? ORDER BY g.sort_order ASC, g.created_at ASC, g.name ASC",
+      " AS m WHERE m.group_id = g.id" +
+      (scope === "skills" ? " AND m.source != 'auto'" : "") +
+      ") AS member_count FROM groups AS g WHERE g.scope = ? ORDER BY g.sort_order ASC, g.created_at ASC, g.name ASC",
     [scope],
   ).all<GroupRow>();
   return rowsOf(listed).map(toPublicGroup);

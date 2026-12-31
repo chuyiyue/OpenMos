@@ -21,7 +21,8 @@
           "/settings/system/storage": ["system", "storage-panel"],
           "/settings/system/backup": ["system", "backup-panel"],
           "/settings/system/info": ["system", "system-panel"],
-          "/settings/system/ai": ["system", "ai-panel"]
+          "/settings/system/ai": ["system", "ai-panel"],
+          "/settings/system/auto-skill": ["system", "auto-skill-panel"]
         };
         var byHash = {
           "account-panel": "account-panel", "sessions-panel": "sessions-panel",
@@ -32,13 +33,13 @@
           "storage-panel": "storage-panel", "connections-repo": "storage-panel",
           "repo-storage-panel": "storage-panel", "repo-panel": "storage-panel",
           "backup-panel": "backup-panel", "connections-backup": "backup-panel",
-          "ai-panel": "ai-panel"
+          "ai-panel": "ai-panel", "auto-skill-panel": "auto-skill-panel"
         };
         var panelScope = {
           "account-panel": "personal", "sessions-panel": "personal",
           "features-panel": "system", "sources-panel": "system",
           "storage-panel": "system", "backup-panel": "system",
-          "system-panel": "system", "ai-panel": "system"
+          "system-panel": "system", "ai-panel": "system", "auto-skill-panel": "system"
         };
         var route = routes[location.pathname];
         var scope, panel;
@@ -118,6 +119,7 @@
               <button type="button" class="page-tab" role="tab" data-tab="storage-panel" data-scope="system" aria-selected="false">仓库</button>
               <button type="button" class="page-tab" role="tab" data-tab="backup-panel" data-scope="system" aria-selected="false">备份</button>
               <button type="button" class="page-tab" role="tab" data-tab="ai-panel" data-scope="system" aria-selected="false">AI 功能</button>
+              <button type="button" class="page-tab" role="tab" data-tab="auto-skill-panel" data-scope="system" aria-selected="false">对接 Skill</button>
               <button type="button" class="page-tab" role="tab" data-tab="system-panel" data-scope="system" aria-selected="false">状态</button>
             </div>
             <div class="settings-body">
@@ -142,6 +144,9 @@
               <section id="ai-panel" class="settings-section panel stack" aria-label="AI 功能">
                 <div class="stack settings-section-content"></div>
               </section>
+              <section id="auto-skill-panel" class="settings-section panel stack" aria-label="对接 Skill">
+                <div class="stack settings-section-content"></div>
+              </section>
               <section id="system-panel" class="settings-section panel stack" aria-label="状态">
                 <div class="stack settings-section-content"></div>
               </section>
@@ -160,5 +165,6 @@
     <script src="/vault-totp.js"></script>
     <script src="/settings.js"></script>
     <script src="/ai-settings.js"></script>
+    <script src="/auto-skill-settings.js"></script>
   </body>
 </html>

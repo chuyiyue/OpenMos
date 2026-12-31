@@ -681,7 +681,7 @@ export function renderFullSkillMarkdown(
   const scopeLabel = agent ? `Agent「${agent.name}」（按权限裁剪）` : "全局版（全量静态工具与已启用资源）";
   const ruleText = ctx.rules.content.trim()
     ? ctx.rules.content.trim()
-    : "（暂未配置自定义规则，可在面板 Skills 页签编辑规则层）";
+    : "（暂未配置自定义规则，可在面板系统设置「对接 Skill」编辑规则层）";
 
   const sections: string[] = [
     `# ${skillNameForScope(agent ? agent.id : "global", agent?.name ?? null)}`,
@@ -721,7 +721,7 @@ export function renderFullSkillMarkdown(
     "",
     "## 8. 过期声明",
     "",
-    "本文件由 OpenMos 面板自动生成，手动修改自动层会在下次生成时被覆盖；规则层独立保存、覆盖无损。若发现工具清单与服务端不一致，请以 `tools/list` 为准，并回面板 Skills 页签重新生成。",
+    "本文件由 OpenMos 面板自动生成，手动修改自动层会在下次生成时被覆盖；规则层独立保存、覆盖无损。若发现工具清单与服务端不一致，请以 `tools/list` 为准，并回面板系统设置「对接 Skill」重新生成。",
   );
 
   const doc = sections.join("\n");
@@ -769,7 +769,7 @@ export async function generateInstructionsForAgent(
     );
     const fullDocHint = autoNames.has(fullSkillName) || autoNames.has("openmos-对接")
       ? `完整对接文档请调用 skills_get(name="${fullSkillName}") 或 skills_get(name="openmos-对接") 获取；参数以 tools/list 为准。`
-      : "完整对接文档尚未生成，请提醒管理员在面板 Skills 页签点「生成对接 Skill」；参数以 tools/list 为准。";
+      : "完整对接文档尚未生成，请提醒管理员在面板系统设置「对接 Skill」点「生成对接 Skill」；参数以 tools/list 为准。";
     const intro = [
       `# OpenMos 对接指引（Agent：${auth.agentName} · 版本：${buildId}）`,
       `OpenMos 是 Roye 的个人中枢。${fullDocHint}`,

@@ -727,6 +727,7 @@
     "/notifications": "/notifications",
     "/settings/system/info": "/settings",
     "/settings/system/ai": "/settings",
+    "/settings/system/auto-skill": "/settings",
     "/storage": "/storage",
   };
   var ROUTE_TITLES = {
@@ -827,7 +828,8 @@
     "/settings/system/storage": ["system", "storage-panel"],
     "/settings/system/backup": ["system", "backup-panel"],
     "/settings/system/info": ["system", "system-panel"],
-    "/settings/system/ai": ["system", "ai-panel"]
+    "/settings/system/ai": ["system", "ai-panel"],
+    "/settings/system/auto-skill": ["system", "auto-skill-panel"]
   };
   function settingsAttrsFor(url) {
     var route = SETTINGS_ROUTE_ATTRS[canonicalPath(url.pathname)];

@@ -265,7 +265,7 @@ export function defaultAssistantPrompt(): string {
     "- 通知中心 /notifications：站内通知列表、按事件类型开关、OnPush 外发链接与渠道勾选、接收外部推送的地址与密钥；侧栏铃铛入口，未读数有角标。",
     "- 存储空间 /storage：D1/KV/R2 等存储用量，侧栏底部用量区进入。",
     "- 个人设置 /settings/personal/account：管理员账号、两步验证、会话。",
-    "- 系统设置 /settings/system/features：功能、数据源、仓库存储（记忆/Soul/Skill 同步到私有 GitHub 仓库）、备份、AI 功能（统一 AI 配置、悬浮球开关、本提示词、用量）、状态（BUILD_ID 与系统信息）。",
+    "- 系统设置 /settings/system/features：功能、数据源、仓库存储（记忆/Soul/Skill 同步到私有 GitHub 仓库）、备份、AI 功能（统一 AI 配置、悬浮球开关、本提示词、用量）、对接 Skill（面板自动生成的接入说明，生成与规则层在这里管，与 Skills 板块的外部 Skill 不是一回事）、状态（BUILD_ID 与系统信息）。",
     "",
     "数据位置：业务数据都在 D1（记忆 memories、MCP mcp_servers、待办 agenda_todos、通知 notifications、AI 配置 ai_config、对话 ai_conversations/ai_messages）；密钥类字段加密密封落库；仓库存储把记忆/Soul/Skill 同步到管理员绑定的私有 GitHub 仓库；备份可到 GitHub/WebDAV。时间一律新加坡时间（UTC+8）。",
     "",

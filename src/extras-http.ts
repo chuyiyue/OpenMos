@@ -197,12 +197,18 @@ async function skillsCollection(request: Request, env: Env): Promise<Response> {
     const repoRows = await repoListEntities(env, "skill");
     if (repoRows !== null) {
       // 读序与 listSkills 一致：created_at 升序；group_id 过滤同口径。
+      // Skills 板块只存外部 Skill：生成产物（source=auto，含仓库里
+      // openmos-对接* 的同步副本）不在面板列表出现，管理在系统设置
       const skills = (await skillRepoRows(env))
+        .filter((row) => row.source !== "auto" && !String(row.name ?? "").startsWith("openmos-对接"))
         .filter((row) => (groupId ? row.group_id === groupId : true))
         .sort((a, b) => (a.created_at !== b.created_at ? a.created_at - b.created_at : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       return json({ ok: true, skills });
     }
-    return wrap(async () => json({ ok: true, skills: await listSkills(env.DB, groupId) }), "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移");
+    return wrap(
+      async () => json({ ok: true, skills: (await listSkills(env.DB, groupId)).filter((row) => row.source !== "auto") }),
+      "暂时无法读写这些条目。请确认已经创建 D1 并应用迁移",
+    );
   }
   if (method === "POST") {
     const gate = await mutationGate(request);

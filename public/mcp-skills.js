@@ -56,8 +56,9 @@
       skills: { groups: [], items: [] },
       api: { groups: [], items: [] },
     },
-    // 对接 Skill 状态走 /api/auto-skill/status（全局 + 各 Agent + 失效引用）
-    autoSkill: { loading: true, error: "", status: null, busy: false },
+    // 对接 Skill 管理在系统设置「对接 Skill」分区，Skills 页签只存外部
+    // Skill；这里仅借 /api/auto-skill/status 的失效引用给手写 Skill 标红
+    brokenRefs: [],
   };
 
   function emptyDraft() {
@@ -483,9 +484,7 @@
   }
 
   function brokenRefsFor(item) {
-    var status = state.autoSkill.status;
-    if (!status || !status.broken_refs) return [];
-    var hit = status.broken_refs.find(function (entry) { return entry.skill_id === item.id; });
+    var hit = (state.brokenRefs || []).find(function (entry) { return entry.skill_id === item.id; });
     return hit ? hit.invalid_tools || [] : [];
   }
 
@@ -495,28 +494,17 @@
     var extraHtml = "";
     var actionsHtml;
     if (scope === "skills") {
-      var isAuto = item.source === "auto";
       facts =
         kv("备注", C.escapeHtml(item.description || "无")) +
         (item.trigger ? kv("触发条件", C.escapeHtml(item.trigger)) : "") +
-        (isAuto ? kv("来源", '<span class="badge">自动生成</span>') : "") +
         (item.version ? kv("版本", C.escapeHtml(item.version)) : "");
       var broken = brokenRefsFor(item);
       if (broken.length) {
         extraHtml += '<p class="callout danger" role="alert">正文引用了不存在的工具：' +
           broken.map(function (name) { return C.escapeHtml(name); }).join("、") + "，请改掉或删除这条引用</p>";
       }
-      if (isAuto) {
-        extraHtml +=
-          '<p class="subtle">自动层由面板按最新工具与权限生成，手改会在下次生成时被覆盖；办事规矩在规则层编辑</p>' +
-          '<pre class="file-preview-text">' + C.escapeHtml(item.content || "") + "</pre>";
-      }
       actionsHtml =
-        (isAuto
-          ? '<button type="button" class="secondary" data-action="auto-copy-skill" data-id="' + id + '">复制全文</button>' +
-            '<button type="button" class="secondary" data-action="auto-download-skill" data-id="' + id + '">下载 SKILL.md</button>' +
-            '<button type="button" class="secondary" data-action="auto-generate" data-scope="all">重新生成</button>'
-          : '<button type="button" class="secondary" data-action="local-edit" data-scope="' + scope + '" data-id="' + id + '">编辑</button>') +
+        '<button type="button" class="secondary" data-action="local-edit" data-scope="' + scope + '" data-id="' + id + '">编辑</button>' +
         '<button type="button" class="danger" data-confirm-delete data-delete-label="删除技能" data-action="local-delete" data-scope="' + scope + '" data-id="' + id + '">删除</button>';
     } else {
       facts =
@@ -554,7 +542,6 @@
       id: item.id,
       icon: "puzzle",
       title: item.name,
-      pill: item.source === "auto" ? "自动生成" : "",
       status: item.status,
       facts: facts,
       actions:
@@ -563,259 +550,11 @@
     });
   }
 
-  function autoScopeBadge(item) {
-    if (!item || !item.exists) return '<span class="badge">未生成</span>';
-    if (item.stale) return '<span class="badge">已过期</span>';
-    return '<span class="badge">最新</span>';
-  }
-
-  function autoScopeLine(item) {
-    if (!item) return "";
-    if (!item.exists) return "还没有生成，点「生成对接 Skill」后外部 AI 接入即知办事流程";
-    var parts = [];
-    if (item.generated_at) parts.push("上次生成 " + C.formatMinute(item.generated_at));
-    parts.push("含 " + (item.tool_count || 0) + " 个工具");
-    if (item.version) parts.push("版本 " + item.version);
-    if (item.stale && item.stale_reason) parts.push("过期原因：" + item.stale_reason);
-    return parts.join(" · ");
-  }
-
-  function autoSkillHtml() {
-    var auto = state.autoSkill;
-    var head =
-      '<div class="record-head"><h3 class="record-name">对接 Skill</h3>' +
-      (auto.status ? autoScopeBadge(auto.status.global) : "") +
-      "</div>";
-    var body;
-    if (auto.loading) {
-      body = '<p class="subtle">正在读取对接 Skill 状态</p>';
-    } else if (auto.error || !auto.status) {
-      body = '<p class="callout danger" role="alert">' + C.escapeHtml(auto.error || "暂时无法读取对接 Skill 状态") + "</p>";
-    } else {
-      var status = auto.status;
-      var summary = status.summary || {};
-      var line = autoScopeLine(status.global);
-      if (summary.generated_count) {
-        line += " · 共 " + summary.generated_count + " 份（全局 + 各 Agent）";
-        if (summary.stale_count) line += "，其中 " + summary.stale_count + " 份已过期";
-      }
-      body = '<p class="subtle">' + C.escapeHtml(line) + "</p>";
-      var broken = status.broken_refs || [];
-      if (broken.length) {
-        body += '<p class="callout danger" role="alert">有 ' + broken.length +
-          " 条手写 Skill 引用了不存在的工具：" +
-          broken.map(function (entry) {
-            return C.escapeHtml(entry.skill_name) + "（" + (entry.invalid_tools || []).map(C.escapeHtml).join("、") + "）";
-          }).join("；") + "</p>";
-      }
-      var agents = (status.agents || []).filter(function (item) { return item.agent_status === "active"; });
-      if (agents.length) {
-        body += '<dl class="kv">' + agents.map(function (item) {
-          return kv(
-            item.agent_name || item.skill_name,
-            autoScopeBadge(item) + " " + C.escapeHtml(autoScopeLine(item)) +
-              ' <button type="button" class="secondary" data-action="auto-preview" data-scope="' + C.escapeHtml(item.scope) + '">预览</button>' +
-              ' <button type="button" class="secondary" data-action="auto-copy" data-scope="' + C.escapeHtml(item.scope) + '"' + (item.content ? "" : " disabled") + ">复制</button>"
-          );
-        }).join("") + "</dl>";
-      }
-    }
-    var busy = auto.busy;
-    return (
-      '<section class="panel" aria-label="对接 Skill">' + head + body +
-      '<div class="manage-actions">' +
-      '<button type="button" data-action="auto-generate" data-scope="all"' + (busy ? ' disabled aria-busy="true"' : "") + ">" +
-      (busy ? "正在生成" : "生成对接 Skill") + "</button>" +
-      '<button type="button" class="secondary" data-action="auto-preview" data-scope="global">预览全局版</button>' +
-      '<button type="button" class="secondary" data-action="auto-rules">编辑规则层</button>' +
-      "</div></section>"
-    );
-  }
-
-  function autoScopeItem(scope) {
-    var status = state.autoSkill.status;
-    if (!status) return null;
-    if (scope === "global") return status.global;
-    return (status.agents || []).find(function (item) { return item.scope === scope; }) || null;
-  }
-
-  function downloadSkill(name, content) {
-    var blob = new Blob([content || ""], { type: "text/markdown;charset=utf-8" });
-    var url = URL.createObjectURL(blob);
-    var link = document.createElement("a");
-    link.href = url;
-    link.download = (name || "SKILL") + ".md";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-  }
-
-  function openAutoPreview(scope) {
-    var item = autoScopeItem(scope);
-    if (!item) { C.toast("还没有读到对接 Skill 状态，请稍后再试", "danger"); return; }
-    if (!item.exists || !item.content) {
-      C.toast("这份对接 Skill 还没有生成，先点「生成对接 Skill」", "danger");
-      return;
-    }
-    var ctrl = C.openManageDialog({
-      size: "lg",
-      hideHead: true,
-      title: item.skill_name,
-      bodyHtml:
-        C.manageInfoHead({
-          icon: "puzzle",
-          title: item.skill_name,
-          sub: item.agent_name ? "Agent「" + item.agent_name + "」专属版" : "全局版",
-        }) +
-        '<dl class="kv">' +
-        kv("状态", autoScopeBadge(item) + (item.stale_reason ? " " + C.escapeHtml(item.stale_reason) : "")) +
-        kv("生成时间", C.escapeHtml(item.generated_at ? C.formatMinute(item.generated_at) : "未生成")) +
-        kv("工具数量", String(item.tool_count || 0) + " 个") +
-        (item.version ? kv("版本", C.escapeHtml(item.version)) : "") +
-        "</dl>" +
-        '<p class="subtle">自动层由面板生成，手改无效；办事规矩在规则层编辑，保存后自动重新生成</p>' +
-        '<pre class="file-preview-text">' + C.escapeHtml(item.content) + "</pre>" +
-        '<div class="manage-actions">' +
-        '<button type="button" class="secondary" data-action="auto-copy" data-scope="' + C.escapeHtml(scope) + '">复制全文</button>' +
-        '<button type="button" class="secondary" data-action="auto-download" data-scope="' + C.escapeHtml(scope) + '">下载 SKILL.md</button>' +
-        '<button type="button" data-action="auto-generate" data-scope="' + C.escapeHtml(scope) + '">重新生成</button>' +
-        "</div>",
-    });
-    wireDialog(ctrl);
-  }
-
-  function openAutoRules() {
-    var status = state.autoSkill.status;
-    var rules = status && status.rules ? status.rules : { content: "", default_content: "" };
-    var ctrl = C.openFormDialog({
-      title: "编辑规则层",
-      size: "md",
-      bodyHtml:
-        '<p class="subtle">规则层是生成内容里唯一手写的部分，保存后自动拼进全部对接 Skill 并重新生成</p>' +
-        field("办事规矩", area("auto_rules", rules.content || "", 8)) +
-        '<div class="manage-actions">' +
-        '<button type="button" class="secondary" data-action="auto-rules-default">恢复草稿</button>' +
-        '<button type="button" class="danger" data-action="auto-rules-clear">清空规则层</button>' +
-        "</div>",
-      submitLabel: "保存规则层",
-      onSubmit: function (dialogCtrl) {
-        var input = dialogCtrl.form.querySelector('[data-field="auto_rules"]');
-        var content = input ? input.value : "";
-        dialogCtrl.setBusy(true);
-        C.api("PUT", "/api/auto-skill/rules", { content: content })
-          .then(function (result) {
-            if (authRedirect(result.status)) return;
-            if (!result.data || result.data.ok !== true) {
-              dialogCtrl.setBusy(false);
-              dialogCtrl.setError((result.data && result.data.error) || "规则层没有保存，请重试");
-              return;
-            }
-            if (result.data.status) {
-              state.autoSkill.status = result.data.status;
-              state.autoSkill.loading = false;
-              state.autoSkill.error = "";
-            }
-            C.toast(result.data.regenerated ? "已保存规则层并重新生成 " + result.data.regenerated + " 份" : "已保存规则层");
-            dialogCtrl.close();
-            load();
-          })
-          .catch(function () {
-            dialogCtrl.setBusy(false);
-            dialogCtrl.setError("网络异常，请重试");
-          });
-      },
-    });
-    ctrl.dialog.addEventListener("click", function (event) {
-      var target = event.target;
-      if (!(target instanceof Element)) return;
-      var button = target.closest("[data-action]");
-      if (!button) return;
-      var action = button.getAttribute("data-action");
-      if (action === "auto-rules-default") {
-        var input = ctrl.form.querySelector('[data-field="auto_rules"]');
-        if (input) input.value = rules.default_content || "";
-      } else if (action === "auto-rules-clear") {
-        C.askConfirm({
-          anchor: button,
-          title: "清空规则层",
-          text: "清空后生成的对接 Skill 不再带办事规矩，自动层不受影响",
-          confirmLabel: "清空规则层",
-          danger: true,
-        }).then(function (yes) {
-          if (!yes) return;
-          C.api("DELETE", "/api/auto-skill/rules")
-            .then(function (result) {
-              if (authRedirect(result.status)) return;
-              if (!result.data || result.data.ok !== true) {
-                C.toast((result.data && result.data.error) || "没有清空，请重试", "danger");
-                return;
-              }
-              if (result.data.status) state.autoSkill.status = result.data.status;
-              C.toast("已清空规则层");
-              ctrl.close();
-              load();
-            })
-            .catch(function () { C.toast("网络异常，请重试", "danger"); });
-        });
-      }
-    });
-  }
-
-  function generateAutoSkill(scope) {
-    if (state.autoSkill.busy) return;
-    state.autoSkill.busy = true;
-    render();
-    C.api("POST", "/api/auto-skill/generate", { scope: scope || "all" })
-      .then(function (result) {
-        state.autoSkill.busy = false;
-        if (authRedirect(result.status)) return;
-        if (!result.data || result.data.ok !== true) {
-          C.toast((result.data && result.data.error) || "生成对接 Skill 失败，请重试", "danger");
-          render();
-          return;
-        }
-        if (result.data.status) {
-          state.autoSkill.status = result.data.status;
-          state.autoSkill.loading = false;
-          state.autoSkill.error = "";
-        }
-        var count = (result.data.generated || []).length;
-        C.toast(count > 1 ? "已生成对接 Skill，共 " + count + " 份" : "已生成对接 Skill");
-        C.closeCurrentOverlay();
-        load();
-      })
-      .catch(function () {
-        state.autoSkill.busy = false;
-        C.toast("网络异常，请重试", "danger");
-        render();
-      });
-  }
-
-  function loadAutoSkill() {
-    return C.api("GET", "/api/auto-skill/status")
-      .then(function (result) {
-        if (result.data && result.data.ok === true) {
-          state.autoSkill.status = result.data;
-          state.autoSkill.error = "";
-        } else {
-          state.autoSkill.error = (result.data && result.data.error) || "暂时无法读取对接 Skill 状态";
-        }
-      })
-      .catch(function () {
-        state.autoSkill.error = "暂时无法读取对接 Skill 状态";
-      })
-      .then(function () {
-        state.autoSkill.loading = false;
-      });
-  }
-
   function skillsHtml() {
     var store = state.local.skills;
     return (
       '<div class="stack">' +
-      autoSkillHtml() +
-      groupedHtml("skills", groupsFor("skills"), store.items, skillsCard, "点上方「添加 Skill」登记第一个，或生成对接 Skill") +
+      groupedHtml("skills", groupsFor("skills"), store.items, skillsCard, "点上方「添加 Skill」登记第一个外部 Skill") +
       C.section("待审核", "", C.emptyState("没有待审核的技能", "")) +
       "</div>"
     );
@@ -1066,28 +805,6 @@
       var delScope2 = button.getAttribute("data-scope") || "";
       var delItem = findLocalItem(delScope2, id);
       if (delItem) deleteLocalItem(delScope2, delItem);
-    }
-    else if (action === "auto-generate") generateAutoSkill(button.getAttribute("data-scope") || "all");
-    else if (action === "auto-preview") openAutoPreview(button.getAttribute("data-scope") || "global");
-    else if (action === "auto-rules") openAutoRules();
-    else if (action === "auto-copy") {
-      var copyItem = autoScopeItem(button.getAttribute("data-scope") || "global");
-      if (copyItem && copyItem.content) {
-        C.copyText(copyItem.content).then(function () { C.toast("已复制对接 Skill 全文"); }, function () { C.toast("复制失败", "danger"); });
-      } else C.toast("这份对接 Skill 还没有生成", "danger");
-    }
-    else if (action === "auto-download") {
-      var dlItem = autoScopeItem(button.getAttribute("data-scope") || "global");
-      if (dlItem && dlItem.content) downloadSkill(dlItem.skill_name, dlItem.content);
-      else C.toast("这份对接 Skill 还没有生成", "danger");
-    }
-    else if (action === "auto-copy-skill") {
-      var skillItem = findLocalItem("skills", id);
-      if (skillItem) C.copyText(skillItem.content || "").then(function () { C.toast("已复制全文"); }, function () { C.toast("复制失败", "danger"); });
-    }
-    else if (action === "auto-download-skill") {
-      var skillDl = findLocalItem("skills", id);
-      if (skillDl) downloadSkill(skillDl.name, skillDl.content || "");
     }
   }
 
@@ -1828,17 +1545,16 @@
           state.groupsByScope[scope] = result.data && result.data.ok === true ? result.data.groups || [] : [];
         });
         if (results[5].data && results[5].data.ok === true) {
-          state.local.skills.items = (results[5].data.skills || []).map(mapSkillRow);
+          // 生成产物（source=auto）不进 Skills 板块：对接 Skill 在系统设置管
+          state.local.skills.items = (results[5].data.skills || [])
+            .filter(function (row) { return row.source !== "auto"; })
+            .map(mapSkillRow);
         }
         if (results[6].data && results[6].data.ok === true) {
           state.local.api.items = (results[6].data.apis || []).map(mapApiRow);
         }
-        state.autoSkill.loading = false;
         if (results[7] && results[7].data && results[7].data.ok === true) {
-          state.autoSkill.status = results[7].data;
-          state.autoSkill.error = "";
-        } else {
-          state.autoSkill.error = (results[7] && results[7].data && results[7].data.error) || "暂时无法读取对接 Skill 状态";
+          state.brokenRefs = results[7].data.broken_refs || [];
         }
         var hash = "";
         try {

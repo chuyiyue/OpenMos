@@ -121,6 +121,7 @@ const PAGE_ASSETS: Record<string, string> = {
   "/settings/system/backup": "/settings",
   "/settings/system/info": "/settings",
   "/settings/system/ai": "/settings",
+  "/settings/system/auto-skill": "/settings",
 };
 
 const LEGACY_REDIRECTS: Record<string, string> = {

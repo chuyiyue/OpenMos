@@ -43,6 +43,7 @@ const autoSkill = await import("../src/auto-skill.ts");
 const { handleMcp } = await import("../src/mcp.ts");
 const { parsePermissions } = await import("../src/permissions.ts");
 const { encodeEntity } = await import("../src/repo-storage.ts");
+const { handleExtrasRequest } = await import("../src/extras-http.ts");
 
 const sqlite = new DatabaseSync(":memory:");
 for (const name of readdirSync(new URL("../migrations/", import.meta.url)).sort()) {
@@ -221,6 +222,19 @@ const section = autoSkill.generateAiAssistantToolListSection([
 ]);
 check("AI 提示词段标注写工具需确认", section.includes("memory_remember（写，需用户确认）"), true);
 check("MCP 能力简报含静态工具总数", autoSkill.generateMcpCapabilitiesBrief().includes("静态工具共"), true);
+
+// ---- 板块分离：面板 Skills 集合与分组计数排除 auto，MCP skills_list 保留 ----
+// 对接 Skill 管理在系统设置，Skills 板块只存外部 Skill；外部 AI 靠
+// skills_list 发现对接全文再 skills_get 取，工具行为不能跟着板块走。
+{
+  const panelList = await (await handleExtrasRequest(
+    new Request("https://panel.example.com/api/extras/skills"), env, ctx, "/api/extras/skills",
+  )).json();
+  check("面板 Skills 集合不含生成产物", panelList.skills.some((r) => r.source === "auto"), false);
+  check("面板 Skills 集合仍含外部 Skill", panelList.skills.some((r) => r.id === "skill_manual"), true);
+  const mcpList = await rpc("tools/call", { name: "skills_list", arguments: {} }, "full-token");
+  check("MCP skills_list 仍含对接 Skill", JSON.stringify(mcpList.result).includes("openmos-对接"), true);
+}
 
 // ---- 删除生成产物不复活 ----
 const globalSkillId = status4.global.skill_id;

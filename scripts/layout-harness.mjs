@@ -969,7 +969,7 @@ function startServer(port) {
       "/settings/personal/account": "/settings", "/settings/personal/sessions": "/settings",
       "/settings/system/features": "/settings", "/settings/system/sources": "/settings",
       "/settings/system/storage": "/settings", "/settings/system/backup": "/settings",
-      "/settings/system/info": "/settings", "/settings/system/ai": "/settings",
+      "/settings/system/info": "/settings", "/settings/system/ai": "/settings", "/settings/system/auto-skill": "/settings",
     };
     const assetPath = PAGE_ASSETS[pathname] || pathname;
     let filePath = join(PUBLIC_DIR, normalize(assetPath).replace(/^(\.\.[/\\])+/, ""));
@@ -1027,6 +1027,7 @@ const PAGES = [
   { name: "settings-backup", path: "/settings/system/backup" },
   { name: "notifications", path: "/notifications" },
   { name: "settings-ai", path: "/settings/system/ai" },
+  { name: "settings-auto-skill", path: "/settings/system/auto-skill" },
   { name: "storage", path: "/storage" },
   { name: "password-managers", path: "/vault/password-managers" },
   { name: "collect", path: "/c/layout-fixture" },

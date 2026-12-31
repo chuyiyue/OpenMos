@@ -356,7 +356,7 @@ export const TOOLS: McpToolDef[] = [
   },
   {
     name: "skills_list",
-    description: "列出 Skills 页签登记的技能摘要（名称、说明、来源、版本），不含正文",
+    description: "列出技能摘要（名称、说明、来源、版本），含自动生成的对接 Skill，不含正文；全文用 skills_get 取",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {

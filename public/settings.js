@@ -2055,6 +2055,7 @@
     { panel: "storage-panel", scope: "system", path: "/settings/system/storage" },
     { panel: "backup-panel", scope: "system", path: "/settings/system/backup" },
     { panel: "ai-panel", scope: "system", path: "/settings/system/ai" },
+    { panel: "auto-skill-panel", scope: "system", path: "/settings/system/auto-skill" },
     { panel: "system-panel", scope: "system", path: "/settings/system/info" },
   ];
   var SETTINGS_TABS = SETTINGS_ROUTES.map(function (route) { return route.panel; });
@@ -2062,7 +2063,7 @@
   // （功能、数据源、仓库存储、备份、系统信息），两个入口是两个页面。
   var SETTINGS_SCOPES = {
     personal: { title: "个人设置", tabs: ["account-panel", "sessions-panel"] },
-    system: { title: "系统设置", tabs: ["features-panel", "sources-panel", "storage-panel", "backup-panel", "ai-panel", "system-panel"] }
+    system: { title: "系统设置", tabs: ["features-panel", "sources-panel", "storage-panel", "backup-panel", "ai-panel", "auto-skill-panel", "system-panel"] }
   };
   function routeForPanel(panelId) {
     for (var i = 0; i < SETTINGS_ROUTES.length; i++) {
@@ -2110,7 +2111,7 @@
       "storage-panel": "storage-panel", "connections-repo": "storage-panel",
       "repo-storage-panel": "storage-panel", "repo-panel": "storage-panel",
       "backup-panel": "backup-panel", "connections-backup": "backup-panel",
-      "ai-panel": "ai-panel",
+      "ai-panel": "ai-panel", "auto-skill-panel": "auto-skill-panel",
     }[id] || "";
     var route = routeForPath(location.pathname);
     var params = new URLSearchParams(location.search);
@@ -2268,7 +2269,7 @@
     applySettingsScope();
     var panelId = currentPanelId() || SETTINGS_SCOPES[settingsScope()].tabs[0];
     if (SETTINGS_SCOPES[settingsScope()].tabs.indexOf(panelId) < 0) panelId = SETTINGS_SCOPES[settingsScope()].tabs[0];
-    [accountPanel, sessionsPanel, featuresPanel, sourcesPanel, repoPanel, backupPanel, null, systemPanel].forEach(function (renderPanel, index) {
+    [accountPanel, sessionsPanel, featuresPanel, sourcesPanel, repoPanel, backupPanel, null, null, systemPanel].forEach(function (renderPanel, index) {
       var section = settingsSections[index];
       if (!section || !renderPanel) return;
       var slot = section.querySelector(".settings-section-content");
