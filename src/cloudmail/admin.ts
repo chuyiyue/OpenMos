@@ -1,3 +1,4 @@
+import { autoRegenerateSkills } from "../auto-skill";
 import { auditReveal } from "../oplog";
 import { revealCredential, sealCredential } from "../agenda/credentials";
 import type { Env } from "../env";
@@ -136,7 +137,9 @@ async function save(env: Env, body: Config, current?: Connection) {
       SELECT id, ?, ? FROM cloudmail_connections WHERE id=? AND ${committed}`).bind(agent, operation, id, ...proof)),
   ]);
   const saved = await db.prepare("SELECT version FROM cloudmail_connections WHERE id=? AND edit_token=?").bind(id, edit).first();
-  return saved ? json({ ok: true, id, version: nextVersion }) : invalid();
+  if (!saved) return invalid();
+  await autoRegenerateSkills(env, { actor: "panel", reason: "注册表与连接已变化" });
+  return json({ ok: true, id, version: nextVersion });
 }
 
 export async function handleCloudMailAdmin(request: Request, env: Env, path: string): Promise<Response | null> {
@@ -221,6 +224,7 @@ export async function handleCloudMailAdmin(request: Request, env: Env, path: str
       }
       if (!test && method === "DELETE") {
         await db.prepare("DELETE FROM cloudmail_connections WHERE id=?").bind(id).run();
+        await autoRegenerateSkills(env, { actor: await panelActor(request, env), reason: "注册表与连接已变化" });
         return json({ ok: true });
       }
     }

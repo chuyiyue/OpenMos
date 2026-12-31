@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+// 自动生成对接 Skill 向量：真实 src 代码 + node:sqlite 内存 D1（全量迁移）。
+//
+//   node --experimental-transform-types scripts/auto-skill-vectors.mjs
+//   （transform-types 是因为 mcp.ts 依赖链里有参数属性语法，strip-only 跑不了；
+//    与 cloudmail-vectors 同口径）
+//
+// 覆盖：生成落库（全局 + 每 Agent）、生成工具名集合与同 Agent tools/list
+// 逐名相等、initialize.instructions 注入与权限裁剪（无 skills 读权限不含
+// 索引）、规则层保存后自动重生成、过期指纹与原因（规则/权限/注册表/版本）、
+// skills_get 过期标记、失效工具引用扫描、仓库不可用降级只写 D1、
+// 触发条件进索引与摘要。
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { register } from "node:module";
+import { DatabaseSync } from "node:sqlite";
+
+register(
+  "data:text/javascript," +
+    encodeURIComponent(`
+export async function resolve(specifier, context, next) {
+  if (specifier === "cloudflare:sockets") return {
+    shortCircuit: true, url: "data:text/javascript,export function connect(){ throw Error('unexpected network') }"
+  };
+  if (specifier.endsWith("ssh-probe") || specifier.endsWith("ssh-probe.ts")) return {
+    shortCircuit: true,
+    url: "data:text/javascript,export class SshProbeError extends Error {} export async function sshProbe(){ throw new Error('ssh probe unavailable in vectors') }",
+  };
+  try { return await next(specifier, context); } catch (error) {
+    if (specifier.startsWith(".") || specifier.startsWith("/")) {
+      for (const suffix of [".ts", "/index.ts"]) {
+        try { return await next(specifier + suffix, context); } catch {}
+      }
+    }
+    throw error;
+  }
+}
+`),
+);
+
+const autoSkill = await import("../src/auto-skill.ts");
+const { handleMcp } = await import("../src/mcp.ts");
+const { parsePermissions } = await import("../src/permissions.ts");
+const { encodeEntity } = await import("../src/repo-storage.ts");
+
+const sqlite = new DatabaseSync(":memory:");
+for (const name of readdirSync(new URL("../migrations/", import.meta.url)).sort()) {
+  if (name.endsWith(".sql")) {
+    sqlite.exec(readFileSync(new URL("../migrations/" + name, import.meta.url), "utf8"));
+  }
+}
+
+class Statement {
+  constructor(sql, args = []) { this.sql = sql; this.args = args; }
+  bind(...args) { return new Statement(this.sql, args); }
+  async first() { return sqlite.prepare(this.sql).get(...this.args) ?? null; }
+  async all() { return { results: sqlite.prepare(this.sql).all(...this.args) }; }
+  async run() { const meta = sqlite.prepare(this.sql).run(...this.args); return { ...meta, success: true, meta }; }
+}
+const DB = {
+  prepare: (sql) => new Statement(sql),
+  async batch(statements) {
+    sqlite.exec("BEGIN");
+    try {
+      const results = statements.map(({ sql, args }) => sqlite.prepare(sql).run(...args));
+      sqlite.exec("COMMIT");
+      return results;
+    } catch (error) {
+      sqlite.exec("ROLLBACK");
+      throw error;
+    }
+  },
+};
+const env = { DB, BUILD_ID: "vecbuild1" };
+const ctx = { waitUntil() {} };
+const hash = (s) => createHash("sha256").update(s).digest("hex");
+
+let checks = 0;
+function check(name, actual, expected = true) {
+  assert.deepEqual(actual, expected, name);
+  ++checks;
+  console.log("ok", name);
+}
+
+// 两个 Agent：full 全开，limited 只有记忆读（无 skills 读、无保险库）。
+const fullPerms = JSON.stringify({
+  mcp: { read: true, write: true }, skills: { read: true, write: true },
+  api: { read: true, write: true }, memory: { read: true, write: true },
+  soul: { read: true, write: true }, agenda: { read: true, write: true },
+  vault: { read: true, write: true }, machines: { read: true, write: true },
+  external: { read: true, write: true },
+  advanced: {
+    agents_other: { read: true, write: true }, soul_other: { read: true, write: true },
+    totp: { read: true, write: false }, agenda_reminders: { read: true, write: false },
+  },
+});
+const limitedPerms = JSON.stringify({ memory: { read: true, write: false } });
+const now = Date.now();
+sqlite.prepare(
+  "INSERT INTO agents (id, name, token_hash, status, permissions, created_at) VALUES (?, ?, ?, 'active', ?, ?)",
+).run("agent_full", "Full", hash("full-token"), fullPerms, now);
+sqlite.prepare(
+  "INSERT INTO agents (id, name, token_hash, status, permissions, created_at) VALUES (?, ?, ?, 'active', ?, ?)",
+).run("agent_limited", "Limited", hash("limited-token"), limitedPerms, now);
+
+// 一条带触发条件的手写 Skill + 一条引用不存在工具的手写 Skill。
+sqlite.prepare(
+  "INSERT INTO skills (id, name, description, source, trigger, content, status, version, used_by, created_at, updated_at) VALUES (?, ?, ?, 'manual', ?, ?, 'enabled', '1', '', ?, ?)",
+).run("skill_manual", "删除规矩", "删除前先报清单", "涉及删除前必读", "先用 `memory_search` 查证，再动手。", now, now);
+sqlite.prepare(
+  "INSERT INTO skills (id, name, description, source, trigger, content, status, version, used_by, created_at, updated_at) VALUES (?, ?, ?, 'manual', '', ?, 'enabled', '1', '', ?, ?)",
+).run("skill_broken", "旧规矩", "引用了已下线工具", "调用 `memory_teleport` 和 legacy_warp_tool 完成。", now, now);
+
+async function rpc(method, params, token) {
+  const res = await handleMcp(new Request("https://panel.example.com/mcp", {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  }), env, ctx);
+  return res.json();
+}
+
+// ---- 生成落库：全局 + 每 Agent，仓库不可用降级 d1-only ----
+const generated = await autoSkill.generateAllSkills(env, "vector", now);
+check("生成份数 = 全局 + 2 个 Agent", generated.length, 3);
+check("仓库不可用降级只写 D1", generated.every((g) => g.repoSync === "d1-only"), true);
+const autoRows = sqlite.prepare("SELECT name, source, trigger FROM skills WHERE source = 'auto' ORDER BY name").all();
+check("落库三份 source=auto", autoRows.length, 3);
+check("全局版命名", autoRows.some((r) => r.name === "openmos-对接"), true);
+check("Agent 版带触发条件", autoRows.every((r) => r.trigger.length > 0), true);
+
+// ---- 生成工具名集合与同 Agent tools/list 逐名相等 ----
+for (const [agentId, token] of [["agent_full", "full-token"], ["agent_limited", "limited-token"]]) {
+  const listed = await rpc("tools/list", {}, token);
+  const listedNames = listed.result.tools.map((t) => t.name).sort();
+  const status = await autoSkill.getAgentAutoSkillStatus(env, agentId, now);
+  const generatedNames = autoSkill.extractToolNamesFromSkill(status.content).sort();
+  check(agentId + " 生成清单与 tools/list 逐名相等", generatedNames, listedNames);
+  check(agentId + " 状态最新", [status.exists, status.stale], [true, false]);
+}
+const globalStatus = (await autoSkill.getAutoSkillStatus(env, now)).global;
+check("全局版含全部静态工具", globalStatus.tool_count >= 60, true);
+check("全局版不含令牌明文", globalStatus.content.includes("full-token"), false);
+
+// ---- initialize.instructions：注入、裁剪、长度 ----
+const initFull = await rpc("initialize", { protocolVersion: "2025-03-26" }, "full-token");
+const insFull = initFull.result.instructions;
+check("initialize 返回 instructions", typeof insFull === "string" && insFull.length > 100, true);
+check("instructions 含规则层草稿", insFull.includes("先查记忆再回答"), true);
+check("instructions 含触发条件索引", insFull.includes("涉及删除前必读"), true);
+check("instructions 不超过 2000 字", insFull.length <= 2000, true);
+const initLimited = await rpc("initialize", {}, "limited-token");
+const insLimited = initLimited.result.instructions;
+check("无 skills 读权限不含 Skill 索引", insLimited.includes("Skills 索引"), false);
+check("受限 Agent 摘要不含保险库工具", insLimited.includes("vault_list"), false);
+check("受限 Agent 摘要含记忆工具", insLimited.includes("memory_search"), true);
+
+// ---- 失效引用扫描：标出不存在工具，不改正文 ----
+const status1 = await autoSkill.getAutoSkillStatus(env, now);
+const broken = status1.broken_refs.find((b) => b.skill_id === "skill_broken");
+check("失效引用被标出", !!broken && broken.invalid_tools.includes("memory_teleport"), true);
+check("正常引用不误报", status1.broken_refs.some((b) => b.skill_id === "skill_manual"), false);
+check("扫描不改正文",
+  sqlite.prepare("SELECT content FROM skills WHERE id = 'skill_broken'").get().content.includes("memory_teleport"), true);
+
+// ---- 规则层保存 + 自动重生成 ----
+await autoSkill.saveSkillRules(DB, "- 自定义规矩甲：先报清单再动手", now + 1000);
+const staleAfterRules = await autoSkill.getAutoSkillStatus(env, now + 1000);
+check("改规则层后状态过期且原因正确",
+  staleAfterRules.global.stale && staleAfterRules.global.stale_reasons.includes("规则层已更新"), true);
+const regenerated = await autoSkill.autoRegenerateSkills(env, { actor: "vector", reason: "规则层已更新", now: now + 2000 });
+check("自动重生成全部已生成份数", regenerated, 3);
+const status2 = await autoSkill.getAutoSkillStatus(env, now + 2000);
+check("重生成后回到最新", status2.summary.stale_count, 0);
+check("新规则拼入全文", status2.global.content.includes("自定义规矩甲"), true);
+const insAfter = (await rpc("initialize", {}, "full-token")).result.instructions;
+check("instructions 现生成带新规则", insAfter.includes("自定义规矩甲"), true);
+
+// ---- 权限变更过期 + skills_get 过期标记 ----
+sqlite.prepare("UPDATE agents SET permissions = ? WHERE id = 'agent_limited'").run(
+  JSON.stringify({ memory: { read: true, write: true }, skills: { read: true, write: false } }),
+);
+const limitedStatus = await autoSkill.getAgentAutoSkillStatus(env, "agent_limited", now + 3000);
+check("改权限后该 Agent 过期且原因正确",
+  limitedStatus.stale && limitedStatus.stale_reasons.includes("Agent 权限已变化"), true);
+const got = await rpc("tools/call", { name: "skills_get", arguments: { name: "openmos-对接-Limited" } }, "full-token");
+const gotText = JSON.stringify(got.result);
+check("skills_get 过期带 stale 标记", gotText.includes('"stale":true') || gotText.includes("stale"), true);
+check("skills_get 过期带重新生成提示", gotText.includes("重新生成"), true);
+
+// ---- 注册表变化过期 ----
+sqlite.prepare(
+  "INSERT INTO apis (id, name, base_url, auth_note, note, status, created_at, updated_at) VALUES ('api_x', '示例 API', 'https://api.example.com/v1', 'Bearer', '示例', 'active', ?, ?)",
+).run(now, now);
+const status3 = await autoSkill.getAutoSkillStatus(env, now + 4000);
+check("加 API 后全局过期且原因正确",
+  status3.global.stale && status3.global.stale_reasons.includes("注册表与连接已变化"), true);
+
+// ---- 部署版本变化过期 ----
+const envNext = { DB, BUILD_ID: "vecbuild2" };
+const status4 = await autoSkill.getAutoSkillStatus(envNext, now + 5000);
+check("BUILD_ID 变化后过期且原因正确",
+  status4.global.stale && status4.global.stale_reasons.includes("部署版本已更新"), true);
+
+// ---- 仓库同步 frontmatter 含 trigger ----
+const encoded = encodeEntity("skill", {
+  id: "skill_x", name: "openmos-对接", description: "d", source: "auto",
+  trigger: "接入前必读", status: "enabled", version: "20270101-1", used_by: "全局",
+  group_id: null, created_at: now, updated_at: now, content: "# 正文",
+});
+check("仓库文件路径在 skills/ 下", encoded.path, "skills/skill_x.md");
+check("frontmatter 含 trigger", encoded.content.includes("trigger:") && encoded.content.includes("接入前必读"), true);
+
+// ---- 面板 AI 工具清单段由生成器输出 ----
+const section = autoSkill.generateAiAssistantToolListSection([
+  { name: "memory_search", write: false, describe: "查记忆" },
+  { name: "memory_remember", write: true, describe: "写记忆" },
+]);
+check("AI 提示词段标注写工具需确认", section.includes("memory_remember（写，需用户确认）"), true);
+check("MCP 能力简报含静态工具总数", autoSkill.generateMcpCapabilitiesBrief().includes("静态工具共"), true);
+
+// ---- 删除生成产物不复活 ----
+const globalSkillId = status4.global.skill_id;
+sqlite.prepare("DELETE FROM skills WHERE id = ?").run(globalSkillId);
+const regenAfterDelete = await autoSkill.autoRegenerateSkills(env, { actor: "vector", reason: "Skill 索引已变化", now: now + 6000 });
+check("已删除的生成产物不被自动复活",
+  sqlite.prepare("SELECT COUNT(*) AS n FROM skills WHERE id = ?").get(globalSkillId).n, 0);
+check("其余份数仍自动重生成", regenAfterDelete >= 1, true);
+
+console.log("\n全部通过：" + checks + " 条检查（生成落库 / tools-list 逐名相等 / instructions 裁剪 / 规则层自动重生成 / 过期原因 / stale 标记 / 失效引用 / frontmatter trigger）");

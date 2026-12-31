@@ -166,7 +166,7 @@ function decodeRaw(d:RepoDomain,path:string,text:string):Decoded|null{
   if(safeId(id)!==guess || !id.trim())return null;
   const updated=fm.head.updated_at;
   if(updated!=null && (!Number.isFinite(Number(updated)) || Number(updated)>Date.now()+300000))return null;
-  const fields=d==="memory"?[...MEMORY_FM_FIELDS,"deleted_at"]:d==="soul"?["agent_name","version","created_at","updated_at"]:["name","description","status","version","used_by","group_id","created_at","updated_at"];
+  const fields=d==="memory"?[...MEMORY_FM_FIELDS,"deleted_at"]:d==="soul"?["agent_name","version","created_at","updated_at"]:["name","description","source","trigger","status","version","used_by","group_id","created_at","updated_at"];
   const row:Record<string,any>={...pick(fm.head,fields),id,content:fm.body};
   if(d==="memory"){
     // memoryPublic() 无条件读这些字段：少一个就是 undefined 穿透到 MCP 响应。
@@ -182,8 +182,9 @@ function decodeRaw(d:RepoDomain,path:string,text:string):Decoded|null{
     row.version=versionOf(row.version);
   }
   if(d==="skill"){
-    // skillSummary() 读 source：skills 表有这一列，仓库文件没有。
+    // skillSummary() 读 source / trigger：旧仓库文件缺失时补默认值。
     if(row.source===undefined)row.source=null;
+    if(typeof row.trigger!=="string")row.trigger="";
     if(typeof row.tags_json!=="string")row.tags_json="[]";
   }
   return{id,row};
@@ -332,7 +333,7 @@ async function commit(c:Config,env:Env,files:Record<string,string|null>,message:
 function pick(r:any,ks:string[]){const o:Record<string,unknown>={};for(const k of ks)if(r[k]!==undefined)o[k]=r[k];return o}
 function fm(data:Record<string,unknown>,body:string){return "---\n"+Object.entries(data).map(([k,v])=>k+": "+JSON.stringify(v??null)).join("\n")+"\n---\n"+body;}
 const MEMORY_FM_FIELDS=["id","title","scope","source","tags_json","version","created_at","updated_at","group_id","kind","agent_name","expires_at","supersedes_id","invalidated"];
-export function encodeEntity(domain:RepoDomain,r:any){const id=String(r.id??r.agent_name??domain),s=safeId(id);if(s==="."||s==="..")throw bad("仓库路径无效",400);if(domain==="memory"){const d=r.deleted_at==null?null:r.deleted_at,body=d?"":String(r.content||""),fields=d?{id,deleted_at:d,updated_at:r.updated_at}:pick(r,MEMORY_FM_FIELDS);return{id,path:"memory/"+s+".md",version:Number(r.version||1),content:fm(fields,body)}};if(domain==="skill")return{id,path:"skills/"+s+".md",version:Number(r.version||1),content:fm(pick(r,["id","name","description","status","version","used_by","group_id","created_at","updated_at"]),String(r.content||""))};if(domain==="soul")return{id,path:"soul/"+s+"/index.md",version:Number(r.version||1),content:fm(pick(r,["id","agent_name","version","created_at","updated_at"]),String(r.content||r.soul||""))};if(domain==="agents")return{id,path:"agents/"+s+".json",version:1,content:JSON.stringify(pick(r,["id","name","description","note","status","group_id"]),null,2)+"\n"};throw bad("aggregate catalog domain",400)}
+export function encodeEntity(domain:RepoDomain,r:any){const id=String(r.id??r.agent_name??domain),s=safeId(id);if(s==="."||s==="..")throw bad("仓库路径无效",400);if(domain==="memory"){const d=r.deleted_at==null?null:r.deleted_at,body=d?"":String(r.content||""),fields=d?{id,deleted_at:d,updated_at:r.updated_at}:pick(r,MEMORY_FM_FIELDS);return{id,path:"memory/"+s+".md",version:Number(r.version||1),content:fm(fields,body)}};if(domain==="skill")return{id,path:"skills/"+s+".md",version:Number(r.version||1),content:fm({...pick(r,["id","name","description","source","status","version","used_by","group_id","created_at","updated_at"]),trigger:typeof r.trigger==="string"?r.trigger:""},String(r.content||""))};if(domain==="soul")return{id,path:"soul/"+s+"/index.md",version:Number(r.version||1),content:fm(pick(r,["id","agent_name","version","created_at","updated_at"]),String(r.content||r.soul||""))};if(domain==="agents")return{id,path:"agents/"+s+".json",version:1,content:JSON.stringify(pick(r,["id","name","description","note","status","group_id"]),null,2)+"\n"};throw bad("aggregate catalog domain",400)}
 // 合并 manifest：读一次现有 manifest（和 commit 用同一个 tree 快照），只改这一域
 // 的条目，其余原样保留。
 // generated_at 只在时间戳真的缺失时才补：每次都刷新会让内容永远"变了"，unchanged
@@ -388,12 +389,21 @@ async function mirrorToD1(env:Env,d:RepoDomain,row:any):Promise<void>{
         "ON CONFLICT(soul_id,version) DO UPDATE SET content=excluded.content"
       ).bind("sver_mirror_"+safeId(String(row.id))+"_"+version,String(row.id),version,mirrorText(row.content??row.soul),"panel","repo-sync",mirrorNum(row.updated_at,now),version,"active").run();
     }else if(d==="skill"){
-      await env.DB.prepare(
-        "INSERT INTO skills(id,name,description,source,content,status,version,used_by,group_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?) "+
-        "ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,source=excluded.source,content=excluded.content,status=excluded.status,version=excluded.version,used_by=excluded.used_by,group_id=excluded.group_id,updated_at=excluded.updated_at WHERE excluded.updated_at>=skills.updated_at"
-      ).bind(String(row.id),mirrorText(row.name,String(row.id)),mirrorText(row.description),mirrorText(row.source),mirrorText(row.content),
-        mirrorText(row.status,"enabled")||"enabled",mirrorText(row.version),mirrorText(row.used_by),row.group_id??null,
-        mirrorNum(row.created_at,now),mirrorNum(row.updated_at,now)).run();
+      try{
+        await env.DB.prepare(
+          "INSERT INTO skills(id,name,description,source,trigger,content,status,version,used_by,group_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) "+
+          "ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,source=excluded.source,trigger=excluded.trigger,content=excluded.content,status=excluded.status,version=excluded.version,used_by=excluded.used_by,group_id=excluded.group_id,updated_at=excluded.updated_at WHERE excluded.updated_at>=skills.updated_at"
+        ).bind(String(row.id),mirrorText(row.name,String(row.id)),mirrorText(row.description),mirrorText(row.source),mirrorText(row.trigger),mirrorText(row.content),
+          mirrorText(row.status,"enabled")||"enabled",mirrorText(row.version),mirrorText(row.used_by),row.group_id??null,
+          mirrorNum(row.created_at,now),mirrorNum(row.updated_at,now)).run();
+      }catch{
+        await env.DB.prepare(
+          "INSERT INTO skills(id,name,description,source,content,status,version,used_by,group_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?) "+
+          "ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,source=excluded.source,content=excluded.content,status=excluded.status,version=excluded.version,used_by=excluded.used_by,group_id=excluded.group_id,updated_at=excluded.updated_at WHERE excluded.updated_at>=skills.updated_at"
+        ).bind(String(row.id),mirrorText(row.name,String(row.id)),mirrorText(row.description),mirrorText(row.source),mirrorText(row.content),
+          mirrorText(row.status,"enabled")||"enabled",mirrorText(row.version),mirrorText(row.used_by),row.group_id??null,
+          mirrorNum(row.created_at,now),mirrorNum(row.updated_at,now)).run();
+      }
     }
   }catch{}
 }

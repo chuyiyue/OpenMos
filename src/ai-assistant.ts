@@ -23,6 +23,7 @@ import { rejectsSensitiveWrite, json, readJsonLimited } from "./http";
 import { createMemory, listMemories, searchMemories } from "./memory";
 import { logOp, panelActor } from "./oplog";
 import { prepare } from "./registry";
+import { generateAiAssistantToolListSection, generateMcpCapabilitiesBrief } from "./auto-skill";
 import { isCronIntervalOption, readSystemSettings, setCronIntervalHours } from "./settings";
 
 const CHAT_TIMEOUT_MS = 60000;
@@ -268,16 +269,14 @@ export function defaultAssistantPrompt(): string {
     "",
     "数据位置：业务数据都在 D1（记忆 memories、MCP mcp_servers、待办 agenda_todos、通知 notifications、AI 配置 ai_config、对话 ai_conversations/ai_messages）；密钥类字段加密密封落库；仓库存储把记忆/Soul/Skill 同步到管理员绑定的私有 GitHub 仓库；备份可到 GitHub/WebDAV。时间一律新加坡时间（UTC+8）。",
     "",
-    "你与外部 Agent 的区别：外部 Agent 经 MCP 令牌按权限矩阵取用记忆、Soul、任务等；你只在面板内服务管理员本人，工具是下面这份白名单，没有 MCP、没有内部 API、没有保险库明文、没有令牌与密钥。",
+    "你与外部 Agent 的区别：外部 Agent 经 MCP 令牌按权限矩阵取用记忆、Soul、任务等（" + generateMcpCapabilitiesBrief() + "）；你只在面板内服务管理员本人，工具由下方自动生成的白名单限定，没有 MCP、没有内部 API、没有保险库明文、没有令牌与密钥。",
   ].join("\n");
 }
 
 function toolProtocolPrompt(): string {
-  const lines = AI_TOOLS.map((tool) => `- ${tool.name}${tool.write ? "（写，需用户确认）" : "（只读）"}：${tool.describe}`);
   return [
     "",
-    "你只能通过下列工具操作面板：",
-    ...lines,
+    generateAiAssistantToolListSection(AI_TOOLS),
     "操作边界（服务端强制）：只读工具直接执行；写工具只生成确认卡，管理员点确认才执行，你不要声称已执行；删除、轮换密钥、改权限、停用账号类操作不在工具表里，一律拒绝并说明要去对应页面手动做，不要想办法绕。",
     '每次只输出一个 JSON 对象，不要其他文字：{"reply":"给用户的话","tool":{"name":"工具名","args":{}} 或 null}',
     "需要查数据时先调只读工具；收到工具结果后再组织最终回复（tool 为 null）。一次只调一个工具。",

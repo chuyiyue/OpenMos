@@ -1059,6 +1059,13 @@
     var initialTab = opts && (opts.tab === "perms" || opts.tab === "advanced" || opts.tab === "group" || opts.tab === "records") ? opts.tab : "overview";
     var active = agent.status === "active";
     var advanced =
+      "<dl class=\"kv\"><div><dt>对接 Skill</dt><dd>" +
+      '<span data-agent-auto-skill-status role="status">正在读取对接 Skill 状态…</span>' +
+      "</dd></div></dl>" +
+      '<div class="manage-actions">' +
+      '<button type="button" class="secondary" data-agent-act="auto-skill-generate">生成对接 Skill</button>' +
+      '<button type="button" class="secondary" data-agent-act="auto-skill-copy" disabled>复制对接 Skill</button>' +
+      "</div>" +
       "<div class=\"manage-actions\">" +
       (active
         ? "<button type=\"button\" class=\"secondary\" data-agent-act=\"disable\">停用</button>"
@@ -1370,6 +1377,88 @@
       applyEndpointToken();
     }
 
+    // ---- 对接 Skill（高级区一行状态 + 生成/复制，与接入地址并列） ----
+    var autoSkillItem = null;
+    var autoSkillBusy = false;
+    function applyAutoSkill() {
+      var statusEl = ctrl.bodyEl.querySelector("[data-agent-auto-skill-status]");
+      if (!statusEl) return;
+      var copyBtn = ctrl.bodyEl.querySelector('[data-agent-act="auto-skill-copy"]');
+      var genBtn = ctrl.bodyEl.querySelector('[data-agent-act="auto-skill-generate"]');
+      if (genBtn) {
+        genBtn.disabled = autoSkillBusy;
+        genBtn.textContent = autoSkillBusy ? "正在生成" : autoSkillItem && autoSkillItem.exists ? "重新生成对接 Skill" : "生成对接 Skill";
+      }
+      if (!autoSkillItem) {
+        statusEl.textContent = "正在读取对接 Skill 状态…";
+        if (copyBtn) copyBtn.disabled = true;
+        return;
+      }
+      if (autoSkillItem.error) {
+        statusEl.textContent = autoSkillItem.error;
+        if (copyBtn) copyBtn.disabled = true;
+        return;
+      }
+      if (!autoSkillItem.exists) {
+        statusEl.textContent = "还没有生成，生成后该 Agent 接入即知办事流程";
+        if (copyBtn) copyBtn.disabled = true;
+        return;
+      }
+      var parts = [autoSkillItem.stale ? "已过期" : "最新"];
+      if (autoSkillItem.stale_reason) parts.push(autoSkillItem.stale_reason);
+      if (autoSkillItem.generated_at) parts.push("生成于 " + formatMinute(autoSkillItem.generated_at));
+      parts.push("含 " + (autoSkillItem.tool_count || 0) + " 个工具");
+      statusEl.textContent = parts.join(" · ");
+      if (copyBtn) copyBtn.disabled = !autoSkillItem.content;
+    }
+    function loadAutoSkill() {
+      return api("GET", "/api/auto-skill/agent/" + encodeURIComponent(agentId))
+        .then(function (result) {
+          if (result.data && result.data.ok === true && result.data.item) {
+            autoSkillItem = result.data.item;
+          } else {
+            autoSkillItem = { error: (result.data && result.data.error) || "对接 Skill 状态读取失败" };
+          }
+        })
+        .catch(function () {
+          autoSkillItem = { error: "对接 Skill 状态读取失败" };
+        })
+        .then(applyAutoSkill);
+    }
+    function doAutoSkillGenerate() {
+      if (autoSkillBusy) return;
+      autoSkillBusy = true;
+      applyAutoSkill();
+      api("POST", "/api/auto-skill/generate", { scope: agentId })
+        .then(function (result) {
+          autoSkillBusy = false;
+          if (result.status === 401) { location.assign("/login"); return; }
+          if (!result.data || result.data.ok !== true) {
+            setStatus((result.data && result.data.error) || "生成对接 Skill 失败，请重试", true);
+            applyAutoSkill();
+            return;
+          }
+          setStatus("已生成对接 Skill", false);
+          toast("已生成对接 Skill");
+          loadAutoSkill();
+        })
+        .catch(function () {
+          autoSkillBusy = false;
+          setStatus("网络异常，请重试", true);
+          applyAutoSkill();
+        });
+    }
+    function doAutoSkillCopy() {
+      if (!autoSkillItem || !autoSkillItem.content) {
+        setStatus("这份对接 Skill 还没有生成，先点「生成对接 Skill」", true);
+        return;
+      }
+      copyText(autoSkillItem.content).then(
+        function () { toast("已复制对接 Skill 全文"); },
+        function () { toast("复制失败", "danger"); }
+      );
+    }
+
     // ---- Permission matrix (local pending state; one PATCH on save) ----
 
     function isPermDirty() {
@@ -1636,6 +1725,7 @@
           ctrl.setBody(agentManageBody(fresh, groupNameOf(fresh), { recordsHtml: agentRecordsHtml, tab: currentTab, groups: groups }));
           syncPermUI();
           applyEndpointToken();
+          applyAutoSkill();
         })
         .catch(function () {
           if (!silent) ctrl.setBody(emptyState("读取失败", "网络异常，请稍后重试"));
@@ -2380,6 +2470,8 @@
       else if (act === "delete") doDelete();
       else if (act === "enable") doEnable();
       else if (act === "avatar") doAvatar();
+      else if (act === "auto-skill-generate") doAutoSkillGenerate();
+      else if (act === "auto-skill-copy") doAutoSkillCopy();
     });
 
     ctrl.dialog.addEventListener("change", function (event) {
@@ -2457,6 +2549,7 @@
     var initialRefresh = refresh(seed ? { silent: true } : undefined);
     loadAgentRecords();
     loadEndpointToken();
+    loadAutoSkill();
     return ctrl;
   }
 

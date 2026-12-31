@@ -18,6 +18,7 @@ export interface SkillRow {
   name: string;
   description: string;
   source: string;
+  trigger: string;
   content: string;
   status: string;
   version: string;
@@ -50,6 +51,7 @@ export interface SkillSummary {
   name: string;
   description: string;
   source: string;
+  trigger: string;
   status: string;
   version: string;
   used_by: string;
@@ -64,6 +66,7 @@ export function skillSummary(row: SkillRow): SkillSummary {
     name: row.name,
     description: row.description,
     source: row.source,
+    trigger: row.trigger ?? "",
     status: row.status,
     version: row.version,
     used_by: row.used_by,
@@ -77,7 +80,7 @@ export function skillSummary(row: SkillRow): SkillSummary {
 // so a skill / api can be left pointing at a group that no longer exists;
 // the join folds that back to NULL instead of leaking a phantom group id.
 const SKILL_COLUMNS =
-  "s.id, s.name, s.description, s.source, s.content, s.status, s.version, s.used_by, " +
+  "s.id, s.name, s.description, s.source, s.trigger, s.content, s.status, s.version, s.used_by, " +
   "CASE WHEN s.group_id IS NOT NULL AND g.id IS NULL THEN NULL ELSE s.group_id END AS group_id, " +
   "s.created_at, s.updated_at";
 const SKILL_FROM = "FROM skills AS s LEFT JOIN groups AS g ON g.id = s.group_id AND g.scope = 'skills'";
@@ -155,6 +158,7 @@ export async function createSkill(db: D1Database, input: Record<string, unknown>
   const name = readName(input.name);
   const description = readOptionalText(input, "description", 300, "说明") ?? "";
   const source = readOptionalText(input, "source", 64, "来源") ?? "";
+  const trigger = readOptionalText(input, "trigger", 300, "触发条件") ?? "";
   const content = readOptionalText(input, "content", 20000, "正文") ?? "";
   const version = readOptionalText(input, "version", 32, "版本") ?? "";
   const usedBy = readOptionalText(input, "used_by", 120, "引用") ?? "";
@@ -163,8 +167,8 @@ export async function createSkill(db: D1Database, input: Record<string, unknown>
   const id = newId("skill_");
   await prepare(
     db,
-    "INSERT INTO skills (id, name, description, source, content, status, version, used_by, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [id, name, description, source, content, status, version, usedBy, groupId, now, now],
+    "INSERT INTO skills (id, name, description, source, trigger, content, status, version, used_by, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [id, name, description, source, trigger, content, status, version, usedBy, groupId, now, now],
   ).run();
   const row = await getSkill(db, id);
   if (!row) throw new ExtraError(500, "创建后读取失败");
@@ -180,6 +184,8 @@ export async function updateSkill(db: D1Database, id: string, input: Record<stri
   if (description !== undefined) next.description = description;
   const source = readOptionalText(input, "source", 64, "来源");
   if (source !== undefined) next.source = source;
+  const trigger = readOptionalText(input, "trigger", 300, "触发条件");
+  if (trigger !== undefined) next.trigger = trigger;
   const content = readOptionalText(input, "content", 20000, "正文");
   if (content !== undefined) next.content = content;
   const version = readOptionalText(input, "version", 32, "版本");
@@ -192,8 +198,8 @@ export async function updateSkill(db: D1Database, id: string, input: Record<stri
   if (groupId !== undefined) next.group_id = groupId;
   await prepare(
     db,
-    "UPDATE skills SET name = ?, description = ?, source = ?, content = ?, status = ?, version = ?, used_by = ?, group_id = ?, updated_at = ? WHERE id = ?",
-    [next.name, next.description, next.source, next.content, next.status, next.version, next.used_by, next.group_id, now, id],
+    "UPDATE skills SET name = ?, description = ?, source = ?, trigger = ?, content = ?, status = ?, version = ?, used_by = ?, group_id = ?, updated_at = ? WHERE id = ?",
+    [next.name, next.description, next.source, next.trigger, next.content, next.status, next.version, next.used_by, next.group_id, now, id],
   ).run();
   const fresh = await getSkill(db, id);
   if (!fresh) throw new ExtraError(500, "保存后读取失败");
