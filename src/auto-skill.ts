@@ -764,9 +764,15 @@ export async function generateInstructionsForAgent(
     }
 
     const fullSkillName = skillNameForScope(auth.agentId, auth.agentName);
+    const autoNames = new Set(
+      skills.filter((s) => s.status === "enabled" && s.source === "auto").map((s) => s.name),
+    );
+    const fullDocHint = autoNames.has(fullSkillName) || autoNames.has("openmos-对接")
+      ? `完整对接文档请调用 skills_get(name="${fullSkillName}") 或 skills_get(name="openmos-对接") 获取；参数以 tools/list 为准。`
+      : "完整对接文档尚未生成，请提醒管理员在面板 Skills 页签点「生成对接 Skill」；参数以 tools/list 为准。";
     const intro = [
       `# OpenMos 对接指引（Agent：${auth.agentName} · 版本：${buildId}）`,
-      `OpenMos 是 Roye 的个人中枢。完整对接文档请调用 skills_get(name="${fullSkillName}") 或 skills_get(name="openmos-对接") 获取；参数以 tools/list 为准。`,
+      `OpenMos 是 Roye 的个人中枢。${fullDocHint}`,
     ].join("\n");
 
     const rulesBlock = rules.content.trim()
@@ -788,24 +794,32 @@ export async function generateInstructionsForAgent(
         (skillLines.length ? skillLines.join("\n") : "- 暂无其他已启用手写 Skill");
     }
 
-    const assemble = (r: string, t: string, s: string) =>
-      [intro, r, t, s].filter(Boolean).join("\n\n");
+    // 顺序：规则 → Skills 索引（含触发条件）→ 工具名。触发条件是注入的
+    // 目的，必须排在工具名之前；超预算先截工具名（以 tools/list 为准），
+    // 再截索引尾部，最后才截规则。
+    const assemble = (r: string, s: string, t: string) =>
+      [intro, r, s, t].filter(Boolean).join("\n\n");
 
-    let text = assemble(rulesBlock, toolsBlock, skillsBlock);
+    let text = assemble(rulesBlock, skillsBlock, toolsBlock);
     if (text.length <= MAX_INSTRUCTIONS_CHARS) return text;
 
-    // Trim skills block first if over budget, then rules block, preserving intro + tool names.
+    let trimmedTools = toolsBlock;
+    if (text.length > MAX_INSTRUCTIONS_CHARS) {
+      const budget = Math.max(160, trimmedTools.length - (text.length - MAX_INSTRUCTIONS_CHARS) - 24);
+      trimmedTools = trimmedTools.slice(0, budget) + "\n…（其余工具以 tools/list 为准）";
+      text = assemble(rulesBlock, skillsBlock, trimmedTools);
+    }
     let trimmedSkills = skillsBlock;
     if (trimmedSkills && text.length > MAX_INSTRUCTIONS_CHARS) {
       const budget = Math.max(120, trimmedSkills.length - (text.length - MAX_INSTRUCTIONS_CHARS) - 20);
       trimmedSkills = trimmedSkills.slice(0, budget) + "\n…（更多请用 skills_list 查看）";
-      text = assemble(rulesBlock, toolsBlock, trimmedSkills);
+      text = assemble(rulesBlock, trimmedSkills, trimmedTools);
     }
     let trimmedRules = rulesBlock;
     if (trimmedRules && text.length > MAX_INSTRUCTIONS_CHARS) {
       const budget = Math.max(120, trimmedRules.length - (text.length - MAX_INSTRUCTIONS_CHARS) - 20);
       trimmedRules = trimmedRules.slice(0, budget) + "…";
-      text = assemble(trimmedRules, toolsBlock, trimmedSkills);
+      text = assemble(trimmedRules, trimmedSkills, trimmedTools);
     }
     if (text.length > MAX_INSTRUCTIONS_CHARS) {
       text = text.slice(0, MAX_INSTRUCTIONS_CHARS - 12) + "\n…（已截断）";

@@ -150,6 +150,8 @@ check("initialize 返回 instructions", typeof insFull === "string" && insFull.l
 check("instructions 含规则层草稿", insFull.includes("先查记忆再回答"), true);
 check("instructions 含触发条件索引", insFull.includes("涉及删除前必读"), true);
 check("instructions 不超过 2000 字", insFull.length <= 2000, true);
+check("Skills 索引排在工具名之前（触发条件优先）",
+  insFull.indexOf("Skills 索引") > -1 && insFull.indexOf("Skills 索引") < insFull.indexOf("可用工具"), true);
 const initLimited = await rpc("initialize", {}, "limited-token");
 const insLimited = initLimited.result.instructions;
 check("无 skills 读权限不含 Skill 索引", insLimited.includes("Skills 索引"), false);
