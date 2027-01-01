@@ -1650,7 +1650,7 @@ async function callSkillsTool(
           stale: true,
           stale_reason: staleInfo.stale_reason,
           stale_reasons: staleInfo.stale_reasons,
-          stale_hint: "这份自动生成的对接 Skill 已过期，请提醒管理员在面板系统设置「对接 Skill」重新生成。",
+          stale_hint: "这份自动生成的对接 Skill 已过期，请提醒管理员在面板 Agent 概览或系统设置「对接 Skill」重新生成。",
         });
       }
       return toolResult(id, { skill: row });
@@ -1664,7 +1664,7 @@ async function callSkillsTool(
         stale: true,
         stale_reason: staleInfo.stale_reason,
         stale_reasons: staleInfo.stale_reasons,
-        stale_hint: "这份自动生成的对接 Skill 已过期，请提醒管理员在面板系统设置「对接 Skill」重新生成。",
+        stale_hint: "这份自动生成的对接 Skill 已过期，请提醒管理员在面板 Agent 概览或系统设置「对接 Skill」重新生成。",
       });
     }
     return toolResult(id, { skill: row });

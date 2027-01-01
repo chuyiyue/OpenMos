@@ -1,6 +1,6 @@
 /* 系统设置「对接 Skill」分区：面板按最新工具、权限与资源自动生成的
    接入说明在这里管——全局版状态、生成/重新生成、预览/复制/下载与
-   规则层编辑。每个 Agent 的专属版在该 Agent 的高级区管，Skills 板块
+   规则层编辑。每个 Agent 的专属版在该 Agent 的概览页管，Skills 板块
    只存外部/手写 Skill，三者不要混。 */
 (function () {
   var C = window.HiveCommon;
@@ -43,10 +43,12 @@
 
   function render() {
     var head =
-      '<div class="record-head"><h3 class="record-name">对接 Skill</h3>' +
+      '<div class="record-head"><h3 class="record-name">对接 Skill' +
+      '<span class="agenda-hint" tabindex="0" role="note" data-hint="与 Skills 板块的外部 Skill 不同：对接 Skill 由面板按最新工具与权限自动生成，MCP 握手自动注入摘要；每个 Agent 专属版在该 Agent 概览查看与生成" aria-label="与 Skills 板块的外部 Skill 不同：对接 Skill 由面板按最新工具与权限自动生成，MCP 握手自动注入摘要；每个 Agent 专属版在该 Agent 概览查看与生成">i</span>' +
+      "</h3>" +
       (state.status ? badge(state.status.global) : "") +
       "</div>" +
-      '<p class="subtle">面板按最新工具与权限自动生成的接入说明，外部 AI 接入时自动注入；与 Skills 板块的外部 Skill 不是一回事。每个 Agent 的专属版在该 Agent 的高级区查看与生成</p>';
+      '<p class="subtle">按最新工具与权限自动生成接入说明，每个 Agent 的专属版在该 Agent 概览查看与生成</p>';
     var body;
     if (state.loading) {
       body = '<p class="subtle">正在读取对接 Skill 状态</p>';

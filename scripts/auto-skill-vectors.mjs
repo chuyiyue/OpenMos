@@ -40,6 +40,7 @@ export async function resolve(specifier, context, next) {
 );
 
 const autoSkill = await import("../src/auto-skill.ts");
+const { setProfileUsername } = await import("../src/accounts.ts");
 const { handleMcp } = await import("../src/mcp.ts");
 const { parsePermissions } = await import("../src/permissions.ts");
 const { encodeEntity } = await import("../src/repo-storage.ts");
@@ -122,6 +123,16 @@ async function rpc(method, params, token) {
   return res.json();
 }
 
+// ---- 未生成前 initialize.instructions：提示管理员生成 + 默认中性称呼 ----
+{
+  const preInit = await rpc("initialize", { protocolVersion: "2025-03-26" }, "full-token");
+  const preIns = preInit.result.instructions;
+  check("未生成时摘要提示管理员生成", preIns.includes("未生成") && preIns.includes("提醒管理员"), true);
+  check("无账号记录时回退中性称呼面板管理员", preIns.includes("面板管理员"), true);
+  check("默认草稿与未生成摘要不含写死 Roye",
+    !autoSkill.DEFAULT_SKILL_RULES.includes("Roye") && !preIns.includes("Roye"), true);
+}
+
 // ---- 生成落库：全局 + 每 Agent，仓库不可用降级 d1-only ----
 const generated = await autoSkill.generateAllSkills(env, "vector", now);
 check("生成份数 = 全局 + 2 个 Agent", generated.length, 3);
@@ -141,23 +152,114 @@ for (const [agentId, token] of [["agent_full", "full-token"], ["agent_limited", 
   check(agentId + " 状态最新", [status.exists, status.stale], [true, false]);
 }
 const globalStatus = (await autoSkill.getAutoSkillStatus(env, now)).global;
+const fullAgentStatus = await autoSkill.getAgentAutoSkillStatus(env, "agent_full", now);
+const limitedAgentStatus = await autoSkill.getAgentAutoSkillStatus(env, "agent_limited", now);
 check("全局版含全部静态工具", globalStatus.tool_count >= 60, true);
 check("全局版不含令牌明文", globalStatus.content.includes("full-token"), false);
 
-// ---- initialize.instructions：注入、裁剪、长度 ----
+// ---- initialize.instructions：注入、裁剪、长度上限 ----
 const initFull = await rpc("initialize", { protocolVersion: "2025-03-26" }, "full-token");
 const insFull = initFull.result.instructions;
 check("initialize 返回 instructions", typeof insFull === "string" && insFull.length > 100, true);
 check("instructions 含规则层草稿", insFull.includes("先查记忆再回答"), true);
 check("instructions 含触发条件索引", insFull.includes("涉及删除前必读"), true);
-check("instructions 不超过 2000 字", insFull.length <= 2000, true);
+check("instructions 长度上限 ≤ 1200 字（精简后显著短于旧版）", insFull.length <= 1200 && insFull.length < 1000, true);
+check("全文长度显著精简（全局与全权限 Agent ≤ 2600 字，受限 Agent ≤ 1500 字）",
+  globalStatus.content.length <= 2600 && fullAgentStatus.content.length <= 2600 && limitedAgentStatus.content.length <= 1500, true);
 check("Skills 索引排在工具名之前（触发条件优先）",
   insFull.indexOf("Skills 索引") > -1 && insFull.indexOf("Skills 索引") < insFull.indexOf("可用工具"), true);
 const initLimited = await rpc("initialize", {}, "limited-token");
 const insLimited = initLimited.result.instructions;
+check("受限 Agent 摘要长度 ≤ 600 字", insLimited.length <= 600, true);
 check("无 skills 读权限不含 Skill 索引", insLimited.includes("Skills 索引"), false);
 check("受限 Agent 摘要不含保险库工具", insLimited.includes("vault_list"), false);
 check("受限 Agent 摘要含记忆工具", insLimited.includes("memory_search"), true);
+
+// ---- 精简与去易变变量断言（全文 + 摘要） ----
+for (const [label, doc] of [
+  ["全局全文", globalStatus.content],
+  ["Full 全文", fullAgentStatus.content],
+  ["Limited 全文", limitedAgentStatus.content],
+  ["Full 摘要", insFull],
+  ["Limited 摘要", insLimited],
+]) {
+  check(label + " 不含写死 Roye", doc.includes("Roye"), false);
+  check(label + " 不含 BUILD_ID 与面板版本",
+    doc.includes("vecbuild1") || doc.includes("面板版本") || doc.includes("版本："), false);
+  check(label + " 不含生成时间戳",
+    doc.includes("生成时间") || doc.includes("UTC+8") || /\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(doc), false);
+  check(label + " 不含工具计数（共 N 个 / 域计数）",
+    /共\s*\d+\s*个/.test(doc) || /（\d+）/.test(doc) || /\d+\s*个工具/.test(doc), false);
+  check(label + " 不含写死双域名",
+    doc.includes("mos.loko.pp.ua") || doc.includes("mos.1791147.xyz"), false);
+  check(label + " 含权限裁剪声明（无权限域不要尝试）",
+    doc.includes("无权限域") && doc.includes("不要尝试"), true);
+  check(label + " 含过期声明（以 tools/list 为准）",
+    doc.includes("tools/list") && (doc.includes("过期") || doc.includes("重新生成")), true);
+  check(label + " 含触发条件提示",
+    doc.includes("触发") || doc.includes("必读"), true);
+}
+check("全文含 skills_get 取全文路径与面板复制接入地址说明",
+  globalStatus.content.includes("skills_get") && globalStatus.content.includes("Agents"), true);
+check("有 skills 读权限的摘要含 skills_get 取全文路径", insFull.includes("skills_get"), true);
+check("全文工具清单不展开必填参数细节",
+  globalStatus.content.includes("必填参数：") || globalStatus.content.includes("无必填参数"), false);
+
+// ---- 超预算截断优先级（a8d757f）：触发索引优先于工具名截断 ----
+{
+  const extraIds = [];
+  for (let i = 0; i < 14; i++) {
+    const id = "skill_extra_" + i;
+    extraIds.push(id);
+    sqlite.prepare(
+      "INSERT INTO skills (id, name, description, source, trigger, content, status, version, used_by, created_at, updated_at) VALUES (?, ?, ?, 'manual', ?, '# x', 'enabled', '1', '', ?, ?)",
+    ).run(id, "专项规范" + i, "专项操作前置检查说明" + i, "执行专项任务" + i + "前必读", now, now);
+  }
+  const cappedIns = (await rpc("initialize", {}, "full-token")).result.instructions;
+  check("超长时摘要仍严格 ≤ 1200 字", cappedIns.length <= 1200, true);
+  check("超长时先截工具名、保留全部触发条件索引",
+    cappedIns.includes("执行专项任务13前必读") && cappedIns.includes("其余工具以 tools/list 为准"), true);
+  for (const id of extraIds) sqlite.prepare("DELETE FROM skills WHERE id = ?").run(id);
+}
+
+// ---- 面板用户名动态注入、优先级与旧规则层草稿兼容 ----
+{
+  // 1) users.username 回退
+  sqlite.prepare(
+    "INSERT INTO users (id, username, password_hash, role, disabled_at, created_at) VALUES ('u_admin', 'lin_ops', 'h', 'admin', NULL, ?)",
+  ).run(now);
+  const insFromUser = (await rpc("initialize", {}, "full-token")).result.instructions;
+  check("无 profile_username 时回退 users.username（instructions 现生成即跟随）",
+    insFromUser.includes("lin_ops") && !insFromUser.includes("Roye"), true);
+
+  // 2) profile_username 优先于 users.username
+  await setProfileUsername(DB, "阿月");
+  const insFromProfile = (await rpc("initialize", {}, "full-token")).result.instructions;
+  check("设置 profile_username 后优先采用（instructions 现生成即跟随）",
+    insFromProfile.includes("阿月") && !insFromProfile.includes("lin_ops") && !insFromProfile.includes("Roye"), true);
+  await autoSkill.generateAllSkills(env, "vector", now + 500);
+  const fullAfterProfile = (await autoSkill.getAutoSkillStatus(env, now + 500)).global.content;
+  check("重新生成全文后跟随 profile_username",
+    fullAfterProfile.includes("阿月") && !fullAfterProfile.includes("Roye"), true);
+
+  // 3) 改名后重新生成与 instructions 同步跟随 + 已落库旧草稿 Roye 替换且不改用户其它规则
+  await setProfileUsername(DB, "楚一");
+  const legacyPlusCustom = "- 删除与高危操作先确认：操作前先向 Roye 报明对象清单与影响\n- 周日凌晨禁跑重任务：保留手写原句一字不差";
+  await autoSkill.saveSkillRules(DB, legacyPlusCustom, now + 600);
+  const storedRawRule = sqlite.prepare("SELECT content FROM skill_rules WHERE id = 1").get().content;
+  check("不擅自回写篡改用户落库规则原文", storedRawRule, legacyPlusCustom);
+  const insLegacySanitized = (await rpc("initialize", {}, "full-token")).result.instructions;
+  check("摘要对旧草稿写死 Roye 动态替换为新用户名且保留手写条款",
+    !insLegacySanitized.includes("Roye") &&
+    insLegacySanitized.includes("先向 楚一 报明") &&
+    insLegacySanitized.includes("周日凌晨禁跑重任务：保留手写原句一字不差"), true);
+  await autoSkill.generateAllSkills(env, "vector", now + 700);
+  const fullLegacySanitized = (await autoSkill.getAutoSkillStatus(env, now + 700)).global.content;
+  check("全文对旧草稿写死 Roye 动态替换为新用户名且保留手写条款",
+    !fullLegacySanitized.includes("Roye") &&
+    fullLegacySanitized.includes("先向 楚一 报明") &&
+    fullLegacySanitized.includes("周日凌晨禁跑重任务：保留手写原句一字不差"), true);
+}
 
 // ---- 失效引用扫描：标出不存在工具，不改正文 ----
 const status1 = await autoSkill.getAutoSkillStatus(env, now);
@@ -221,7 +323,21 @@ const section = autoSkill.generateAiAssistantToolListSection([
   { name: "memory_remember", write: true, describe: "写记忆" },
 ]);
 check("AI 提示词段标注写工具需确认", section.includes("memory_remember（写，需用户确认）"), true);
-check("MCP 能力简报含静态工具总数", autoSkill.generateMcpCapabilitiesBrief().includes("静态工具共"), true);
+const mcpBrief = autoSkill.generateMcpCapabilitiesBrief();
+check("MCP 能力简报覆盖域且不含工具计数",
+  mcpBrief.includes("记忆") && mcpBrief.includes("CloudMail") && !/\d+\s*个/.test(mcpBrief) && !mcpBrief.includes("共"), true);
+
+// ---- Agent 面板入口位置校验：概览有对接 Skill 入口，高级区无旧入口 ----
+{
+  const commonJs = readFileSync(new URL("../public/common.js", import.meta.url), "utf8");
+  const advBlock = /var advanced =\s*([\s\S]*?);\s*var permSection/.exec(commonJs)?.[1] ?? "";
+  const ovBlock = /data-mpanel=\\"overview\\"([\s\S]*?)data-mpanel=\\"records\\"/.exec(commonJs)?.[1] ?? "";
+  check("Agent 高级区已移除旧对接 Skill 入口", advBlock.includes("auto-skill"), false);
+  check("Agent 概览区含对接 Skill 状态与生成/复制入口",
+    ovBlock.includes("data-agent-auto-skill-status") &&
+    ovBlock.includes("auto-skill-generate") &&
+    ovBlock.includes("auto-skill-copy"), true);
+}
 
 // ---- 板块分离：面板 Skills 集合与分组计数排除 auto，MCP skills_list 保留 ----
 // 对接 Skill 管理在系统设置，Skills 板块只存外部 Skill；外部 AI 靠

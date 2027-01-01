@@ -12,6 +12,7 @@
 //   - initialize.instructions 现生成摘要版（≤2000 字），按当前 Agent 权限裁剪；
 //     无 skills.read 时不含 Skill 索引；失败降级固定说明，绝不阻断握手。
 
+import { getProfileUsername, listUserRecords } from "./accounts";
 import { sha256Hex } from "./auth";
 import { cloudMailTools } from "./cloudmail/service";
 import {
@@ -45,17 +46,26 @@ import { toolPermissionOf, toolVisibleToAgent } from "./tool-permissions";
 import { rowsOf } from "./util";
 import { BUILD_COMMIT } from "./version";
 
-export const MCP_PUBLIC_DOMAINS = ["mos.loko.pp.ua", "mos.1791147.xyz"] as const;
+export const DEFAULT_OWNER_LABEL = "面板管理员";
 
 export const FALLBACK_INSTRUCTIONS =
-  "OpenMos 个人中枢 MCP 服务。请先通过 tools/list 获取当前可用工具及参数定义；涉及删除、轮换令牌或权限变更前，请先向管理员确认。";
+  "OpenMos 个人中枢 MCP 服务。请先通过 tools/list 获取可用工具及参数定义，无权限域不要尝试；涉及删除、轮换令牌或权限变更前，请先向管理员确认。";
 
-export const DEFAULT_SKILL_RULES = [
+// 0110 迁移初始写入的旧草稿（含写死名字 Roye）。未手改过（updated_at = 0）时自动映射为新默认草稿；
+// 若用户曾基于旧草稿保存过自定义规则（updated_at > 0），生成时仅定点替换写死名字 Roye，不改动用户其它文字。
+const LEGACY_0110_SKILL_RULES = [
   "- 先查记忆再回答：涉及过往约定、账号背景、环境现状或历史决定时，先调 memory_search / memory_list 查证，不凭印象猜。",
   "- 删除与高危操作先确认：任何删除、轮换令牌、修改权限或停用操作前，先向 Roye 报明对象清单与影响，确认后再执行。",
   "- 涉及凭证最小读取：只在当前任务明确需要时读取保险库或机器访问信息，绝不把明文令牌、密码或私钥写进记忆、日志或回复以外的地方。",
   "- 汇报用完整句：结论先行，说明改了什么、验证了什么、有无残留，避免半截词或省略主语。",
   "- 信息以实时工具为准：工具参数细节以 tools/list 的 inputSchema 为准；不要调用自己无权限的域。",
+].join("\n");
+
+export const DEFAULT_SKILL_RULES = [
+  "- 先查记忆再回答：涉及过往约定、背景或历史决定时，先调 memory_search / memory_list 查证，不凭猜。",
+  "- 高危操作先确认：删除、轮换令牌、改权限或停用前，先向管理员报明对象与影响，确认后再执行。",
+  "- 凭证最小读取：仅在任务必需时读取保险库或机器凭据，不把明文密钥写进记忆、日志或无关回复。",
+  "- 汇报用完整句：结论先行，说明改动、验证与残留。",
 ].join("\n");
 
 const DOMAIN_LABELS: Record<PermissionDomain | "advanced" | "cloudmail" | "logs", string> = {
@@ -81,7 +91,8 @@ const ADVANCED_LABELS: Record<AdvancedPermission, string> = {
 };
 
 const MAX_SKILL_CONTENT_CHARS = 19800;
-const MAX_INSTRUCTIONS_CHARS = 2000;
+const MAX_INSTRUCTIONS_CHARS = 1200;
+const SUMMARY_TOOLS_PER_DOMAIN = 3;
 const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 export interface SkillRulesRow {
@@ -174,6 +185,7 @@ interface CloudMailGrantRow {
 interface GeneratorContext {
   buildId: string;
   now: number;
+  ownerName: string;
   rules: SkillRulesRow;
   agents: PublicAgent[];
   servers: PublicServer[];
@@ -192,10 +204,31 @@ export function currentBuildId(env: Env): string {
   return fromEnv || BUILD_COMMIT || "dev";
 }
 
-function formatSgtTime(ms: number): string {
-  const d = new Date(ms + SGT_OFFSET_MS);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} (UTC+8)`;
+export async function resolveOwnerName(db: D1Database): Promise<string> {
+  try {
+    const profile = (await getProfileUsername(db)).trim();
+    if (profile) return profile;
+  } catch {
+    // Fall through to users table.
+  }
+  try {
+    const users = await listUserRecords(db);
+    const active = users.find((u) => u.disabled_at == null && typeof u.username === "string" && u.username.trim().length > 0);
+    if (active) return active.username.trim();
+    const first = users.find((u) => typeof u.username === "string" && u.username.trim().length > 0);
+    if (first) return first.username.trim();
+  } catch {
+    // Fall through to neutral label.
+  }
+  return DEFAULT_OWNER_LABEL;
+}
+
+export function sanitizeLegacyRulesOwner(rawContent: string, ownerName: string): string {
+  const clean = (rawContent || "").replace(/\r\n/g, "\n").trim();
+  if (!clean) return "";
+  if (clean === LEGACY_0110_SKILL_RULES) return DEFAULT_SKILL_RULES;
+  // 对已落库的旧草稿残留名字做定点替换，不改写用户手写规则的其它内容，也不回写篡改数据库原文。
+  return clean.replace(/\bRoye\b/g, ownerName);
 }
 
 function sgtDateStamp(ms: number): string {
@@ -297,7 +330,14 @@ function skillNameForScope(scope: string, agentName: string | null): string {
 export async function readSkillRules(db: D1Database): Promise<SkillRulesRow> {
   try {
     const row = await prepare(db, "SELECT id, content, updated_at FROM skill_rules WHERE id = 1").first<SkillRulesRow>();
-    if (row) return { id: 1, content: typeof row.content === "string" ? row.content : "", updated_at: Number(row.updated_at) || 0 };
+    if (row) {
+      const raw = typeof row.content === "string" ? row.content : "";
+      const updatedAt = Number(row.updated_at) || 0;
+      if (updatedAt === 0 && raw.replace(/\r\n/g, "\n").trim() === LEGACY_0110_SKILL_RULES) {
+        return { id: 1, content: DEFAULT_SKILL_RULES, updated_at: 0 };
+      }
+      return { id: 1, content: raw, updated_at: updatedAt };
+    }
   } catch {
     // Migration not applied yet; fall back to draft.
   }
@@ -350,7 +390,8 @@ async function loadCloudMailSnapshot(db: D1Database): Promise<{
 }
 
 async function loadGeneratorContext(env: Env, now: number, staticTools: McpToolDef[] = TOOLS): Promise<GeneratorContext> {
-  const [rules, agents, servers, apis, skills, cm] = await Promise.all([
+  const [ownerName, rules, agents, servers, apis, skills, cm] = await Promise.all([
+    resolveOwnerName(env.DB),
     readSkillRules(env.DB),
     listAgents(env.DB).catch(() => [] as PublicAgent[]),
     listServers(env.DB).catch(() => [] as PublicServer[]),
@@ -361,6 +402,7 @@ async function loadGeneratorContext(env: Env, now: number, staticTools: McpToolD
   return {
     buildId: currentBuildId(env),
     now,
+    ownerName,
     rules,
     agents,
     servers,
@@ -456,11 +498,12 @@ async function computeFingerprintParts(
     .map((s) => ({ id: s.id, name: s.name, description: s.description, trigger: s.trigger ?? "" }))
     .sort((a, b) => a.id.localeCompare(b.id));
 
+  const renderedRules = sanitizeLegacyRulesOwner(ctx.rules.content, ctx.ownerName);
   const [toolsHash, permsHash, resourcesHash, rulesHash, skillsHash] = await Promise.all([
     sha256Hex(JSON.stringify(toolsCanonical)),
     sha256Hex(agent ? `${agent.name}|${agent.status}|${serializePermissions(perms)}` : "global"),
     sha256Hex(JSON.stringify({ servers: activeServers, apis: activeApis, cloudmail: cmSummary })),
-    sha256Hex(ctx.rules.content),
+    sha256Hex(`${ctx.ownerName}\n${renderedRules}`),
     sha256Hex(JSON.stringify(enabledManualSkills)),
   ]);
 
@@ -515,6 +558,12 @@ function diffFingerprints(
 // ---------------------------------------------------------------------------
 // Document Renderers (Full SKILL.md & Summary instructions)
 
+function scopeTriggerOf(agent: PublicAgent | null): string {
+  return agent
+    ? `以 ${agent.name} 身份接入 OpenMos 办事、调用工具或执行高危操作前必读`
+    : "每次接入 OpenMos、调用不熟悉的工具、或涉及删除/轮换/权限变更前必读";
+}
+
 function renderToolsSection(tools: McpToolDef[]): string {
   const grouped = new Map<string, McpToolDef[]>();
   for (const tool of tools) {
@@ -524,10 +573,9 @@ function renderToolsSection(tools: McpToolDef[]): string {
     grouped.set(key, list);
   }
   const lines: string[] = [
-    "## 4. 工具清单",
+    "## 工具清单",
     "",
-    "> 参数细节与完整校验规则以 `tools/list` 返回的 `inputSchema` 为准；以下按域列出当前可用工具（共 " + tools.length + " 个）。",
-    "",
+    "参数定义与校验规则以 `tools/list` 的 `inputSchema` 为准：",
   ];
   const order: Array<keyof typeof DOMAIN_LABELS> = [
     "memory",
@@ -545,22 +593,16 @@ function renderToolsSection(tools: McpToolDef[]): string {
   for (const key of order) {
     const list = grouped.get(key);
     if (!list || list.length === 0) continue;
-    lines.push(`### ${DOMAIN_LABELS[key]}（${list.length}）`);
-    for (const tool of list) {
-      const op = toolOpLabel(tool.name);
-      const req = requiredParamsOf(tool);
-      const reqText = req.length ? `必填参数：${req.join(", ")}` : "无必填参数";
-      lines.push(`- \`${tool.name}\`（${op}）：${firstSentence(tool.description)}；${reqText}`);
-    }
-    lines.push("");
+    const items = list.map((tool) => `\`${tool.name}\`（${toolOpLabel(tool.name)}）`);
+    lines.push(`- **${DOMAIN_LABELS[key]}**：${items.join("、")}`);
   }
-  return lines.join("\n").trimEnd();
+  return lines.join("\n");
 }
 
 function renderPermissionsSection(agent: PublicAgent | null, perms: AgentPermissions | null): string {
-  const lines: string[] = ["## 5. 权限范围", ""];
+  const lines: string[] = ["## 权限范围", ""];
   if (!agent || !perms) {
-    lines.push("本文件为全局参考版，涵盖全部静态工具与已启用连接。实际接入时以对应 Agent 的权限矩阵为准。");
+    lines.push("全局版列出全量可用工具；实际接入按对应 Agent 权限裁剪，无权限域不要尝试调用。");
     return lines.join("\n");
   }
   const allowed: string[] = [];
@@ -571,9 +613,9 @@ function renderPermissionsSection(agent: PublicAgent | null, perms: AgentPermiss
     const label = DOMAIN_LABELS[domain] || domain;
     if (canRead || canWrite) {
       const ops = [canRead ? "读" : "", canWrite ? "写" : ""].filter(Boolean).join("/");
-      allowed.push(`- ${label}（${domain}）：${ops}`);
+      allowed.push(`${label}（${ops}）`);
     } else {
-      denied.push(`${label}（${domain}）`);
+      denied.push(label);
     }
   }
   for (const adv of ADVANCED_PERMISSIONS) {
@@ -582,70 +624,52 @@ function renderPermissionsSection(agent: PublicAgent | null, perms: AgentPermiss
     const label = ADVANCED_LABELS[adv];
     if (canRead || canWrite) {
       const ops = [canRead ? "读" : "", canWrite ? "写" : ""].filter(Boolean).join("/");
-      allowed.push(`- 高级 · ${label}：${ops}`);
+      allowed.push(`${label}（${ops}）`);
     } else {
-      denied.push(`高级 · ${label}`);
+      denied.push(label);
     }
   }
-  lines.push(`适用 Agent：**${agent.name}**`);
-  lines.push("");
-  lines.push("### 已授权域");
-  if (allowed.length) lines.push(...allowed);
-  else lines.push("- 仅基础只读能力（无额外显式授权域）");
-  lines.push("");
-  lines.push("### 无权限域（不要尝试调用）");
-  if (denied.length) {
-    lines.push(...denied.map((d) => `- ${d}：无权限，不要尝试`));
-  } else {
-    lines.push("- 无");
-  }
+  lines.push(`- 适用 Agent：**${agent.name}**`);
+  lines.push(`- 已授权域：${allowed.length ? allowed.join("、") : "仅基础日志读取"}`);
+  lines.push(
+    denied.length
+      ? `- 无权限域（不要尝试调用）：${denied.join("、")}`
+      : "- 无权限域（不要尝试调用）：当前无（后续若收紧权限，无权限域不要尝试调用）",
+  );
   return lines.join("\n");
 }
 
 function renderResourcesSection(ctx: GeneratorContext, agent: PublicAgent | null): string {
-  const lines: string[] = ["## 6. 已登记资源", ""];
+  const lines: string[] = ["## 已登记资源", ""];
   const activeServers = ctx.servers.filter((s) => s.status === "active");
-  lines.push("### 下游 MCP 注册表");
-  if (activeServers.length) {
-    for (const s of activeServers) {
-      const purpose = firstSentence(s.summary || s.description || "无说明", 48);
-      const endpointInfo = s.transport === "stdio" ? "stdio" : safeHost(s.endpoint_url);
-      lines.push(`- ${s.title || s.name}（\`${s.name}\`）：${purpose} · 端点域名：${endpointInfo}`);
-    }
-  } else {
-    lines.push("- 暂无已启用的下游 MCP 服务");
-  }
-  lines.push("");
-
   const activeApis = ctx.apis.filter((a) => a.status === "active");
-  lines.push("### 外部 API 清单");
-  if (activeApis.length) {
-    for (const a of activeApis) {
-      const purpose = firstSentence(a.note || a.auth_note || "无说明", 48);
-      lines.push(`- ${a.name}：${purpose} · 端点域名：${safeHost(a.base_url)}`);
-    }
-  } else {
-    lines.push("- 暂无已启用的外部 API");
+  const cmItems: string[] = [];
+  for (const c of ctx.cloudMailConnections) {
+    const grants = ctx.cloudMailGrants.filter(
+      (g) => g.connection_id === c.id && (!agent || g.agent_id === agent.id),
+    );
+    const classes = cloudMailClassesForOps(new Set(grants.map((g) => g.operation)));
+    if (agent && classes.length === 0) continue;
+    cmItems.push(`\`${c.alias}\`（${c.name}：${classes.length ? classes.join("/") : "未授权"}）`);
   }
-  lines.push("");
 
-  lines.push("### CloudMail 邮箱连接");
-  if (ctx.cloudMailConnections.length) {
-    let anyShown = false;
-    for (const c of ctx.cloudMailConnections) {
-      const grants = ctx.cloudMailGrants.filter(
-        (g) => g.connection_id === c.id && (!agent || g.agent_id === agent.id),
-      );
-      const opSet = new Set(grants.map((g) => g.operation));
-      const classes = cloudMailClassesForOps(opSet);
-      if (agent && classes.length === 0) continue;
-      anyShown = true;
-      const clsText = classes.length ? classes.join("、") : "暂无已授权分类";
-      lines.push(`- 别名 \`${c.alias}\`（${c.name}）：授权分类 ${clsText}`);
-    }
-    if (!anyShown) lines.push("- 当前 Agent 未获任何 CloudMail 连接授权");
-  } else {
-    lines.push("- 暂无已启用的 CloudMail 连接");
+  if (!activeServers.length && !activeApis.length && !cmItems.length) {
+    lines.push("- 下游 MCP / 外部 API / CloudMail：暂无已启用或已授权项");
+    return lines.join("\n");
+  }
+  if (activeServers.length) {
+    const items = activeServers.map((s) => {
+      const host = s.transport === "stdio" ? "stdio" : safeHost(s.endpoint_url);
+      return `${s.title || s.name}（\`${s.name}\` · ${host}）`;
+    });
+    lines.push(`- 下游 MCP：${items.join("；")}`);
+  }
+  if (activeApis.length) {
+    const items = activeApis.map((a) => `${a.name}（${safeHost(a.base_url)}）`);
+    lines.push(`- 外部 API：${items.join("；")}`);
+  }
+  if (cmItems.length) {
+    lines.push(`- CloudMail：${cmItems.join("；")}`);
   }
   return lines.join("\n");
 }
@@ -654,19 +678,18 @@ function renderSkillsIndexSection(ctx: GeneratorContext, includeSkills: boolean)
   if (!includeSkills) return "";
   const enabled = ctx.skills.filter((s) => s.status === "enabled" && s.source !== "auto");
   const lines: string[] = [
-    "## 7. 现有 Skills 索引",
+    "## Skills 索引",
     "",
-    "> 需要某条 Skill 全文时，调用 `skills_get` 并传入 `name` 或 `skill_id`。",
-    "",
+    "需查看某条 Skill 全文时，调用 `skills_get`（传 `name` 或 `skill_id`）：",
   ];
   if (enabled.length) {
     for (const s of enabled) {
-      const desc = firstSentence(s.description || "无说明", 48);
+      const desc = firstSentence(s.description || "无说明", 36);
       const trig = (s.trigger || "").trim();
-      lines.push(`- **${s.name}**：${desc}${trig ? `｜触发条件：${trig}` : ""}`);
+      lines.push(`- **${s.name}**${trig ? `（触发：${trig}）` : ""}：${desc}`);
     }
   } else {
-    lines.push("- 暂无其他已启用的手写 Skill");
+    lines.push("- 暂无其他外部 Skill");
   }
   return lines.join("\n");
 }
@@ -678,28 +701,19 @@ export function renderFullSkillMarkdown(
 ): string {
   const perms = agent ? parsePermissions(agent.permissions) : null;
   const includeSkills = !agent || hasGrant(perms, "skills", "read");
-  const scopeLabel = agent ? `Agent「${agent.name}」（按权限裁剪）` : "全局版（全量静态工具与已启用资源）";
-  const ruleText = ctx.rules.content.trim()
-    ? ctx.rules.content.trim()
-    : "（暂未配置自定义规则，可在面板系统设置「对接 Skill」编辑规则层）";
+  const scopeLabel = agent ? `Agent「${agent.name}」（按权限裁剪）` : "全局版";
+  const normalizedRules = sanitizeLegacyRulesOwner(ctx.rules.content, ctx.ownerName);
+  const ruleText = normalizedRules || "（暂未配置自定义规则，可在系统设置「对接 Skill」编辑规则层）";
 
   const sections: string[] = [
     `# ${skillNameForScope(agent ? agent.id : "global", agent?.name ?? null)}`,
     "",
-    "## 1. 这是什么",
-    "",
-    `OpenMos 是 Roye 的个人中枢（多 Agent 配置同步与控制面）。本 Skill 说明接入 OpenMos 后应遵守的办事规矩、可用工具与资源范围。`,
+    `OpenMos 是 ${ctx.ownerName} 的个人中枢。`,
     `- 适用对象：${scopeLabel}`,
-    `- 面板版本：${ctx.buildId}`,
-    `- 生成时间：${formatSgtTime(ctx.now)}`,
+    `- 触发条件：${scopeTriggerOf(agent)}`,
+    "- 接入与取文：MCP 接入地址在面板「Agents」对应卡片复制（支持 Agent 令牌或 MCP OAuth 2.0，本文不含密钥明文）；对接全文通过 `skills_get`（传 `name` 或 `skill_id`）获取",
     "",
-    "## 2. 接入方式",
-    "",
-    `- MCP 接入端点：\`https://${MCP_PUBLIC_DOMAINS[0]}/mcp\`、\`https://${MCP_PUBLIC_DOMAINS[1]}/mcp\``,
-    "- 鉴权方式：支持 Agent 独立令牌与 MCP OAuth 2.0 两种接入方式（本文件不包含任何令牌或密钥明文）。",
-    "- 面板获取入口：在 OpenMos 面板打开「Agents」页，点开对应 Agent 卡片，顶部「接入地址」点击即可复制完整接入 URL。",
-    "",
-    "## 3. 办事顺序",
+    "## 办事顺序",
     "",
     "<!-- AUTO-SKILL:RULES-START -->",
     ruleText,
@@ -719,9 +733,9 @@ export function renderFullSkillMarkdown(
 
   sections.push(
     "",
-    "## 8. 过期声明",
+    "## 过期声明",
     "",
-    "本文件由 OpenMos 面板自动生成，手动修改自动层会在下次生成时被覆盖；规则层独立保存、覆盖无损。若发现工具清单与服务端不一致，请以 `tools/list` 为准，并回面板系统设置「对接 Skill」重新生成。",
+    "本文由面板自动生成（规则层独立保存）。若工具或权限与实际不符，以 `tools/list` 实时返回为准，并提醒管理员在面板重新生成。",
   );
 
   const doc = sections.join("\n");
@@ -730,7 +744,7 @@ export function renderFullSkillMarkdown(
 }
 
 // ---------------------------------------------------------------------------
-// Summary Version for initialize.instructions (≤2000 chars, live-generated)
+// Summary Version for initialize.instructions (≤1200 chars, live-generated)
 
 export async function generateInstructionsForAgent(
   env: Env,
@@ -738,8 +752,8 @@ export async function generateInstructionsForAgent(
   staticTools: McpToolDef[] = TOOLS,
 ): Promise<string> {
   try {
-    const now = Date.now();
-    const [rules, skills, dynamic] = await Promise.all([
+    const [ownerName, rules, skills, dynamic] = await Promise.all([
+      resolveOwnerName(env.DB),
       readSkillRules(env.DB),
       listSkills(env.DB, null).catch(() => [] as SkillRow[]),
       cloudMailTools(env.DB, { agentId: auth.agentId, permissions: auth.permissions }).catch(() => []),
@@ -747,7 +761,6 @@ export async function generateInstructionsForAgent(
     const staticFiltered = staticTools.filter((t) => toolVisibleToAgent(t.name, auth.permissions));
     const tools: McpToolDef[] = [...staticFiltered, ...(dynamic as McpToolDef[])];
     const includeSkills = hasGrant(auth.permissions, "skills", "read");
-    const buildId = currentBuildId(env);
 
     const grouped = new Map<string, string[]>();
     for (const tool of tools) {
@@ -760,38 +773,43 @@ export async function generateInstructionsForAgent(
     const toolLines: string[] = [];
     for (const [key, names] of grouped) {
       const label = DOMAIN_LABELS[key as keyof typeof DOMAIN_LABELS] || key;
-      toolLines.push(`- ${label}（${names.length}）：${names.join(", ")}`);
+      const head = names.slice(0, SUMMARY_TOOLS_PER_DOMAIN).join(", ");
+      const more = names.length > SUMMARY_TOOLS_PER_DOMAIN ? " 等" : "";
+      toolLines.push(`- ${label}：${head}${more}`);
     }
 
     const fullSkillName = skillNameForScope(auth.agentId, auth.agentName);
     const autoNames = new Set(
       skills.filter((s) => s.status === "enabled" && s.source === "auto").map((s) => s.name),
     );
-    const fullDocHint = autoNames.has(fullSkillName) || autoNames.has("openmos-对接")
-      ? `完整对接文档请调用 skills_get(name="${fullSkillName}") 或 skills_get(name="openmos-对接") 获取；参数以 tools/list 为准。`
-      : "完整对接文档尚未生成，请提醒管理员在面板系统设置「对接 Skill」点「生成对接 Skill」；参数以 tools/list 为准。";
+    const hasAutoDoc = autoNames.has(fullSkillName) || autoNames.has("openmos-对接");
+    const targetDoc = autoNames.has(fullSkillName) ? fullSkillName : "openmos-对接";
+    const fullDocHint = !hasAutoDoc
+      ? "完整对接文档未生成，请提醒管理员在面板生成。"
+      : includeSkills
+        ? `全文调 skills_get(name="${targetDoc}")。`
+        : "";
     const intro = [
-      `# OpenMos 对接指引（Agent：${auth.agentName} · 版本：${buildId}）`,
-      `OpenMos 是 Roye 的个人中枢。${fullDocHint}`,
+      `# OpenMos 对接摘要（${auth.agentName}）`,
+      `OpenMos 是 ${ownerName} 的个人中枢（调用陌生工具或执行高危操作前必读）。${fullDocHint}仅调用已授权工具，无权限域不要尝试；参数与实时列表以 tools/list 为准，若过期请提醒管理员重新生成。`,
     ].join("\n");
 
-    const rulesBlock = rules.content.trim()
-      ? `## 办事顺序\n${rules.content.trim()}`
-      : "";
+    const normalizedRules = sanitizeLegacyRulesOwner(rules.content, ownerName);
+    const rulesBlock = normalizedRules ? `## 办事顺序\n${normalizedRules}` : "";
 
-    const toolsBlock = `## 可用工具（共 ${tools.length} 个）\n${toolLines.join("\n")}`;
+    const toolsBlock = `## 可用工具（全集与参数见 tools/list）\n${toolLines.join("\n")}`;
 
     let skillsBlock = "";
     if (includeSkills) {
       const enabled = skills.filter((s) => s.status === "enabled" && s.source !== "auto");
       const skillLines = enabled.map((s) => {
         const trig = (s.trigger || "").trim();
-        const desc = firstSentence(s.description || "", 36);
+        const desc = firstSentence(s.description || "", 24);
         return `- ${s.name}${trig ? `（触发：${trig}）` : ""}${desc ? `：${desc}` : ""}`;
       });
       skillsBlock =
-        "## Skills 索引（用 skills_get 取全文）\n" +
-        (skillLines.length ? skillLines.join("\n") : "- 暂无其他已启用手写 Skill");
+        "## Skills 索引（skills_get 取全文）\n" +
+        (skillLines.length ? skillLines.join("\n") : "- 暂无外部 Skill");
     }
 
     // 顺序：规则 → Skills 索引（含触发条件）→ 工具名。触发条件是注入的
@@ -805,24 +823,24 @@ export async function generateInstructionsForAgent(
 
     let trimmedTools = toolsBlock;
     if (text.length > MAX_INSTRUCTIONS_CHARS) {
-      const budget = Math.max(160, trimmedTools.length - (text.length - MAX_INSTRUCTIONS_CHARS) - 24);
+      const budget = Math.max(100, trimmedTools.length - (text.length - MAX_INSTRUCTIONS_CHARS) - 24);
       trimmedTools = trimmedTools.slice(0, budget) + "\n…（其余工具以 tools/list 为准）";
       text = assemble(rulesBlock, skillsBlock, trimmedTools);
     }
     let trimmedSkills = skillsBlock;
     if (trimmedSkills && text.length > MAX_INSTRUCTIONS_CHARS) {
-      const budget = Math.max(120, trimmedSkills.length - (text.length - MAX_INSTRUCTIONS_CHARS) - 20);
-      trimmedSkills = trimmedSkills.slice(0, budget) + "\n…（更多请用 skills_list 查看）";
+      const budget = Math.max(100, trimmedSkills.length - (text.length - MAX_INSTRUCTIONS_CHARS) - 20);
+      trimmedSkills = trimmedSkills.slice(0, budget) + "\n…（更多调 skills_list）";
       text = assemble(rulesBlock, trimmedSkills, trimmedTools);
     }
     let trimmedRules = rulesBlock;
     if (trimmedRules && text.length > MAX_INSTRUCTIONS_CHARS) {
-      const budget = Math.max(120, trimmedRules.length - (text.length - MAX_INSTRUCTIONS_CHARS) - 20);
+      const budget = Math.max(100, trimmedRules.length - (text.length - MAX_INSTRUCTIONS_CHARS) - 16);
       trimmedRules = trimmedRules.slice(0, budget) + "…";
       text = assemble(trimmedRules, trimmedSkills, trimmedTools);
     }
     if (text.length > MAX_INSTRUCTIONS_CHARS) {
-      text = text.slice(0, MAX_INSTRUCTIONS_CHARS - 12) + "\n…（已截断）";
+      text = text.slice(0, MAX_INSTRUCTIONS_CHARS - 10) + "\n…（已截断）";
     }
     return text;
   } catch {
@@ -1063,9 +1081,7 @@ export async function generateSkillForScope(
   const description = agent
     ? `为 Agent「${agent.name}」按权限裁剪生成的对接 Skill`
     : "OpenMos 自动生成的全局对接 Skill（含工具清单、权限说明、资源与办事规矩）";
-  const trigger = agent
-    ? `以 ${agent.name} 身份接入 OpenMos 办事、调用工具或执行高危操作前必读`
-    : "每次接入 OpenMos、调用不熟悉的工具、或涉及删除/轮换/权限变更前必读";
+  const trigger = scopeTriggerOf(agent);
   const usedBy = agent ? agent.name : "全局";
 
   const existingGen = await getGenerationByScope(env.DB, scope);
@@ -1326,16 +1342,14 @@ export async function cleanupDeletedAgentGeneration(db: D1Database, agentId: str
 }
 
 // ---------------------------------------------------------------------------
-// Utility: extract tool names from generated Skill's section 4 (used in tests)
+// Utility: extract tool names from generated Skill's 工具清单 section (used in tests)
 
 export function extractToolNamesFromSkill(markdown: string): string[] {
-  const start = markdown.indexOf("## 4. 工具清单");
-  if (start < 0) return [];
-  const nextSection = markdown.indexOf("\n## 5.", start);
-  const block = nextSection > start ? markdown.slice(start, nextSection) : markdown.slice(start);
+  const match = /## (?:\d+\.\s*)?工具清单\n([\s\S]*?)(?=\n## |\s*$)/.exec(markdown);
+  if (!match || !match[1]) return [];
   const names: string[] = [];
-  for (const match of block.matchAll(/^- `([a-z][a-z0-9_-]+)`（[读写]）/gm)) {
-    if (match[1]) names.push(match[1]);
+  for (const m of match[1].matchAll(/`([a-z][a-z0-9_-]+)`（[读写]）/g)) {
+    if (m[1]) names.push(m[1]);
   }
   return names;
 }
@@ -1350,18 +1364,16 @@ export function generateAiAssistantToolListSection(
     (tool) => `- ${tool.name}${tool.write ? "（写，需用户确认）" : "（只读）"}：${tool.describe}`,
   );
   return [
-    "你只能通过下列工具操作面板（自动生成自当前工具白名单）：",
+    "可用面板工具（自白名单自动生成）：",
     ...lines,
   ].join("\n");
 }
 
 export function generateMcpCapabilitiesBrief(staticTools: McpToolDef[] = TOOLS): string {
-  const counts = new Map<string, number>();
+  const labels = new Set<string>();
   for (const tool of staticTools) {
     const key = toolGroupKey(tool.name);
-    const label = DOMAIN_LABELS[key] || key;
-    counts.set(label, (counts.get(label) ?? 0) + 1);
+    labels.add(DOMAIN_LABELS[key] || key);
   }
-  const parts = [...counts.entries()].map(([label, n]) => `${label} ${n} 个`);
-  return `当前 MCP 静态工具共 ${staticTools.length} 个（${parts.join("、")}），另含按 CloudMail 连接动态生成的邮箱工具。`;
+  return `MCP 覆盖 ${[...labels].join("、")} 及按连接授权的 CloudMail 邮箱工具`;
 }

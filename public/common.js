@@ -1059,13 +1059,6 @@
     var initialTab = opts && (opts.tab === "perms" || opts.tab === "advanced" || opts.tab === "group" || opts.tab === "records") ? opts.tab : "overview";
     var active = agent.status === "active";
     var advanced =
-      "<dl class=\"kv\"><div><dt>对接 Skill</dt><dd>" +
-      '<span data-agent-auto-skill-status role="status">正在读取对接 Skill 状态…</span>' +
-      "</dd></div></dl>" +
-      '<div class="manage-actions">' +
-      '<button type="button" class="secondary" data-agent-act="auto-skill-generate">生成对接 Skill</button>' +
-      '<button type="button" class="secondary" data-agent-act="auto-skill-copy" disabled>复制对接 Skill</button>' +
-      "</div>" +
       "<div class=\"manage-actions\">" +
       (active
         ? "<button type=\"button\" class=\"secondary\" data-agent-act=\"disable\">停用</button>"
@@ -1116,7 +1109,15 @@
       "<div><dt>创建时间</dt><dd>" +
       (partial ? "读取中" : escapeHtml(formatMinute(agent.created_at) || "未知")) +
       "</dd></div>" +
+      "<div><dt>对接 Skill</dt><dd>" +
+      '<span data-agent-auto-skill-status role="status">读取中</span>' +
+      '<span class="agenda-hint" tabindex="0" role="note" data-hint="按该 Agent 权限自动裁剪接入说明与工具范围，MCP 握手自动注入摘要，也可生成并复制全文" aria-label="按该 Agent 权限自动裁剪接入说明与工具范围，MCP 握手自动注入摘要，也可生成并复制全文">i</span>' +
+      "</dd></div>" +
       "</dl>" +
+      '<div class="manage-actions">' +
+      '<button type="button" class="secondary" data-agent-act="auto-skill-generate">生成对接 Skill</button>' +
+      '<button type="button" class="secondary" data-agent-act="auto-skill-copy" disabled>复制对接 Skill</button>' +
+      "</div>" +
       "</div>" +
       "<div data-mpanel=\"records\"" + (initialTab === "records" ? "" : " hidden") + ">" +
       "<div data-agent-records-body>" +
@@ -1377,7 +1378,7 @@
       applyEndpointToken();
     }
 
-    // ---- 对接 Skill（高级区一行状态 + 生成/复制，与接入地址并列） ----
+    // ---- 对接 Skill（概览区状态 + 生成/复制入口，长注释进 ⓘ，状态不挤压布局） ----
     var autoSkillItem = null;
     var autoSkillBusy = false;
     function applyAutoSkill() {
@@ -1387,27 +1388,31 @@
       var genBtn = ctrl.bodyEl.querySelector('[data-agent-act="auto-skill-generate"]');
       if (genBtn) {
         genBtn.disabled = autoSkillBusy;
-        genBtn.textContent = autoSkillBusy ? "正在生成" : autoSkillItem && autoSkillItem.exists ? "重新生成对接 Skill" : "生成对接 Skill";
+        genBtn.textContent = autoSkillBusy ? "正在生成" : autoSkillItem && autoSkillItem.exists ? "重新生成" : "生成对接 Skill";
+      }
+      if (autoSkillBusy) {
+        statusEl.textContent = "正在生成";
+        if (copyBtn) copyBtn.disabled = true;
+        return;
       }
       if (!autoSkillItem) {
-        statusEl.textContent = "正在读取对接 Skill 状态…";
+        statusEl.textContent = "读取中";
         if (copyBtn) copyBtn.disabled = true;
         return;
       }
       if (autoSkillItem.error) {
-        statusEl.textContent = autoSkillItem.error;
+        statusEl.textContent = String(autoSkillItem.error).replace(/[。.]$/, "");
         if (copyBtn) copyBtn.disabled = true;
         return;
       }
       if (!autoSkillItem.exists) {
-        statusEl.textContent = "还没有生成，生成后该 Agent 接入即知办事流程";
+        statusEl.textContent = "未生成";
         if (copyBtn) copyBtn.disabled = true;
         return;
       }
       var parts = [autoSkillItem.stale ? "已过期" : "最新"];
-      if (autoSkillItem.stale_reason) parts.push(autoSkillItem.stale_reason);
-      if (autoSkillItem.generated_at) parts.push("生成于 " + formatMinute(autoSkillItem.generated_at));
-      parts.push("含 " + (autoSkillItem.tool_count || 0) + " 个工具");
+      if (autoSkillItem.stale && autoSkillItem.stale_reason) parts.push(autoSkillItem.stale_reason);
+      else if (autoSkillItem.generated_at) parts.push(formatMinute(autoSkillItem.generated_at));
       statusEl.textContent = parts.join(" · ");
       if (copyBtn) copyBtn.disabled = !autoSkillItem.content;
     }
@@ -1417,11 +1422,11 @@
           if (result.data && result.data.ok === true && result.data.item) {
             autoSkillItem = result.data.item;
           } else {
-            autoSkillItem = { error: (result.data && result.data.error) || "对接 Skill 状态读取失败" };
+            autoSkillItem = { error: (result.data && result.data.error) || "状态读取失败" };
           }
         })
         .catch(function () {
-          autoSkillItem = { error: "对接 Skill 状态读取失败" };
+          autoSkillItem = { error: "状态读取失败" };
         })
         .then(applyAutoSkill);
     }
@@ -1434,23 +1439,27 @@
           autoSkillBusy = false;
           if (result.status === 401) { location.assign("/login"); return; }
           if (!result.data || result.data.ok !== true) {
-            setStatus((result.data && result.data.error) || "生成对接 Skill 失败，请重试", true);
+            toast((result.data && result.data.error) || "生成对接 Skill 失败，请重试", "danger");
             applyAutoSkill();
             return;
           }
-          setStatus("已生成对接 Skill", false);
+          if (result.data.status && Array.isArray(result.data.status.agents)) {
+            var updated = result.data.status.agents.find(function (a) { return a.agent_id === agentId; });
+            if (updated) autoSkillItem = updated;
+          }
           toast("已生成对接 Skill");
-          loadAutoSkill();
+          if (autoSkillItem && autoSkillItem.exists) applyAutoSkill();
+          else loadAutoSkill();
         })
         .catch(function () {
           autoSkillBusy = false;
-          setStatus("网络异常，请重试", true);
+          toast("网络异常，请重试", "danger");
           applyAutoSkill();
         });
     }
     function doAutoSkillCopy() {
       if (!autoSkillItem || !autoSkillItem.content) {
-        setStatus("这份对接 Skill 还没有生成，先点「生成对接 Skill」", true);
+        toast("这份对接 Skill 还没有生成，先点「生成对接 Skill」", "danger");
         return;
       }
       copyText(autoSkillItem.content).then(
@@ -1575,6 +1584,7 @@
           flashPermSaved();
           setStatus("已保存权限", false);
           changed("已保存权限");
+          loadAutoSkill();
           return true;
         })
         .catch(function () {
@@ -3782,9 +3792,12 @@
         bubble = document.createElement("div");
         bubble.className = "hint-bubble";
         bubble.setAttribute("role", "tooltip");
-        document.body.append(bubble);
       }
+      var host = (el.closest && el.closest("dialog[open]")) || document.body;
+      if (bubble.parentNode !== host) host.append(bubble);
       current = el;
+      bubble.style.left = "0px";
+      bubble.style.top = "0px";
       bubble.textContent = text;
       bubble.hidden = false;
       var rect = el.getBoundingClientRect();

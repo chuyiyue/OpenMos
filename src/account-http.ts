@@ -17,6 +17,7 @@ import {
   updatePasswordHash,
 } from "./accounts";
 import type { UserRecord } from "./accounts";
+import { autoRegenerateSkills } from "./auto-skill";
 import { AVATAR_BODY_MAX, deleteAvatarData, getAvatarData, parseAvatarDataUrl, setAvatarData } from "./avatar";
 import { logOp } from "./oplog";
 import type { Env } from "./env";
@@ -151,6 +152,7 @@ async function updateProfile(request: Request, env: Env): Promise<Response> {
   const parsed = readProfileUsername(body.value);
   if ("error" in parsed) return json({ ok: false, error: parsed.error }, 400);
   await setProfileUsername(env.DB, parsed.username);
+  await autoRegenerateSkills(env, { actor: user.username, reason: "规则层已更新", now: Date.now() });
   await logOp(env.DB, {
     actor: user.username,
     module: "设置",
