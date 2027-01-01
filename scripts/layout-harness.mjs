@@ -447,17 +447,6 @@ const SEED = {
       updated_at: NOW - i * 7 * HOUR,
     })),
   }),
-  "/api/memory/proposals": () => ({
-    ok: true,
-    proposals: Array.from({ length: 3 }, (_, i) => ({
-      id: "prop_" + i,
-      kind: "merge",
-      title: ["合并两条重复的部署口径记忆", "给 6 条记忆补标签", "把过期凭据记忆归档"][i],
-      reason: LONG_ZH.slice(0, 50),
-      created_at: NOW - (i + 1) * 5 * HOUR,
-      items: [{ id: "mem_" + i }, { id: "mem_" + (i + 1) }],
-    })),
-  }),
   "/api/repo-storage/status": () => ({ ok: true, status: "ready", repo_full_name: "chuyiyue/openmos-config", app_id: "6365861", app_slug: "openmos-config-sync", client_id: "Iv23exampleclientid", has_client_secret: true, github_login_configured: true, shared_count: 0, shared_names: [], cutover_domains: [] }),
   "/api/soul": () => ({
     ok: true,
@@ -465,7 +454,6 @@ const SEED = {
       id: "soul_" + i,
       agent_name: ["编排 Agent", "研究 Agent", "值守 Agent", LONG_NOSPACE, "巡检 Agent", "回归 Agent", "网关 Agent"][i],
       version: 12 - i,
-      status: i % 3 === 0 ? "active" : i % 3 === 1 ? "pending" : "paused",
       content: LONG_ZH,
       updated_at: NOW - i * 9 * HOUR,
     })),
@@ -854,7 +842,7 @@ const SEED = {
 // 所有未列出的 GET 回一个可用的空壳；写请求回 ok，方便走查时点按钮。
 const FALLBACK = {
   entries: [], records: [], groups: [], agents: [], machines: [], servers: [], apps: [], skills: [], apis: [],
-  memories: [], proposals: [], souls: [], pins: [], items: [], feeds: [], rules: [], channels: [], jobs: [],
+  memories: [], souls: [], pins: [], items: [], feeds: [], rules: [], channels: [], jobs: [],
   sessions: [], gateways: [], connections: [], audit: [], targets: {}, settings: {}, counts: {},
 };
 

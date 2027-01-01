@@ -3,17 +3,16 @@
 //   /data/workspace/node24/bin/node scripts/p2-vectors.mjs
 //
 // 用 node:sqlite 在内存里搭一个假 D1（实现 prepare/bind/run/first/all/batch
-// 的形状，batch 带事务），按顺序应用与本功能相关的迁移（0007/0010/0017/
-// 0031/0032/0060/0061），直接跑 src/memory.ts、src/soul.ts、
-// src/tool-permissions.ts 的真实代码。
+// 的形状，batch 带事务），按顺序应用全部迁移（含 0112），直接跑
+// src/memory.ts、src/soul.ts、src/tool-permissions.ts 的真实代码。
 //
 // 覆盖：content_hash 精确去重（含 agent_name 隔离）、supersede 取代链、
 // 过期排除、memory_get 访问统计节流、kind 校验、core_memories 归属过滤与
-// 4000 字预算、soul_patch 超限 400、写他人 Soul 的权限口径、patch 落
-// pending、批准后分段与全文一致、面板整篇覆盖清分段、soul_diff 默认对比。
+// 4000 字预算、soul_patch 超限 400、写他人 Soul 的权限口径、MCP 直写与
+// 分段立即同步生效、面板整篇覆盖清分段、任意历史版本回滚、soul_diff 默认对比。
 
 import { register } from "node:module";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 register(
@@ -77,20 +76,9 @@ const db = {
   },
 };
 
-for (const name of [
-  "0007_memory.sql",
-  "0010_soul.sql",
-  "0017_memory_tiers.sql",
-  "0031_soul_version_manage.sql",
-  "0032_soul_pending.sql",
-  "0040_memory_fts.sql",
-  "0060_memory_lifecycle.sql",
-  "0061_soul_sections.sql",
-  "0070_memory_vectors.sql",
-  "0071_memory_proposals.sql",
-  "0072_memory_ai_pending.sql",
-]) {
-  sqlite.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
+const migrationDir = new URL("../migrations/", import.meta.url);
+for (const name of readdirSync(migrationDir).filter((file) => file.endsWith(".sql")).sort()) {
+  sqlite.exec(readFileSync(new URL(name, migrationDir), "utf8"));
 }
 
 // ---------------------------------------------------------------------------
@@ -174,8 +162,8 @@ expect("list 含新条目", listedIds.includes(newRow.id), true);
 const searchOld = await memory.searchMemories(db, "alpha-unique-token");
 expect("search 不含被取代的旧条目", searchOld.length, 0);
 const gotOld = await memory.readMemory(db, oldRow.id, panel, T0);
-expect("get 仍能取到被取代的旧条目", gotOld && gotOld.id, oldRow.id);
-expect("get 返回 invalidated 标记", memory.memoryPublic(gotOld).invalidated, true);
+expect("readMemory 排除被取代的旧条目（安全收口口径）", gotOld, null);
+expect("底层行仍保留且 memoryPublic 带 invalidated 标记", memory.memoryPublic(oldAfter).invalidated, true);
 
 // ---------------------------------------------------------------------------
 // 记忆：过期排除
@@ -184,7 +172,8 @@ const listedAfterExpiry = (await memory.listMemories(db, {})).map((row) => row.i
 expect("list 排除已过期", listedAfterExpiry.includes(expired.id), false);
 expect("search 排除已过期", (await memory.searchMemories(db, "gone-token")).length, 0);
 const gotExpired = await memory.readMemory(db, expired.id, panel, T0);
-expect("get 返回 expired 标记", memory.memoryPublic(gotExpired).expired, true);
+expect("readMemory 排除已过期（安全收口口径）", gotExpired, null);
+expect("底层行 memoryPublic 带 expired 标记", memory.memoryPublic(await memory.getMemoryRow(db, expired.id)).expired, true);
 
 // ---------------------------------------------------------------------------
 // 记忆：访问统计节流
@@ -236,7 +225,7 @@ await expectThrow(
 
 // 权限口径：soul_patch 与 soul_update 一致
 expect("soul_patch 登记为 soul write", toolPermissionOf("soul_patch"), { domain: "soul", op: "write" });
-expect("soul_diff 登记为 soul read", toolPermissionOf("soul_diff"), { domain: "soul", op: "read" });
+expect("soul_get 登记为 soul read（soul_diff 已在 MCP 树整理中下线）", toolPermissionOf("soul_get"), { domain: "soul", op: "read" });
 const soulWriter = parsePermissions('{"soul":{"read":false,"write":true}}');
 const soulAny = parsePermissions('{"soul":{"read":false,"write":true},"advanced":{"soul_other":{"read":false,"write":true}}}');
 expect("patch 写自己放行", toolAccessError("soul_patch", soulWriter, "AgentA", { agent_name: "AgentA" }), null);
@@ -252,22 +241,23 @@ expect(
   null,
 );
 
-// patch 落 pending：全文与分段都不动
-const patched = await soul.patchSoulByName(db, "AgentA", "persona", "I am A.", null, "agt_a", "mcp", T0);
-expect("patch 产生 pending 版本", patched.pending_version, 2);
-const beforeApprove = await soul.getSoulById(db, soulA.id);
-expect("批准前全文不变", beforeApprove.content, "line1\nline2\nline3");
-expect("批准前分段不变（仍无分段）", await soul.getSoulSections(db, soulA.id), null);
+// 0112 后 soul_versions 无 status 列
+const soulVersionCols = sqlite.prepare("PRAGMA table_info(soul_versions)").all().map((col) => col.name);
+expect("0112 后 soul_versions 已移除 status 列", soulVersionCols.includes("status"), false);
 
-// 批准：全文 = 各段拼接，分段表与之一致
-const approved = await soul.approveSoulVersion(db, soulA.id, 2, "user", T0 + 1000);
-expect("批准后全文为分段拼接", approved.content, "I am A.\n\nline1\nline2\nline3");
+// patch 直写生效：全文与分段立即推进
+const patched = await soul.patchSoulByName(db, "AgentA", "persona", "I am A.", null, "agt_a", "mcp", T0 + 1000);
+expect("patch 直接推进版本到 v2", patched.version, 2);
+expect("patch 返回无 pending 字段", "pending_version" in patched, false);
+expect("patch 后全文立即为分段拼接", patched.content, "I am A.\n\nline1\nline2\nline3");
+const afterPatch = await soul.getSoulById(db, soulA.id);
+expect("库内全文立即更新", afterPatch.content, "I am A.\n\nline1\nline2\nline3");
 const sectionsAfter = await soul.getSoulSections(db, soulA.id);
-expect("批准后分段 persona", sectionsAfter && sectionsAfter.persona, "I am A.");
-expect("批准后未分段的旧全文进 learned_context", sectionsAfter && sectionsAfter.learned_context, "line1\nline2\nline3");
+expect("patch 后分段 persona 立即同步", sectionsAfter && sectionsAfter.persona, "I am A.");
+expect("patch 后未分段的旧全文进 learned_context", sectionsAfter && sectionsAfter.learned_context, "line1\nline2\nline3");
 
 // soul_get 完整视图：分段 + core_memories
-const view = await soul.soulFullView(db, approved, T0 + 2000);
+const view = await soul.soulFullView(db, afterPatch, T0 + 2000);
 expect("完整视图带分段", view.sections && view.sections.persona, "I am A.");
 expect("完整视图带 core_memories", Array.isArray(view.core_memories) && view.core_memories.some((entry) => entry.title === "核心A"), true);
 
@@ -276,7 +266,7 @@ const overwritten = await soul.updateSoul(db, soulA.id, { content: "brand new" }
 expect("面板覆盖后全文", overwritten.content, "brand new");
 expect("面板覆盖后分段清空", await soul.getSoulSections(db, soulA.id), null);
 
-// soul_diff：缺省对比当前与上一个已生效版本
+// soul_diff：缺省对比当前与上一个版本
 const diff = await soul.diffSoulVersions(db, "AgentA", null, null);
 expect("diff from_version", diff.from_version, 2);
 expect("diff to_version", diff.to_version, 3);
@@ -284,13 +274,21 @@ expect("diff 新增行", diff.added_lines, ["brand new"]);
 expect("diff 删除行", diff.removed_lines, ["I am A.", "", "line1", "line2", "line3"]);
 expect("diff 未变行数", diff.unchanged_lines, 0);
 
-// patch 给不存在的 Agent：先落 pending 草稿（v1），批准后才生效并带分段
+// MCP soul_update 直写生效 + 回滚任意历史版本
+const mcpUpdated = await soul.upsertSoulByName(db, "AgentA", "mcp live v4", 3, "agt_a", "mcp", T0 + 4000);
+expect("MCP soul_update 直接推进到 v4", [mcpUpdated.version, mcpUpdated.content], [4, "mcp live v4"]);
+const rolledBack = await soul.rollbackSoul(db, soulA.id, 1, "user", T0 + 5000);
+expect("回滚任意历史版本 v1 生成 v5", [rolledBack.version, rolledBack.content], [5, "line1\nline2\nline3"]);
+
+// MCP soul_update 给不存在的 Agent：直接创建 v1 生效
+const createdByUpdate = await soul.upsertSoulByName(db, "FreshAgent", "fresh persona", null, "agt_f", "mcp", T0);
+expect("新 Agent soul_update 直接 v1 生效", [createdByUpdate.version, createdByUpdate.content], [1, "fresh persona"]);
+
+// patch 给不存在的 Agent：直接 v1 生效并同步分段
 const createdByPatch = await soul.patchSoulByName(db, "NewAgent", "rules", "be kind", null, "agt_n", "mcp", T0);
-expect("新 Agent patch 落 pending v1", createdByPatch.pending_version, 1);
-const approvedNew = await soul.approveSoulVersion(db, createdByPatch.id, 1, "user", T0 + 1000);
-expect("新 Agent 批准后全文", approvedNew.content, "be kind");
+expect("新 Agent patch 直接 v1 生效", [createdByPatch.version, createdByPatch.content], [1, "be kind"]);
 const newSections = await soul.getSoulSections(db, createdByPatch.id);
-expect("新 Agent 批准后分段", newSections && newSections.rules, "be kind");
+expect("新 Agent patch 分段立即落表", newSections && newSections.rules, "be kind");
 
 // ---------------------------------------------------------------------------
 console.log(`\n${checks} checks, ${failures} failure(s)`);

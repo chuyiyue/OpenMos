@@ -1094,7 +1094,7 @@ export async function deleteMemory(db: D1Database, id: string, channel: Channel,
   return invalidateMemoryWithAudit(db, id, channel, now, "delete");
 }
 
-// 软删除 + 指定审计动作。后台拆分取代原文、合并提案落地都复用这里，
+// 软删除 + 指定审计动作。删除、后台拆分取代原文与手动合并都复用这里，
 // 保证“失效”永远留墓碑与审计，不会物理消失。
 export async function invalidateMemoryWithAudit(
   db: D1Database,
@@ -1113,8 +1113,8 @@ export async function invalidateMemoryWithAudit(
   return deleted;
 }
 
-// 合并提案的执行点：保留方吸收被并方的正文与标签，被并方软删除留墓碑。
-// 只合并不自动产生提案；调用方（提案批准）负责权限与日志。
+// 合并多条记忆：保留方吸收被并方的正文与标签，被并方软删除留墓碑。
+// 调用方负责权限与日志。
 export async function mergeMemories(
   db: D1Database,
   keepId: string,
@@ -1157,7 +1157,7 @@ export async function mergeMemories(
   return updated;
 }
 
-// summarize 提案的执行点：payload 已经带摘要，批准时不再调用 AI。
+// 直接把指定摘要写入记忆并记审计。
 export async function applyMemorySummary(
   db: D1Database,
   id: string,

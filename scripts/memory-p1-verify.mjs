@@ -9,7 +9,7 @@
 // scope 过滤、软删除不出现在结果里、短查询与无 FTS 表时回退 LIKE、
 // AI 失败写入照常、AI 成功摘要落库、正文不变不重生成、正文变化先清后补。
 import { register } from "node:module";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 register(
@@ -46,18 +46,11 @@ function check(name, cond) {
 
 function makeDb(withFts) {
   const sqlite = new DatabaseSync(":memory:");
-  const mig = (name) => sqlite.exec(readFileSync(new URL("../migrations/" + name, import.meta.url), "utf8"));
-  mig("0007_memory.sql");
-  mig("0010_soul.sql");
-  mig("0017_memory_tiers.sql");
-  mig("0031_soul_version_manage.sql");
-  mig("0032_soul_pending.sql");
-  if (withFts) mig("0040_memory_fts.sql");
-  mig("0060_memory_lifecycle.sql");
-  mig("0061_soul_sections.sql");
-  mig("0070_memory_vectors.sql");
-  mig("0071_memory_proposals.sql");
-  mig("0072_memory_ai_pending.sql");
+  const dir = new URL("../migrations/", import.meta.url);
+  for (const name of readdirSync(dir).filter((file) => file.endsWith(".sql")).sort()) {
+    if (!withFts && name.startsWith("0040_")) continue;
+    sqlite.exec(readFileSync(new URL(name, dir), "utf8"));
+  }
   const db = {
     prepare(sql) {
       const stmt = sqlite.prepare(sql);

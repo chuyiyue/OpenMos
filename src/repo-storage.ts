@@ -385,9 +385,9 @@ async function mirrorToD1(env:Env,d:RepoDomain,row:any):Promise<void>{
         "ON CONFLICT(id) DO UPDATE SET agent_name=excluded.agent_name,content=excluded.content,version=excluded.version,updated_at=excluded.updated_at WHERE excluded.updated_at>=souls.updated_at"
       ).bind(String(row.id),mirrorText(row.agent_name,String(row.id)),mirrorText(row.content??row.soul),version,mirrorNum(row.created_at,now),mirrorNum(row.updated_at,now)).run();
       await env.DB.prepare(
-        "INSERT INTO soul_versions(id,soul_id,version,content,source,actor,created_at,sort_order,status) VALUES(?,?,?,?,?,?,?,?,?) "+
+        "INSERT INTO soul_versions(id,soul_id,version,content,source,actor,created_at,sort_order) VALUES(?,?,?,?,?,?,?,?) "+
         "ON CONFLICT(soul_id,version) DO UPDATE SET content=excluded.content"
-      ).bind("sver_mirror_"+safeId(String(row.id))+"_"+version,String(row.id),version,mirrorText(row.content??row.soul),"panel","repo-sync",mirrorNum(row.updated_at,now),version,"active").run();
+      ).bind("sver_mirror_"+safeId(String(row.id))+"_"+version,String(row.id),version,mirrorText(row.content??row.soul),"panel","repo-sync",mirrorNum(row.updated_at,now),version).run();
     }else if(d==="skill"){
       try{
         await env.DB.prepare(

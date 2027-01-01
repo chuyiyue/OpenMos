@@ -109,7 +109,7 @@ export const TOOLS: McpToolDef[] = [
   },
   {
     name: "soul_get",
-    description: "按 Agent 名取 Soul 全文，只返回已生效的当前版本号；传 version 可取某个已生效的历史版本。读取会记审计",
+    description: "按 Agent 名取 Soul 全文与当前版本号；传 version 可取某个历史版本。读取会记审计",
     inputSchema: {
       type: "object",
       properties: {
@@ -122,7 +122,7 @@ export const TOOLS: McpToolDef[] = [
   },
   {
     name: "soul_update",
-    description: "写入自己的 Soul 新版全文。仓库模式直接写入并生效，数据库模式先交管理员批准。该 Agent 还没有 Soul 时自动新建。默认只能写自己的 Soul，写其他 Agent 的 Soul 需要「操作其他 Soul」的写入权限",
+    description: "写入自己的 Soul 新版全文，直接生效。该 Agent 还没有 Soul 时自动新建。默认只能写自己的 Soul，写其他 Agent 的 Soul 需要「操作其他 Soul」的写入权限",
     inputSchema: {
       type: "object",
       properties: {
@@ -139,7 +139,7 @@ export const TOOLS: McpToolDef[] = [
   },
   {
     name: "soul_patch",
-    description: "按段落增量修改 Soul：只改 persona、rules、tools、learned_context 四段中的一段（字符上限依次 2000、2000、2000、6000），不必提交整份全文。改动合成新全文先进待批准草稿，管理员批准后才生效，分段也随批准才同步。默认写自己的 Soul，写其他 Agent 的 Soul 需要「操作其他 Soul」的写入权限",
+    description: "按段落增量修改 Soul：只改 persona、rules、tools、learned_context 四段中的一段（字符上限依次 2000、2000、2000、6000），不必提交整份全文。改动合成新全文并同步分段，直接生效。默认写自己的 Soul，写其他 Agent 的 Soul 需要「操作其他 Soul」的写入权限",
     inputSchema: {
       type: "object",
       properties: {

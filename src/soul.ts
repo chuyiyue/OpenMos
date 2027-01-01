@@ -37,9 +37,6 @@ export interface SoulVersionRow {
   // Lower comes first. Ties break by version descending, so untouched rows
   // (all 0) stay newest-first. Display order only — not the live version.
   sort_order: number;
-  // active 是已生效版本；pending 由 Agent 经 MCP 写入、等管理员批准；
-  // rejected 是管理员拒绝后保留的草稿。只有 active 能成为 souls.version。
-  status: string | null;
 }
 
 const MAX_NAME_CHARS = 80;
@@ -77,19 +74,14 @@ export function soulVersionPublic(row: SoulVersionRow): Record<string, unknown> 
     created_at: row.created_at,
     label: label || null,
     sort_order: sortOrderOf(row),
-    status: soulVersionStatus(row),
   };
 }
 
-export function soulVersionStatus(row: SoulVersionRow): string {
-  return typeof row.status === "string" && row.status ? row.status : "active";
-}
-
 // ---------------------------------------------------------------------------
-// Soul 分段（P2）：四段固定名 + 字符上限。souls.content 恒等于 active 版本
+// Soul 分段（P2）：四段固定名 + 字符上限。souls.content 恒等于当前生效版本
 // 全文；有分段时全文就是各段按 SOUL_SECTION_ORDER 拼接（段间空行分隔、
-// 不加标题文字、空段不占位）。分段只在版本生效时同步进 soul_sections；
-// 待批准期间的分段快照放在 soul_section_drafts，批准时整表替换过去。
+// 不加标题文字、空段不占位）。分段在 soul_patch 写入时直接同步进
+// soul_sections；整篇覆盖或回滚时清除 soul_sections。
 
 export const SOUL_SECTION_ORDER = ["persona", "rules", "tools", "learned_context"] as const;
 
@@ -144,48 +136,7 @@ async function replaceSoulSections(db: D1Database, soulId: string, sections: Sou
 }
 
 async function clearSoulSections(db: D1Database, soulId: string): Promise<void> {
-  await db.batch([
-    prepare(db, "DELETE FROM soul_sections WHERE soul_id = ?", [soulId]),
-    prepare(db, "DELETE FROM soul_section_drafts WHERE soul_id = ?", [soulId]),
-  ]);
-}
-
-async function saveSoulSectionDraft(
-  db: D1Database,
-  soulId: string,
-  version: number,
-  sections: SoulSections,
-  now: number,
-): Promise<void> {
-  await prepare(
-    db,
-    "INSERT INTO soul_section_drafts (soul_id, version, sections_json, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (soul_id, version) DO UPDATE SET sections_json = excluded.sections_json, created_at = excluded.created_at",
-    [soulId, version, JSON.stringify(sections), now],
-  ).run();
-}
-
-async function getSoulSectionDraft(db: D1Database, soulId: string, version: number): Promise<SoulSections | null> {
-  const row = await prepare(db, "SELECT sections_json FROM soul_section_drafts WHERE soul_id = ? AND version = ?", [
-    soulId,
-    version,
-  ]).first<{ sections_json: string }>();
-  if (!row) return null;
-  try {
-    const parsed = JSON.parse(row.sections_json) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const sections: SoulSections = {};
-    for (const name of SOUL_SECTION_ORDER) {
-      const value = (parsed as Record<string, unknown>)[name];
-      if (typeof value === "string") sections[name] = value;
-    }
-    return sections;
-  } catch {
-    return null;
-  }
-}
-
-async function deleteSoulSectionDraft(db: D1Database, soulId: string, version: number): Promise<void> {
-  await prepare(db, "DELETE FROM soul_section_drafts WHERE soul_id = ? AND version = ?", [soulId, version]).run();
+  await prepare(db, "DELETE FROM soul_sections WHERE soul_id = ?", [soulId]).run();
 }
 
 // ---------------------------------------------------------------------------
@@ -260,9 +211,8 @@ async function frontSortOrder(db: D1Database, soulId: string): Promise<number> {
   return min - 1;
 }
 
-// New versions always take MAX(version)+1. souls.version is only the live
-// pointer and may lag behind (pending drafts never advance it), so deriving
-// the next number from it would collide with rows already on the list.
+// New versions always take MAX(version)+1 so history numbers strictly
+// increase even after rollbacks or manual history deletes.
 async function nextVersionNumber(db: D1Database, soulId: string): Promise<number> {
   const row = await prepare(
     db,
@@ -281,17 +231,16 @@ function versionStatement(
   source: string,
   actor: string,
   now: number,
-  status: string,
   sortOrder: number,
 ): D1PreparedStatement {
   return prepare(
     db,
-    "INSERT INTO soul_versions (id, soul_id, version, content, source, actor, created_at, label, sort_order, status) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
-    [newId("sver_"), soulId, version, content, source, actor, now, sortOrder, status],
+    "INSERT INTO soul_versions (id, soul_id, version, content, source, actor, created_at, label, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+    [newId("sver_"), soulId, version, content, source, actor, now, sortOrder],
   );
 }
 
-// Guarded variant for active writes: the row is only inserted when the
+// Guarded variant for live writes: the row is only inserted when the
 // souls UPDATE in the same batch really advanced to this version.
 function guardedVersionStatement(
   db: D1Database,
@@ -301,13 +250,12 @@ function guardedVersionStatement(
   source: string,
   actor: string,
   now: number,
-  status: string,
   sortOrder: number,
 ): D1PreparedStatement {
   return prepare(
     db,
-    "INSERT INTO soul_versions (id, soul_id, version, content, source, actor, created_at, label, sort_order, status) SELECT ?, ?, ?, ?, ?, ?, ?, NULL, ?, ? WHERE EXISTS (SELECT 1 FROM souls WHERE id = ? AND version = ?)",
-    [newId("sver_"), soulId, version, content, source, actor, now, sortOrder, status, soulId, version],
+    "INSERT INTO soul_versions (id, soul_id, version, content, source, actor, created_at, label, sort_order) SELECT ?, ?, ?, ?, ?, ?, ?, NULL, ? WHERE EXISTS (SELECT 1 FROM souls WHERE id = ? AND version = ?)",
+    [newId("sver_"), soulId, version, content, source, actor, now, sortOrder, soulId, version],
   );
 }
 
@@ -319,10 +267,9 @@ async function insertVersion(
   source: string,
   actor: string,
   now: number,
-  status = "active",
 ): Promise<void> {
   const sortOrder = await frontSortOrder(db, soulId);
-  await versionStatement(db, soulId, version, content, source, actor, now, status, sortOrder).run();
+  await versionStatement(db, soulId, version, content, source, actor, now, sortOrder).run();
 }
 
 function readAgentName(value: unknown): string {
@@ -403,27 +350,34 @@ export async function createSoul(
   const existing = await getSoulByName(db, agentName);
   if (existing) throw new SoulError(409, "这个 Agent 已经有 Soul，不能重复新建");
   const id = newId("soul_");
-  await prepare(
-    db,
-    "INSERT INTO souls (id, agent_name, content, version, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)",
-    [id, agentName, content, now, now],
-  ).run();
-  await insertVersion(db, id, 1, content, source, actor, now);
-  await audit(db, { soulId: id, agentName, actor, action: "create", version: 1 }, now);
+  try {
+    const result = await db.batch([
+      prepare(
+        db,
+        "INSERT INTO souls (id, agent_name, content, version, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)",
+        [id, agentName, content, now, now],
+      ),
+      versionStatement(db, id, 1, content, source, actor, now, 0),
+      auditStatement(db, { soulId: id, agentName, actor, action: "create", version: 1 }, now),
+    ]);
+    assertBatchChanges(result, [1, 1, 1], "Soul 写入冲突，请重新读取后再写");
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new SoulError(409, "这个 Agent 已经有 Soul，不能重复新建");
+    throw error;
+  }
   const created = await getSoulById(db, id);
   if (!created) throw new SoulError(500, "创建后读取失败");
   return created;
 }
 
 export interface SoulWriteOptions {
-  // MCP writes land as pending drafts; the panel keeps writing live.
-  pending?: boolean;
   expectedVersion?: number | null;
+  sections?: SoulSections;
 }
 
-// Shared by the panel PATCH and the MCP soul_update tool. Renaming alone
-// does not bump the version; a content change always does. With pending set
-// the new row lands as a pending draft and souls.content/version stay untouched.
+// Shared by the panel PATCH and the MCP soul_update/soul_patch tools.
+// Renaming alone does not bump the version; a content change always does
+// and takes effect immediately.
 export async function updateSoul(
   db: D1Database,
   id: string,
@@ -432,7 +386,7 @@ export async function updateSoul(
   source: string,
   now: number,
   options: SoulWriteOptions = {},
-): Promise<SoulRow & { pending_version?: number; pending_status?: string }> {
+): Promise<SoulRow> {
   const row = await getSoulById(db, id);
   if (!row) throw new SoulError(404, "Soul 不存在");
   if (options.expectedVersion != null && options.expectedVersion !== row.version) {
@@ -451,22 +405,6 @@ export async function updateSoul(
   if (hasContent && content !== row.content) {
     const version = await nextVersionNumber(db, id);
     const sortOrder = await frontSortOrder(db, id);
-    if (options.pending) {
-      let result: unknown;
-      try {
-        result = await db.batch([
-          versionStatement(db, id, version, content, source, actor, now, "pending", sortOrder),
-          auditStatement(db, { soulId: id, agentName, actor, action: "update", version }, now),
-        ]);
-      } catch (error) {
-        if (isUniqueViolation(error)) throw new SoulError(409, "这个版本号刚被其他写入占用，请重试");
-        throw error;
-      }
-      assertBatchChanges(result, [1, 1], "草稿写入冲突，请重新读取后再写");
-      const pendingSoul = await getSoulById(db, id);
-      if (!pendingSoul) throw new SoulError(500, "保存后读取失败");
-      return Object.assign(pendingSoul, { pending_version: version, pending_status: "pending" });
-    }
     let result: unknown;
     try {
       result = await db.batch([
@@ -478,7 +416,7 @@ export async function updateSoul(
           id,
           row.version,
         ]),
-        guardedVersionStatement(db, id, version, content, source, actor, now, "active", sortOrder),
+        guardedVersionStatement(db, id, version, content, source, actor, now, sortOrder),
         auditGuardedStatement(db, { soulId: id, agentName, actor, action: "update", version }, now),
       ]);
     } catch (error) {
@@ -486,9 +424,13 @@ export async function updateSoul(
       throw error;
     }
     assertBatchChanges(result, [1, 1, 1], "Soul 当前版本已被其他写入更新，请刷新后重试");
-    // 整篇覆盖已生效全文（面板直写）：旧分段不再与全文对应，立即清掉，
-    // 这个 Soul 回到未分段状态，直到下一次 soul_patch 重新分段。
-    await clearSoulSections(db, id);
+    if (options.sections) {
+      await replaceSoulSections(db, id, options.sections, now);
+    } else {
+      // 整篇覆盖全文：旧分段不再与全文对应，立即清掉，回到未分段状态，
+      // 直到下一次 soul_patch 重新分段。
+      await clearSoulSections(db, id);
+    }
   } else if (agentName !== row.agent_name) {
     await prepare(db, "UPDATE souls SET agent_name = ?, updated_at = ? WHERE id = ?", [agentName, now, id]).run();
   }
@@ -497,44 +439,10 @@ export async function updateSoul(
   return updated;
 }
 
-// A soul created by an agent is born empty (version 0, no active version):
-// its first draft is a pending draft like any other MCP write, so unreviewed
-// content never reaches souls.content before an admin approves it in the panel.
-async function createPendingSoul(
-  db: D1Database,
-  agentName: string,
-  contentRaw: unknown,
-  actor: string,
-  source: string,
-  now: number,
-): Promise<SoulRow & { pending_version: number; pending_status: string }> {
-  const content = readContent(contentRaw);
-  const id = newId("soul_");
-  let result: unknown;
-  try {
-    result = await db.batch([
-      prepare(
-        db,
-        "INSERT INTO souls (id, agent_name, content, version, created_at, updated_at) VALUES (?, ?, '', 0, ?, ?)",
-        [id, agentName, now, now],
-      ),
-      versionStatement(db, id, 1, content, source, actor, now, "pending", 0),
-      auditStatement(db, { soulId: id, agentName, actor, action: "create", version: 1 }, now),
-    ]);
-  } catch (error) {
-    if (isUniqueViolation(error)) throw new SoulError(409, "这个 Agent 名刚被其他写入占用，请重新读取后再写");
-    throw error;
-  }
-  assertBatchChanges(result, [1, 1, 1], "草稿写入冲突，请重新读取后再写");
-  const created = await getSoulById(db, id);
-  if (!created) throw new SoulError(500, "创建后读取失败");
-  return Object.assign(created, { pending_version: 1, pending_status: "pending" });
-}
-
 // MCP soul_update addresses a soul by agent name and creates it on first
-// write, so an agent can push its persona without a panel round-trip. Every
-// write lands as a pending draft; expected_version turns a stale write into
-// a 409 instead of silently overwriting whatever the agent has not seen.
+// write (directly live at version 1). Every write takes effect immediately;
+// expected_version turns a stale write into a 409 instead of silently
+// overwriting whatever the agent has not seen.
 export async function upsertSoulByName(
   db: D1Database,
   agentNameRaw: unknown,
@@ -543,7 +451,7 @@ export async function upsertSoulByName(
   actor: string,
   source: string,
   now: number,
-): Promise<SoulRow & { pending_version?: number; pending_status?: string }> {
+): Promise<SoulRow> {
   const agentName = readAgentName(agentNameRaw);
   const expectedVersion = readExpectedVersion(expectedVersionRaw);
   const existing = await getSoulByName(db, agentName);
@@ -552,7 +460,7 @@ export async function upsertSoulByName(
     if (expectedVersion !== null && expectedVersion !== current) {
       throw new SoulError(409, `Soul 版本已变化（当前版本 v${current}），请先读取最新版本再重试`);
     }
-    return createPendingSoul(db, agentName, contentRaw, actor, source, now);
+    return createSoul(db, { agent_name: agentName, content: contentRaw }, actor, source, now);
   }
   return updateSoul(
     db,
@@ -561,17 +469,15 @@ export async function upsertSoulByName(
     actor,
     source,
     now,
-    { pending: true, expectedVersion },
+    { expectedVersion },
   );
 }
 
 // MCP soul_patch: change one section without resubmitting the whole
-// document. The composed full text goes through the exact same pending
-// draft path as soul_update; the section snapshot waits in
-// soul_section_drafts and only lands in soul_sections when the panel
-// approves the version. On an unsectioned soul the current full text is
-// treated as learned_context, so a first patch never destroys existing
-// prose (the cap only applies to the patched section's new text).
+// document. The composed full text and soul_sections take effect immediately.
+// On an unsectioned soul the current full text is treated as learned_context,
+// so a first patch never destroys existing prose (the cap only applies to the
+// patched section's new text).
 export async function patchSoulByName(
   db: D1Database,
   agentNameRaw: unknown,
@@ -581,7 +487,7 @@ export async function patchSoulByName(
   actor: string,
   source: string,
   now: number,
-): Promise<SoulRow & { pending_version?: number; pending_status?: string; sections: SoulSections | null }> {
+): Promise<SoulRow & { sections: SoulSections | null }> {
   const agentName = readAgentName(agentNameRaw);
   if (typeof sectionRaw !== "string" || !isSoulSectionName(sectionRaw.trim())) {
     throw new SoulError(400, "section 只能是 persona、rules、tools、learned_context");
@@ -599,8 +505,8 @@ export async function patchSoulByName(
       throw new SoulError(409, "Soul 版本已变化（当前版本 v0），请先读取最新版本再重试");
     }
     const sections: SoulSections = { [section]: content };
-    const created = await createPendingSoul(db, agentName, composeSoulSections(sections), actor, source, now);
-    await saveSoulSectionDraft(db, created.id, 1, sections, now);
+    const created = await createSoul(db, { agent_name: agentName, content: composeSoulSections(sections) }, actor, source, now);
+    await replaceSoulSections(db, created.id, sections, now);
     return Object.assign(created, { sections });
   }
   const stored = await getSoulSections(db, existing.id);
@@ -608,12 +514,16 @@ export async function patchSoulByName(
   const next: SoulSections = { ...base, [section]: content };
   const composed = composeSoulSections(next);
   if (composed === existing.content) {
+    if (expectedVersion !== null && expectedVersion !== existing.version) {
+      throw new SoulError(409, `Soul 版本已变化（当前版本 v${existing.version}），请先读取最新版本再重试`);
+    }
+    if (!stored) {
+      await replaceSoulSections(db, existing.id, next, now);
+      return Object.assign(existing, { sections: next });
+    }
     return Object.assign(existing, { sections: stored });
   }
-  const updated = await updateSoul(db, existing.id, { content: composed }, actor, source, now, { pending: true, expectedVersion });
-  if (updated.pending_version) {
-    await saveSoulSectionDraft(db, existing.id, updated.pending_version, next, now);
-  }
+  const updated = await updateSoul(db, existing.id, { content: composed }, actor, source, now, { expectedVersion, sections: next });
   return Object.assign(updated, { sections: next });
 }
 
@@ -631,11 +541,6 @@ export async function rollbackSoul(
   }
   const target = await getVersion(db, id, targetVersion);
   if (!target) throw new SoulError(404, "这个版本不存在");
-  // Pending drafts and rejected rows were never live, so rolling back to
-  // them would launder an unapproved document into the current version.
-  if (soulVersionStatus(target) !== "active") {
-    throw new SoulError(409, "只能回滚到已生效的版本，待批准或已拒绝的版本不能回滚");
-  }
   const version = await nextVersionNumber(db, id);
   const sortOrder = await frontSortOrder(db, id);
   let result: unknown;
@@ -648,7 +553,7 @@ export async function rollbackSoul(
         id,
         row.version,
       ]),
-      guardedVersionStatement(db, id, version, target.content, "rollback", actor, now, "active", sortOrder),
+      guardedVersionStatement(db, id, version, target.content, "rollback", actor, now, sortOrder),
       auditGuardedStatement(db, { soulId: id, agentName: row.agent_name, actor, action: "rollback", version }, now),
     ]);
   } catch (error) {
@@ -661,83 +566,6 @@ export async function rollbackSoul(
   const updated = await getSoulById(db, id);
   if (!updated) throw new SoulError(500, "回滚后读取失败");
   return updated;
-}
-
-// Approval is the only path that turns a pending draft into the live
-// version. The souls UPDATE is guarded by the version the caller saw, and
-// the status flip only lands when that guard advanced, so a lost race
-// leaves no half-approved state behind.
-export async function approveSoulVersion(
-  db: D1Database,
-  soulId: string,
-  version: number,
-  actor: string,
-  now: number,
-): Promise<SoulRow> {
-  const soul = await getSoulById(db, soulId);
-  if (!soul) throw new SoulError(404, "Soul 不存在");
-  const row = await getVersion(db, soulId, version);
-  if (!row) throw new SoulError(404, "这个版本不存在");
-  if (soulVersionStatus(row) !== "pending") throw new SoulError(409, "只有待批准的版本可以批准");
-  const result = await db.batch([
-    prepare(
-      db,
-      "UPDATE souls SET content = ?, version = ?, updated_at = ? WHERE id = ? AND version = ? AND EXISTS (SELECT 1 FROM soul_versions WHERE soul_id = ? AND version = ? AND status = 'pending')",
-      [row.content, version, now, soulId, soul.version, soulId, version],
-    ),
-    prepare(
-      db,
-      "UPDATE soul_versions SET status = 'active' WHERE soul_id = ? AND version = ? AND status = 'pending' AND EXISTS (SELECT 1 FROM souls WHERE id = ? AND version = ?)",
-      [soulId, version, soulId, version],
-    ),
-    prepare(
-      db,
-      "INSERT INTO soul_audit (id, soul_id, agent_name, actor, action, version, created_at) SELECT ?, ?, ?, ?, 'update', ?, ? WHERE EXISTS (SELECT 1 FROM souls WHERE id = ? AND version = ?) AND EXISTS (SELECT 1 FROM soul_versions WHERE soul_id = ? AND version = ? AND status = 'active')",
-      [newId("saud_"), soulId, soul.agent_name, actor, version, now, soulId, version, soulId, version],
-    ),
-  ]);
-  assertBatchChanges(result, [1, 1, 1], "Soul 当前版本已被其他写入更新，请刷新后重试");
-  // 分段在版本生效这一刻才同步：soul_patch 的草稿带分段快照，把快照整表
-  // 替换进 soul_sections；整篇写入的草稿没有快照，清掉旧分段。
-  const draft = await getSoulSectionDraft(db, soulId, version);
-  if (draft) {
-    await replaceSoulSections(db, soulId, draft, now);
-    await deleteSoulSectionDraft(db, soulId, version);
-  } else {
-    await clearSoulSections(db, soulId);
-  }
-  const updated = await getSoulById(db, soulId);
-  if (!updated) throw new SoulError(500, "批准后读取失败");
-  return updated;
-}
-
-// Rejection keeps the row for the audit trail; it just never becomes live.
-export async function rejectSoulVersion(
-  db: D1Database,
-  soulId: string,
-  version: number,
-  actor: string,
-  now: number,
-): Promise<{ agentName: string; version: number }> {
-  const soul = await getSoulById(db, soulId);
-  if (!soul) throw new SoulError(404, "Soul 不存在");
-  const row = await getVersion(db, soulId, version);
-  if (!row) throw new SoulError(404, "这个版本不存在");
-  if (soulVersionStatus(row) !== "pending") throw new SoulError(409, "只有待批准的版本可以拒绝");
-  const result = await db.batch([
-    prepare(db, "UPDATE soul_versions SET status = 'rejected' WHERE soul_id = ? AND version = ? AND status = 'pending'", [
-      soulId,
-      version,
-    ]),
-    prepare(
-      db,
-      "INSERT INTO soul_audit (id, soul_id, agent_name, actor, action, version, created_at) SELECT ?, ?, ?, ?, 'update', ?, ? WHERE EXISTS (SELECT 1 FROM soul_versions WHERE soul_id = ? AND version = ? AND status = 'rejected')",
-      [newId("saud_"), soulId, soul.agent_name, actor, version, now, soulId, version],
-    ),
-  ]);
-  assertBatchChanges(result, [1, 1], "这个版本刚被其他操作处理过，请刷新后重试");
-  await deleteSoulSectionDraft(db, soulId, version);
-  return { agentName: soul.agent_name, version };
 }
 
 // Rename and in-place content edit. Neither bumps souls.version nor inserts
@@ -853,7 +681,6 @@ export async function deleteSoul(db: D1Database, id: string, actor: string, now:
   if (!row) throw new SoulError(404, "Soul 不存在");
   await prepare(db, "DELETE FROM soul_versions WHERE soul_id = ?", [id]).run();
   await prepare(db, "DELETE FROM soul_sections WHERE soul_id = ?", [id]).run();
-  await prepare(db, "DELETE FROM soul_section_drafts WHERE soul_id = ?", [id]).run();
   await prepare(db, "DELETE FROM souls WHERE id = ?", [id]).run();
   await audit(db, { soulId: id, agentName: row.agent_name, actor, action: "delete", version: row.version }, now);
 }
@@ -878,8 +705,7 @@ export interface SoulDiff {
 
 // 行级 diff（简单版）：掐掉公共前缀与公共后缀行，中间整段算增删，不做
 // LCS，大文档也保持线性时间。只回增删行，不回显两份全文。缺省对比当前
-// 生效版本与上一个已生效版本；指定的版本必须是已生效的（与 soul_get
-// 取历史版本的口径一致，草稿不外读）。
+// 版本与上一个历史版本。
 export async function diffSoulVersions(
   db: D1Database,
   agentNameRaw: unknown,
@@ -901,7 +727,7 @@ export async function diffSoulVersions(
   if (fromVersion === null) {
     const prev = await prepare(
       db,
-      "SELECT version FROM soul_versions WHERE soul_id = ? AND status = 'active' AND version < ? ORDER BY version DESC LIMIT 1",
+      "SELECT version FROM soul_versions WHERE soul_id = ? AND version < ? ORDER BY version DESC LIMIT 1",
       [soul.id, toVersion],
     ).first<{ version: number }>();
     fromVersion = prev ? Number(prev.version) : toVersion;
@@ -909,9 +735,6 @@ export async function diffSoulVersions(
   const fromRow = await getVersion(db, soul.id, fromVersion);
   const toRow = await getVersion(db, soul.id, toVersion);
   if (!fromRow || !toRow) throw new SoulError(404, "这个版本不存在");
-  if (soulVersionStatus(fromRow) !== "active" || soulVersionStatus(toRow) !== "active") {
-    throw new SoulError(409, "只能对比已生效的版本");
-  }
   const fromLines = fromRow.content.split("\n");
   const toLines = toRow.content.split("\n");
   let head = 0;

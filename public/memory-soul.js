@@ -20,7 +20,7 @@
   function applyRepoGate() {
     if (!ownerPage.isConnected) return;
     if (!repoGateBlocked()) return;
-    var selectors = '[data-add], [data-card-act="edit"], [data-card-act="delete"], [data-mem-act="tag-all"], [data-mem-act="merge-tags"], [data-prop-act="approve"], [data-prop-act="reject"], [data-ver-act="edit"], [data-ver-act="rename"], [data-ver-act="rename-save"], [data-ver-act="rollback"], [data-ver-act="delete"], [data-ver-act="approve"], [data-ver-act="reject"], [data-ver-act="up"], [data-ver-act="down"]';
+    var selectors = '[data-add], [data-card-act="edit"], [data-card-act="delete"], [data-mem-act="tag-all"], [data-mem-act="merge-tags"], [data-ver-act="edit"], [data-ver-act="rename"], [data-ver-act="rename-save"], [data-ver-act="rollback"], [data-ver-act="delete"], [data-ver-act="up"], [data-ver-act="down"]';
     document.querySelectorAll(selectors).forEach(function (button) {
       if (button.disabled && button.getAttribute("data-repo-gated") === "true") return;
       button.disabled = true; button.title = repoGateReason(); button.setAttribute("data-repo-gated", "true");
@@ -54,10 +54,6 @@
   var memTagFilter = "";
   var memNotice = "";
   var memNoticeKind = "ok";
-  // 后台整理提案：只展示 pending，批准后才由服务端执行动作。
-  var PROPOSALS = [];
-  var proposalsLoaded = false;
-  var proposalsError = "";
 
 
   function fmtTime(ms) {
@@ -92,25 +88,6 @@
   }
   function refreshMemories() {
     loadMemories();
-  }
-
-  function loadProposals() {
-    C.api("GET", "/api/memory/proposals")
-      .then(function (result) {
-        proposalsLoaded = true;
-        if (result.data && result.data.ok && Array.isArray(result.data.proposals)) {
-          PROPOSALS = result.data.proposals;
-          proposalsError = "";
-        } else {
-          proposalsError = (result.data && result.data.error) || "提案加载失败";
-        }
-        render();
-      })
-      .catch(function () {
-        proposalsLoaded = true;
-        proposalsError = "提案加载失败";
-        render();
-      });
   }
 
   function setMemNotice(text, kind) {
@@ -317,50 +294,10 @@
     return html;
   }
 
-  var PROPOSAL_TYPE_LABELS = { merge: "合并", expire: "过期", supersede: "取代", summarize: "摘要" };
-
-  function proposalTypeLabel(item) {
-    if (item.type === "merge" && item.payload && item.payload.kind === "tags") return "标签整理";
-    return PROPOSAL_TYPE_LABELS[item.type] || item.type;
-  }
-
-  function proposalCard(item) {
-    var id = C.escapeHtml(item.id);
-    var titles = (item.memories || [])
-      .map(function (memory) { return memory.title; })
-      .filter(function (title) { return !!title; })
-      .join("、");
-    var facts = [["类型", proposalTypeLabel(item)]];
-    if (titles) facts.push(["涉及记忆", titles]);
-    else if (item.payload && item.payload.kind === "tags") {
-      facts.push(["涉及", "标签库" + (item.payload.mapping ? "（" + Object.keys(item.payload.mapping).length + " 项改写）" : "")]);
-    }
-    return C.record({
-      id: "proposal-" + item.id,
-      className: "prop-card",
-      title: proposalTypeLabel(item),
-      lede: item.reason || "后台整理生成的待确认提案",
-      facts: facts,
-      actions:
-        "<button type=\"button\" class=\"secondary\" data-prop-act=\"approve\" data-prop-id=\"" + id + "\">批准</button>" +
-        "<button type=\"button\" class=\"secondary\" data-prop-act=\"reject\" data-prop-id=\"" + id + "\">拒绝</button>",
-    });
-  }
-
-  // 待确认提案区：标题带 pending 数量；没有提案时给出与其它卡片一致的空态。
-  function proposalsSectionHtml() {
-    var title = "待确认提案" + (PROPOSALS.length ? "（" + PROPOSALS.length + "）" : "");
-    if (proposalsError) return C.section(title, "", C.emptyState("提案加载失败", proposalsError));
-    if (!proposalsLoaded) return C.section(title, "", C.emptyState("正在加载提案", ""));
-    if (!PROPOSALS.length) return C.section(title, "", C.emptyState("没有待确认的提案", "后台检查发现可整理的内容时会显示在这里"));
-    return C.section(title, "", C.cardList(PROPOSALS.map(proposalCard).join("")));
-  }
-
   function render() {
     var memoryHtml =
       "<div class=\"stack\">" +
       memorySectionsHtml() +
-      proposalsSectionHtml() +
       "<div id=\"memory-confirm\"></div>" +
       "</div>";
     var soulCards = SOULS.map(function (item) {
@@ -829,18 +766,6 @@
     return text.length > 120 ? text.slice(0, 120) + "…" : text;
   }
 
-  // 老接口回包没有 status 时按已生效处理
-  function versionStatusOf(v) {
-    return v && typeof v.status === "string" && v.status ? v.status : "active";
-  }
-
-  function versionStatusHtml(v) {
-    var status = versionStatusOf(v);
-    if (status === "pending") return C.badge("待批准", "warn");
-    if (status === "rejected") return C.badge("已拒绝", "danger");
-    return "";
-  }
-
   function rememberHistory(state) {
     soulHistoryCache[state.item.id] = {
       versions: (state.versions || []).map(function (v) { return Object.assign({}, v); }),
@@ -875,7 +800,6 @@
     var version = String(v.version);
     var current = v.version === ctx.currentVersion;
     var only = ctx.total <= 1;
-    var live = versionStatusOf(v) === "active";
     var html = "";
     if (ctx.renaming === v.version) {
       html +=
@@ -895,10 +819,6 @@
         "</div></div>";
     }
     var buttons = "";
-    if (versionStatusOf(v) === "pending") {
-      buttons += '<button type="button" class="secondary" data-ver-act="approve" data-version="' + version + '">批准</button>';
-      buttons += '<button type="button" class="secondary" data-ver-act="reject" data-version="' + version + '">拒绝</button>';
-    }
     if (ctx.renaming !== v.version) {
       buttons += '<button type="button" class="secondary" data-ver-act="rename" data-version="' + version + '">改名</button>';
     }
@@ -915,7 +835,7 @@
       '"' +
       (ctx.index === ctx.total - 1 ? " disabled" : "") +
       ">下移</button>";
-    if (!current && live) {
+    if (!current) {
       buttons += '<button type="button" class="secondary" data-ver-act="rollback" data-version="' + version + '">回滚到此版</button>';
     }
     if (current || only) {
@@ -941,7 +861,6 @@
       className: "soul-version",
       title: versionTitle(v),
       pill: current ? "当前版本" : "",
-      statusHtml: versionStatusHtml(v),
       lede: versionExcerpt(v.content),
       facts: facts,
       actions: versionActions(v, ctx),
@@ -1145,56 +1064,6 @@
       });
   }
 
-  function approveVersion(ctrl, state, version) {
-    if (state.busy) return;
-    state.busy = true;
-    soulApi("POST", versionPath(state.item.id, version) + "/approve")
-      .then(function (res) {
-        state.busy = false;
-        if (!ctrl.dialog.open) return;
-        if (res.status === 200 && res.data && res.data.soul) {
-          state.currentVersion = res.data.soul.version;
-          state.item = Object.assign({}, state.item, {
-            version: res.data.soul.version,
-            content: res.data.soul.content,
-            updated_at: res.data.soul.updated_at,
-          });
-          state.renaming = null;
-          state.status = { text: "已批准，当前版本是 v" + res.data.soul.version, error: false };
-          C.toast("已批准 v" + version);
-          loadSouls();
-          fetchHistory(ctrl, state);
-          return;
-        }
-        setHistoryStatus(ctrl, state, C.explain(res.data && res.data.error, "批准失败，请重试"), true);
-      })
-      .catch(function () {
-        state.busy = false;
-        setHistoryStatus(ctrl, state, "网络异常，请重试", true);
-      });
-  }
-
-  function rejectVersion(ctrl, state, version) {
-    if (state.busy) return;
-    state.busy = true;
-    soulApi("POST", versionPath(state.item.id, version) + "/reject")
-      .then(function (res) {
-        state.busy = false;
-        if (!ctrl.dialog.open) return;
-        if (res.status === 200 && res.data && res.data.ok) {
-          state.status = { text: "已拒绝 v" + version, error: false };
-          C.toast("已拒绝 v" + version);
-          fetchHistory(ctrl, state);
-          return;
-        }
-        setHistoryStatus(ctrl, state, C.explain(res.data && res.data.error, "拒绝失败，请重试"), true);
-      })
-      .catch(function () {
-        state.busy = false;
-        setHistoryStatus(ctrl, state, "网络异常，请重试", true);
-      });
-  }
-
   function deleteVersion(ctrl, state, version) {
     if (state.busy) return;
     if (state.versions && state.versions.length <= 1) {
@@ -1253,8 +1122,6 @@
     else if (act === "down") moveVersion(ctrl, state, version, "down");
     else if (act === "rollback") rollbackVersion(ctrl, state, version);
     else if (act === "delete") deleteVersion(ctrl, state, version);
-    else if (act === "approve") approveVersion(ctrl, state, version);
-    else if (act === "reject") rejectVersion(ctrl, state, version);
   }
 
   function openSoulHistory(item) {
@@ -1293,25 +1160,6 @@
         if (res.status === 200) { C.closeCurrentOverlay(); loadSouls(); }
       });
     
-  }
-
-  function decideProposal(id, action, srcEl) {
-    if (srcEl) srcEl.disabled = true;
-    C.api("POST", "/api/memory/proposals/" + encodeURIComponent(id) + "/" + action)
-      .then(function (result) {
-        if (result.data && result.data.ok) {
-          setMemNotice(action === "approve" ? "已批准提案，改动已保存" : "已拒绝提案", "ok");
-          loadProposals();
-          if (action === "approve") refreshMemories();
-        } else {
-          setMemNotice((result.data && result.data.error) || (action === "approve" ? "批准失败，提案未改变，请重试" : "拒绝失败，提案未改变，请重试"), "danger");
-          render();
-        }
-      })
-      .catch(function () {
-        setMemNotice((action === "approve" ? "批准" : "拒绝") + "失败：网络异常，提案未改变", "danger");
-        render();
-      });
   }
 
   window.addEventListener("popstate", function () {
@@ -1362,11 +1210,6 @@
       else if (memAct.getAttribute("data-mem-act") === "merge-tags") mergeMemoryTags(memAct);
       return;
     }
-    var propAct = target.closest("[data-prop-act]");
-    if (propAct) {
-      decideProposal(propAct.getAttribute("data-prop-id") || "", propAct.getAttribute("data-prop-act") || "", propAct);
-      return;
-    }
     var zone = target.closest("[data-manage]");
     if (zone && !target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) {
       openManage(zone.getAttribute("data-manage"));
@@ -1397,6 +1240,5 @@
     repoGateStatus = result.data.status; repoGateKnown = true; render(); applyRepoGate();
   }).catch(function () {});
   loadMemories();
-  loadProposals();
   loadSouls();
 })();

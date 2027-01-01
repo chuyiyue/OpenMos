@@ -130,10 +130,6 @@
   word-break: break-all;
 }
 
-/* 提案卡片的“涉及记忆”一栏可能列很多条标题，让提案卡按内容撑开，
-   同一行的卡片仍由 card-grid 拉平。 */
-.prop-card .record-info { flex: 1 1 auto; }
-
 button.copy-btn {
   min-height: 32px;
   padding: 0 10px;

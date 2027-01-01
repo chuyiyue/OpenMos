@@ -22,11 +22,6 @@ import {
 } from "./memory";
 import { ingestMemories, mergeSimilarTags, normalizeAiTags, suggestTags, tagOneMemory, tagUntaggedMemories } from "./memory-ai";
 import { embedMemoryNow } from "./memory-vector";
-import {
-  approveProposal,
-  listProposalViews,
-  rejectProposal,
-} from "./memory-proposals";
 import { logOp, panelActor } from "./oplog";
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -40,12 +35,9 @@ export async function handleMemoryRequest(request: Request, env: Env, ctx: WaitC
     if (path.startsWith("/api/memory") && request.method.toUpperCase() !== "GET") { const gate = await repoWriteGate(env); if (gate) return gate; }
     if (path === "/api/memory") return await memories(request, env, ctx);
     // 具体路径必须排在 /api/memory/:id 通配之前，否则 ingest、groups、
-    // tag-untagged、proposals 会被当成记忆 id 吃掉。
+    // tag-untagged 会被当成记忆 id 吃掉。
     if (path === "/api/memory/ingest") return await ingest(request, env, ctx);
     if (path === "/api/memory/tag-untagged") return await tagUntagged(request, env);
-    if (path === "/api/memory/proposals") return await proposalsList(request, env);
-    const proposalAct = /^\/api\/memory\/proposals\/([A-Za-z0-9_-]+)\/(approve|reject)$/.exec(path);
-    if (proposalAct && proposalAct[1] && proposalAct[2]) return await proposalActOne(request, env, proposalAct[1], proposalAct[2]);
     // 存量近义合并。单数写法是本模块的路由约定，双数别名对角兼容旧写法。
     if (path === "/api/memory/tags/merge" || path === "/api/memories/tags/merge") return await mergeTags(request, env);
     if (path === "/api/memory/groups") return await groups(request, env);
@@ -64,8 +56,8 @@ export async function handleMemoryRequest(request: Request, env: Env, ctx: WaitC
 
 // ---------------------------------------------------------------------------
 // 双存（Roye 02:26）：memory 域 cutover 打开时读路径优先仓库行并镜像 D1，
-// 写路径 repoWrite/repoDelete 双写；依赖 D1 行的批处理（智能录入/提案落地/
-// 批量打标/合并标签）先镜像、走 D1 老路、再同步回仓库，仓库模式不报错。
+// 写路径 repoWrite/repoDelete 双写；依赖 D1 行的批处理（智能录入/批量打标/
+// 合并标签）先镜像、走 D1 老路、再同步回仓库，仓库模式不报错。
 // 仓库不可用或 cutover 关时 repoListEntities 返回 null，回落 D1 老路。
 //
 // 仓库行比 D1 缺不少列（ai_state、pinned_at、weight、access_count…），memoryPublic
@@ -428,66 +420,6 @@ async function ingest(request: Request, env: Env, ctx: WaitCtx): Promise<Respons
     },
     201,
   );
-}
-
-async function proposalsList(request: Request, env: Env): Promise<Response> {
-  if (request.method.toUpperCase() !== "GET") {
-    return json({ ok: false, error: "方法不允许" }, 405, { allow: "GET" });
-  }
-  // 提案行本身留在 D1（memory_proposals 不在四域仓库里），但列表会给每条提
-  // 案回填关联记忆的标题。切读后 D1 的 memories 是空表，回填全是「（记忆已
-  // 不存在）」，所以切读开时用仓库行补标题，形状不变。
-  const repoRows = await repoListEntities(env, "memory");
-  const url = new URL(request.url);
-  const status = (url.searchParams.get("status") || "pending").trim() || "pending";
-  const proposals = await listProposalViews(env.DB, status);
-  if (repoRows === null) return json({ ok: true, proposals });
-  const titles = new Map<string, string>(repoRows.map((row) => [String(row.id), String(row.title ?? "")]));
-  return json({
-    ok: true,
-    proposals: proposals.map((proposal: any) => ({
-      ...proposal,
-      memories: (Array.isArray(proposal.memories) ? proposal.memories : []).map((item: any) => {
-        const title = titles.get(String(item.id));
-        return { id: item.id, title: title ?? item.title ?? "（记忆已不存在）" };
-      }),
-    })),
-  });
-}
-
-// 提案落地读写 D1 记忆行：双存下先镜像仓库行到 D1，落地后同步回仓库
-// （失效/删除的条目由 prune 摘除仓库文件），仓库模式照常可用。
-
-async function proposalActOne(request: Request, env: Env, id: string, action: string): Promise<Response> {
-  if (request.method.toUpperCase() !== "POST") {
-    return json({ ok: false, error: "方法不允许" }, 405, { allow: "POST" });
-  }
-  const actor = await panelActor(request, env);
-  const now = Date.now();
-  if (action === "approve") {
-    await repoListEntities(env, "memory").catch(() => null);
-    const result = await approveProposal(env, id, actor, now);
-    await syncDomainToRepo(env, "memory", actor);
-    await logOp(env.DB, {
-      actor,
-      module: "记忆",
-      action: "批准提案",
-      targetId: id,
-      targetName: null,
-      text: `批准了记忆整理提案（${result.proposal.type}），动作：${result.action}`,
-    });
-    return json({ ok: true, proposal: result.proposal, action: result.action, updated: result.updated });
-  }
-  const rejected = await rejectProposal(env.DB, id, actor, now);
-  await logOp(env.DB, {
-    actor,
-    module: "记忆",
-    action: "拒绝提案",
-    targetId: id,
-    targetName: null,
-    text: `拒绝了记忆整理提案（${rejected.type}）`,
-  });
-  return json({ ok: true, proposal: rejected });
 }
 
 async function tagUntagged(request: Request, env: Env): Promise<Response> {

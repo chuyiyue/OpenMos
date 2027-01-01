@@ -396,8 +396,7 @@ export default {
       // 备份失败不阻塞本轮其它任务；下一次定时任务按门控重试。
     }
     await runTask("memory", async () => {
-      // 记忆后台整理：补全 pending 拆分/打标、向量回填（每批 ≤50）、扫提案。
-      // 只产出提案，绝不自动落库改动；与其它 sweep 共用这里的频率门控。
+      // 记忆后台维护：补全 pending 拆分/打标、向量回填（每批 ≤50）；与其它 sweep 共用这里的频率门控。
       await runMemoryMaintenance(env, Date.now());
     });
     if (!anyRan) return;

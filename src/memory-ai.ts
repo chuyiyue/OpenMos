@@ -35,8 +35,6 @@ const TAG_MAX_TOKENS = 2048;
 const TAG_TIMEOUT_MS = 45000;
 const MERGE_MAX_TOKENS = 2048;
 const MERGE_TIMEOUT_MS = 45000;
-const SUMMARY_MAX_TOKENS = 1024;
-const SUMMARY_TIMEOUT_MS = 45000;
 const TAG_LIMIT = 3;
 const MERGE_TAG_LIMIT = 60;
 const INGEST_TEXT_MAX = 20000;
@@ -178,9 +176,6 @@ const SPLIT_SYSTEM =
 const TAG_SYSTEM =
   "你负责给一条记忆打标签。你只输出一个 JSON 对象，不要输出其他文字。格式为 {\"tags\":[\"标签\"]}，给 1 到 3 个中文短标签，概括这条记忆的主题";
 
-const SUMMARY_SYSTEM =
-  "你负责给一条记忆写摘要。只输出摘要正文，不要输出其他文字、不要加引号。用一句不超过 60 个汉字的陈述概括这条记忆的核心信息，保留关键事实、偏好或约定";
-
 // 大分类示例：提示词、库满约束、存量收敛共用同一份宽泛类目口径。
 const BIG_CATEGORY_HINT = "偏好、凭据、项目、沟通、设备、账户、约定、环境、流程、人物关系、时间安排、健康、财务";
 
@@ -215,22 +210,6 @@ export async function suggestTags(
   const user = "标题：" + title + "\n内容：" + (content || "").slice(0, 1200);
   const raw = await runAi(env, "memory_tag", tagSystem(TAG_SYSTEM, existing), user, TAG_MAX_TOKENS, TAG_TIMEOUT_MS);
   return parseTagsPayload(raw, existing);
-}
-
-// cron 补摘要用：只产出一句话，失败返回 null（调用方跳过这条）。
-export async function summarizeMemory(env: Env, title: string, content: string): Promise<string | null> {
-  const raw = await runAi(
-    env,
-    "memory_summary",
-    SUMMARY_SYSTEM,
-    "标题：" + title + "\n内容：" + (content || "").slice(0, 1200),
-    SUMMARY_MAX_TOKENS,
-    SUMMARY_TIMEOUT_MS,
-  );
-  if (!raw) return null;
-  const flat = raw.replace(/\s+/g, " ").trim();
-  if (!flat) return null;
-  return flat.slice(0, 120);
 }
 
 // 同作用域同名唯一：拆分点或重复保存撞标题时加序号后缀重试，
@@ -677,8 +656,7 @@ export interface TagMergePlan {
   converging: boolean;
 }
 
-// 只算“会合并什么”，不落库：cron 把它做成提案，管理员批准后才执行。
-// 判定逻辑与 mergeSimilarTags 共用这一份，禁止复制。
+// 只算“会合并什么”，不落库；与 mergeSimilarTags 共用同一套判定逻辑，禁止复制。
 export async function planSimilarTags(
   env: Env,
   ask: MergeMappingFn = askMergeMapping,
@@ -704,7 +682,7 @@ export async function planSimilarTags(
   return { mapping: plan, stats, converging };
 }
 
-// 把映射落到记忆上（不改 AI、不再算映射）：批准标签提案与手动合并共用。
+// 把标签合并映射落到记忆上（不调 AI、不再重算映射）。
 export async function applyTagPlan(
   env: Env,
   mapping: Record<string, string>,

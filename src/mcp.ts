@@ -51,7 +51,6 @@ import {
   soulDetail,
   soulFullView,
   soulSummary,
-  soulVersionStatus,
   upsertSoulByName,
 } from "./soul";
 import type { SoulDiff, SoulRow, SoulSections } from "./soul";
@@ -936,9 +935,9 @@ function soulRowFromRepo(row: Record<string, any>): SoulRow {
   };
 }
 
-// soul_get 的完整视图：仓库没有 soul_sections / soul_section_drafts，分段
-// 一律 null；常驻核心记忆仍按 D1 旁路的 listCoreMemories 取（记忆域是否
-// 切读不影响这一项，口径与 D1 版完全一致）。
+// soul_get 的完整视图：仓库没有 soul_sections，分段一律 null；常驻核心记忆
+// 仍按 D1 旁路的 listCoreMemories 取（记忆域是否切读不影响这一项，口径与
+// D1 版完全一致）。
 async function repoSoulFullView(env: Env, row: SoulRow, now: number): Promise<Record<string, unknown>> {
   return { ...soulDetail(row), sections: null, core_memories: await listCoreMemories(env.DB, row.agent_name, now) };
 }
@@ -955,8 +954,7 @@ function repoWriteError(error: any): Error {
 }
 
 // soul_update 的仓库版：一次写入即新版全文，版本号递增、created_at 保留。
-// 仓库只承载「当前已生效的全文」，没有草稿/批准状态列；MCP 的归属门
-//（只能改自己，soul_other 才能改他人）仍在 toolAccessError 里照旧生效。
+// MCP 的归属门（只能改自己，soul_other 才能改他人）仍在 toolAccessError 里照旧生效。
 async function upsertRepoSoul(
   env: Env,
   repoSouls: SoulRow[],
@@ -1179,7 +1177,7 @@ async function callSoulTool(
         await recordSoulRead(env.DB, row, auth.agentId, wanted, now);
         return toolResult(id, { agent_name: row.agent_name, version: row.version, content: row.content, created_at: row.created_at });
       }
-      if (row.version < 1) return toolResult(id, "这个 Agent 还没有生效的 Soul，草稿待管理员批准", true);
+      if (row.version < 1) return toolResult(id, "这个 Agent 还没有 Soul", true);
       await recordSoulRead(env.DB, row, auth.agentId, row.version, now);
       return toolResult(id, await repoSoulFullView(env, row, now));
     }
@@ -1188,10 +1186,8 @@ async function callSoulTool(
     const wanted = typeof args.version === "number" ? args.version : null;
     if (wanted !== null) {
       const versionRow = await getVersion(env.DB, row.id, wanted);
-      // Pending and rejected rows are drafts: an agent must never read one
-      // as if it were the persona currently in force.
-      if (!versionRow || soulVersionStatus(versionRow) !== "active") {
-        return toolResult(id, "这个版本不存在或尚未生效", true);
+      if (!versionRow) {
+        return toolResult(id, "这个版本不存在", true);
       }
       await recordSoulRead(env.DB, row, auth.agentId, versionRow.version, now);
       return toolResult(id, {
@@ -1201,7 +1197,7 @@ async function callSoulTool(
         created_at: versionRow.created_at,
       });
     }
-    if (row.version < 1) return toolResult(id, "这个 Agent 还没有生效的 Soul，草稿待管理员批准", true);
+    if (row.version < 1) return toolResult(id, "这个 Agent 还没有 Soul", true);
     await recordSoulRead(env.DB, row, auth.agentId, row.version, now);
     return toolResult(id, await soulFullView(env.DB, row, now));
   }
@@ -1210,7 +1206,7 @@ async function callSoulTool(
     if (!requested || !requested.trim()) return toolResult(id, "请提供 agent_name", true);
     // 归属与 soul_other 写的校验在 toolAccessError
     // （src/tool-permissions.ts）统一做，身份仍取自 Bearer，写别人的 Soul
-    // （含以他人名义新建）需要 soul_other 写。这里只管草稿与版本流程，逻辑不变。
+    // （含以他人名义新建）需要 soul_other 写。写入直接生效，仓库与 D1 口径一致。
     const expectedVersion = typeof args.expected_version === "number" ? args.expected_version : null;
     if (repoSouls) {
       const soul = await upsertRepoSoul(env, repoSouls, {
@@ -1226,7 +1222,7 @@ async function callSoulTool(
         action: "更新",
         targetId: soul.id,
         targetName: soul.agent_name,
-        text: `Agent ${auth.agentName} 提交了 Soul（${soul.agent_name}）的新版全文 v${soul.version}`,
+        text: `Agent ${auth.agentName} 更新了 Soul（${soul.agent_name}）v${soul.version}`,
       });
       return toolResult(id, soulDetail(soul));
     }
@@ -1239,22 +1235,14 @@ async function callSoulTool(
       "mcp",
       now,
     );
-    if (updated.pending_version) {
-      await logOp(env.DB, {
-        actor: auth.agentName,
-        module: "Soul",
-        action: "草稿",
-        targetId: updated.id,
-        targetName: updated.agent_name,
-        text: `Agent ${auth.agentName} 提交了 Soul（${updated.agent_name}）的待批准草稿 v${updated.pending_version}`,
-      });
-      return toolResult(id, {
-        ...soulDetail(updated),
-        status: updated.pending_status,
-        pending_version: updated.pending_version,
-        note: "新版本已作为草稿保存，管理员批准后才会成为当前版本",
-      });
-    }
+    await logOp(env.DB, {
+      actor: auth.agentName,
+      module: "Soul",
+      action: "更新",
+      targetId: updated.id,
+      targetName: updated.agent_name,
+      text: `Agent ${auth.agentName} 更新了 Soul（${updated.agent_name}）v${updated.version}`,
+    });
     return toolResult(id, soulDetail(updated));
   }
   if (name === "soul_patch") {
@@ -1275,23 +1263,14 @@ async function callSoulTool(
       "mcp",
       now,
     );
-    if (patched.pending_version) {
-      await logOp(env.DB, {
-        actor: auth.agentName,
-        module: "Soul",
-        action: "草稿",
-        targetId: patched.id,
-        targetName: patched.agent_name,
-        text: `Agent ${auth.agentName} 用 soul_patch 提交了 Soul（${patched.agent_name}）的待批准草稿 v${patched.pending_version}`,
-      });
-      return toolResult(id, {
-        ...soulDetail(patched),
-        sections: patched.sections,
-        status: patched.pending_status,
-        pending_version: patched.pending_version,
-        note: "新版本已作为草稿保存，管理员批准后才会成为当前版本",
-      });
-    }
+    await logOp(env.DB, {
+      actor: auth.agentName,
+      module: "Soul",
+      action: "更新",
+      targetId: patched.id,
+      targetName: patched.agent_name,
+      text: `Agent ${auth.agentName} 用 soul_patch 更新了 Soul（${patched.agent_name}）v${patched.version}`,
+    });
     return toolResult(id, { ...soulDetail(patched), sections: patched.sections });
   }
   return toolResult(id, "未知工具", true);

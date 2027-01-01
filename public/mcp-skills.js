@@ -555,7 +555,6 @@
     return (
       '<div class="stack">' +
       groupedHtml("skills", groupsFor("skills"), store.items, skillsCard, "点上方「添加 Skill」登记第一个外部 Skill") +
-      C.section("待审核", "", C.emptyState("没有待审核的技能", "")) +
       "</div>"
     );
   }

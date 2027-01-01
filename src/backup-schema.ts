@@ -43,7 +43,7 @@ export const BACKUP_BOARDS = [
   board("skill_rules", "Skill 规则层", "skill_rules", "mcp/skill-rules", "id", "id content updated_at"),
   board("apis", "API", "apis", "mcp/apis", "id", "id name base_url auth_note note status group_id created_at updated_at"),
   board("memories", "记忆", "memories", "memories", "id", "id title scope content source tags_json version ai_summary group_id pinned_at weight ai_state created_at updated_at deleted_at kind agent_name expires_at supersedes_id invalidated"),
-  board("soul_versions", "Soul历史", "soul_versions", "soul", "id", "id soul_id version source actor created_at label sort_order content status"),
+  board("soul_versions", "Soul历史", "soul_versions", "soul", "id", "id soul_id version source actor created_at label sort_order content", "status"),
   board("agenda_events", "聚合日程", "agenda_events", "agenda/events", "id", "id collection_id remote_id remote_key uid recurrence_id recurrence_of title description location starts_at ends_at all_day start_date end_date tzid rrule extras_json status remote_url remote_updated_at generation deleted_at created_at updated_at"),
   board("agenda_todos", "聚合待办", "agenda_todos", "agenda/todos", "id", "id collection_id remote_id title note status due_at due_date completed_at parent_remote_id remote_url remote_updated_at extras_json generation deleted_at created_at updated_at"),
   board("agenda_pins", "重要日期", "agenda_pins", "agenda/pins", "id", "id item_kind item_id display_label countdown_mode pinned_at created_at"),
@@ -65,7 +65,6 @@ export const BACKUP_BOARDS = [
   board("repo_storage_config", "仓库存储", "repo_storage_config", "settings/repo-storage", "id", "id app_id app_slug private_key_enc installation_id repo_id repo_full_name default_branch status created_at updated_at client_id client_secret_enc"),
   board("agenda_meta", "日程设置", "agenda_meta", "agenda/settings", "key", "key value_json updated_at"),
   board("soul_sections", "Soul 分段", "soul_sections", "soul/sections", "soul_id section", "soul_id section content updated_at"),
-  board("soul_section_drafts", "Soul 草稿", "soul_section_drafts", "soul/drafts", "soul_id version", "soul_id version sections_json created_at"),
   SETTINGS,
 ];
 

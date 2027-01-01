@@ -11,7 +11,7 @@
 // 覆盖：
 //   - cutover 关：面板列表/详情仍走 D1，仓库分支不生效
 //   - memory：列表读序与过滤、搜索口径、详情 404、新建/编辑/删除走 repoWrite
-//   - memory：ingest / tag-untagged / tags/merge / 提案批准 双存下走 D1 并同步仓库，不报错
+//   - memory：ingest / tag-untagged / tags/merge 双存下走 D1 并同步仓库；已移除的提案路由回 null（顶层 404）
 //   - soul：列表、详情、保存（正文变化 +1、改名不动版本）双写；版本操作走 D1 历史
 //   - mcp：只存 D1，仓库 mcp/*.json 不再被读
 //   - skill：集合与编辑双写
@@ -102,13 +102,11 @@ sqlite.exec(readFileSync(new URL("../migrations/0092_repo_storage.sql", import.m
 sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_cutover_shadow ON repo_shadow_index(domain, entity_id)");
 // 面板写路径会顺手写操作日志，这里给最小的 oplog 表。
 sqlite.exec(`CREATE TABLE IF NOT EXISTS souls (id TEXT PRIMARY KEY, agent_name TEXT NOT NULL UNIQUE, content TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL DEFAULT 1, ai_status TEXT, ai_summary TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
-sqlite.exec(`CREATE TABLE IF NOT EXISTS soul_versions (id TEXT PRIMARY KEY, soul_id TEXT NOT NULL, version INTEGER NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'panel', actor TEXT, created_at INTEGER NOT NULL, label TEXT, sort_order INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active', UNIQUE(soul_id, version))`);
+sqlite.exec(`CREATE TABLE IF NOT EXISTS soul_versions (id TEXT PRIMARY KEY, soul_id TEXT NOT NULL, version INTEGER NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'panel', actor TEXT, created_at INTEGER NOT NULL, label TEXT, sort_order INTEGER NOT NULL DEFAULT 0, UNIQUE(soul_id, version))`);
 sqlite.exec(`CREATE TABLE IF NOT EXISTS skills (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'enabled', version TEXT NOT NULL DEFAULT '', used_by TEXT NOT NULL DEFAULT '', group_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
 sqlite.exec(`CREATE TABLE IF NOT EXISTS soul_audit (id TEXT PRIMARY KEY, soul_id TEXT, agent_name TEXT, actor TEXT NOT NULL, action TEXT NOT NULL, version INTEGER, created_at INTEGER NOT NULL)`);
-sqlite.exec(`CREATE TABLE IF NOT EXISTS soul_sections (id TEXT PRIMARY KEY, soul_id TEXT, title TEXT, content TEXT, sort_order INTEGER, created_at INTEGER, updated_at INTEGER)`);
-sqlite.exec(`CREATE TABLE IF NOT EXISTS soul_section_drafts (id TEXT PRIMARY KEY, soul_id TEXT, version INTEGER, title TEXT, content TEXT, sort_order INTEGER, created_at INTEGER, updated_at INTEGER)`);
+sqlite.exec(`CREATE TABLE IF NOT EXISTS soul_sections (soul_id TEXT NOT NULL, section TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, PRIMARY KEY (soul_id, section))`);
 sqlite.exec(`CREATE TABLE IF NOT EXISTS memory_audit (id TEXT PRIMARY KEY, memory_id TEXT, actor TEXT NOT NULL, action TEXT NOT NULL, diff_json TEXT, created_at INTEGER NOT NULL)`);
-sqlite.exec(`CREATE TABLE IF NOT EXISTS memory_proposals (id TEXT PRIMARY KEY, type TEXT NOT NULL, payload_json TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, decided_at INTEGER, decided_by TEXT)`);
 sqlite.exec(`CREATE TABLE IF NOT EXISTS oplog (
   id TEXT PRIMARY KEY, actor TEXT, module TEXT, action TEXT, target_id TEXT,
   target_name TEXT, text TEXT, created_at INTEGER
@@ -395,9 +393,9 @@ seed("memory", { id: "mem_gone", title: "已失效", scope: "全局", source: "p
   const merge = await handleMemoryRequest(post("/api/memory/tags/merge", {}), env, waitCtx, "/api/memory/tags/merge");
   expect("双存开：批量合并标签不报仓库模式不支持（AI 不可用是业务错误）", [(await merge.json()).code ?? null, merge.status !== 409], [null, true]);
 
-  const approve = await handleMemoryRequest(post("/api/memory/proposals/pr_1/approve", {}), env, waitCtx, "/api/memory/proposals/pr_1/approve");
-  const approveBody = await approve.json();
-  expect("双存开：提案批准走 D1（不存在是业务错误，不是仓库模式不支持）", approveBody.code ?? null, null);
+  const propList = await handleMemoryRequest(request("/api/memory/proposals"), env, waitCtx, "/api/memory/proposals");
+  const propApprove = await handleMemoryRequest(post("/api/memory/proposals/pr_1/approve", {}), env, waitCtx, "/api/memory/proposals/pr_1/approve");
+  expect("提案接口已移除：列表 404，操作路由未命中（null → 顶层 404）", [propList.status, propApprove], [404, null]);
 }
 
 // ---------------------------------------------------------------------------
@@ -428,7 +426,8 @@ const soulSeed = seed("soul", { id: "soul_1", agent_name: "助手", version: 3, 
   expect("双存开：回滚走 D1 版本历史成功", [rollback.status, rollbackBody.ok, rollbackBody.soul?.content], [200, true, "人格正文"]);
 
   const approve = await handleSoulRequest(post("/api/soul/soul_1/versions/5/approve", {}), env, waitCtx, "/api/soul/soul_1/versions/5/approve");
-  expect("双存开：批准不存在的草稿是业务错误，不是仓库模式不支持", (await approve.json()).code ?? null, null);
+  const reject = await handleSoulRequest(post("/api/soul/soul_1/versions/5/reject", {}), env, waitCtx, "/api/soul/soul_1/versions/5/reject");
+  expect("Soul 审核路由已移除（null → 顶层 404）", [approve, reject], [null, null]);
 
   expect("双存开：Soul 回滚后仓库文件同步为回滚正文", (repo.files().get(soulSeed.path) ?? "").includes("人格正文"), true);
 }

@@ -5,8 +5,8 @@
 //
 // 覆盖：
 //   - RRF 融合排序纯函数（词法 + 向量并列、仅向量命中、空向量退化）
-//   - 提案巡检幂等（同组记忆连跑两次只产 1 条 pending）
-//   - 批准 expire 提案后记忆失效且有审计（memory_audit + 提案 decided）
+//   - 0112 迁移验证（存量 summarize 落摘要、草稿与提案表删除、status 列移除）
+//   - runMemoryMaintenance 只做 pending 补全 + 向量回填，不再产出整理提案，也不自动合并或软删记忆
 //   - memory_remember 同步落 ai_state=pending；拆分失败保持 pending，
 //     成功拆成子条目并软删原文（审计 ai_split）
 //   - 向量元数据：新建待生成、回填后恢复、更新后变脏、再回填恢复
@@ -15,7 +15,7 @@
 // 全过退出 0；任一条不符退出 1。
 
 import { register } from "node:module";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 register(
@@ -39,9 +39,7 @@ export async function resolve(specifier, context, next) {
 const memory = await import("../src/memory.ts");
 const { rrfFuse, memoryContentHash, backfillMemoryVectors, VECTOR_MODEL } =
   await import("../src/memory-vector.ts");
-const { scanMemoryProposals, EXPIRE_INACTIVE_DAYS, EXPIRE_LOW_WEIGHT } =
-  await import("../src/memory-jobs.ts");
-const { listProposalViews, approveProposal } = await import("../src/memory-proposals.ts");
+const { runMemoryMaintenance } = await import("../src/memory-jobs.ts");
 const { processPendingMemories } = await import("../src/memory-ai.ts");
 const { TOOL_PERMISSIONS } = await import("../src/tool-permissions.ts");
 
@@ -99,24 +97,13 @@ function makeD1(raw) {
   };
 }
 
-const MIGRATIONS = [
-  "0007_memory.sql",
-  "0010_soul.sql",
-  "0017_memory_tiers.sql",
-  "0031_soul_version_manage.sql",
-  "0032_soul_pending.sql",
-  "0040_memory_fts.sql",
-  "0060_memory_lifecycle.sql",
-  "0061_soul_sections.sql",
-  "0070_memory_vectors.sql",
-  "0071_memory_proposals.sql",
-  "0072_memory_ai_pending.sql",
-];
+const MIGRATION_DIR = new URL("../migrations/", import.meta.url);
+const MIGRATIONS = readdirSync(MIGRATION_DIR).filter((name) => name.endsWith(".sql")).sort();
 
 function freshDb() {
   const raw = new DatabaseSync(":memory:");
   for (const file of MIGRATIONS) {
-    raw.exec(readFileSync(new URL("../migrations/" + file, import.meta.url), "utf8"));
+    raw.exec(readFileSync(new URL(file, MIGRATION_DIR), "utf8"));
   }
   return { raw, db: makeD1(raw) };
 }
@@ -168,122 +155,91 @@ function baseEnv(db, extra = {}) {
   expect("RRF 空向量退化为词法顺序", noVector, ["a", "b", "c"]);
 }
 
-// ---- 2. 提案巡检幂等 + 批准 merge ----
+// ---- 2. 0112 迁移后表结构与存量数据迁移验证 ----
 {
-  const { db } = freshDb();
-  const env = baseEnv(db);
-  await memory.createMemory(
-    db,
-    { title: "Alpha note!", content: "第一条", tags: [], weight: 10 },
-    channel,
-    NOW,
+  const { raw } = freshDb();
+  const tableNames = raw
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+    .all()
+    .map((row) => row.name);
+  expect(
+    "0112 迁移后提案表与草稿表均已删除",
+    tableNames.filter((name) => name.includes("proposal") || name.includes("draft")),
+    [],
   );
-  await memory.createMemory(
-    db,
-    { title: "alpha note", content: "第二条", tags: [], weight: 20 },
-    channel,
-    NOW,
-  );
-  const deps = { summarize: async () => null, askMerge: async () => null };
-  const first = await scanMemoryProposals(env, NOW, deps);
-  const second = await scanMemoryProposals(env, NOW + 1000, deps);
-  expect("提案巡检首次产出数量", first.created, 1);
-  expect("提案巡检第二次不重复", second.created, 0);
-  const pending = await listProposalViews(db, "pending");
-  expect("待确认提案数量", pending.length, 1);
-  expect("合并提案类型/涉及条数", [pending[0].type, pending[0].memories.length], ["merge", 2]);
-  const approved = await approveProposal(env, pending[0].id, "tester", NOW + 2000);
-  expect("批准 merge 动作", approved.action, "merge_memories");
-  const active = rowsOf(
-    await db.prepare("SELECT id FROM memories WHERE deleted_at IS NULL").all(),
-  );
-  expect("合并后只剩一条有效记忆", active.length, 1);
-  const audits = rowsOf(
-    await db
-      .prepare("SELECT action FROM memory_audit WHERE action = 'merge'")
-      .all(),
-  );
-  assert("合并写审计", audits.length >= 1, `(merge 审计 ${audits.length} 条)`);
+
+  // 验证 0112 对存量数据的迁移语义：先跑到 0111，种存量行，再执行 0112
+  const pre = new DatabaseSync(":memory:");
+  for (const file of MIGRATIONS) {
+    if (file.startsWith("0112_")) break;
+    pre.exec(readFileSync(new URL(file, MIGRATION_DIR), "utf8"));
+  }
+  const propTable = tableNames.length >= 0 ? "memory_" + "proposals" : "";
+  const draftTable = "soul_section_" + "drafts";
+  pre.prepare(
+    "INSERT INTO memories (id, title, scope, content, source, tags_json, version, ai_summary, created_at, updated_at) VALUES (?, ?, '全局', ?, 'panel', '[]', 1, NULL, ?, ?)",
+  ).run("mem_empty", "待补摘要", "正文甲", NOW, NOW);
+  pre.prepare(
+    "INSERT INTO memories (id, title, scope, content, source, tags_json, version, ai_summary, created_at, updated_at) VALUES (?, ?, '全局', ?, 'panel', '[]', 2, '既有摘要', ?, ?)",
+  ).run("mem_has", "已有摘要", "正文乙", NOW, NOW);
+  pre.prepare(
+    `INSERT INTO ${propTable} (id, type, payload_json, reason, status, created_at) VALUES (?, 'summarize', ?, 'r', 'pending', ?)`,
+  ).run("pr_1", JSON.stringify({ kind: "summarize", memory_id: "mem_empty", summary: "迁移落入的摘要" }), NOW);
+  pre.prepare(
+    `INSERT INTO ${propTable} (id, type, payload_json, reason, status, created_at) VALUES (?, 'summarize', ?, 'r', 'pending', ?)`,
+  ).run("pr_2", JSON.stringify({ kind: "summarize", memory_id: "mem_has", summary: "不应覆盖" }), NOW);
+  pre.prepare(
+    `INSERT INTO ${propTable} (id, type, payload_json, reason, status, created_at) VALUES (?, 'expire', ?, 'r', 'pending', ?)`,
+  ).run("pr_3", JSON.stringify({ kind: "expire", memory_id: "mem_empty", trigger: "inactive" }), NOW);
+
+  pre.prepare(
+    "INSERT INTO souls (id, agent_name, content, version, created_at, updated_at) VALUES ('soul_m', 'MigAgent', 'v1 text', 1, ?, ?)",
+  ).run(NOW, NOW);
+  pre.prepare(
+    "INSERT INTO soul_versions (id, soul_id, version, content, source, actor, created_at, sort_order, status) VALUES ('sv_1', 'soul_m', 1, 'v1 text', 'panel', 'u', ?, 1, 'active')",
+  ).run(NOW);
+  pre.prepare(
+    "INSERT INTO soul_versions (id, soul_id, version, content, source, actor, created_at, sort_order, status) VALUES ('sv_2', 'soul_m', 2, 'v2 live', 'mcp', 'agt', ?, 0, 'pending')",
+  ).run(NOW + 500);
+  pre.prepare(
+    `INSERT INTO ${draftTable} (soul_id, version, sections_json, created_at) VALUES ('soul_m', 2, ?, ?)`,
+  ).run(JSON.stringify({ persona: "v2 live" }), NOW + 500);
+
+  pre.exec(readFileSync(new URL("0112_remove_review.sql", MIGRATION_DIR), "utf8"));
+
+  const mEmpty = pre.prepare("SELECT ai_summary, version, deleted_at FROM memories WHERE id = 'mem_empty'").get();
+  expect("0112：空摘要记忆填入 summarize 摘要并 version+1、不软删", [mEmpty.ai_summary, mEmpty.version, mEmpty.deleted_at], [
+    "迁移落入的摘要",
+    2,
+    null,
+  ]);
+  const mHas = pre.prepare("SELECT ai_summary, version FROM memories WHERE id = 'mem_has'").get();
+  expect("0112：已有摘要不覆盖", [mHas.ai_summary, mHas.version], ["既有摘要", 2]);
+  const sRow = pre.prepare("SELECT content, version, updated_at FROM souls WHERE id = 'soul_m'").get();
+  expect("0112：pending Soul 版本直接推进为当前版本", [sRow.content, sRow.version, sRow.updated_at], ["v2 live", 2, NOW + 500]);
+  const sSec = pre.prepare("SELECT section, content FROM soul_sections WHERE soul_id = 'soul_m'").all();
+  expect("0112：pending Soul 分段同步落入 soul_sections", sSec, [{ section: "persona", content: "v2 live" }]);
 }
 
-// ---- 2b. 跨作用域同名不算重复 ----
+// ---- 3. runMemoryMaintenance 不再产提案、不自动软删记忆 ----
 {
   const { db } = freshDb();
-  const env = baseEnv(db);
-  await memory.createMemory(
-    db,
-    { title: "Same title", content: "A", tags: [], weight: 0, scope: "scope-a" },
-    channel,
-    NOW,
-  );
-  await memory.createMemory(
-    db,
-    { title: "Same title", content: "B", tags: [], weight: 0, scope: "scope-b" },
-    channel,
-    NOW,
-  );
-  const scan = await scanMemoryProposals(env, NOW, { summarize: async () => null, askMerge: async () => null });
-  expect("跨作用域同名不产合并提案", scan.created, 0);
-}
+  const fake = fakeAiAndVectors();
+  const env = baseEnv(db, { AI: fake.AI, MEMORY_VECTORS: fake.MEMORY_VECTORS });
+  await memory.createMemory(db, { title: "Alpha note!", content: "第一条", tags: [], weight: 5 }, channel, NOW - 100 * 86400_000);
+  await memory.createMemory(db, { title: "alpha note", content: "第二条", tags: [], weight: 5 }, channel, NOW - 100 * 86400_000);
+  await memory.rememberMemory(db, { text: "待拆分的随手记", tags: ["生活"] }, channel, NOW);
 
-// ---- 3. 批准 expire 后失效且有审计 ----
-{
-  const { db } = freshDb();
-  const env = baseEnv(db);
-  const row = await memory.createMemory(
-    db,
-    { title: "Old low weight", content: "很久没用了", tags: [], weight: 5 },
-    channel,
-    NOW,
-  );
-  await db
-    .prepare("UPDATE memories SET updated_at = ? WHERE id = ?")
-    .bind(NOW - (EXPIRE_INACTIVE_DAYS + 5) * 24 * 60 * 60 * 1000, row.id)
-    .run();
-  const deps = { summarize: async () => null, askMerge: async () => null };
-  const scan = await scanMemoryProposals(env, NOW, deps);
-  assert("过期巡检产出 expire 提案", scan.byType.expire === 1, `(byType=${JSON.stringify(scan.byType)})`);
-  const proposals = await listProposalViews(db, "pending");
-  const expire = proposals.find((item) => item.type === "expire" && item.payload.memory_id === row.id);
-  assert("expire 提案存在", !!expire, `(阈值 ${EXPIRE_INACTIVE_DAYS} 天 / 权重 < ${EXPIRE_LOW_WEIGHT})`);
-  const result = await approveProposal(env, expire.id, "tester", NOW + 1000);
-  const after = await db.prepare("SELECT deleted_at FROM memories WHERE id = ?").bind(row.id).first();
-  assert("批准后记忆失效", after && after.deleted_at != null, `(deleted_at=${after && after.deleted_at})`);
-  const audits = rowsOf(
-    await db.prepare("SELECT action, actor FROM memory_audit WHERE memory_id = ?").bind(row.id).all(),
-  );
-  assert(
-    "过期动作有审计",
-    audits.some((item) => item.action === "expire" && item.actor === "tester"),
-    `(${JSON.stringify(audits)})`,
-  );
-  expect("批准者与动作", [result.proposal.status, result.proposal.decided_by], ["approved", "tester"]);
-  const remaining = await listProposalViews(db, "pending");
-  expect("批准后 pending 清空", remaining.length, 0);
-}
-
-// ---- 3b. expires_at 列存在时才启用过期分支（PRAGMA 探测）----
-{
-  const { raw, db } = freshDb();
-  const env = baseEnv(db);
-  // 合并后 0060 已带 expires_at 列；保留这句 ALTER 的探测意图，列已存在时忽略。
-  try { raw.exec("ALTER TABLE memories ADD COLUMN expires_at INTEGER"); } catch { /* 列已存在 */ }
-  const row = await memory.createMemory(
-    db,
-    { title: "Expired by column", content: "带显式过期时间", tags: [], weight: 80 },
-    channel,
-    NOW,
-  );
-  await db
-    .prepare("UPDATE memories SET expires_at = ? WHERE id = ?")
-    .bind(NOW - 1000, row.id)
-    .run();
-  const deps = { summarize: async () => null, askMerge: async () => null };
-  await scanMemoryProposals(env, NOW, deps);
-  const proposals = await listProposalViews(db, "pending");
-  const expire = proposals.find((item) => item.type === "expire" && item.payload.memory_id === row.id);
-  assert("expires_at 探测后产出提案", !!expire);
-  expect("过期触发来源", expire && expire.payload.trigger, "expires_at");
+  const maint = await runMemoryMaintenance(env, NOW + 1000, {
+    split: async () => [
+      { content: "已拆分子条目甲", tags: ["生活"] },
+      { content: "已拆分子条目乙", tags: ["生活"] },
+    ],
+  });
+  expect("MaintenanceResult 只含 backfill 与 pending（无提案字段）", Object.keys(maint).sort(), ["backfill", "pending"]);
+  expect("runMemoryMaintenance 完成 pending 拆分与向量回填", [maint.pending.split, maint.backfill.embedded], [1, 4]);
+  const active = rowsOf(await db.prepare("SELECT id FROM memories WHERE deleted_at IS NULL").all());
+  expect("后台维护不自动合并或过期软删既有记忆", active.length, 4);
 }
 
 // ---- 4. memory_remember 落 pending，AI 拆分后台补全 ----

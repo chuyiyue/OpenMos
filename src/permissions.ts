@@ -40,7 +40,7 @@ export type PermissionOp = "read" | "write";
 
 // 高级域：与普通域同构的 (read | write) 对，语义是「操作其他 Agent 的资源」。
 // agents_other 是 agents_* 四个工具的唯一门（读 = 列表与取令牌，写 = 轮换
-// 与启停）；soul_other 管他人 Soul 的读/写（写仍走待审草稿）；totp.read 是
+// 与启停）；soul_other 管他人 Soul 的读/写；totp.read 是
 // 保险库取码工具的唯一门（不再叠 vault 域读），totp.write 预留。
 // agenda_reminders：日程提醒规则的读取（agenda_list_reminders 的唯一门）；
 // write 预留给未来的提醒写类工具，本阶段不开放。
