@@ -44,7 +44,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   deploy:
@@ -53,6 +53,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # No `npm ci` step: this repo has no package.json or lockfile.
       # The deploy tooling runs through `npx wrangler`, exactly like a

@@ -59,6 +59,10 @@ export interface Env {
   STORAGE?: R2Bucket;
   ADMIN_USERNAME?: string;
   BUILD_ID?: string;
+  // Date release YY.MM.DD.x. scripts/deploy.sh injects it. Blank locally.
+  APP_VERSION?: string;
+  // Singapore-time ISO timestamp of the production deploy. Blank locally.
+  DEPLOYED_AT?: string;
   ADMIN_PASSWORD?: string;
   // Optional Worker var/secret. Blank falls back to the built-in model.
   AI_MODEL?: string;

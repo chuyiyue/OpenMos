@@ -39,6 +39,7 @@ import { runKeepaliveSweep, syncAllConnections } from "./providers";
 import { vaultKeyOf } from "./machines";
 import { handleOverviewRequest } from "./overview-http";
 import { handleVersionRequest } from "./version-http";
+import { resolveAppVersion, resolveDeployedAt } from "./version";
 import { handleRecordsRequest } from "./records-http";
 import { handleOplogRequest } from "./oplog-http";
 import { handleSystemRequest, recordCronRun } from "./system-http";
@@ -171,7 +172,16 @@ export default {
       const canonical = canonicalRedirect(request, url, path);
       if (canonical) return canonical;
       if (isPublicAsset(path)) return serveAsset(request, env, path);
-      if (path === "/api/health") return json({ ok: true, service: "openmos" });
+      if (path === "/api/health") {
+        const build = env.BUILD_ID?.trim() || "dev";
+        return json({
+          ok: true,
+          service: "openmos",
+          version: resolveAppVersion(env),
+          commit: build,
+          deployedAt: resolveDeployedAt(env),
+        });
+      }
       const version = handleVersionRequest(request, env, path);
       if (version) return version;
       if (path === "/api/auth/login") return login(request, env);

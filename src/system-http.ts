@@ -19,7 +19,7 @@ import type { D1Database, Env, WaitCtx } from "./env";
 import { buildOverviewStats } from "./overview-http";
 import { MCP_TOOL_COUNT } from "./mcp";
 import { CRON_LAST_RUN_KEY, HOUR_MS, readCronState } from "./settings";
-import { APP_VERSION, BUILD_COMMIT } from "./version";
+import { BUILD_COMMIT, resolveAppVersion, resolveDeployedAt } from "./version";
 import { STORAGE_QUOTA_BYTES } from "./storage-http";
 
 // Constants that mirror wrangler.jsonc; the Worker cannot read its own
@@ -56,8 +56,9 @@ async function buildSystemInfo(env: Env, now: number) {
   const cronState = await readCronState(db);
   const cronLastRun = cronState.last_run_at;
   return {
-    version: APP_VERSION,
+    version: resolveAppVersion(env),
     build_commit: deployedCommit(env),
+    deployed_at: resolveDeployedAt(env),
     mcp_endpoint: "/mcp",
     mcp_tools: MCP_TOOL_COUNT,
     counts: {

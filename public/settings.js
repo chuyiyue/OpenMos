@@ -666,8 +666,14 @@
     var cronText = cronIntervalLabel(cron.interval_hours) + "执行";
     if (cron.last_run_at) cronText += (cron.active ? " · 已生效" : " · 已超时") + " · 最近 " + (C.formatMinute(cron.last_run_at) || "");
     else cronText += " · 尚未观察到运行";
+    function releaseLabel(version) {
+      var text = typeof version === "string" ? version.trim() : "";
+      if (!text) return "dev";
+      if (/^v\d{2}\.\d{2}\.\d{2}\.\d+$/.test(text)) return text.slice(1);
+      return text;
+    }
     var facts = [
-      ["版本", C.escapeHtml(sys.version || "未知") + " · " + C.escapeHtml(sys.build_commit || "未知")],
+      ["版本", C.escapeHtml(releaseLabel(sys.version)) + " · " + C.escapeHtml(sys.build_commit || "未知")],
       ["域名", C.escapeHtml(location.hostname)],
       ["MCP 工具", String(sys.mcp_tools == null ? "—" : sys.mcp_tools) + " 个"],
       ["Agent / MCP 服务", count("agents") + " / " + count("mcp_servers")],
