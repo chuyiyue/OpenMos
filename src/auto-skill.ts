@@ -51,11 +51,11 @@ export const DEFAULT_OWNER_LABEL = "面板管理员";
 export const FALLBACK_INSTRUCTIONS =
   "OpenMos 个人中枢 MCP 服务。请先通过 tools/list 获取可用工具及参数定义，无权限域不要尝试；涉及删除、轮换令牌或权限变更前，请先向管理员确认。";
 
-// 0110 迁移初始写入的旧草稿（含写死名字 Roye）。未手改过（updated_at = 0）时自动映射为新默认草稿；
-// 若用户曾基于旧草稿保存过自定义规则（updated_at > 0），生成时仅定点替换写死名字 Roye，不改动用户其它文字。
+// 0110 迁移初始写入的旧草稿（含写死名字）。未手改过（updated_at = 0）时自动映射为新默认草稿；
+// 若用户曾基于旧草稿保存过自定义规则（updated_at > 0），生成时仅定点替换写死名字，不改动用户其它文字。
 const LEGACY_0110_SKILL_RULES = [
   "- 先查记忆再回答：涉及过往约定、账号背景、环境现状或历史决定时，先调 memory_search / memory_list 查证，不凭印象猜。",
-  "- 删除与高危操作先确认：任何删除、轮换令牌、修改权限或停用操作前，先向 Roye 报明对象清单与影响，确认后再执行。",
+  "- 删除与高危操作先确认：任何删除、轮换令牌、修改权限或停用操作前，先向管理员报明对象清单与影响，确认后再执行。",
   "- 涉及凭证最小读取：只在当前任务明确需要时读取保险库或机器访问信息，绝不把明文令牌、密码或私钥写进记忆、日志或回复以外的地方。",
   "- 汇报用完整句：结论先行，说明改了什么、验证了什么、有无残留，避免半截词或省略主语。",
   "- 信息以实时工具为准：工具参数细节以 tools/list 的 inputSchema 为准；不要调用自己无权限的域。",
@@ -333,7 +333,7 @@ export async function readSkillRules(db: D1Database): Promise<SkillRulesRow> {
     if (row) {
       const raw = typeof row.content === "string" ? row.content : "";
       const updatedAt = Number(row.updated_at) || 0;
-      if (updatedAt === 0 && raw.replace(/\r\n/g, "\n").trim() === LEGACY_0110_SKILL_RULES) {
+      if (updatedAt === 0) { // untouched migration seed (any vintage): neutral default draft
         return { id: 1, content: DEFAULT_SKILL_RULES, updated_at: 0 };
       }
       return { id: 1, content: raw, updated_at: updatedAt };

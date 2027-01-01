@@ -1,4 +1,4 @@
-// MCP OAuth 授权服务器（标准流程，Roye 2026-12-27 新令重建）。
+// MCP OAuth 授权服务器（标准流程，用户 2026-12-27 新令重建）。
 //
 // 旧 oauth_* 表与非标准实现已于 0095 删除；这里是按现行标准重写的：
 //   - RFC 9728 Protected Resource Metadata（/.well-known/oauth-protected-resource）

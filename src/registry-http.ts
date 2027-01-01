@@ -1,5 +1,5 @@
 // Admin REST for the registry. The caller has already checked the session.
-// MCP 服务器已回撤为仅存 D1（Roye 02:26），不再读写 GitHub 仓库或受仓库状态门禁限制。
+// MCP 服务器已回撤为仅存 D1（用户 02:26），不再读写 GitHub 仓库或受仓库状态门禁限制。
 
 import { handleCloudMailAdmin } from "./cloudmail/admin";
 import { isCrossSite, json, methodNotAllowed, mutationGate } from "./http";

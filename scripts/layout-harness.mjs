@@ -141,7 +141,7 @@ const SEED = {
   }),
   "/api/auth/me": () => ({
     ok: true,
-    username: "royechuyi",
+    username: "exampleuser",
     avatar_color: "avatar-2",
     avatar_icon: "star",
     has_custom_avatar: false,
@@ -602,7 +602,7 @@ const SEED = {
   "/api/agenda/sources": () => ({
     ok: true,
     sources: [
-      { collection_id: "col_gcal", collection_name: "Google 日历", account_id: "acc_gcal", account_label: "royechuyi@gmail.com", kind: "calendar", status: "ok", color: "#CC785C", enabled: true, visible: true, reminder_enabled: true, last_synced_at: NOW - HOUR },
+      { collection_id: "col_gcal", collection_name: "Google 日历", account_id: "acc_gcal", account_label: "exampleuser@example.com", kind: "calendar", status: "ok", color: "#CC785C", enabled: true, visible: true, reminder_enabled: true, last_synced_at: NOW - HOUR },
       { collection_id: "col_dida", collection_name: "滴答清单 · 工作", account_id: "acc_dida", account_label: "work", kind: "todo", status: "ok", color: "#5E7F3B", enabled: true, visible: true, reminder_enabled: false, last_synced_at: NOW - 2 * HOUR },
       { collection_id: "col_outlook", collection_name: "Outlook 日历 " + LONG_ZH.slice(0, 10), account_id: "acc_outlook", account_label: LONG_EMAIL, kind: "calendar", status: "error", color: "#4F6D8A", enabled: true, visible: false, reminder_enabled: true, last_synced_at: 0 },
     ],
@@ -610,7 +610,7 @@ const SEED = {
   "/api/agenda/accounts": () => ({
     ok: true,
     accounts: [
-      { id: "acc_gcal", provider: "google", label: "royechuyi@gmail.com", enabled: 1, auth_status: "ok", collection_count: 1, remote_account_id: "royechuyi@gmail.com" },
+      { id: "acc_gcal", provider: "google", label: "exampleuser@example.com", enabled: 1, auth_status: "ok", collection_count: 1, remote_account_id: "exampleuser@example.com" },
       { id: "acc_dida", provider: "dida365", label: "work", enabled: 1, auth_status: "ok", collection_count: 1, remote_account_id: "work" },
       { id: "acc_outlook", provider: "microsoft", label: LONG_EMAIL, enabled: 0, auth_status: "reauth", collection_count: 1, remote_account_id: LONG_EMAIL },
     ],
@@ -630,7 +630,7 @@ const SEED = {
       days: i === 0 ? 0 : 12 - i * 4,
       countdown_mode: "days",
       next_at: NOW + (12 - i * 4) * DAY,
-      item: { title: ["项目发布日", "季度复盘", LONG_ZH.slice(0, 10)][i], all_day: true, start_date: "2026-12-24", source: { account_label: "royechuyi@gmail.com", collection_name: "Google 日历" } },
+      item: { title: ["项目发布日", "季度复盘", LONG_ZH.slice(0, 10)][i], all_day: true, start_date: "2026-12-24", source: { account_label: "exampleuser@example.com", collection_name: "Google 日历" } },
     })),
   }),
   "/api/agenda/events": (url) => {
@@ -654,7 +654,7 @@ const SEED = {
       all_day: i % 5 === 4,
       status: i % 7 === 3 ? "tentative" : "confirmed",
       location: i % 3 === 0 ? "线上会议 · " + LONG_DOMAIN : "",
-      source: { account_label: "royechuyi@gmail.com", collection_name: "Google 日历" },
+      source: { account_label: "exampleuser@example.com", collection_name: "Google 日历" },
       collection_id: "col_gcal",
       stale: i === 5,
       last_synced_at: NOW - HOUR,
@@ -778,7 +778,7 @@ const SEED = {
   }),
   "/api/account/profile": () => ({
     ok: true,
-    profile_username: "royechuyi",
+    profile_username: "exampleuser",
     avatar_color: "avatar-2",
     avatar_icon: "star",
     has_custom_avatar: false,
@@ -920,7 +920,7 @@ function seedFor(pathname, url) {
           location: "线上会议 · " + LONG_DOMAIN,
           note: LONG_ZH,
           remote_url: LONG_URL,
-          source: { account_label: "royechuyi@gmail.com", collection_name: "Google 日历" },
+          source: { account_label: "exampleuser@example.com", collection_name: "Google 日历" },
           last_synced_at: NOW - HOUR,
         },
       }),
@@ -1202,7 +1202,7 @@ const ASSERT_SCRIPT = String.raw`
       height: Math.round(rect.height),
     });
   }
-  // 5) 顶栏（全站口径 Roye 2026-12-27）：标题完整显示不截断，
+  // 5) 顶栏（全站口径 用户 2026-12-27）：标题完整显示不截断，
   //    切换条不溢出右缘。逐页逐宽度都查，390 尤其。
   const title = document.querySelector(".topbar-title");
   if (title && visible(title)) {

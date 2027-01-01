@@ -361,7 +361,7 @@ GET /api/health
 | `POST /api/auth/logout` | `shell.js` | 删除当前会话并清 Cookie |
 | `GET /api/auth/me` | `common.js` | 已登录 `{ "ok": true, "username" }` |
 
-凭据展示约定（2026-12-23 Roye 口径）：
+凭据展示约定（2026-12-23 用户口径）：
 
 - 凭据本来就是给人复制的：加密存储，解密后全量明文展示，一键复制并给出可见反馈。
 - 任何地方都不再做「末四位」「打码」「`•••• xxxx`」这类半截展示；历史 `tail` / `*_tail` 列已在迁移中删除。

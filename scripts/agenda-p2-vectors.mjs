@@ -253,7 +253,7 @@ function ticktickRoute(url, method, headers, body) {
   }
   if (url.hostname === "api.ticktick.com") {
     if (headers.authorization !== "Bearer " + ttState.token) return new Response("unauthorized", { status: 401 });
-    if (url.pathname === "/open/v1/user") return Response.json({ id: "tt-user-1", username: "roye-tt" });
+    if (url.pathname === "/open/v1/user") return Response.json({ id: "tt-user-1", username: "user-tt" });
     if (url.pathname === "/open/v1/project" && method === "GET") return Response.json(ttState.projects);
     const dataMatch = /^\/open\/v1\/project\/([^/]+)\/data$/.exec(url.pathname);
     if (dataMatch && method === "GET") {

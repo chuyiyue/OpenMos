@@ -86,19 +86,19 @@ sqlite.exec(`
   INSERT INTO schema_meta (key, value) VALUES
     ('backup_auto_enabled', '1'), ('backup_target', 'webdav'), ('cron_interval_hours', '6');
   INSERT INTO backup_targets (id, enabled, base_url, username, remote_dir, created_at, updated_at)
-    VALUES ('webdav', 1, 'https://dav.example.com', 'roye', 'openmos', ${NOW}, ${NOW});
+    VALUES ('webdav', 1, 'https://dav.example.com', 'user', 'openmos', ${NOW}, ${NOW});
 `);
 sqlite.prepare(
   "INSERT INTO agents (id, name, token_hash, token_enc, group_id, permissions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
 ).run("agt_1", "ledger", await sha256Hex(agentToken), await sealString(key, agentToken), "grp_1", '["registry"]', NOW);
 sqlite.prepare(
   "INSERT INTO vault_entries (id, name, url, username, password_enc, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-).run("vlt_1", "示例站", "https://example.com", "roye", await sealString(key, "hunter2-secret"), "", NOW, NOW);
+).run("vlt_1", "示例站", "https://example.com", "user", await sealString(key, "hunter2-secret"), "", NOW, NOW);
 sqlite.prepare(
   "INSERT INTO souls (id, agent_name, content, version, created_at, updated_at) VALUES ('soul_1', 'ledger', '# 人格\n', 1, ?, ?)",
 ).run(NOW, NOW);
 sqlite.prepare(
-  "INSERT INTO soul_versions (id, soul_id, version, content, source, actor, created_at, sort_order) VALUES ('sver_1', 'soul_1', 1, '# 人格\n', 'panel', 'roye', ?, 0)",
+  "INSERT INTO soul_versions (id, soul_id, version, content, source, actor, created_at, sort_order) VALUES ('sver_1', 'soul_1', 1, '# 人格\n', 'panel', 'user', ?, 0)",
 ).run(NOW);
 check("遗留本地验证码表已随迁移删除", !one("SELECT name FROM sqlite_master WHERE type='table' AND name='vault_totp'"));
 

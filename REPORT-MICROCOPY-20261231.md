@@ -1,6 +1,6 @@
 # OpenMos 微文案优化报告（2026-12-31）
 
-依据 better-microcopy（Help someone predict what happens next）与 Roye 既定口径，含 2026-12-31 02:18 补充令：可根据文案优化改布局或添加。逐项查 handler 真实行为后改；好文案不改。
+依据 better-microcopy（Help someone predict what happens next）与 用户既定口径，含 2026-12-31 02:18 补充令：可根据文案优化改布局或添加。逐项查 handler 真实行为后改；好文案不改。
 
 执行实情：Codex @box2 额度耗尽（workspace out of credits，未给重置时间），转 Grok @box1 同样额度耗尽（free Grok Build limit，未给重置时间，零改动），由协调员接手在本机基于 origin/main d5e36e0 实施，patch 传 box1 提交推送。
 

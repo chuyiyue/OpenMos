@@ -11,7 +11,7 @@ import { auditReveal } from "./oplog";
 //   PUT    /api/notifications/onpush/channels {channel_ids} 保存勾选
 //   POST   /api/notifications/onpush/test     向勾选渠道发一条真实测试文案
 //
-// OnPush 密钥 AES-GCM 密封存 D1；面板回显明文可复制不打码（Roye 口径，
+// OnPush 密钥 AES-GCM 密封存 D1；面板回显明文可复制不打码（用户口径，
 // 与其他面板密钥一致），只经管理员会话返回，永不进日志与通知文本。
 
 import type { Env } from "./env";

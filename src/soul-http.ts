@@ -51,7 +51,7 @@ export async function handleSoulRequest(request: Request, env: Env, ctx: WaitCtx
 
 
 // ---------------------------------------------------------------------------
-// 双存（Roye 02:26）：soul 域 cutover 打开时列表/详情/新建/保存/删除走仓库
+// 双存（用户 02:26）：soul 域 cutover 打开时列表/详情/新建/保存/删除走仓库
 // （soul/<safeId>/index.md）并镜像 D1；版本历史（soul_versions）只存 D1，
 // 版本操作先镜像仓库当前版到 D1、再走 D1 老路、最后同步当前版回仓库，
 // 仓库模式下功能不报错。仓库不可用时 repoListEntities/repoGetEntity 返回

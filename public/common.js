@@ -3452,7 +3452,7 @@
 
   // Anchored group-manager popover, one shared implementation for every
   // board: a page's 「分组管理」 button opens it with that page's groups
-  // in display order. Row layout (per Roye's sketch): drag handle on the
+  // in display order. Row layout (per the maintainer's sketch): drag handle on the
   // left (Pointer Events, mouse and touch), the group name in the middle
   // (clicking the name opens the caller's rename dialog) with its member
   // count, then ↑ / ↓ step buttons (first row cannot go up, last row

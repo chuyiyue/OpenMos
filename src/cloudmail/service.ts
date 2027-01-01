@@ -114,7 +114,7 @@ async function begin(db: D1Database, c: Connection, actor: string, op: Operation
   return { id, now };
 }
 
-// Mailbox scope defaults to ALL admin mailboxes (Roye 2026-12-31): only
+// Mailbox scope defaults to ALL admin mailboxes (用户 2026-12-31): only
 // explicitly excluded account ids are denied; unchecked is not a gate.
 async function checkScope(db: D1Database, c: Connection, op: Operation, args: Record<string, unknown>, excluded: number[]) {
   if (op === "list_email" || op === "send_email" || op === "delete_email" || op === "delete_account") {

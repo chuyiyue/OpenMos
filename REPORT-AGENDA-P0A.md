@@ -35,7 +35,7 @@
    - generation 语义:只有完整快照成功提交后才把旧 generation 行标记 `deleted_at`(断言:快照变短后旧事件被墓碑;304 与失败路径都不墓碑)。
    - 401 → 账户 `auth_status='reauth'`(提示重新授权);403 → `forbidden`(权限不足);并发同步只有一方拿租约,另一方让位不重复出站。
 
-## 出站重试与停损(方案 §7.2,Roye 的 CF 配额红线)
+## 出站重试与停损(方案 §7.2,用户的 CF 配额红线)
 
 - 每次远端请求最多 **3 次尝试**(`AGENDA_FETCH_MAX_ATTEMPTS`),重定向最多 3 跳且每跳重新过 SSRF 校验。
 - **429 尊重 Retry-After**(秒数或 HTTP 日期,封顶 20 秒单次等待);断言验证按 Retry-After 重试后成功、三连 429 到上限后失败并退避 ≥ 30 分钟。
@@ -68,6 +68,6 @@
 3. **类型检查**:`wrangler --dry-run` 只做打包(esbuild 级),仓库无 tsconfig/tsc;类型正确性以 vectors 脚本实际运行验证为准。
 4. `agenda_pins`/`agenda_reminder_rules`/`agenda_reminder_jobs`/`agenda_delivery_log` 本阶段只落模型(P0-A 范围),倒数日与提醒调度在 P0-C。
 
-提交:`git commit` 于本地分支 `task/agenda-p0a`,身份 `92413270+chuyiyue@users.noreply.github.com`。未推送、未建 PR、未合 main、未部署,等 Roye 说「继续」再走。
+提交:`git commit` 于本地分支 `task/agenda-p0a`,身份 `92413270+chuyiyue@users.noreply.github.com`。未推送、未建 PR、未合 main、未部署,等用户说「继续」再走。
 
 DONE-AGENDA-P0A

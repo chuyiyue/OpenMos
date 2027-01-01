@@ -309,7 +309,7 @@ function didaRoute(url, method, headers, body) {
     if (memberMatch && method === "GET") {
       dd.memberIds.push(decodeURIComponent(memberMatch[1]));
       if (memberMatch[1] === "inbox") {
-        const member = dd.memberOverride ?? { username: "roye@dida.example", displayName: "Roye", self: true };
+        const member = dd.memberOverride ?? { username: "user@dida.example", displayName: "User", self: true };
         return Response.json([member]);
       }
       return Response.json([{ username: "other@dida.example", displayName: "Other", self: false }]);
@@ -417,7 +417,7 @@ const start = await startAuthorization(db, env, account, SESSION_ID, ORIGIN, T0)
 }
 
 const cb = await handleOAuthCallback(db, env, callbackRequest(`code=DD-CODE-1&state=${encodeURIComponent(start.state)}`), "dida365", fakeFetch, T0);
-expect("身份取自成员 self 的 username，不调用 /user", [cb.remoteAccountId, cb.remoteAccountName, dd.userHits], ["roye@dida.example", "Roye", 0]);
+expect("身份取自成员 self 的 username，不调用 /user", [cb.remoteAccountId, cb.remoteAccountName, dd.userHits], ["user@dida.example", "User", 0]);
 expect("成员探测含文档中的 inbox 别名", dd.memberIds, ["proj-work", "proj-closed", "inbox"]);
 expect("回调期间只拉一次不带分页的项目列表", dd.projectGets, [""]);
 {

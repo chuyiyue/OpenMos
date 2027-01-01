@@ -29,7 +29,7 @@
 | Worker 脚本名 `hivemos` | `wrangler.jsonc` 的 `name` | 不动-门 (a) |
 | D1 `hivemos`，id `6c07d734-ca39-41ea-ba81-2a392e4abdf2` | 绑定名 `DB`，库名保持 | 不动-门 (b) |
 | 域名 `mos.loko.pp.ua`、`mos.1791147.xyz` | `routes` 与 `CUSTOM_DOMAIN` | 不动-门 (c) |
-| Vectorize 索引 `hivemos-memories` | 生产资源名。改 `index_name` 会让下次部署指向不存在的索引 | 不动-门（与 D1/KV 同类，本线不改，等她定） |
+| Vectorize 索引 `hivemos-memories` | 生产资源名。改 `index_name` 会让下次部署指向不存在的索引 | 不动-门（与 D1/KV 同类，本线不改，等用户定） |
 | `https://hivemos.lokfu.workers.dev` | 子域跟随 Worker 脚本名。`workers_dev: false`，线上 404 是预期 | 不动-门 (a) |
 
 ## 口径
@@ -38,7 +38,7 @@
 - **改（兼容）**：验证码导出格式。新导出写 `app: \"openmos\"`，界面文案是 OpenMos JSON。导入仍接受旧文件的 `app: \"hivemos\"` 和请求里的 `format: \"hivemos\"`，已导出的验证码文件还能导回。
 - **不动-门**：Worker 名、D1 库名、所有按这个库名调用的 wrangler 命令、生产域名、Vectorize 索引名、workers.dev 子域。文档里复述这些真实资源名的句子不改。
 - **只登记**：迁移里的历史种子和注释；已提交的验收记录；DESIGN.md 里 `/workspace/hivemos-design/` 这条历史路径。
-- 这些效果要等她点头部署才会发生，本线不部署：会话 Cookie 改名后需要重新登录；`localStorage` 键改名后主题、侧栏收起、表格尺寸偏好会回到默认。验证器里已经录入的旧 issuer 名称保持到重新绑定，验证码计算不变。
+- 这些效果要等用户点头部署才会发生，本线不部署：会话 Cookie 改名后需要重新登录；`localStorage` 键改名后主题、侧栏收起、表格尺寸偏好会回到默认。验证器里已经录入的旧 issuer 名称保持到重新绑定，验证码计算不变。
 
 ## hivemos / HiveMos 逐项
 

@@ -129,7 +129,7 @@ async function rpc(method, params, token) {
   const preIns = preInit.result.instructions;
   check("未生成时摘要提示管理员生成", preIns.includes("未生成") && preIns.includes("提醒管理员"), true);
   check("无账号记录时回退中性称呼面板管理员", preIns.includes("面板管理员"), true);
-  check("默认草稿与未生成摘要不含写死 Roye",
+  check("默认草稿与未生成摘要不含写死名字",
     !autoSkill.DEFAULT_SKILL_RULES.includes("Roye") && !preIns.includes("Roye"), true);
 }
 
@@ -183,7 +183,7 @@ for (const [label, doc] of [
   ["Full 摘要", insFull],
   ["Limited 摘要", insLimited],
 ]) {
-  check(label + " 不含写死 Roye", doc.includes("Roye"), false);
+  check(label + " 不含写死名字", doc.includes("Roye"), false);
   check(label + " 不含 BUILD_ID 与面板版本",
     doc.includes("vecbuild1") || doc.includes("面板版本") || doc.includes("版本："), false);
   check(label + " 不含生成时间戳",
@@ -242,20 +242,20 @@ check("全文工具清单不展开必填参数细节",
   check("重新生成全文后跟随 profile_username",
     fullAfterProfile.includes("阿月") && !fullAfterProfile.includes("Roye"), true);
 
-  // 3) 改名后重新生成与 instructions 同步跟随 + 已落库旧草稿 Roye 替换且不改用户其它规则
+  // 3) 改名后重新生成与 instructions 同步跟随 + 已落库旧草稿名字替换且不改用户其它规则
   await setProfileUsername(DB, "楚一");
   const legacyPlusCustom = "- 删除与高危操作先确认：操作前先向 Roye 报明对象清单与影响\n- 周日凌晨禁跑重任务：保留手写原句一字不差";
   await autoSkill.saveSkillRules(DB, legacyPlusCustom, now + 600);
   const storedRawRule = sqlite.prepare("SELECT content FROM skill_rules WHERE id = 1").get().content;
   check("不擅自回写篡改用户落库规则原文", storedRawRule, legacyPlusCustom);
   const insLegacySanitized = (await rpc("initialize", {}, "full-token")).result.instructions;
-  check("摘要对旧草稿写死 Roye 动态替换为新用户名且保留手写条款",
+  check("摘要对旧草稿写死名字动态替换为新用户名且保留手写条款",
     !insLegacySanitized.includes("Roye") &&
     insLegacySanitized.includes("先向 楚一 报明") &&
     insLegacySanitized.includes("周日凌晨禁跑重任务：保留手写原句一字不差"), true);
   await autoSkill.generateAllSkills(env, "vector", now + 700);
   const fullLegacySanitized = (await autoSkill.getAutoSkillStatus(env, now + 700)).global.content;
-  check("全文对旧草稿写死 Roye 动态替换为新用户名且保留手写条款",
+  check("全文对旧草稿写死名字动态替换为新用户名且保留手写条款",
     !fullLegacySanitized.includes("Roye") &&
     fullLegacySanitized.includes("先向 楚一 报明") &&
     fullLegacySanitized.includes("周日凌晨禁跑重任务：保留手写原句一字不差"), true);

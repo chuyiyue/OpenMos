@@ -1,6 +1,6 @@
 # OpenMos 备份恢复线报告（2026-12-26）
 
-分支 task/backup-restore，基线 main a688d91。只合 main 不部署，部署等 Roye 点头。
+分支 task/backup-restore，基线 main a688d91。只合 main 不部署，部署等用户点头。
 执行：box2 Codex 工作版完成盘点/恢复核心/入口三提交后额度耗尽；box2 Grok 402、
 box1 免费 Grok 撞 build 上限，退避停损、演练向量与本报告由协调员在 box1 收尾。
 

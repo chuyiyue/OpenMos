@@ -4,7 +4,7 @@
 
 ## 一、改动文件
 
-- `src/auto-skill.ts`：精简全文与 `initialize.instructions` 摘要渲染模板；移除写死 `Roye`、双域名清单、生成时间戳、`BUILD_ID`/版本号、工具总数与各域计数、逐工具必填参数展开；接入 `accounts.ts` 动态解析面板用户名并兼容已落库旧草稿；精简面板 AI 提示词 `generateMcpCapabilitiesBrief` 去工具计数；指纹保留内部 `build_id` 与用户名/规则摘要。
+- `src/auto-skill.ts`：精简全文与 `initialize.instructions` 摘要渲染模板；移除写死的名字、双域名清单、生成时间戳、`BUILD_ID`/版本号、工具总数与各域计数、逐工具必填参数展开；接入 `accounts.ts` 动态解析面板用户名并兼容已落库旧草稿；精简面板 AI 提示词 `generateMcpCapabilitiesBrief` 去工具计数；指纹保留内部 `build_id` 与用户名/规则摘要。
 - `src/account-http.ts`：管理员更新显示名称（`/api/account/profile`）保存 `profile_username` 后自动触发 `autoRegenerateSkills`，已生成全文即刻跟随新名字。
 - `src/mcp.ts`：`skills_get` 过期提示文案同步指向面板 Agent 概览或系统设置「对接 Skill」。
 - `public/common.js`：Agent 管理弹窗中将「对接 Skill」状态与生成/复制胶囊按钮从「高级」页签整块迁移到「概览」页签，删除高级区旧入口；长说明收进 `ⓘ` 气泡（无句号尾缀、无卡套卡、无板块标题、生成过程原地更新不顶移顶部状态行）；保存权限后同步刷新概览对接 Skill 状态；修复共享 `ⓘ` 气泡在原生顶层 `<dialog open>` 内挂载到当前弹窗，确保窄屏与桌面弹窗内气泡正常浮现且不越界。
@@ -21,7 +21,7 @@
 | 受限 Agent 全文（`openmos-对接-Limited`） | 2,830 | 1,290 | -54.4% | 合并展示已授权域与无权限域（不要尝试调用），消除逐行重复套话 |
 | 全权限 Agent 握手摘要（`initialize.instructions`） | 1,598 | 919 | -42.5% | 预算上限由 2,000 字收紧至 1,200 字；保留 `规则 → Skills 索引 → 可用工具` 优先截断顺序与未生成提示 |
 | 受限 Agent 握手摘要（`initialize.instructions`） | 847 | 576 | -32.0% | 无 `skills.read` 不含 Skills 索引，仅列已授权域代表工具 |
-| 规则层默认草稿（`DEFAULT_SKILL_RULES`） | 303 | 184 | -39.3% | 去写死 `Roye`，保留查记忆、高危确认、最小读凭据、完整句汇报 |
+| 规则层默认草稿（`DEFAULT_SKILL_RULES`） | 303 | 184 | -39.3% | 去写死名字，保留查记忆、高危确认、最小读凭据、完整句汇报 |
 | 面板 AI 助手 MCP 能力简报 | 143 | 86 | -39.9% | 动态列出覆盖功能域与 CloudMail，移除「共 N 个 / 某域 N 个」计数 |
 
 ## 三、用户名来源与已落库旧规则层处理
@@ -34,8 +34,8 @@
    - `initialize.instructions` 每次握手现读 D1，管理员改名后下一次握手立即跟随；全文生成（手动生成或通过 `/api/account/profile` 修改显示名触发 `autoRegenerateSkills`）同步更新，且 `ownerName` 纳入规则指纹，改名未重生成时状态会准确标为过期。
 
 2. **旧规则层草稿兼容（不新建迁移、不篡改用户手写原文）**：
-   - **未手改过的 `0110` 初始种子**（`skill_rules.updated_at === 0` 且内容与 `0110_auto_skill.sql` 初始草稿一致）：`readSkillRules` 在读取层自动映射为精简后的中性 `DEFAULT_SKILL_RULES`，设置页打开「编辑规则层」亦直接呈现无 `Roye` 的新草稿。
-   - **用户曾保存过的规则行**（`updated_at > 0`，例如在旧草稿基础上增改过自定义条款）：数据库原样保留不回写篡改；生成全文与握手摘要时经 `sanitizeLegacyRulesOwner(content, ownerName)` 仅将残留的词边界 `\bRoye\b` 定点替换为当前动态用户名（或 `面板管理员`），用户手写的其余所有规则语句一字不改。
+   - **未手改过的 `0110` 初始种子**（`skill_rules.updated_at === 0` 且内容与 `0110_auto_skill.sql` 初始草稿一致）：`readSkillRules` 在读取层自动映射为精简后的中性 `DEFAULT_SKILL_RULES`，设置页打开「编辑规则层」亦直接呈现无写死名字的新草稿。
+   - **用户曾保存过的规则行**（`updated_at > 0`，例如在旧草稿基础上增改过自定义条款）：数据库原样保留不回写篡改；生成全文与握手摘要时经 `sanitizeLegacyRulesOwner(content, ownerName)` 仅将残留的名字词边界定点替换为当前动态用户名（或 `面板管理员`），用户手写的其余所有规则语句一字不改。
 
 ## 四、每 Agent 入口迁移与界面规范
 
@@ -46,7 +46,7 @@
 ## 五、验证结果
 
 - **前端静态与暗色令牌校验**：`node scripts/check.mjs` 通过（7 个 CSS + 暗色令牌一致性 + 29 个 JS 编译全绿）。
-- **对接 Skill 专项向量**：`node --experimental-transform-types scripts/auto-skill-vectors.mjs` **99/99 全部通过**（覆盖：默认草稿与生成全文/摘要不含写死 `Roye`、`users.username` 回退、`profile_username` 优先与改名动态跟随、旧草稿 `Roye` 替换且保留手写规则原文、不含 `BUILD_ID`/生成时间/工具计数/写死双域名、含触发条件/权限裁剪/过期声明/`skills_get` 路径、工具名集合与同 Agent `tools/list` 逐名一致、摘要 `≤ 1200` 字上限与超长时触发索引优先于工具名截断、Agent 概览含入口且高级区无旧入口、面板 Skills 排除 `auto` 而 MCP `skills_list` 保留、删产物不自动复活）。
+- **对接 Skill 专项向量**：`node --experimental-transform-types scripts/auto-skill-vectors.mjs` **99/99 全部通过**（覆盖：默认草稿与生成全文/摘要不含写死名字、`users.username` 回退、`profile_username` 优先与改名动态跟随、旧草稿名字替换且保留手写规则原文、不含 `BUILD_ID`/生成时间/工具计数/写死双域名、含触发条件/权限裁剪/过期声明/`skills_get` 路径、工具名集合与同 Agent `tools/list` 逐名一致、摘要 `≤ 1200` 字上限与超长时触发索引优先于工具名截断、Agent 概览含入口且高级区无旧入口、面板 Skills 排除 `auto` 而 MCP `skills_list` 保留、删产物不自动复活）。
 - **相关回归向量**（均带 `--experimental-transform-types` 运行真实源码 + `node:sqlite`）：
   - `scripts/perm-vectors.mjs`：**213/213 通过**
   - `scripts/mcp-oauth-vectors.mjs`：**40/40 通过**

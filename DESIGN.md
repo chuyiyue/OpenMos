@@ -1,7 +1,7 @@
 # OpenMos · DESIGN.md（当前：腾讯网盘中性灰 + ChatGPT 强调色）
 
 > [!IMPORTANT]
-> **2026-12-27 更新（Roye 令）**：全站强调色已从陶土色切换为 **ChatGPT 风格中性黑白强调色**，**陶土强调全站退场**（主按钮、选中态、链接、图表今日柱、角标、焦点环等均已改用中性灰/近黑/反白）。Logo 中央墨绿点（`#10A37F`）保留不动。底色维持腾讯网盘中性灰（浅色 `#F5F5F7` 底与 208px 侧栏、白内嵌面板、浅灰卡片；深色同色阶中性灰，无蓝紫偏色）。
+> **2026-12-27 更新（用户令）**：全站强调色已从陶土色切换为 **ChatGPT 风格中性黑白强调色**，**陶土强调全站退场**（主按钮、选中态、链接、图表今日柱、角标、焦点环等均已改用中性灰/近黑/反白）。Logo 中央墨绿点（`#10A37F`）保留不动。底色维持腾讯网盘中性灰（浅色 `#F5F5F7` 底与 208px 侧栏、白内嵌面板、浅灰卡片；深色同色阶中性灰，无蓝紫偏色）。
 >
 > 当前 `public/css/tokens.css` 强调色 token：
 > - 浅色：`--accent #18181B` / `--accent-button #18181B` / `--accent-button-hover #2E2E33` / `--accent-button-active #0D0D0F` / `--on-accent #FFFFFF` / `--accent-soft #ECECF0` / `--accent-text #1B1B1E` / `--focus #1B1B1E` / `--focus-ring rgba(24, 24, 27, 0.22)`
@@ -296,7 +296,7 @@
 
 ## 5. 暗色模式立场
 
-**保留暗色，但降级为“用户主动选择”，底色改走本征灰（Eigengrau）蓝紫色相阶梯。**（2026-12-13 Roye 令取代旧口径「改为暖深灰」：暗色背景锚点 `#16161D`，四档明暗分明。）
+**保留暗色，但降级为“用户主动选择”，底色改走本征灰（Eigengrau）蓝紫色相阶梯。**（2026-12-13 用户令取代旧口径「改为暖深灰」：暗色背景锚点 `#16161D`，四档明暗分明。）
 
 - 保留理由：①面板是管理员日常工具，夜间使用是真实场景；② 暗色只做用户主动选择，不与“全站暖纸底”的浅色默认冲突；③ 删掉会牵动 `theme-boot.js`、`shell.js`（`THEME_CYCLE`、顶栏切换钮、图标）和 `tokens.css` 近 150 行，收益很小。
 - 默认改浅色：`public/theme-boot.js` 缺省值由 `"system"` 改为 `"light"`（`stored` 为空时），`public/shell.js:9` 的 `THEME_CYCLE` 仍保留 `system → light → dark` 三态（用户可以选“跟随系统”）。这样新访问者和未设置过的人看到的是暖纸，符合“全站铺 `#FAF9F5`”。**已选择过主题的用户（`localStorage["openmos-theme"]` 已存在）不受影响。** OAuth 授权页也引了 `/theme-boot.js`，行为一致。
@@ -497,7 +497,7 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 ### 8.1 品牌标志（`.brand` `.mark` `.brand-name`）
 
 - 现状：`<span class="mark"><img src="/logo.png" alt=""></span>`（10 个页面 HTML 都有：`404 agenda agents index login machines mcp-skills memory-soul settings vault`，`src/oauth-http.ts` 授权页头部也有），`logo.png` 是黑底白点阵 512×512。
-- 目标（2026-12-26 Roye 改令）：标志用 ChatGPT 配色——近黑 `#0D0D0D` 圆角底 + 白色点阵 + 中央两点墨绿 `#10A37F`，矢量主版 `public/logo.svg`，favicon/apple-touch/manifest 图标同源。旧陶土版作废。
+- 目标（2026-12-26 用户改令）：标志用 ChatGPT 配色——近黑 `#0D0D0D` 圆角底 + 白色点阵 + 中央两点墨绿 `#10A37F`，矢量主版 `public/logo.svg`，favicon/apple-touch/manifest 图标同源。旧陶土版作废。
 - 旧目标：标志用陶土色点阵、透明底。已生成参考文件：`/workspace/hivemos-design/assets/logo-mark.png`（512×512，53,988 B）和 `logo-mark-128.png`（128×128，18,707 B）——就是把现有 `logo.png` 的亮度当 alpha、颜色填 `#CC785C`，**图形没动，只改色**。agent 复制 128 版到 `public/logo-mark.png`，把各页 `.mark img` 的 `src` 换成 `/logo-mark.png`（`sed` 一遍），并把 `/logo-mark.png` 加进 `src/index.ts` 的 `PUBLIC_ASSETS`（登录页要用）。
 - 重新生成的命令（Pillow）：`Image.open('public/logo.png').convert('L')` 作 alpha，新建 `(0xCC,0x78,0x5C)` 的 RGBA 图 `putalpha(L)`，缩到 128 保存。
 - favicon（`<link rel="icon" href="/logo.png">`）可以先不动。

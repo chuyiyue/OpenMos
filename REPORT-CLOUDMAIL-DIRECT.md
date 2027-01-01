@@ -1,6 +1,6 @@
 # CloudMail 直连改造报告（task/cloudmail-direct）
 
-基底 `origin/main` a42680c。Roye 2026-12-22 22:53 决定出站中继不用了：CloudMail
+基底 `origin/main` a42680c。用户 2026-12-22 22:53 决定出站中继不用了：CloudMail
 接口本身要凭据、base 由管理员自己填，中继那一层多余。本分支去掉中继强制要求，
 Worker 直接 fetch 管理员填写的 base，出站防护复用 Agenda 既有实现。
 

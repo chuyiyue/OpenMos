@@ -1036,7 +1036,7 @@
     return false;
   }
 
-  // 主面板外上方条（Roye 2026-12-27 参考腾讯网盘）：搜索左、
+  // 主面板外上方条（用户 2026-12-27 参考腾讯网盘）：搜索左、
   // 切换条与 AI 助手右，全部在主面板外面；标题与功能按钮留面板内。
   function topStrip() {
     var main = document.querySelector(".main");
@@ -1080,7 +1080,7 @@
     return document.querySelector("[data-topbar-actions]");
   }
 
-  // 搜索在主面板外上方条左边（Roye 2026-12-27）：各页 .page-head-search
+  // 搜索在主面板外上方条左边（用户 2026-12-27）：各页 .page-head-search
   // 由 shell 统一挪到上方条，PC 常显胶囊搜索条，移动只露放大镜点击展开，
   // 失焦且为空或按 Esc 收起。输入委托绑在 #page 上，桥接同功能按钮：
   // 临时挪回原处重发 input 再挪回，恢复焦点与光标。

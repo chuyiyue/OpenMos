@@ -69,7 +69,7 @@
 - uuid 版 `newId`（extras/memory/vault/memory-proposals）未与 hex 版合并——ID 格式持久化在 D1，合并属行为变更。
 - 权限/凭据/2FA/OAuth/备份/日历同步等红线区域：只做了纯移动（如 `vaultKeyOf` 收敛），逻辑一字未改。
 
-## 6. 等 Roye 点头后才能做的事
+## 6. 等用户点头后才能做的事
 
 推送 `chore/deep-cleanup` 分支、建 PR、合入 main、部署到生产（均未做）。
 

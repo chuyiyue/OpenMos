@@ -1,4 +1,4 @@
-// Provider connections for the cloud tab (phase 2, Roye 2026-11-08).
+// Provider connections for the cloud tab (phase 2, 用户 2026-11-08).
 // A connection stores one provider account's API credentials — sealed as a
 // JSON blob under VAULT_KEY with the same envelope as machine secrets — and
 // owns the cloud devices imported from it (machines rows carrying

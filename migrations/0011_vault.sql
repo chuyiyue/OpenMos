@@ -74,10 +74,10 @@ INSERT INTO gateways (id, name, proto, base_url, models, key_enc, tail, status, 
    CAST(strftime('%s', '2026-11-05 01:00:00') AS INTEGER) * 1000);
 
 INSERT INTO emails (id, address, purpose, portal, note, created_at, updated_at) VALUES
-  ('em_main', 'royecc@outlook.com', '主邮箱', 'Outlook', '微软账号与订阅都在这个邮箱',
+  ('em_main', 'user@example.com', '主邮箱', 'Outlook', '微软账号与订阅都在这个邮箱',
    CAST(strftime('%s', '2026-11-01 00:00:00') AS INTEGER) * 1000,
    CAST(strftime('%s', '2026-11-01 00:00:00') AS INTEGER) * 1000),
-  ('em_chuyiyue', 'chuyiyue@outtw.com', '注册优先', 'mail.outtw.com', '注册类事务优先用它，验证码可直接读取',
+  ('em_register', 'register@example.com', '注册优先', 'mail.outtw.com', '注册类事务优先用它，验证码可直接读取',
    CAST(strftime('%s', '2026-11-01 00:00:01') AS INTEGER) * 1000,
    CAST(strftime('%s', '2026-11-01 00:00:01') AS INTEGER) * 1000),
   ('em_admin', 'admin@outtw.com', '邮局管理员', 'mail.outtw.com', '自建邮局管理员，可切换到各子邮箱',

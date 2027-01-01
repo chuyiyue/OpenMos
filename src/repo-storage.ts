@@ -91,7 +91,7 @@ async function readDataBlob(c:Config,x:RepoTree,path:string){const f=treeEntries
 export async function readRepoFile(env:Env,path:string){const c=await cfg(env);if(!c||c.status!=="ready"||!c.repo_full_name)return null;return readDataBlob(c,await readTree(c,env),path);}
 
 // ---------------------------------------------------------------------------
-// 双存读路径（2026-12-27 Roye 定）：记忆/Soul/Skill 仓库 + D1 双存，非机密
+// 双存读路径（2026-12-27 用户定）：记忆/Soul/Skill 仓库 + D1 双存，非机密
 // 同步仓库，D1 保证系统独立可用。cutover 打开时优先读仓库，读到的行顺手
 // 镜像回 D1（mirrorToD1）；仓库未就绪/读失败时返回 null，调用方回落 D1
 // 老路，功能不报错。MCP 不在仓库域里，只存 D1。
@@ -360,7 +360,7 @@ async function shadow(env:Env,d:string,id:string,path:string,content:string,comm
 const SHADOW_UPSERT="INSERT INTO repo_shadow_index(domain,entity_id,path,sha256,version,commit_sha,updated_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(domain,entity_id) DO UPDATE SET path=excluded.path,sha256=excluded.sha256,version=excluded.version,commit_sha=excluded.commit_sha,updated_at=CURRENT_TIMESTAMP";
 async function shadowMany(env:Env,d:string,rows:Array<{id:string;path:string;content:string;version:number}>,commitSha:string){if(!rows.length)return;const stmts:D1PreparedStatement[]=[];for(const r of rows)stmts.push(env.DB.prepare(SHADOW_UPSERT).bind(d,r.id,r.path,await sha(r.content),r.version,commitSha));try{if(typeof env.DB.batch==="function"){await env.DB.batch(stmts);return}}catch{}for(const s of stmts)await s.run();}
 // ---- 双存镜像：仓库行 <-> D1 行 -------------------------------------------
-// 记忆/Soul/Skill 双存（Roye 02:26）：非机密同步仓库，D1 保证独立可用。
+// 记忆/Soul/Skill 双存（用户 02:26）：非机密同步仓库，D1 保证独立可用。
 // repoWrite/repoDelete 先落 D1 镜像再同步仓库，仓库不可用/含机密被拦截时
 // 降级为只存 D1 并记审计，功能不报错；repoListEntities 读到仓库行后镜像
 // 回 D1，仓库直改的内容也能在 D1 独立读到。镜像是尽力而为：唯一键冲突等
@@ -542,7 +542,7 @@ export async function cutoverDomains(env:Env):Promise<string[]>{
 }
 // 切读开关真正的判定在这个纯函数里：切读存成域名字符串数组是现在的写法，但面板
 // 既读数组也读 {domain:true} 对象（还给 skills/souls 这类旧别名留了兜底）。
-// MCP 已回撤为只存 D1（Roye 02:26），不再参与切读。
+// MCP 已回撤为只存 D1（用户 02:26），不再参与切读。
 const CUTOVER_ALIASES:Record<string,RepoDomain>={memories:"memory",souls:"soul",skills:"skill"};
 function cutoverOn(raw:unknown,d:RepoDomain):boolean{
   const has=(k:unknown)=>{const s=String(k??""),name=(CUTOVER_ALIASES[s]||s) as RepoDomain;return name===d};

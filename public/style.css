@@ -11,6 +11,6 @@
 @media (max-width: 380px) {
   .topbar { padding-left: 12px; padding-right: 12px; }
   /* 窄屏只收内边距，面板仍铺满全宽。旧规则把 .page 宽度减 24px 且
-     左对齐，右侧露出 24px app 底色（暗色即黑条，Roye 2026-12-27）。 */
+     左对齐，右侧露出 24px app 底色（暗色即黑条，用户 2026-12-27）。 */
   .page { padding-left: 12px; padding-right: 12px; }
 }

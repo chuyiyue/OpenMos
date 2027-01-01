@@ -53,4 +53,4 @@ git show origin/main:src/backup-http.ts | sed -n '57,60p'
 
 ## 范围边界
 
-真实 CloudMail 账号联调仍需 Roye 提供凭据并勾选授权。Node https 适配层验证本机 TLS 行为，未覆盖 Workers fetch 的 DNS、信任库、连接复用及边缘网络差异。未连接生产 D1 或真实 CloudMail，未修改备份代码、执行真实恢复、部署或合并 main。
+真实 CloudMail 账号联调仍需用户提供凭据并勾选授权。Node https 适配层验证本机 TLS 行为，未覆盖 Workers fetch 的 DNS、信任库、连接复用及边缘网络差异。未连接生产 D1 或真实 CloudMail，未修改备份代码、执行真实恢复、部署或合并 main。

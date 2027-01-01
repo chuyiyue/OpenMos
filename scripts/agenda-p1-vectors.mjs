@@ -376,7 +376,7 @@ let todoistAccountId = "";
   const account = await createAccount(db, env, {
     provider: "caldav",
     label: "我的 CalDAV",
-    config: { server_url: BASE + "/", username: "roye@example.com", password: "app-specific-pass-1" },
+    config: { server_url: BASE + "/", username: "user@example.com", password: "app-specific-pass-1" },
   }, T0);
   caldavAccountId = account.id;
   expect("caldav 账户创建成功且凭据密封", [account.provider, account.credential_ref?.startsWith("enc1:"), account.remote_account_id.startsWith("caldav:")], ["caldav", true, true]);

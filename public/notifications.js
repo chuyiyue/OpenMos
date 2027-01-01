@@ -1,4 +1,4 @@
-/* 通知中心独立页（Roye 2026-12-27：侧栏已有入口，不再放系统设置里）。
+/* 通知中心独立页（用户 2026-12-27：侧栏已有入口，不再放系统设置里）。
    站内通知列表 + 事件开关 + OnPush 链接/渠道 + 接收推送，整块自
    settings.js 迁出，接口不变（/api/notifications*）。旧深链
    /settings/system/notifications 由服务端重定向到 /notifications。 */

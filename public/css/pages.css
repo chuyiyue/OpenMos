@@ -1231,7 +1231,7 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 
 /* 数据源页层次：每个数据源一张独立卡片，标题行（图标+名称+状态
    徽标）与配置区分层；卡内子分区标题降一档，不与卡片标题混排。 */
-/* 数据源卡按容器自适应填满（Roye 2026-12-30）：一行个数随容器变、
+/* 数据源卡按容器自适应填满（用户 2026-12-30）：一行个数随容器变、
    卡片拉伸无右侧留空，末行同列宽对齐不拉巨卡。 */
 .source-cards {
   display: grid;
@@ -1368,7 +1368,7 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 }
 .collect-title { margin: 0; font-size: var(--fs-xl); line-height: 1.35; overflow-wrap: anywhere; }
 .collect-desc { margin: 0; color: var(--text-2); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* 截止徽标醒目，规则分行短句，顶部文字不挤（Roye 2026-12-27） */
+/* 截止徽标醒目，规则分行短句，顶部文字不挤（用户 2026-12-27） */
 .collect-deadline {
   margin: 0;
   justify-self: start;

@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS notification_prefs (
 );
 
 -- OnPush 链接（单行 id=1）：地址明文、MCP 密钥 AES-GCM 密封存（VAULT_KEY），
--- 勾选渠道 id 列表 JSON。面板回显明文可复制（Roye 口径，不打码）。
+-- 勾选渠道 id 列表 JSON。面板回显明文可复制（用户口径，不打码）。
 CREATE TABLE IF NOT EXISTS onpush_link (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   base_url TEXT NOT NULL,

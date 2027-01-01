@@ -75,7 +75,7 @@ input:focus, textarea:focus, select:focus {
 
 .field-error { margin: 4px 0 0; color: var(--danger-text); font-size: var(--fs-xs); }
 
-/* 单图标按钮全站 1x1 正方形（Roye 2026-12-27） */
+/* 单图标按钮全站 1x1 正方形（用户 2026-12-27） */
 .icon-btn, .icon-action, .refresh-btn, .secret-eye, .title-search-btn, .ai-send, .notify-entry {
   aspect-ratio: 1;
   padding: 0;
@@ -137,7 +137,7 @@ input:focus, textarea:focus, select:focus {
 
 /* 主面板（.page）就是基地卡片：.panel 只是分区，不再叠一层卡面。
    内容直接落主面板，不展示板块标题，只留页面标题，分区靠间距与列表
-   区分（Roye 2026-12-27）。 */
+   区分（用户 2026-12-27）。 */
 .panel + .panel { margin-top: 28px; }
 .panel {
   background: transparent;
@@ -490,7 +490,7 @@ article.record {
 
 .record-icon { width: 20px; height: 20px; flex: none; color: var(--text-3); }
 
-/* Record name: shown in full (Roye: names get a fixed column, no ellipsis
+/* Record name: shown in full (maintainer: names get a fixed column, no ellipsis
    games). Long names and unbroken strings wrap inside the column; places
    that need one line (MCP project cards, sidebar device rows) set their
    own ellipsis rules. */
@@ -638,7 +638,7 @@ article.soul-version .ver-rename .manage-actions { margin-top: 0; }
 
 .manage-body .confirm-panel { margin-top: 14px; }
 
-/* 二级面板全站统一居中悬浮（Roye 2026-12-27）：不再有右边栏形态，
+/* 二级面板全站统一居中悬浮（用户 2026-12-27）：不再有右边栏形态，
    文件收集/分享、Agent 管理、事项详情、通知设置、验证码设置与
    居中对话框同一层级语言。类名保留 side-panel 兼容调用方。 */
 dialog.side-panel {
@@ -715,7 +715,7 @@ dialog.side-panel[open] { animation: side-panel-in 0.2s ease; }
   .segment { min-height: 44px; }
 }
 
-/* 页内功能卡按容器自适应填满（Roye 2026-12-30，取代定宽口径）：
+/* 页内功能卡按容器自适应填满（用户 2026-12-30，取代定宽口径）：
    一行个数随容器变，卡片拉伸填满整行、无右侧留空；auto-fill 保留
    空轨道，末行不满时同列宽对齐、不拉成巨卡。窄屏单列随容器宽。 */
 .card-grid {

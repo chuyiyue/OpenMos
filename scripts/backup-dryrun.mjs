@@ -110,8 +110,8 @@ const fixtures = {
     { id: "soul_ledger", agent_name: "ledger", version: 2, ai_status: null, ai_summary: null, created_at: 1793000000000, updated_at: 1794090000000, content: "# 值守人格\n\n先核对再动手\n" },
   ],
   soul_versions: [
-    { id: "sv_1", soul_id: "soul_ledger", version: 1, source: "panel", actor: "roye", created_at: 1793000000000, label: null, sort_order: 1, content: "# 初版\n" },
-    { id: "sv_2", soul_id: "soul_ledger", version: 2, source: "panel", actor: "roye", created_at: 1794090000000, label: "值守口径", sort_order: 0, content: "# 值守人格\n\n先核对再动手\n" },
+    { id: "sv_1", soul_id: "soul_ledger", version: 1, source: "panel", actor: "user", created_at: 1793000000000, label: null, sort_order: 1, content: "# 初版\n" },
+    { id: "sv_2", soul_id: "soul_ledger", version: 2, source: "panel", actor: "user", created_at: 1794090000000, label: "值守口径", sort_order: 0, content: "# 值守人格\n\n先核对再动手\n" },
   ],
   machines: [
     { id: "sv_sh", kind: "server", name: "上海-01", region: "华东", spec: "8 核 / 16 GB", description: "", version: "", status: "running", binding: "编排、值守", last_heartbeat_at: 1794090000000, ai_summary: null, ai_tags: null, note: "", hostname: "sh-01", os: "Debian 12", ip: "10.0.0.2", ssh_host: "10.0.0.2", ssh_port: 22, ssh_user: "root", auth_type: "password", ssh_secret_enc: SEALED, vendor: "", access_note: "", cf_account_id: "", api_token_enc: "", connection_id: "", remote_id: "", remote_name: "", remote_state: null, last_sync_at: null, probe_status: "ok", probe_at: 1794090000000, probe_error: "", kernel: "6.1", arch: "x86_64", host_fingerprint: "SHA256:abc", platform: "cloudflare", team_id: "", icon: null, icon_manual: 0, group_id: "grp_machines", created_at: 1793000000000, updated_at: 1794090000000 },
@@ -144,7 +144,7 @@ const fixtures = {
     {
       id: "github",
       enabled: 1,
-      owner: "roye",
+      owner: "user",
       repo: "openmos-config",
       branch: "main",
       path_prefix: "backups/openmos",

@@ -988,7 +988,7 @@ async function writeSnapshot(
 ): Promise<void> {
   const now = Date.now();
   if (status === "failed" || !tools) {
-    // 探活实际失败一次即停用（2026-11-10 Roye 定）：失败时间与原因一并
+    // 探活实际失败一次即停用（2026-11-10 用户定）：失败时间与原因一并
     // 落库；定时清扫只选 active，停用后不再被重探，重试只走面板手动
     // 刷新。已有的工具快照保留不动。
     await prepare(

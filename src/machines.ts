@@ -4,7 +4,7 @@
 // status and last_heartbeat_at are runtime fields: the panel forms never
 // write them; only machines_report (an agent reporting itself) does.
 //
-// Phase 2 access (Roye 2026-11-08): the three kinds connect differently.
+// Phase 2 access (用户 2026-11-08): the three kinds connect differently.
 // Servers store their SSH info directly — the password or key is sealed with
 // AES-GCM under VAULT_KEY (same enc1: envelope as the vault) and only leaves
 // through the panel reveal or the MCP machines_get_access tool, both of
@@ -814,7 +814,7 @@ export async function getMachineAccessForAgent(
   // Cloud hosts: the provider API key lives in the provider connection the
   // entry was imported from (connection_id), sealed in provider_connections.
   // Return it here (audited above) so agents do not hunt the vault for a
-  // duplicate copy. Roye 2026-12-31.
+  // duplicate copy. 用户 2026-12-31.
   if (row.connection_id) {
     const { getProviderAccess } = await import("./providers");
     const access = await getProviderAccess(db, key, row.connection_id);
@@ -872,7 +872,7 @@ export async function reportMachine(
 
 
 // ---------------------------------------------------------------------------
-// Server probing (Roye 2026-11-08). The panel stores the SSH config; probing
+// Server probing (用户 2026-11-08). The panel stores the SSH config; probing
 // decrypts it server-side, opens a real SSH connection with the minimal
 // client in ssh-probe.ts, and writes back hostname / os / kernel / arch plus
 // the probe outcome. The secret is never logged and never leaves in a

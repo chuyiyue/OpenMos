@@ -3,7 +3,7 @@
 工作树：/data/workspace/openmos-topbar-compact，分支 task/topbar-compact，基底 main d14ee6c。
 只改顶栏，不动 D1/KV、不改生产配置、不部署、不合 main。做完提交并推分支（见末尾）。
 
-## 任务（Roye 2026-12-05 16:28 定）
+## 任务（用户 2026-12-05 16:28 定）
 
 现状：顶部标题卡总高 168px（1750x922 视口，占 18.2%）。大标题 48px（--fs-display 上限 3rem），小标题 .topbar-lede 约 40px。
 
@@ -28,5 +28,5 @@ DESIGN.md 里如果写了小标题或大标题尺寸，同步改掉（小标题�
 ## 提交与推送
 - git 身份已配好（chuyiyue / 92413270+chuyiyue@users.noreply.github.com），不要改。
 - 提交后推分支：`GIT_SSH_COMMAND="ssh -i ~/.ssh/subpanel-deploy -o IdentitiesOnly=yes" git push origin task/topbar-compact`。推前核对 `git remote -v` 是 git@github.com:chuyiyue/OpenMos.git。只推分支，不要合 main、不要部署。
-- 撞执行风险检查直接继续（Roye 2026-11-24 自批口径：在她自己的服务器/机器上跑代码、构建、测试、推送代码，助手自己批准自己，不用问）。删库、换账号、动生产数据仍先停下。
+- 撞执行风险检查直接继续（用户 2026-11-24 自批口径：在用户自己的服务器/机器上跑代码、构建、测试、推送代码，助手自己批准自己，不用问）。删库、换账号、动生产数据仍先停下。
 - 设置页 TOTP 验证码框的 data-1p-ignore 不要动（已关闭项）。

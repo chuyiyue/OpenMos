@@ -358,7 +358,7 @@ a.account-logout:hover, button.account-logout:hover { background: var(--sidebar-
 }
 
 /* 标题优先：永不收缩截断；切换条让步，装不下时内部横滑，
-   不挤标题、不溢出右缘（Roye 2026-12-27 全站口径）。 */
+   不挤标题、不溢出右缘（用户 2026-12-27 全站口径）。 */
 .topbar-title {
   flex: 0 0 auto;
   margin-right: auto;
@@ -375,7 +375,7 @@ a.account-logout:hover, button.account-logout:hover { background: var(--sidebar-
 
 .topbar-tabs:empty { display: none; }
 
-/* 搜索归标题右（Roye 2026-12-27）：平时只露放大镜，点击横向展开。 */
+/* 搜索归标题右（用户 2026-12-27）：平时只露放大镜，点击横向展开。 */
 .topbar.has-title-search .topbar-title { margin-right: 0; }
 .title-search {
   display: flex;
@@ -412,7 +412,7 @@ a.account-logout:hover, button.account-logout:hover { background: var(--sidebar-
   min-height: 36px;
   border-radius: 999px;
 }
-/* PC 搜索条常显（Roye 2026-12-27）：胶囊搜索条，放大镜在条内，
+/* PC 搜索条常显（用户 2026-12-27）：胶囊搜索条，放大镜在条内，
    输入框常显；移动端保持只露图标、点击展开。 */
 @media (min-width: 640px) {
   .title-search {
@@ -662,7 +662,7 @@ a.account-logout:hover, button.account-logout:hover { background: var(--sidebar-
       border-radius var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);
   }
   /* 打开抽屉：主面板整体右移、上下留边、左圆角，内嵌浮在侧栏之上
-     （Muse App 式，Roye 2026-12-27）；关闭恢复铺满全屏。右移量比
+     （Muse App 式，用户 2026-12-27）；关闭恢复铺满全屏。右移量比
      抽屉宽少 16px，面板左缘压住侧栏右缘，圆角与阴影看得出来。 */
   body.nav-open .main {
     transform: translateX(calc(var(--drawer-width) - 16px));
@@ -691,14 +691,14 @@ a.account-logout:hover, button.account-logout:hover { background: var(--sidebar-
   }
   .topbar #menu-toggle { grid-column: 1; grid-row: 1; }
   /* 标题独占第一行剩余宽度，完整显示不截断；切换条整行第二行，
-     装不下内部横滑，永不溢出右缘（Roye 2026-12-27，不止几页、全站）。 */
+     装不下内部横滑，永不溢出右缘（用户 2026-12-27，不止几页、全站）。 */
   .topbar-title { grid-column: 2; grid-row: 1; margin-right: 0; white-space: nowrap; }
   .topbar-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; max-width: 100%; min-width: 0; }
   .topbar-tabs:empty { display: none; }
   .topbar-tabs .page-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
   .topbar-tabs .page-tabs::-webkit-scrollbar { display: none; }
   .topbar-actions { grid-column: 1 / -1; grid-row: 3; }
-  /* 移动端铺满全屏：不做内嵌边框/边距/圆角（Roye 2026-12-27），
+  /* 移动端铺满全屏：不做内嵌边框/边距/圆角（用户 2026-12-27），
      内嵌四角只保留桌面与平板。 */
   .main > .topbar, .main > .page {
     margin: 0;
@@ -1020,7 +1020,7 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 换页指示器在小部件上方独立一行（Roye 2026-12-26：挪到上面，
+/* 换页指示器在小部件上方独立一行（用户 2026-12-26：挪到上面，
    底下空隙收掉）：常驻预留 12px，悬停只改透明度，不盖卡片，
    单页时也占位保证两页同高不跳。 */
 .widget-dots {
@@ -1051,7 +1051,7 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
 }
 .widget-dot[aria-current="true"] { background: var(--accent); }
 
-/* 总览 / Agents 切换栏两层同为全胶囊（Roye 2026-12-30）：外层轨道与
+/* 总览 / Agents 切换栏两层同为全胶囊（用户 2026-12-30）：外层轨道与
    选中胶囊圆角统一 --r-pill，同心协调；只作用于侧栏切换栏，
    其他 .segmented 不动。 */
 .segmented.sidebar-switch {
@@ -1230,7 +1230,7 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
 }
 :root[data-sidebar="collapsed"] .notify-badge { right: -2px; top: -2px; }
 
-/* 移动抽屉左右边距对称（Roye 2026-12-27 截图）：打开时主面板右移
+/* 移动抽屉左右边距对称（用户 2026-12-27 截图）：打开时主面板右移
    抽屉宽减 16px、左缘压住抽屉右缘，可见抽屉条的右缘是主面板左缘，
    不是抽屉自身右缘。抽屉右内边距因此多留这 16px（12+16=28），
    内容左距与右距（到主面板左缘）同为 12px，字标/小部件/切换栏/
@@ -1259,7 +1259,7 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   .sidebar .widget-activity-barwrap { max-width: 18px; }
 }
 
-/* 选页条图标化（Roye 2026-12-27）：桌面图标加文字；手机端仿
+/* 选页条图标化（用户 2026-12-27）：桌面图标加文字；手机端仿
    SubPanel 移动底栏——未选中只图标、选中胶囊图标加文字，与标题
    同行省一整行高，装不下条内横滑不溢出。 */
 .topbar-tabs .page-tab { display: inline-flex; align-items: center; gap: 6px; }
@@ -1308,7 +1308,7 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   .topbar-actions { grid-column: 1 / -1; grid-row: 3; padding: 6px 16px 0; }
   .topbar-actions:empty { display: none; }
   .main > .page { grid-column: 1 / -1; grid-row: 4; margin-top: 8px; }
-}.sidebar-nav a { min-height: 42px; }/* 侧栏按钮加宽（Roye 2026-12-28）：左右空隙 20px 收至 8px，导航胶囊/
+}.sidebar-nav a { min-height: 42px; }/* 侧栏按钮加宽（用户 2026-12-28）：左右空隙 20px 收至 8px，导航胶囊/
    切换栏/小部件同宽齐平；移动抽屉右距多留主面板压住的 16px，可见
    左右空隙同为 8px。 */
 @media (min-width: 1024px) {
@@ -1327,7 +1327,7 @@ a.account-menu-item, a.account-menu-item:hover, a.account-menu-item:focus-visibl
   :root[data-sidebar-page] .sidebar-page[data-sidebar-page-panel="overview"] { display: flex; }
 }
 
-/* 页头只留大标题（Roye 2026-12-30）：路径面包屑与标题旁副标题全站删除，
+/* 页头只留大标题（用户 2026-12-30）：路径面包屑与标题旁副标题全站删除，
    共享层源头删净，不留占位。 */
 .topbar-heading { min-width: 0; margin-inline-end: auto; }
 .topbar-heading .topbar-title { margin: 0; padding: 0; }

@@ -349,7 +349,7 @@ expect("全关时 machines_get_access 也不出现", toolVisibleToAgent("machine
 expect("旧 machines_secret 迁移后不给 machines 域（丢弃）", toolAccessError("machines_get_access", parsePermissions('{"advanced":{"machines_secret":true}}'), "agent-a", {}), "该 Agent 没有 machines 的读取权限，无法调用这个工具");
 
 // vault_2fa_*：纯高级域工具，只认 totp.read，不再叠 vault 域（2026-11-10
-// Roye 定：2FA 与保险库其余功能彻底分开、互不附带）。只有 vault 权限取
+// 用户定：2FA 与保险库其余功能彻底分开、互不附带）。只有 vault 权限取
 // 不了码，只有 totp 也碰不了 vault 域的条目/邮箱/网关工具。
 const vaultRead = parsePermissions('{"vault":{"read":true,"write":false}}');
 expect("vault read 无 totp：vault_2fa_list 被拒", toolAccessError("vault_2fa_list", vaultRead, "agent-a", {}), "该 Agent 没有「操作2FA」的读取权限，无法调用这个工具");

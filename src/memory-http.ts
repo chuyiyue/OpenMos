@@ -55,7 +55,7 @@ export async function handleMemoryRequest(request: Request, env: Env, ctx: WaitC
 }
 
 // ---------------------------------------------------------------------------
-// 双存（Roye 02:26）：memory 域 cutover 打开时读路径优先仓库行并镜像 D1，
+// 双存（用户 02:26）：memory 域 cutover 打开时读路径优先仓库行并镜像 D1，
 // 写路径 repoWrite/repoDelete 双写；依赖 D1 行的批处理（智能录入/批量打标/
 // 合并标签）先镜像、走 D1 老路、再同步回仓库，仓库模式不报错。
 // 仓库不可用或 cutover 关时 repoListEntities 返回 null，回落 D1 老路。
