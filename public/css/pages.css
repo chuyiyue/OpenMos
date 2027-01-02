@@ -1823,26 +1823,59 @@ button.refresh-btn, button#storage-layout { padding: 0; }
   button.icon-btn { width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; }
 }
 
-.info-bar, .info-filters, .info-item header, .info-item footer {
-  display: flex;
+/* 共享信息库：全站列表页形态（page-head + record 卡片网格），
+   只补筛选胶囊、卡内正文与元信息行的图标排布，不另起布局。 */
+.info-filter {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
+  min-height: 38px;
+  padding-left: 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-3);
 }
-.info-bar input, .info-item h2 { flex: 1; min-width: 0; }
-.info-bar button { border-radius: 999px; white-space: nowrap; }
-.info-filters { margin: 12px 0 20px; }
-.info-filters > * { min-width: 0; max-width: min(200px, 48%); }
-.info-list, .info-fields { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.info-filter > .icon { width: 16px; height: 16px; flex: none; }
+.info-filter .cs-wrap { display: block; }
+.info-filter .cs-btn {
+  min-height: 36px;
+  padding: 6px 10px 6px 6px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  box-shadow: none;
+}
+.info-filter:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px var(--focus-ring); }
 .info-item { overflow-wrap: anywhere; }
-.info-item h2 { margin: 0; font-size: 1.125rem; }
-.info-item p { white-space: pre-wrap; font: var(--fs-read)/var(--lh-read) var(--font-serif); margin: 10px 0 16px; }
-.info-item footer { flex-wrap: wrap; }
-.info-item footer .badge { height: 24px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.info-item footer .subtle { margin-left: auto; }
-.info-fields label { display: grid; grid-template-columns: 4em minmax(0,1fr); align-items: center; }
-.info-fields input[type=checkbox] { width: 18px; height: 18px; }
-@media (max-width: 600px) {
-  .info-item { padding: 14px; }
-  .info-item header { gap: 2px; }
-  .info-item footer .subtle { width: 100%; }
+.info-item .record-head .badge { display: inline-flex; align-items: center; gap: 5px; }
+.info-item .record-head .badge .icon { width: 14px; height: 14px; }
+.info-body {
+  white-space: pre-wrap;
+  font: var(--fs-read)/var(--lh-read) var(--font-serif);
+  margin: 0;
+}
+.info-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 14px;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+.info-tag { display: inline-flex; align-items: center; gap: 5px; height: 24px; max-width: 100%; }
+.info-tag .icon { width: 13px; height: 13px; flex: none; }
+.info-meta-item { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.info-meta-item .icon { width: 15px; height: 15px; flex: none; }
+.info-item .card-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.info-item .card-actions .icon { width: 16px; height: 16px; }
+.info-field-label { display: inline-flex; align-items: center; gap: 7px; }
+.info-field-label .icon { width: 16px; height: 16px; color: var(--text-3); }
+.info-pin-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.info-pin-field input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+@media (max-width: 639px) {
+  .info-filter { flex: 1 1 0; min-width: 0; min-height: 44px; }
+  .info-filter .cs-btn { min-height: 42px; }
+  .info-filter .cs-wrap { flex: 1; min-width: 0; }
 }
