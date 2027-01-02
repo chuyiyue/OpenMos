@@ -1,3 +1,4 @@
+import { mailHttp } from "./mail/http";
 import { cleanCloudMail } from "./cloudmail/service";
 import {
   hashPassword,
@@ -108,9 +109,6 @@ const PAGE_ASSETS: Record<string, string> = {
   "/memory-soul/soul": "/memory-soul",
   "/mcp-skills/skills": "/mcp-skills",
   "/mcp-skills/api": "/mcp-skills",
-  "/agenda/calendar": "/agenda",
-  "/agenda/todos": "/agenda",
-  "/agenda/sources": "/agenda",
   "/vault/password-managers": "/password-managers",
   "/vault/totp": "/vault",
   "/gateway/channels": "/gateway",
@@ -128,6 +126,11 @@ const PAGE_ASSETS: Record<string, string> = {
 
 const LEGACY_REDIRECTS: Record<string, string> = {
   "/index": "/",
+  "/agenda": "/mail?tab=agenda",
+  "/agenda/overview": "/mail?tab=agenda",
+  "/agenda/calendar": "/mail?tab=agenda&view=calendar",
+  "/agenda/todos": "/mail?tab=agenda&view=todos",
+  "/agenda/sources": "/mail?tab=sources",
   "/settings/personal": "/settings/personal/account",
   "/settings/system": "/settings/system/features",
   "/settings/system/notifications": "/notifications",
@@ -157,7 +160,16 @@ function canonicalRedirect(request: Request, url: URL, path: string): Response |
     target = "/settings/personal/account";
   }
   if (!target) return null;
-  const location = target + (target.includes("#") ? "" : url.search);
+  let location: string;
+  if (target.includes("#")) {
+    location = target;
+  } else {
+    const dest = new URL(target, url.origin);
+    url.searchParams.forEach((value, key) => {
+      if (!dest.searchParams.has(key)) dest.searchParams.append(key, value);
+    });
+    location = dest.pathname + dest.search + dest.hash;
+  }
   return new Response(null, {
     status: 301,
     headers: { location, "cache-control": "no-store" },
@@ -310,6 +322,7 @@ export default {
       if (autoSkill) return autoSkill;
       // 日程与待办聚合管理面：账户/集合/OAuth 启动/手动同步/健康状态，
       // 全部在管理员会话门之后，与既有面板接口同一套校验。
+      if (path === "/api/mail" || path.startsWith("/api/mail/")) return mailHttp(request, env, admin, path).catch(() => json({ok:false,error:"邮件请求失败，请检查数据源设置"},502));
       if (path === "/api/agenda" || path.startsWith("/api/agenda/")) {
         const agenda = await handleAgendaRequest(request, env, wait, path, admin);
         if (agenda) return agenda;

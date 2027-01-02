@@ -148,12 +148,21 @@ async function loadDida365Identity(accessToken: string, fetchImpl: typeof fetch)
   throw new AgendaError(502, "auth", "远端账户信息缺少稳定标识");
 }
 
+export function hasMailReadScope(scope: string | null | undefined): boolean {
+  return /(^|[ /])Mail\.Read( |$)/i.test(scope || "");
+}
+
+export async function readAccountTokenScope(db: D1Database, env: Env, accountId: string): Promise<string | null> {
+  const bundle = await readTokenBundle(env, await readTokenRow(db, accountId));
+  return bundle?.scope ?? null;
+}
+
 const SPECS: Record<OAuthProviderId, ProviderSpec> = {
   google: {
     authorizeUrl: () => "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: () => "https://oauth2.googleapis.com/token",
     userinfoUrl: "https://openidconnect.googleapis.com/v1/userinfo",
-    // 最小只读 scope（方案 §12）：日历与任务只读 + openid 身份。
+    // 最小只读 scope（方案 §12）：日历与任务只读 + openid 身份；一期无 Gmail 适配器，不申请未使用的 Gmail scope。
     scope:
       "openid email profile https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/tasks.readonly",
     extraAuthParams: { access_type: "offline", prompt: "consent", include_granted_scopes: "true" },
@@ -166,7 +175,8 @@ const SPECS: Record<OAuthProviderId, ProviderSpec> = {
     authorizeUrl: (tenant) => `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/authorize`,
     tokenUrl: (tenant) => `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`,
     userinfoUrl: "https://graph.microsoft.com/v1.0/me?$select=id,displayName,userPrincipalName",
-    scope: "User.Read Calendars.Read Tasks.Read offline_access",
+    // 日程/待办与邮件共用同一连接，一次授权合并请求只读权限。
+    scope: "User.Read Calendars.Read Tasks.Read Mail.Read offline_access",
     extraAuthParams: { response_mode: "query" },
     remoteAccountOf: (body) => ({
       id: typeof body.id === "string" && body.id ? body.id : "",
@@ -483,6 +493,7 @@ export async function handleOAuthCallback(
   const remote = spec.remoteAccountOf(userinfo);
   if (!remote.id) throw new AgendaError(502, "auth", "远端账户信息缺少稳定标识");
 
+  const mailGranted = provider === "microsoft" && hasMailReadScope(bundle.scope) && !!bundle.refresh_token;
   const conflict = await prepare(
     db,
     "SELECT id FROM agenda_accounts WHERE provider = ? AND remote_account_id = ? AND id != ?",
@@ -493,6 +504,38 @@ export async function handleOAuthCallback(
   }
   const sealed = await sealCredential(env, JSON.stringify(bundle));
   if (sealed == null) throw new AgendaError(503, "no_credential", "VAULT_KEY 未配置，无法密封令牌");
+  const mailStatements = [];
+  if (provider === "microsoft") {
+    const hasMailTable = !!(await prepare(db, "SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='mail_source'").first());
+    if (hasMailTable && mailGranted) {
+      mailStatements.push(
+        prepare(
+          db,
+          `INSERT INTO mail_source(id,kind,label,oauth_id,status,cooldown,failures,last_sync,lease_token,lease_until,created_at,updated_at)
+           VALUES(?,'outlook',?,?,'ready',0,0,NULL,0,0,?,?)
+           ON CONFLICT(oauth_id) DO UPDATE SET label=excluded.label,status='ready',cooldown=0,failures=0,
+           last_sync=NULL,lease_token=mail_source.lease_token+1,lease_until=0,updated_at=excluded.updated_at`,
+          [account.id, account.label, account.id, now, now],
+        ),
+        prepare(
+          db,
+          `INSERT INTO mail_account(source_id,account_id,address,display_name)
+           SELECT id,?,?,? FROM mail_source WHERE oauth_id=?
+           ON CONFLICT(source_id,account_id) DO UPDATE SET address=excluded.address,display_name=excluded.display_name`,
+          [remote.id, remote.name || "", account.label, account.id],
+        ),
+      );
+    } else if (hasMailTable) {
+      mailStatements.push(
+        prepare(
+          db,
+          `UPDATE mail_source SET status='reauth',cooldown=0,lease_token=lease_token+1,lease_until=0,updated_at=?
+           WHERE oauth_id=?`,
+          [now, account.id],
+        ),
+      );
+    }
+  }
   await db.batch([prepare(
     db,
     `INSERT INTO agenda_oauth_tokens (account_id, token_ref, refresh_lease_until, refresh_lease_token, updated_at)
@@ -505,6 +548,7 @@ export async function handleOAuthCallback(
      WHERE id = ?`,
     [remote.id, OAUTH_TOKEN_REF, now, account.id],
   ),
+  ...mailStatements,
   prepare(db, "DELETE FROM agenda_oauth_states WHERE state_hash = ?", [stateRow.state_hash]),
   ]);
 

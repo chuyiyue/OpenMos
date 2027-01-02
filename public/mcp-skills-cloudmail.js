@@ -443,8 +443,8 @@
     }
     if (!draft.addresses) {
       return (
-        draft.id ? '<button type="button" class="secondary" data-cm-act="fetch-addresses">邮箱</button>' :
-          '<p class="subtle">保存后可选择邮箱</p>'
+        draft.id ? '<button type="button" class="secondary" data-cm-act="fetch-addresses">选择邮箱</button>' :
+          '<button type="button" class="secondary" disabled>选择邮箱</button>'
       );
     }
     var list = draft.addresses.slice();
@@ -539,9 +539,10 @@
         '</strong></span><input data-cm-field="' + fieldName + '" value="' +
         C.escapeHtml(value) + '" ' + attrs + ' /></label>';
     }
-    function section(title, subtitle, body) {
-      return '<section class="cm-block"><header class="cm-block-head"><h3>' + title +
-        '</h3><p class="subtle">' + subtitle + '</p></header>' + body + '</section>';
+    function section(title, hintText, body) {
+      return '<section class="cm-block"><header class="cm-block-head"><h3>' +
+        (hintText ? caption(title, hintText, title) : title) +
+        '</h3></header>' + body + '</section>';
     }
     var credentials = '<div class="perm-row cm-setting-row"><label class="perm-meta" for="cm-password">' +
       '<strong>密码</strong></label><div class="cm-password-control"><textarea id="cm-password" ' +
@@ -560,8 +561,8 @@
       (editing ? '<div class="perm-row cm-setting-row"><span class="perm-meta"><strong>创建时间</strong></span>' +
         '<span class="subtle">' + C.escapeHtml(draft.createdAt ? C.formatMinute(draft.createdAt) : "无记录") + '</span></div>' : "") +
       "</div></details>";
-    return section("连接设置", "登录与调用限制", basics) +
-      section("邮箱范围", "默认全部邮箱，取消勾选即排除", '<div data-cm-scope-box>' + scopeHtml(draft) + '</div>') +
+    return section("连接设置", "", basics) +
+      section("邮箱范围", "默认全部邮箱，保存连接后可拉取并取消勾选需排除的邮箱", '<div data-cm-scope-box>' + scopeHtml(draft) + '</div>') +
       section("授权 Agent", "邮件正文随只读分类授权", '<div data-cm-grant-box>' + grantHtml(draft) + '</div>');
   }
 
@@ -786,7 +787,8 @@
   // 添加入口已融合进「添加 API」的 CloudMail 预设鉴权方式，这里只列
   // 已有连接供设置/测试/启停/删除
   function html() {
-    return C.section("CloudMail", "", rowsHtml());
+    var addBtn = '<button type="button" data-cm-act="new">添加</button>';
+    return C.section("CloudMail", state.rows.length ? state.rows.length + " 个" : "", rowsHtml(), addBtn);
   }
 
   function paint() {
@@ -797,6 +799,11 @@
   function onClick(event) {
     var target = event.target;
     if (!(target instanceof Element)) return;
+    var newBtn = target.closest('[data-cm-act="new"]');
+    if (newBtn) {
+      openDialog(null);
+      return;
+    }
     var zone = target.closest("[data-manage]");
     if (zone && !target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) {
       var cmRow = rowOf(String(zone.getAttribute("data-manage") || "").replace(/^cloudmail:/, ""));
@@ -864,6 +871,7 @@
 
   window.CloudMailSection = {
     render: render,
+    openAdd: function () { openDialog(null); },
     preset: preset,
     create: create,
     // 分类表由服务端下发：测试与调试用它核对面板渲染的是不是同一份口径。

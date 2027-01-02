@@ -1,6 +1,6 @@
-// 日程数据源配置（系统设置 · 数据源）：账户添加/授权/同步/断开、
+// 日程与共用 OAuth 数据源配置（邮件板块 · 数据源）：账户添加/授权/同步/断开、
 // 集合开关、显示设置、提醒默认值与 Webhook、订阅输出、OAuth 应用登记。
-// 视图复用 agenda/sources.js 与 agenda/reminders.js；日程页只展示。
+// 视图复用 agenda/sources.js 与 agenda/reminders.js；日程与邮件页签只展示状态。
 /* eslint-disable */
 (function () {
   var C = window.HiveCommon;
@@ -69,13 +69,18 @@
   function openOAuthAppDialog(provider) {
     var pair = OAUTH_PROVIDERS.filter(function (row) { return row[0] === provider; })[0];
     var app = oauthApps[provider] || {};
+    var portalHint = provider === "dida365"
+      ? A.infoIcon("OAuth 应用在 developer.dida365.com/manage 登记，回调填 /api/agenda/oauth/dida365/callback")
+      : provider === "ticktick"
+      ? A.infoIcon("OAuth 应用在 developer.ticktick.com/manage 登记")
+      : "";
     C.openFormDialog({
       title: (pair ? pair[1] : provider) + " OAuth 应用",
       bodyHtml:
-        '<label>Client ID<input name="client_id" maxlength="256" autocomplete="off" value="' + C.escapeHtml(app.client_id || "") + '" /></label>' +
-        '<label>Client Secret<input name="client_secret" type="password" maxlength="512" autocomplete="new-password" placeholder="' + (app.secret_configured ? "留空保留当前密钥" : "") + '" /></label>' +
-        (provider === "microsoft" ? '<label>租户<input name="tenant" maxlength="128" autocomplete="off" value="' + C.escapeHtml(app.tenant || "") + '" placeholder="common" /></label>' : "") +
-        '<p class="field-hint">回调地址填 ' + C.escapeHtml(location.origin + "/api/agenda/oauth/" + provider + "/callback") + "</p>",
+        '<label><span>Client ID' + portalHint + '</span><input name="client_id" maxlength="256" autocomplete="off" value="' + C.escapeHtml(app.client_id || "") + '" /></label>' +
+        '<label><span>Client Secret</span><input name="client_secret" type="password" maxlength="512" autocomplete="new-password" placeholder="' + (app.secret_configured ? "留空保留当前密钥" : "") + '" /></label>' +
+        (provider === "microsoft" ? '<label><span>租户</span><input name="tenant" maxlength="128" autocomplete="off" value="' + C.escapeHtml(app.tenant || "") + '" placeholder="common" /></label>' : "") +
+        '<label><span>回调地址</span><input readonly value="' + C.escapeHtml(location.origin + "/api/agenda/oauth/" + provider + "/callback") + '" /></label>',
       submitLabel: "保存",
       onSubmit: function (ctrl) {
         var clientId = C.val(ctrl, "client_id");
@@ -158,8 +163,10 @@
     var ctrl = C.openFormDialog({
       title: "添加数据源",
       bodyHtml:
-        '<label>名称<input name="label" maxlength="128" autocomplete="off" placeholder="如 我的日历" /></label>' +
-        '<div class="add-source-type"><span id="add-source-kind-label">类型</span>' +
+        '<label>备注名<input name="label" maxlength="128" autocomplete="off" placeholder="如 工作邮箱" /></label>' +
+        '<div class="add-source-type"><span id="add-source-kind-label">类型' +
+          A.infoIcon("Google / Microsoft / TickTick / 嘀嗒清单先建账户，保存后在账户卡片里点「授权」") +
+        '</span>' +
           '<div class="segmented add-source-types" role="group" aria-labelledby="add-source-kind-label">' +
             providerSegmentsHtml() +
           "</div>" +
@@ -169,16 +176,11 @@
         '<div data-kind-fields="caldav" hidden>' +
           '<label>服务器地址<input name="server_url" maxlength="2000" autocomplete="off" placeholder="https://caldav.example.com/" /></label>' +
           '<label>用户名<input name="username" maxlength="256" autocomplete="off" /></label>' +
-          '<label>应用专用密码<input name="password" type="password" maxlength="256" autocomplete="new-password" /></label>' +
-          '<p class="field-hint">iCloud 在 appleid.apple.com 生成应用专用密码；凭据加密保存，不会再次显示</p>' +
+          '<label><span>应用专用密码' + A.infoIcon("iCloud 在 appleid.apple.com 生成应用专用密码；凭据加密保存，不会再次显示") + '</span><input name="password" type="password" maxlength="256" autocomplete="new-password" /></label>' +
         "</div>" +
         '<div data-kind-fields="todoist" hidden>' +
-          '<label>API 令牌<input name="api_token" type="password" maxlength="256" autocomplete="new-password" /></label>' +
-          '<p class="field-hint">在 Todoist 设置的「集成」区块生成 API 令牌</p>' +
-        "</div>" +
-        '<div data-kind-fields="ticktick" hidden><p class="field-hint">OAuth 应用在 developer.ticktick.com/manage 登记</p></div>' +
-        '<div data-kind-fields="dida365" hidden><p class="field-hint">OAuth 应用在 developer.dida365.com/manage 登记，回调填 /api/agenda/oauth/dida365/callback</p></div>' +
-        '<p class="field-hint">Google / Microsoft / TickTick / 嘀嗒清单先建账户，保存后在账户卡片里点「授权」</p>',
+          '<label><span>API 令牌' + A.infoIcon("在 Todoist 设置的「集成」区块生成 API 令牌") + '</span><input name="api_token" type="password" maxlength="256" autocomplete="new-password" /></label>' +
+        "</div>",
       submitLabel: "添加",
       onSubmit: function (ctrl) {
         var label = C.val(ctrl, "label");
@@ -300,11 +302,10 @@
     C.openFormDialog({
       title: "生成只读订阅",
       bodyHtml:
-        '<label>名称<input name="label" maxlength="128" autocomplete="off" placeholder="如 手机日历" /></label>' +
+        '<label><span>名称' + A.infoIcon("地址只在生成后显示一次，请立即复制保存") + '</span><input name="label" maxlength="128" autocomplete="off" placeholder="如 手机日历" /></label>' +
         "<fieldset><legend>包含的日历与清单</legend>" + checks + "</fieldset>" +
         '<label>内容模式<select name="mode"><option value="full">完整（标题、备注、地点）</option><option value="no_notes">隐藏备注</option><option value="busy">仅忙闲</option></select></label>' +
-        '<label class="choice-row"><input type="checkbox" name="include_todos" checked /> 包含未完成待办</label>' +
-        '<p class="field-hint">地址只在本页显示一次，请立即复制保存</p>',
+        '<label class="choice-row"><input type="checkbox" name="include_todos" checked /> 包含未完成待办</label>',
       submitLabel: "生成",
       onSubmit: function (ctrl) {
         var label = C.val(ctrl, "label");
@@ -339,7 +340,6 @@
             C.openSidePanel({
               title: "订阅地址",
               bodyHtml:
-                '<p class="subtle">只显示这一次，请立即复制保存</p>' +
                 '<div class="copy-line"><code id="agenda-feed-url" class="mono">' + C.escapeHtml(location.origin + "/agenda/feed/" + res.data.token + ".ics") + "</code>" +
                 '<button type="button" class="secondary copy-btn" data-copy-feed="' + C.escapeHtml(location.origin + "/agenda/feed/" + res.data.token + ".ics") + '">复制</button></div>',
             });
@@ -356,8 +356,7 @@
     C.openFormDialog({
       title: "添加提醒 Webhook",
       bodyHtml:
-        '<label>Webhook 地址<input name="url" placeholder="https://…" autocomplete="off" /></label>' +
-        '<p class="field-hint">地址加密保存，列表里不会再次显示</p>',
+        '<label><span>Webhook 地址' + A.infoIcon("地址加密保存，列表里不会再次显示") + '</span><input name="url" placeholder="https://…" autocomplete="off" /></label>',
       submitLabel: "保存",
       onSubmit: function (ctrl) {
         var urlValue = C.val(ctrl, "url");
@@ -525,5 +524,5 @@
     loadAll().then(paint);
   }
 
-  window.AgendaConfig = { mount: mount };
+  window.AgendaConfig = { mount: mount, refresh: refresh };
 })();

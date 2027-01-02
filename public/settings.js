@@ -1444,19 +1444,11 @@
       : "";
     return (
       '<div class="source-cards">' +
-      sourceCard("sources-agenda", "icon-calendar", "日程", "", "<div data-agenda-config></div>", "", true) +
       sourceCard("sources-auth", "icon-lock", "Auth 验证码", authBadge, authPanel(),
         '<button type="button" class="secondary small" data-action="auth-settings">设置</button>') +
       sourceCard("sources-tokens", "icon-gateway", "模型用量 · tokens.ci", tokensBadge, tokensPanel()) +
       "</div>"
     );
-  }
-
-  // 日程数据源模块自己维护状态，这里只把宿主节点交给它挂载；设置页
-  // 重渲染会重建宿主，模块按自己的状态重画，不丢数据。
-  function mountSources() {
-    var agendaHost = document.querySelector("[data-agenda-config]");
-    if (agendaHost && window.AgendaConfig) window.AgendaConfig.mount(agendaHost);
   }
 
   var REPO_STATUS = {
@@ -2104,10 +2096,14 @@
       return true;
     }
     if (id === "connections-cloudmail" || id === "cloudmail") {
-      location.replace("/mcp-skills/api#cloudmail");
+      location.replace("/mail?tab=sources#cloudmail");
       return true;
     }
-    var anchor = { "connections-agenda": "agenda", "connections-auth": "auth", "connections-tokens": "tokens" }[id] || "";
+    if (id === "connections-agenda" || (location.pathname === "/settings/system/sources" && id === "agenda")) {
+      location.replace("/mail?tab=sources");
+      return true;
+    }
+    var anchor = { "connections-auth": "auth", "connections-tokens": "tokens" }[id] || "";
     var panelByHash = {
       "account-panel": "account-panel", "sessions-panel": "sessions-panel",
       "features-panel": "features-panel", "system-panel": "system-panel",
@@ -2282,7 +2278,6 @@
       if (slot) slot.innerHTML = renderPanel();
     });
     applySettingsTab(panelId, false);
-    mountSources();
     scrollDeepLink();
     bind();
     paintAvatarBits();

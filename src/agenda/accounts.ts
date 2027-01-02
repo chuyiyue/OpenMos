@@ -5,7 +5,7 @@ import type { D1Database, Env } from "../env";
 import { prepare } from "../registry";
 import { newIdHex as newId, rowsOf } from "../util";
 import { revealCredential, sealCredential } from "./credentials";
-import { deleteAccountOAuthData } from "./oauth";
+import { deleteAccountOAuthData, hasMailReadScope, readAccountTokenScope } from "./oauth";
 import { getProvider } from "./providers/registry";
 import { assertSafeHttpsUrl } from "./http";
 import { AgendaError, type AgendaAccountRow, type AgendaCollectionRow, type ProviderContext } from "./types";
@@ -40,13 +40,14 @@ export interface PublicAccount {
   remote_account_id: string;
   enabled: number;
   auth_status: string;
+  mail_scope_status?: "ok" | "needs_reauth" | "pending";
   created_at: number;
   updated_at: number;
   collection_count: number;
 }
 
-export async function listAccounts(db: D1Database): Promise<PublicAccount[]> {
-  return rowsOf(
+export async function listAccounts(db: D1Database, env?: Env): Promise<PublicAccount[]> {
+  const list = rowsOf(
     await prepare(
       db,
       `SELECT a.id, a.provider, a.label, a.remote_account_id, a.enabled, a.auth_status, a.created_at, a.updated_at,
@@ -54,6 +55,18 @@ export async function listAccounts(db: D1Database): Promise<PublicAccount[]> {
        FROM agenda_accounts a ORDER BY a.created_at ASC`,
     ).all<PublicAccount>(),
   );
+  if (env) {
+    for (const account of list) {
+      if (account.provider !== "microsoft") continue;
+      if (account.auth_status === "pending") {
+        account.mail_scope_status = "pending";
+      } else {
+        const scope = await readAccountTokenScope(db, env, account.id).catch(() => null);
+        account.mail_scope_status = hasMailReadScope(scope) ? "ok" : "needs_reauth";
+      }
+    }
+  }
+  return list;
 }
 
 export async function getAccount(db: D1Database, id: string): Promise<AgendaAccountRow | null> {
@@ -160,6 +173,14 @@ export async function deleteAccount(db: D1Database, id: string, keepCache: boole
       await prepare(db, "DELETE FROM agenda_events WHERE collection_id = ?", [collection.id]).run();
       await prepare(db, "DELETE FROM agenda_todos WHERE collection_id = ?", [collection.id]).run();
       await prepare(db, "DELETE FROM agenda_collections WHERE id = ?", [collection.id]).run();
+    }
+  }
+  if (!keepCache) {
+    const hasMailTable = !!(await prepare(db, "SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='mail_source'").first());
+    if (hasMailTable) {
+      await prepare(db, "DELETE FROM mail_message WHERE source_id IN (SELECT id FROM mail_source WHERE oauth_id = ?)", [id]).run();
+      await prepare(db, "DELETE FROM mail_account WHERE source_id IN (SELECT id FROM mail_source WHERE oauth_id = ?)", [id]).run();
+      await prepare(db, "DELETE FROM mail_source WHERE oauth_id = ?", [id]).run();
     }
   }
   await prepare(db, "DELETE FROM agenda_accounts WHERE id = ?", [id]).run();

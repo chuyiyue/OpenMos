@@ -115,7 +115,7 @@ export async function handleAgendaOauthCallback(request: Request, env: Env, path
 async function accountsCollection(request: Request, env: Env, admin: ActiveUser): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
-    return wrap(async () => json({ ok: true, accounts: await listAccounts(env.DB) }), "暂时无法读取账户列表");
+    return wrap(async () => json({ ok: true, accounts: await listAccounts(env.DB, env) }), "暂时无法读取账户列表");
   }
   if (method === "POST") {
     const gate = await mutationGate(request);
@@ -355,4 +355,15 @@ async function trustedDomains(request: Request, env: Env, admin: ActiveUser): Pr
     }, "暂时无法保存白名单");
   }
   return methodNotAllowed("GET, PUT, POST");
+}
+
+export async function authorizeMail(request: Request, env: Env, admin: ActiveUser, id: string) {
+  const row = await env.DB.prepare("SELECT oauth_id FROM mail_source WHERE id=? AND kind='outlook'")
+    .bind(id).first<{ oauth_id: string | null }>();
+  const accountId = row?.oauth_id || id;
+  const account = await env.DB.prepare("SELECT * FROM agenda_accounts WHERE id=? AND provider='microsoft'")
+    .bind(accountId).first<import("./types").AgendaAccountRow>();
+  if (!account) return json({ok:false,error:"来源不存在"},404);
+  const start = await startAuthorization(env.DB,env,account,admin.session_id,new URL(request.url).origin,Date.now());
+  return json({ok:true,authorize_url:start.authorizeUrl});
 }

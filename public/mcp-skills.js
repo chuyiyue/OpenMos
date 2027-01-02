@@ -571,27 +571,11 @@
     });
   }
 
-  // CloudMail 是系统功能（API 转 MCP），配置就在 API 页签原位编辑。
-  function cloudmailHost() {
-    return (
-      '<div class="stack" data-cloudmail id="cloudmail">' +
-      (window.CloudMailSection ? "" : C.emptyState("CloudMail 接入区没有加载", "请刷新页面重试")) +
-      "</div>"
-    );
-  }
-
-  function paintCloudMail() {
-    var host = document.querySelector("[data-cloudmail]");
-    if (!host || !window.CloudMailSection) return;
-    window.CloudMailSection.render(host);
-  }
-
   function apiHtml() {
     var store = state.local.api;
     return (
       '<div class="stack">' +
       groupedHtml("api", groupsFor("api"), store.items, apiCard, "") +
-      cloudmailHost() +
       "</div>"
     );
   }
@@ -615,12 +599,6 @@
     document.querySelectorAll("[data-head-search]").forEach(function (el) {
       el.hidden = el.getAttribute("data-head-search") !== name;
     });
-    if (name === "api") {
-      if (window.CloudMailSection) {
-        window.CloudMailSection.load().then(paintCloudMail);
-      }
-      paintCloudMail();
-    }
     if (!restoring) history.pushState(null, "", TAB_PATHS[name] || "/mcp-skills");
   }
 
@@ -708,10 +686,6 @@
       )
     );
     bind();
-    if (window.CloudMailSection) {
-      window.CloudMailSection.load().then(paintCloudMail);
-      paintCloudMail();
-    }
   }
 
   var bound = false;
@@ -731,8 +705,6 @@
   function onInput(event) {
     var target = event.target;
     if (!(target instanceof HTMLElement)) return;
-    // CloudMail 分区的输入自己处理，别混进 MCP 表单草稿
-    if (target.closest("[data-cloudmail]")) return;
     if (target.hasAttribute("data-project-search")) {
       state.query = target.value;
       document.querySelector("[data-project-list]").innerHTML = projectListHtml();
@@ -747,8 +719,6 @@
   function onClick(event) {
     var target = event.target;
     if (!(target instanceof Element)) return;
-    // CloudMail 分区的按钮与菜单由 mcp-skills-cloudmail.js 自己派发
-    if (target.closest("[data-cloudmail]")) return;
     var tab = target.closest(".page-tab[data-tab]");
     if (tab) {
       activateTab(tab.getAttribute("data-tab"));
@@ -1266,9 +1236,8 @@
   }
 
   
-  function authOptions(current, withCloudMail) {
+  function authOptions(current) {
     var options = ["无", "Bearer 令牌", "Bearer API Key", "API Key", "Admin Token", "OAuth"];
-    if (withCloudMail) options.push("CloudMail");
     return options
       .map(function (option) {
         return (
@@ -1327,24 +1296,15 @@
           field("备注", area("description", editing ? item.description || "" : "", 2))
         );
     } else {
-      // CloudMail 是预设鉴权方式：选中后切换为连接字段并自动填端点，
-      // 提交走 CloudMail 连接创建，不再有单独的添加入口
       bodyHtml =
         field("名称", input("name", editing ? item.name : "", 'maxlength="64" autocomplete="off"')) +
-        field("鉴权方式", '<select data-field="auth" name="auth">' + authOptions(editing ? item.auth : "Bearer API Key", !editing) + "</select>") +
-        '<div data-api-normal>' +
+        field("鉴权方式", '<select data-field="auth" name="auth">' + authOptions(editing ? item.auth : "Bearer API Key") + "</select>") +
         field("端点", input("base", editing ? item.base : "", 'spellcheck="false" autocomplete="off" placeholder="https://"')) +
         field("分组", C.groupSelect("group_id", groupsFor("api"), editing ? item.group_id || "" : "")) +
         advancedFields(
           field("备注", area("note", editing ? item.note || "" : "", 2)) +
           (editing ? '<p class="subtle">创建时间 · ' + C.escapeHtml(item.createdAt ? C.formatMinute(item.createdAt) : "无记录") + "</p>" : "")
-        ) +
-        "</div>" +
-        '<div data-api-cloudmail hidden>' +
-        field("地址", input("cm_base", "", 'spellcheck="false" autocomplete="off" placeholder="mail.example.com"')) +
-        field("登录邮箱", input("cm_email", "", 'type="email" autocomplete="off"')) +
-        field("密码", '<input data-field="cm_password" name="cm_password" type="password" autocomplete="new-password" />') +
-        "</div>";
+        );
     }
     var ctrl = C.openFormDialog({
       title: (editing ? "编辑" : "添加") + (scope === "skills" ? " Skill" : " API"),
@@ -1371,29 +1331,6 @@
             content: read("content"),
             group_id: groupId,
           };
-        } else if (!editing && read("auth") === "CloudMail") {
-          if (!window.CloudMailSection || !window.CloudMailSection.create) {
-            dialogCtrl.setError("CloudMail 接入区没有加载，请刷新页面重试");
-            return;
-          }
-          dialogCtrl.setBusy(true);
-          window.CloudMailSection.create({
-            name: name,
-            base: read("cm_base"),
-            email: read("cm_email"),
-            password: read("cm_password"),
-          }).then(function (result) {
-            if (!result.ok) {
-              dialogCtrl.setBusy(false);
-              dialogCtrl.setError(result.error || "没有添加成功，请重试");
-              return;
-            }
-            state.notice = "已添加";
-            state.noticeKind = "ok";
-            dialogCtrl.close();
-            render();
-          });
-          return;
         } else {
           var base = read("base");
           if (!base) {
@@ -1432,28 +1369,6 @@
           });
       },
     });
-    if (scope === "api" && !editing) {
-      var authSelect = ctrl.form.querySelector('[data-field="auth"]');
-      var normalBox = ctrl.form.querySelector("[data-api-normal]");
-      var cloudmailBox = ctrl.form.querySelector("[data-api-cloudmail]");
-      authSelect.addEventListener("change", function () {
-        var isCloudMail = authSelect.value === "CloudMail";
-        normalBox.hidden = isCloudMail;
-        cloudmailBox.hidden = !isCloudMail;
-        if (!isCloudMail) return;
-        // 预设自动填：名称、地址（已有连接的域名）、端点字段
-        var preset = window.CloudMailSection && window.CloudMailSection.preset ? window.CloudMailSection.preset() : {};
-        var nameInput = ctrl.form.querySelector('[data-field="name"]');
-        var baseInput = ctrl.form.querySelector('[data-field="base"]');
-        var cmBase = ctrl.form.querySelector('[data-field="cm_base"]');
-        var cmEmail = ctrl.form.querySelector('[data-field="cm_email"]');
-        if (!nameInput.value.trim()) nameInput.value = "CloudMail";
-        if (!cmBase.value.trim() && preset.baseUrl) cmBase.value = preset.baseUrl.replace(/^https?:\/\//i, "").replace(/\/api\/?$/i, "");
-        if (!cmEmail.value.trim() && preset.email) cmEmail.value = preset.email;
-        var host = cmBase.value.trim() || "mail.example.com";
-        baseInput.value = "https://" + host + "/api";
-      });
-    }
   }
 
   function openLocalGroupDialog(scope, group) {
@@ -1564,10 +1479,8 @@
         render();
         if (activeTab === "mcp" && hash) openManage("mcp:" + hash, serverEntry(hash));
         if (activeTab === "api" && hash === "cloudmail") {
-          setTimeout(function () {
-            var cm = document.getElementById("cloudmail");
-            if (cm && cm.scrollIntoView) cm.scrollIntoView({ block: "start" });
-          }, 0);
+          location.replace("/mail?tab=sources#cloudmail");
+          return;
         }
       })
       .catch(function () {
@@ -1579,8 +1492,4 @@
 
   render();
   load();
-  if (window.CloudMailSection) {
-    window.CloudMailSection.load().then(paintCloudMail);
-    paintCloudMail();
-  }
 })();

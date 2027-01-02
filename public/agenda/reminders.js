@@ -125,7 +125,7 @@
       title: "Webhook 渠道",
       status: channel.enabled ? "enabled" : "disabled",
       facts: [
-        ["地址", "已加密保存，不会再次显示"],
+        ["地址", "已密封"],
         ["创建", C.escapeHtml(C.formatMinute(channel.created_at) || "")],
       ],
       actions:
@@ -171,7 +171,7 @@
             actions: '<button type="button" class="danger" data-confirm-delete data-delete-name="提醒规则" data-delete-effect="这条规则将停止发送提醒" data-rule-delete="' + C.escapeHtml(rule.id) + '">删除</button>',
           });
         }).join(""))
-      : C.emptyState("这个事项还没有专属提醒", "不配置时按数据源或全局规则生效");
+      : C.emptyState("还没有专属提醒", "");
     return (
       rows +
       '<div class="card-actions"><button type="button" class="secondary" data-action="add-item-rule" data-item-kind="' + item.kind + '" data-item-id="' + C.escapeHtml(item.id) + '">添加事项级规则</button></div>'

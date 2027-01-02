@@ -22,7 +22,7 @@
 
   function render() {
     if (!state.loaded.todos) {
-      return '<div class="stack">' + C.section("待办", "", C.emptyState("正在读取", "稍等片刻")) + "</div>";
+      return '<div class="stack">' + C.section("待办", "", C.emptyState("正在读取", "")) + "</div>";
     }
     if (state.error) {
       return '<div class="stack">' + C.section("待办", "", '<p class="callout danger" role="alert">' + C.escapeHtml(state.error) + "</p>") + "</div>";
@@ -30,7 +30,7 @@
     var items = state.todos;
     var body;
     if (!items.length) {
-      body = C.emptyState("没有符合条件的待办", "切换状态或来源过滤再看");
+      body = C.emptyState("没有符合条件的待办", "");
     } else {
       body = C.list(items.map(function (item) {
         var facts = [];

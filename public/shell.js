@@ -713,8 +713,7 @@
     "/memory-soul": "/memory-soul", "/memory-soul/soul": "/memory-soul",
     "/mcp-skills": "/mcp-skills", "/mcp-skills/skills": "/mcp-skills",
     "/mcp-skills/api": "/mcp-skills",
-    "/agenda": "/agenda", "/agenda/calendar": "/agenda",
-    "/agenda/todos": "/agenda", "/agenda/sources": "/agenda",
+    "/mail": "/mail",
     "/vault": "/vault", "/vault/totp": "/vault", "/vault/password-managers": "/vault/password-managers",
     "/gateway": "/gateway", "/gateway/channels": "/gateway", "/gateway/cli": "/gateway",
     "/settings": "/settings",
@@ -733,7 +732,8 @@
   var ROUTE_TITLES = {
     "/": "总览", "/agents": "Agents", "/machines": "云计算资源",
     "/memory-soul": "记忆与 Soul", "/mcp-skills": "MCP 与 Skills",
-    "/agenda": "日程与待办聚合", "/vault": "保险库",
+    "/mail": "邮件",
+    "/vault": "保险库",
     "/vault/password-managers": "保险库", "/gateway": "模型网关",
     "/notifications": "通知中心", "/storage": "存储空间",
   };
@@ -1183,7 +1183,7 @@
 
   var TAB_LABELS = {
     全部: "grid", 产物: "box", 附件: "clip", 备份: "archive", 收集: "inbox", 分享: "share",
-    总览: "overview", 概览: "overview", 调用: "calls", 日志: "log", 日历: "calendar", 待办: "tasks", 数据源: "storage",
+    总览: "overview", 概览: "overview", 调用: "calls", 日志: "log", 邮件: "mail", 日程: "calendar", 日历: "calendar", 待办: "tasks", 数据源: "storage",
     用量: "chart", 渠道: "gateway", CLI: "terminal", 服务器: "monitor", 云主机: "cloud", 边缘计算: "bolt", 代理: "gateway",
     MCP: "mcp", Skills: "puzzle", API: "code", 记忆: "memory", Soul: "soul",
     保险库: "lock", 验证码: "clock", 密码管理器: "key", 账号: "user", 会话: "monitor",

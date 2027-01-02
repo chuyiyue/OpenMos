@@ -1,13 +1,15 @@
 // 日程与待办聚合页面控制器：页签、来源过滤、详情侧滑面板。
-// 数据源配置在系统设置 · 数据源（agenda/config.js），本页只展示。
+// 支持独立挂载与嵌入邮件板块「日程」页签；数据源配置统一在邮件板块 · 数据源。
 /* eslint-disable */
 (function () {
   var C = window.HiveCommon;
-  var ownerPage = document.getElementById("page");
-  var mountPage = C.mount.bind(null, ownerPage);
   var A = window.AgendaCore;
   var R = window.AgendaReminders;
   var state = A.state;
+  var ownerPage = null;
+  var embedded = false;
+  var onViewChange = null;
+  var popBound = false;
 
   var TABS = [
     ["overview", "概览"],
@@ -19,12 +21,24 @@
   function tabPath(tab) {
     return tab === "overview" ? "/agenda" : "/agenda/" + tab;
   }
-  function currentTab() {
+  function isValidTab(name) {
+    for (var i = 0; i < TABS.length; i++) if (TABS[i][0] === name) return true;
+    return false;
+  }
+  function currentTab(preferred) {
+    if (preferred && isValidTab(preferred)) return preferred;
+    var view = new URLSearchParams(location.search).get("view");
+    if (view && isValidTab(view)) return view;
     var seg = location.pathname.replace(/^\/agenda\/?/, "");
-    for (var i = 0; i < TABS.length; i++) if (TABS[i][0] === seg) return TABS[i][0];
+    if (isValidTab(seg)) return seg;
     var hash = location.hash.replace("#", "");
-    for (var j = 0; j < TABS.length; j++) if (TABS[j][0] === hash) return TABS[j][0];
+    if (isValidTab(hash)) return hash;
     return "overview";
+  }
+
+  function mountPage(html) {
+    if (!ownerPage) return;
+    C.mount(ownerPage, html);
   }
 
   function ensureLoaded() {
@@ -49,8 +63,9 @@
     var filterBar = state.tab === "sources"
       ? ""
       : '<div class="agenda-filters" role="group" aria-label="按来源过滤">' + A.sourceChips() + "</div>";
+    var tabClass = embedded ? "page-tabs manage-tabs agenda-subtabs" : "page-tabs";
     var head =
-      '<div class="page-head"><div class="page-tabs" role="tablist">' +
+      '<div class="' + (embedded ? "agenda-head" : "page-head") + '"><div class="' + tabClass + '" role="tablist">' +
       TABS.map(function (tab) {
         return (
           '<button class="page-tab" type="button" role="tab" data-tab="' + tab[0] + '" aria-selected="' +
@@ -82,8 +97,7 @@
       );
     }
     return (
-      '<div class="agenda-detail-block"><h3 class="manage-subhead">重要日期</h3>' +
-      "<p>置顶后在概览置顶显示，并按显示时区计算倒数天数</p>" +
+      '<div class="agenda-detail-block"><h3 class="manage-subhead">重要日期 ' + A.infoIcon("置顶后在概览显示，并按显示时区计算倒数天数") + '</h3>' +
       '<div class="card-actions"><button type="button" data-detail-pin="' + C.escapeHtml(item.kind) + ":" + C.escapeHtml(item.id) + '">置顶为重要日期</button></div></div>'
     );
   }
@@ -233,7 +247,11 @@
     var tabEl = target.closest(".page-tab");
     if (tabEl) {
       state.tab = tabEl.getAttribute("data-tab");
-      history.pushState(null, "", tabPath(state.tab));
+      if (embedded) {
+        if (onViewChange) onViewChange(state.tab);
+      } else {
+        history.pushState(null, "", tabPath(state.tab));
+      }
       render();
       ensureLoaded();
       return;
@@ -285,18 +303,44 @@
     }
   }
 
-  // ---- 启动 ----------------------------------------------------------------
+  // ---- 挂载入口 ----------------------------------------------------------------
 
-  state.tab = currentTab();
-  if (location.hash) history.replaceState(null, "", tabPath(state.tab));
-  var page = ownerPage;
-  page.addEventListener("click", handleClick);
-  render();
-  ensureLoaded();
-  window.addEventListener("popstate", function () {
-    if (!ownerPage.isConnected || !location.pathname.startsWith("/agenda")) return;
-    state.tab = currentTab();
+  function mount(host, opts) {
+    if (!host) return;
+    opts = opts || {};
+    ownerPage = host;
+    embedded = !!opts.embedded;
+    onViewChange = typeof opts.onViewChange === "function" ? opts.onViewChange : null;
+    state.tab = currentTab(opts.view);
+    if (!embedded && location.hash) history.replaceState(null, "", tabPath(state.tab));
+    if (!host.dataset.agendaBound) {
+      host.dataset.agendaBound = "1";
+      host.addEventListener("click", handleClick);
+    }
     render();
     ensureLoaded();
-  });
+    if (!embedded && !popBound) {
+      popBound = true;
+      window.addEventListener("popstate", function () {
+        if (!ownerPage || !ownerPage.isConnected || !location.pathname.startsWith("/agenda")) return;
+        state.tab = currentTab();
+        render();
+        ensureLoaded();
+      });
+    }
+  }
+
+  function setView(view) {
+    if (!ownerPage || !ownerPage.isConnected) return;
+    state.tab = currentTab(view);
+    render();
+    ensureLoaded();
+  }
+
+  window.AgendaPage = { mount: mount, setView: setView };
+
+  // 独立打开 /agenda 时自动挂载（正常流量经服务端重定向到 /mail?tab=agenda）。
+  if (location.pathname.startsWith("/agenda")) {
+    mount(document.getElementById("page"), { embedded: false });
+  }
 })();

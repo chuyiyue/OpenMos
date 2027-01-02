@@ -65,7 +65,7 @@
       if (keys.indexOf(key) < 0) keys.push(key);
     });
     keys.sort();
-    if (!keys.length) return C.emptyState("这个范围没有日程", "调整月份或检查数据源过滤");
+    if (!keys.length) return C.emptyState("这个范围没有日程", "");
     return keys.map(function (key) {
       var dayItems = byDay[key] || [];
       return (
@@ -86,7 +86,7 @@
   function render() {
     initCal();
     if (!state.loaded.events) {
-      return '<div class="stack">' + C.section("日历", "", C.emptyState("正在读取", "稍等片刻")) + "</div>";
+      return '<div class="stack">' + C.section("日历", "", C.emptyState("正在读取", "")) + "</div>";
     }
     if (state.error) {
       return '<div class="stack">' + C.section("日历", "", '<p class="callout danger" role="alert">' + C.escapeHtml(state.error) + "</p>") + "</div>";

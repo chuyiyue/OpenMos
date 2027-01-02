@@ -5,6 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
     <title>日程与待办聚合 · OpenMos</title>
+    <script>
+      (function () {
+        var seg = location.pathname.replace(/\.html$/, "").replace(/^\/agenda\/?/, "");
+        var hash = (location.hash || "").replace(/^#/, "");
+        var view = seg || hash;
+        var target = view === "sources" ? "/mail?tab=sources"
+          : (view && view !== "overview") ? "/mail?tab=agenda&view=" + encodeURIComponent(view)
+          : "/mail?tab=agenda";
+        location.replace(target);
+      })();
+    </script>
     <script src="/theme-boot.js"></script>
     <script>try{document.documentElement.setAttribute("data-sidebar",localStorage.getItem("openmos-sidebar")==="collapsed"?"collapsed":"expanded")}catch(error){document.documentElement.setAttribute("data-sidebar","expanded")}</script>
     <link rel="preload" href="/fonts/maple-mono-brand.woff2" as="font" type="font/woff2" crossorigin />

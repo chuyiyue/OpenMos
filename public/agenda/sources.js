@@ -1,5 +1,5 @@
-// 数据源配置视图（系统设置 · 数据源）：账户、授权、日历/清单选择、
-// 订阅输出与提醒默认值；日程页数据源页签只读展示同一批数据。
+// 数据源配置视图（邮件板块 · 数据源）：账户、授权、日历/清单选择、
+// 订阅输出与提醒默认值；日程页数据源子页签只读展示同一批数据。
 /* eslint-disable */
 (function () {
   var C = window.HiveCommon;
@@ -22,10 +22,13 @@
   }
 
   function accountCard(account) {
+    var needsMailReauth = account.provider === "microsoft" && account.auth_status === "ok" && account.mail_scope_status === "needs_reauth";
+    var mailSharedOk = account.provider === "microsoft" && account.auth_status === "ok" && account.mail_scope_status === "ok";
     var actions =
       '<button type="button" class="secondary" data-account-sync="' + C.escapeHtml(account.id) + '">同步</button> ';
     if (account.provider === "google" || account.provider === "microsoft" || account.provider === "ticktick" || account.provider === "dida365") {
-      actions += '<button type="button" class="secondary" data-account-authorize="' + C.escapeHtml(account.id) + '">授权</button> ';
+      var authLabel = needsMailReauth || account.auth_status === "reauth" ? "重新授权" : "授权";
+      actions += '<button type="button" class="' + (needsMailReauth ? "primary" : "secondary") + '" data-account-authorize="' + C.escapeHtml(account.id) + '">' + authLabel + "</button> ";
     }
     if (account.provider === "caldav" || account.provider === "todoist") {
       actions += '<button type="button" class="secondary" data-account-authorize="' + C.escapeHtml(account.id) + '">验证</button> ';
@@ -33,13 +36,18 @@
     actions +=
       '<button type="button" class="secondary" data-account-toggle="' + C.escapeHtml(account.id) + '">' + (account.enabled ? "暂停" : "启用") + "</button> " +
       '<button type="button" class="danger" data-confirm-delete data-delete-name="日程数据源" data-delete-effect="断开后清除该数据源的缓存事项" data-account-delete="' + C.escapeHtml(account.id) + '">断开</button>';
+    var statusHtml = needsMailReauth
+      ? '<span class="status-indicator" data-status="warn">需补齐邮件权限</span>' + A.infoIcon("重新授权当前连接即可同时用于日程与邮件，无需新建连接")
+      : authPill(account.auth_status);
+    var facts = [["集合", account.collection_count + " 个"]];
+    if (mailSharedOk) facts.push(["范围", "日程 · 邮件"]);
     return C.record({
       icon: "plug",
       title: account.label,
       status: account.enabled ? "enabled" : "paused",
       pillHtml: C.escapeHtml(PROVIDER_LABELS[account.provider] || account.provider),
-      statusHtml: authPill(account.auth_status),
-      facts: [["集合", account.collection_count + " 个"]],
+      statusHtml: statusHtml,
+      facts: facts,
       actions: actions,
     });
   }
@@ -69,9 +77,10 @@
   function accountsSection() {
     var body = state.accounts.length
       ? C.list(state.accounts.map(accountCard).join(""))
-      : C.emptyState("还没有账户", "添加 ICS 订阅、连接 Google / Microsoft / TickTick / 嘀嗒清单、配置 CalDAV 或 Todoist 后，同步会自动开始");
+      : C.emptyState("还没有账户", "");
     var add =
-      '<button type="button" data-action="add-account">添加</button>';
+      A.infoIcon("添加 ICS 订阅、连接 Google / Microsoft / TickTick / 嘀嗒清单、配置 CalDAV 或 Todoist 后，同步会自动开始") +
+      ' <button type="button" data-action="add-account">添加</button>';
     return C.section("账户", state.accounts.length ? state.accounts.length + " 个" : "", body, add);
   }
 
@@ -130,7 +139,7 @@
 
   function render() {
     if (!state.loaded.sources) {
-      return '<div class="stack">' + C.section("数据源", "", C.emptyState("正在读取", "稍等片刻")) + "</div>";
+      return '<div class="stack">' + C.section("数据源", "", C.emptyState("正在读取", "")) + "</div>";
     }
     if (state.error) {
       return '<div class="stack">' + C.section("数据源", "", '<p class="callout danger" role="alert">' + C.escapeHtml(state.error) + "</p>") + "</div>";
@@ -148,13 +157,19 @@
 
 
   function displayAccountCard(account) {
+    var needsMailReauth = account.provider === "microsoft" && account.auth_status === "ok" && account.mail_scope_status === "needs_reauth";
+    var mailSharedOk = account.provider === "microsoft" && account.auth_status === "ok" && account.mail_scope_status === "ok";
+    var facts = [["集合", account.collection_count + " 个"]];
+    if (mailSharedOk) facts.push(["范围", "日程 · 邮件"]);
     return C.record({
       icon: "plug",
       title: account.label,
       status: account.enabled ? "enabled" : "paused",
       pillHtml: C.escapeHtml(PROVIDER_LABELS[account.provider] || account.provider),
-      statusHtml: authPill(account.auth_status),
-      facts: [["集合", account.collection_count + " 个"]],
+      statusHtml: needsMailReauth
+        ? '<span class="status-indicator" data-status="warn">需补齐邮件权限</span>' + A.infoIcon("前往数据源页重新授权即可同时用于日程与邮件")
+        : authPill(account.auth_status),
+      facts: facts,
     });
   }
 
@@ -172,15 +187,15 @@
     });
   }
 
-  // 日程页只展示：配置统一在系统设置 · 数据源。
+  // 日程页只展示：配置统一在邮件板块 · 数据源。
   function renderDisplay() {
-    var link = '<a class="button secondary" href="/settings/system/sources#agenda">数据源</a>';
+    var link = '<a class="button secondary" href="/mail?tab=sources" data-mail-goto="sources">管理数据源</a>';
     if (!state.loaded.sources) {
-      return '<div class="stack">' + C.section("数据源", "", C.emptyState("正在读取", "稍等片刻"), link) + "</div>";
+      return '<div class="stack">' + C.section("数据源", "", C.emptyState("正在读取", ""), link) + "</div>";
     }
     var accounts = state.accounts.length
       ? C.list(state.accounts.map(displayAccountCard).join(""))
-      : C.emptyState("还没有账户", "添加 ICS 订阅、连接 Google / Microsoft / TickTick / 嘀嗒清单、配置 CalDAV 或 Todoist 后，同步会自动开始");
+      : C.emptyState("还没有账户", "");
     var collections = state.sources.length
       ? C.list(state.sources.map(displayCollectionCard).join(""))
       : C.emptyState("还没有集合", "");
