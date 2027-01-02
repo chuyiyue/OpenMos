@@ -86,6 +86,7 @@ assert.equal((await list()).sources[0].status,"ok");
 await sync(env,"",false);assert.equal(calls,1);
 await sync(env,"",true);
 for(const q of ["Subject","Sender","Preview","from@"])assert.equal((await list("?q="+q)).messages.length,1);
+assert.equal((await list("?q=fixture-only")).messages.length,0,"正文独有内容不参与索引搜索");
 assert.equal((await list("/1")).text,"fixture-only");
 assert.equal(await (await read("/1/attachments/0")).text(),"abc");
 assert.equal((await list("?attachments=1&unread=1")).messages.length,1);

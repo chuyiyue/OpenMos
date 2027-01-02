@@ -61,11 +61,8 @@
         <button class="ghost" aria-pressed="false" data-filter="unread">${icon("mail")}未读</button>
         <button class="ghost" aria-pressed="false" data-filter="attachments">${icon("clip")}有附件</button>
       </div>
-      <div class="mail-panes">
-        <aside class="mail-sources"></aside>
-        <section class="mail-list"><div class="mail-loading is-loading"></div></section>
-        <article class="mail-reader"></article>
-      </div>
+      <aside class="mail-sources"></aside>
+      <section class="mail-list"><div class="mail-loading is-loading"></div></section>
     </section>
     <section class="mail-agenda-panel" data-mail-panel="agenda" hidden><div data-agenda-host></div></section>
     <section class="mail-sources-panel" data-mail-panel="sources" hidden>
@@ -77,13 +74,13 @@
 
   const el = s => page.querySelector(s);
   const root = el('[data-mail-panel="mail"]');
-  const reader = el(".mail-reader"), list = el(".mail-list"), select = el("select");
+  const list = el(".mail-list"), select = el("select");
   const agendaHost = el("[data-agenda-host]"), cmHost = el("[data-cloudmail]"), agConfigHost = el("[data-agenda-config]");
   let activeTab = readTab(), mailInitialized = false, agendaMounted = false, sourcesMounted = false;
-  let source = "", account = "", offset = 0, seq = 0, detailSeq = 0, timer, selected = 0, busy = false;
+  let source = "", account = "", offset = 0, seq = 0, timer, selected = 0, busy = false;
 
-  async function api(path, body) {
-    const { data } = await C.api(body ? "POST" : "GET", "/api/mail" + path, body);
+  async function api(path, payload) {
+    const { data } = await C.api(payload ? "POST" : "GET", "/api/mail" + path, payload);
     if (!data.ok) throw Error(data.error || "邮件请求失败");
     return data;
   }
@@ -151,46 +148,6 @@
     }
   }
 
-  async function open(m, origin) {
-    const n = ++detailSeq;
-    selected = m.id;
-    root.classList.add("reading");
-    list.querySelectorAll("[data-message]").forEach(b => b.setAttribute("aria-current", String(+b.dataset.message === selected)));
-    reader.innerHTML = `<div class="mail-line"><button class="ghost mail-back" aria-label="返回列表" title="返回列表">${icon("chevron-left")}返回列表</button>
-      <span class="badge">${provider(origin)}${esc(origin?.label || m.address)}</span></div>
-      <h2>${esc(m.subject || "无主题")}</h2>
-      <div class="mail-line">${avatar(m)}<div><b>${esc(m.sender || m.sender_address)}</b>
-      <div class="mail-route">${esc(m.sender_address)} → ${esc(m.recipients || m.address)}</div></div>
-      <time>${new Date(m.received).toLocaleString("zh-CN")}</time></div><div class="mail-body mail-loading is-loading"></div>`;
-    el(".mail-back").onclick = () => {
-      ++detailSeq;
-      root.classList.remove("reading");
-      list.querySelector('[aria-current=true]')?.focus();
-    };
-    el(".mail-back").focus();
-    list.querySelector('[aria-current=true]')?.scrollIntoView({ block: "nearest" });
-    reader.scrollTop = 0;
-    try {
-      const d = await api("/" + m.id);
-      if (n !== detailSeq) return;
-      const body = el(".mail-body");
-      body.classList.remove("mail-loading", "is-loading");
-      body.innerHTML = d.attachments.map((a, i) => `<a download title="${esc(a.type)}" href="/api/mail/${m.id}/attachments/${i}">${icon(a.type?.startsWith("image/") ? "camera" : /zip|tar|compressed/.test(a.type) ? "archive" : "log")}<span>${esc(a.name)}</span><small>${Math.ceil(a.size / 1024)} KB</small>${icon("download")}</a>`).join("");
-      if (d.html) {
-        const frame = document.createElement("iframe");
-        frame.title = "邮件正文";
-        frame.setAttribute("sandbox", "");
-        frame.referrerPolicy = "no-referrer";
-        frame.srcdoc = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><style>body{margin:12px;overflow-wrap:anywhere;font:15px/1.7 system-ui}img{max-width:100%}</style>` + d.html;
-        body.append(frame);
-      } else {
-        const pre = document.createElement("pre");
-        pre.textContent = d.text;
-        body.append(pre);
-      }
-    } catch (e) { if (n === detailSeq) { el(".mail-body").remove(); warn(e); load(); } }
-  }
-
   async function load() {
     const n = ++seq, params = new URLSearchParams({ source, account, offset, q: el("input").value });
     root.querySelectorAll('[data-filter][aria-pressed="true"]').forEach(b => params.set(b.dataset.filter, "1"));
@@ -214,10 +171,16 @@
       ${avatar(m)}<strong>${m.is_read ? "" : '<i aria-label="未读"></i>'}${esc(m.sender || m.sender_address)}</strong>
       <span class="mail-address" title="${esc(m.address)}">${provider(origins.get(m.source_id))}${esc(m.address)}</span>
       <span class="mail-subject">${esc(m.subject || "无主题")}</span>
-      <small>${esc(m.snippet || m.sender_address)}</small>
-      <time>${m.attachments ? icon("clip") : ""}${time(m.received)}</time></button>`).join("") ||
+      <small>${esc(m.snippet || "")}</small>
+      <time>${m.attachments ? '<span role="img" aria-label="有附件">' + icon("clip") + "</span>" : ""}${time(m.received)}</time></button>`).join("") ||
       C.emptyState("暂无邮件", "", `<button data-mail-goto="sources">${icon("plug")}配置数据源</button>`);
-    list.querySelectorAll("[data-message]").forEach((b, i) => b.onclick = () => open(messages[i], origins.get(messages[i].source_id)));
+    list.querySelectorAll("[data-message]").forEach(b => {
+      b.onclick = () => {
+        list.querySelector('[aria-current="true"]')?.setAttribute("aria-current", "false");
+        selected = Number(b.dataset.message);
+        b.setAttribute("aria-current", "true");
+      };
+    });
     for (const dir of [-1, 1]) if (dir === 1 ? data.more : offset > 0) {
       const b = document.createElement("button"); b.className = "ghost"; b.textContent = dir === 1 ? "下一页" : "上一页";
       b.onclick = () => { offset += dir * 30; list.scrollTop = 0; load().catch(warn); }; list.append(b);

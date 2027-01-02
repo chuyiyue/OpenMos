@@ -45,7 +45,7 @@ const cloudmailData = {
 const savedCloudMailPayloads = [];
 function installMocks(page) {
   return Promise.all([
-    page.route("**/api/mail**", r => r.fulfill({ json: { ok: true, sources, accounts: [], messages, text: "大家好，\n\n本次评审将讨论移动端的布局和配色方案。请提前查看附件，我们周三见。", attachments: [{ name: "设计草案.pdf", size: 131072, type: "application/pdf" }] } })),
+    page.route("**/api/mail**", r => r.fulfill({ json: { ok: true, sources, accounts: [], messages } })),
     page.route("**/api/cloudmail**", r => {
       const req = r.request();
       const pathname = new URL(req.url()).pathname;
@@ -123,6 +123,13 @@ try {
       }
     };
 
+    const unexpectedMail = [];
+    page.on("request", req => {
+      const { pathname } = new URL(req.url());
+      if (pathname.startsWith("/api/mail/") && !["/api/mail/sync", "/api/mail/sources"].includes(pathname)) {
+        unexpectedMail.push(req.url());
+      }
+    });
     // 1. 邮件页签（含侧栏单入口）
     await page.goto(base + "/mail");
     await page.locator(".mail-row").first().waitFor({ timeout: 4000 });
@@ -132,13 +139,27 @@ try {
     await noOverflow();
     await noBannedText();
     await page.screenshot({ path: `shots-mail-polish/${width}-${theme}-list.jpg`, quality: 88 });
-    await page.locator(".mail-row").first().click();
-    await page.locator(".mail-body pre").waitFor({ timeout: 3000 });
+    const rows = page.locator(".mail-row");
+    assert.deepEqual(await rows.locator(".mail-subject").allTextContents(), messages.map(m => m.subject));
+    for (const [i, m] of messages.entries()) {
+      const row = rows.nth(i);
+      assert.equal(await row.locator("strong").textContent(), m.sender);
+      assert.equal(await row.locator("small").textContent(), m.snippet);
+      assert((await row.locator("time").textContent()).trim());
+      assert(await row.locator(".mail-provider svg").isVisible());
+      assert(await row.locator(".mail-avatar").isVisible());
+      assert.equal(await row.locator('[aria-label="未读"]').count(), Number(!m.is_read));
+      assert.equal(await row.locator('use[href$="#icon-clip"]').count(), m.attachments);
+    }
+    await rows.first().click();
+    await rows.nth(1).click();
+    await page.mouse.move(0, 0);
+    assert.deepEqual(await page.locator(".mail-row[aria-current=true]").allTextContents(), [await rows.nth(1).textContent()]);
+    assert.equal(await page.locator(".mail-reader,.mail-body,.mail iframe,.mail pre,.mail a[download]").count(), 0);
+    assert(await page.locator(".mail-list").isVisible());
     await noOverflow();
     await noBannedText();
-    await page.screenshot({ path: `shots-mail-polish/${width}-${theme}-reader.jpg`, quality: 88 });
-    await page.locator(".mail-back").click();
-    assert(await page.locator(".mail-list").isVisible());
+    await page.screenshot({ path: `shots-mail-polish/${width}-${theme}-selected.jpg`, quality: 88 });
     await page.route("**/api/mail?**", r => r.fulfill({ json: { ok: true, sources, accounts: [], messages: [] } }));
     await page.locator("[data-filter=unread]").click();
     await page.getByText("暂无邮件").waitFor({ timeout: 3000 });
@@ -195,6 +216,7 @@ try {
       assert.deepEqual(savedCloudMailPayloads[0].grants, [{ agent: "a1", operation: "read_account" }]);
     }
 
+    assert.deepEqual(unexpectedMail, []);
     assert.deepEqual(errors, []);
     await page.close();
   }

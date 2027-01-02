@@ -1,7 +1,7 @@
 [data-mail-tab], .agenda-subtabs .page-tab { display:inline-flex; align-items:center; gap:6px }
 [data-mail-tab] .icon, [data-mail-panel] :is(button,.badge,.sync-age,.agenda-origin) .icon { width:16px; height:16px; color:inherit; flex:none }
 .mail, .mail-agenda-panel, .mail-sources-panel { min-width:0 }
-.mail-tools, .mail-line, .mail-sources, .mail-tools label, .mail-provider, .mail-body a, .agenda-origin, .sync-age {
+.mail-tools, .mail-sources, .mail-tools label, .mail-provider, .agenda-origin, .sync-age {
   display:flex; align-items:center; gap:8px; min-width:0
 }
 .mail-tools label { flex:1; padding:0 14px; background:var(--search-bg); border-radius:var(--r-pill); color:var(--text-3) }
@@ -23,33 +23,27 @@
   grid-template-areas:"avatar sender subject time" "avatar address snippet time";
   width:100%; height:86px; text-align:left; background:none; color:var(--text);
   font-size:14px; font-weight:400; gap:5px 16px; border:0; border-top:1px solid var(--border);
-  border-radius:0; padding:0 12px; box-shadow:none; align-items:end
+  border-radius:0; position:relative; padding:0 12px 0 30px; box-shadow:none; align-items:end
 }
 .mail .mail-row:hover, .mail .mail-row[aria-current=true] { background:var(--surface-hover); border-radius:14px; border-color:transparent }
+.mail-row::before, .mail-row::after { content:""; position:absolute; left:10px; transform:translateX(-50%); background:var(--border) }
+.mail-row::before { top:-1px; bottom:0; width:2px }
+.mail-row:first-child::before { top:50% }
+.mail-row:not(:has(+ .mail-row))::before { bottom:50% }
+.mail-row::after { top:calc(50% - 4px); width:8px; height:8px; border-radius:50%; background:var(--text-3) }
+.mail-row[aria-current=true]::after { background:var(--info); box-shadow:0 0 0 4px color-mix(in srgb,var(--info) 18%,transparent) }
+.mail-row time span { display:flex }
 .mail-avatar { grid-area:avatar; align-self:center; display:grid; place-items:center; width:42px; height:42px; border-radius:50%; font-size:17px; font-weight:600; color:var(--ink); background:color-mix(in srgb,var(--ink) 14%,var(--surface)) }
 .mail-row :is(strong,small,.mail-subject,.mail-address) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; width:100% }
 .mail-row strong { grid-area:sender; font-weight:500 }
 .mail-subject { grid-area:subject }
 .mail-row.unread :is(strong,.mail-subject) { font-weight:700 }
 .mail-row i { display:inline-block; background:var(--info); width:7px; height:7px; border-radius:50%; margin-right:6px; vertical-align:middle }
-.mail small, .mail time, .mail-route, .mail-address, .sync-age, .agenda-origin { color:var(--text-3); font-size:13px }
+.mail small, .mail time, .mail-address, .sync-age, .agenda-origin { color:var(--text-3); font-size:13px }
 .mail-row small { grid-area:snippet; align-self:start }
 .mail-address { grid-area:address; align-self:start }
 .mail-row .mail-provider { margin-right:5px }
 .mail-row time { grid-area:time; align-self:center; justify-self:end; display:flex; gap:6px; align-items:center }
-.mail-reader, .mail.reading :is(.mail-tools,.mail-list,.mail-sources) { display:none }
-.mail.reading .mail-reader { display:block; overflow-wrap:anywhere }
-.mail-line { gap:12px; flex-wrap:wrap }
-.mail-line :is(time,.badge) { margin-left:auto }
-.mail-line div { min-width:0; flex:1 }
-.mail-reader h2 { font-size:22px; margin:24px 0 }
-.mail-body { margin-top:22px; border-top:1px solid var(--border); padding-top:22px }
-.mail-body pre { white-space:pre-wrap; font-family:inherit; line-height:1.8; font-size:15px }
-.mail-body iframe { width:100%; height:58dvh; border:none; background:white }
-.mail-body a { width:fit-content; max-width:100%; background:var(--surface); padding:14px; border-radius:14px; color:var(--text); margin-bottom:12px; text-decoration:none }
-.mail-body a:hover { background:var(--surface-hover) }
-.mail-body a small { white-space:nowrap }
-.mail-body a svg { flex:none }
 .mail-list .empty-state, .mail-agenda-panel .empty-state { min-height:55dvh; align-content:center }
 .mail-loading, [data-mail-panel] .empty-state.is-loading {
   min-height:50dvh; background:repeating-linear-gradient(transparent 0 15px,var(--surface) 15px 34px,transparent 34px 42px,var(--bg-sunken) 42px 54px,transparent 54px 86px);
@@ -82,25 +76,18 @@
   .mail-tools button[data-refresh] { order:0 }
   .mail-tools .cs-wrap { flex:1 }
   .mail-tools button[data-filter] { padding:0 10px }
-  .mail-line time { flex-basis:100%; padding-left:48px }
   .agenda-entry .record-head { display:grid; grid-template-columns:auto minmax(0,1fr); justify-items:start }
   .agenda-entry .record-head .badge { grid-column:1/-1 }
   .agenda-entry .record-head .badge:has(.icon) { margin-left:0 }
 }
 
 .mail-tools button[aria-pressed=true]:hover { color:var(--bg); background:var(--text) }
-.mail-line .badge, .agenda-entry .badge { gap:5px; max-width:100%; white-space:normal }
+.agenda-entry .badge { gap:5px; max-width:100%; white-space:normal }
 .mail-sources-panel .card-actions [aria-pressed=false] { color:var(--text-3); background:var(--bg-sunken) }
 
 .mail-scope { display:inline-flex; align-items:center; gap:5px; margin-left:auto }
-@media(min-width:1050px) {
-  .mail.reading .mail-panes { display:grid; grid-template-columns:minmax(314px,36%) minmax(0,1fr); height:calc(100dvh - 180px); min-height:400px }
-  .mail.reading .mail-list { display:block; min-height:0; overflow:auto; padding-right:14px; border-right:1px solid var(--border) }
-  .mail.reading .mail-reader { overflow:auto; padding-left:24px }
-  .mail.reading .mail-line time { flex-basis:100%; padding-left:54px }
-}
 @container (max-width:680px) {
-  .mail .mail-row { grid-template-columns:38px minmax(0,1fr) auto; grid-template-areas:"avatar sender time" "avatar subject subject" "avatar snippet snippet"; height:100px; gap:4px 10px; align-items:center; padding:12px 6px }
+  .mail .mail-row { grid-template-columns:38px minmax(0,1fr) auto; grid-template-areas:"avatar sender time" "avatar subject subject" "avatar snippet snippet"; height:100px; gap:4px 10px; align-items:center; padding:12px 4px 12px 22px }
   .mail-row .mail-avatar { width:38px; height:38px; font-size:15px }
   .mail-row .mail-address { grid-area:sender; font-size:0; justify-self:end; width:auto }
   .mail-row strong { padding-right:24px }
