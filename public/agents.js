@@ -196,7 +196,7 @@
     var head =
       '<div class="page-head"><div></div>' +
       '<div class="page-head-actions">' +
-      C.addBar({ addLabel: "添加 Agent", addAction: "open-create", groupAction: "add-group" }) +
+      C.addBar({ addTitle: "添加 Agent", addAction: "open-create", groupAction: "add-group" }) +
       "</div></div>";
     mountPage(C.layout(head + '<div class="stack">' + noticeHtml() + body + "</div>"));
     bind();
@@ -282,7 +282,7 @@
         "<label>分组" +
         C.groupSelect("group_id", state.groups, "") +
         "</label>",
-      submitLabel: "添加 Agent",
+      submitLabel: "添加",
       onSubmit: function (ctrl) {
         create(ctrl);
       },
@@ -335,7 +335,7 @@
     C.openFormDialog({
       title: "添加分组",
       bodyHtml: "<label>分组名" + '<input data-field="name" name="name" maxlength="64" autocomplete="off" />' + "</label>",
-      submitLabel: "添加分组",
+      submitLabel: "添加",
       onSubmit: function (ctrl) {
         var input = ctrl.form.querySelector('[data-field="name"]');
         var name = input ? input.value.trim() : "";

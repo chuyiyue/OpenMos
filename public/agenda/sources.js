@@ -75,7 +75,7 @@
       : C.emptyState("还没有账户", "");
     var add =
       A.infoIcon("添加 ICS 订阅、连接 Google / Microsoft / TickTick / 嘀嗒清单、配置 CalDAV 或 Todoist 后，同步会自动开始") +
-      ' <button type="button" data-action="add-account">' + C.iconSvg("plus") + '添加账户</button>';
+      ' <button type="button" data-action="add-account" aria-label="添加账户" title="添加账户">' + C.iconSvg("plus") + '添加</button>';
     return C.section("账户", state.accounts.length ? state.accounts.length + " 个" : "", body, add);
   }
 

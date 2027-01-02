@@ -41,7 +41,7 @@
 
   function collectListHtml() {
     if (!state.collections.length) {
-      return C.emptyState("还没有收集", "新建收集后，把链接发给对方即可免登录上传", '<button type="button" class="button" id="collect-create-empty-btn">新建收集</button>');
+      return C.emptyState("还没有收集", "新建收集后，把链接发给对方即可免登录上传", '<button type="button" class="button" id="collect-create-empty-btn" aria-label="新建收集" title="新建收集"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>新建</button>');
     }
     return '<div class="storage-list' + (grid ? " storage-grid" : "") + '">' + state.collections.map(function (task) {
       var burned = Boolean(task.burned_at);
@@ -65,7 +65,7 @@
     return '<div class="collect-panel">' +
       '<div class="collect-panel-head"><span class="subtle">' +
       (state.collections.length ? state.collections.length + " 个收集" : "") + "</span>" +
-      '<button type="button" class="button" id="collect-create-btn">新建收集</button></div>' +
+      '<button type="button" class="button" id="collect-create-btn" aria-label="新建收集" title="新建收集"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>新建</button></div>' +
       collectListHtml() + "</div>";
   }
 

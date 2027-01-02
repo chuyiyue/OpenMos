@@ -157,7 +157,7 @@
       '<a class="page-tab" href="/vault/totp">验证码</a>' +
       '<button class="page-tab" type="button" role="tab" aria-selected="true">密码管理器</button>' +
       "</div>" +
-      '<div class="page-head-actions"><button type="button" class="add-button" data-action="vault-picker">添加</button></div></div>';
+      '<div class="page-head-actions"><button type="button" class="add-button" data-action="vault-picker"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>添加</button></div></div>';
     mountPage(
       C.layout(
         head +
