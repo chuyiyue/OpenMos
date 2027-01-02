@@ -1,12 +1,15 @@
 // Admin REST for the registry. The caller has already checked the session.
 // MCP 服务器已回撤为仅存 D1（用户 02:26），不再读写 GitHub 仓库或受仓库状态门禁限制。
 
+import { externalRepoSkills } from "./extras-http";
+import { toolVisibleToAgent } from "./tool-permissions";
 import { handleCloudMailAdmin } from "./cloudmail/admin";
 import { isCrossSite, json, methodNotAllowed, mutationGate } from "./http";
 import { getSidebarPinLimit, getSidebarWidgets } from "./settings";
 import { overviewStatsFor } from "./overview-http";
 import type { Env, WaitCtx } from "./env";
 import {
+  type PublicAgent,
   clearAgentAvatar,
   createAgent,
   createGroup,
@@ -302,11 +305,32 @@ async function sidebarWidgets(request: Request, env: Env): Promise<Response> {
   }
 }
 
+// 只在面板响应补计数，OAuth、自动生成等内部 listAgents 调用不触发仓库读取。
+async function agentCardMapper(env: Env) {
+  const skills = await externalRepoSkills(env);
+  const totals = await env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM mcp_servers WHERE status = 'active') AS mcp_count,
+            COALESCE(?, (SELECT COUNT(*) FROM skills WHERE status = 'enabled' AND source IS NOT 'auto')) AS skill_count`,
+  ).bind(skills?.filter((row) => row.status === "enabled").length ?? null)
+    .first<{ mcp_count: number; skill_count: number }>();
+  if (!totals) throw new Error("无法读取 Agent 连接数量");
+  return function withCounts<T extends PublicAgent>(agent: T) {
+    const active = agent.status === "active";
+    return {
+      ...agent,
+      // 列出 MCP 摘要不代表能读取连接配置。Skill 正文属于默认基础读。
+      mcp_count: active && toolVisibleToAgent("mcp_get", agent.permissions) ? totals.mcp_count : 0,
+      skill_count: active && toolVisibleToAgent("skills_get", agent.permissions) ? totals.skill_count : 0,
+    };
+  };
+}
+
 async function agentCollection(request: Request, env: Env): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
     try {
-      return json({ ok: true, agents: await listAgents(env.DB) });
+      const [agents, withCounts] = await Promise.all([listAgents(env.DB), agentCardMapper(env)]);
+      return json({ ok: true, agents: agents.map(withCounts) });
     } catch {
       return dbError();
     }
@@ -316,6 +340,7 @@ async function agentCollection(request: Request, env: Env): Promise<Response> {
     if (gate) return gate;
     const body = await readJson(request);
     if (!body.ok) return body.response;
+    const withCounts = await agentCardMapper(env);
     const created = await createAgent(env, body.value);
     if (!created.ok) return json({ ok: false, error: created.error }, created.status);
     await logOp(env.DB, {
@@ -326,7 +351,7 @@ async function agentCollection(request: Request, env: Env): Promise<Response> {
       targetName: created.agent.name,
       text: `添加了 Agent「${created.agent.name}」`,
     });
-    return json({ ok: true, agent: created.agent }, 201);
+    return json({ ok: true, agent: withCounts(created.agent) }, 201);
   }
   return methodNotAllowed("GET, POST");
 }
@@ -338,6 +363,7 @@ async function agentOne(request: Request, env: Env, id: string): Promise<Respons
     if (gate) return gate;
     const body = await readJson(request);
     if (!body.ok) return body.response;
+    const withCounts = await agentCardMapper(env);
     const updated = await updateAgent(env.DB, id, body.value);
     if (!updated.ok) return json({ ok: false, error: updated.error }, updated.status);
     const value = (body.value ?? {}) as Record<string, unknown>;
@@ -369,7 +395,7 @@ async function agentOne(request: Request, env: Env, id: string): Promise<Respons
     if ("permissions" in value || "name" in value || "status" in value) {
       await autoRegenerateSkills(env, { actor, reason: "Agent 权限已变化", agentId: id });
     }
-    return json({ ok: true, agent: updated.agent });
+    return json({ ok: true, agent: withCounts(updated.agent) });
   }
   if (method === "DELETE") {
     const gate = await mutationGate(request);
@@ -447,6 +473,7 @@ async function agentAvatar(request: Request, env: Env, id: string): Promise<Resp
     if (bytes.length > MAX_AVATAR_BYTES) return json({ ok: false, error: "图片超过 200 KB 上限" }, 413);
     const type = sniffImageType(bytes);
     if (!type) return json({ ok: false, error: "只支持 PNG、JPEG、WebP 或 GIF 图片" }, 400);
+    const withCounts = await agentCardMapper(env);
     const saved = await setAgentAvatar(env.DB, id, type, bytes);
     if (!saved.ok) return json({ ok: false, error: saved.error }, saved.status);
     await logOp(env.DB, {
@@ -457,11 +484,12 @@ async function agentAvatar(request: Request, env: Env, id: string): Promise<Resp
       targetName: saved.agent.name,
       text: `更换了 Agent「${saved.agent.name}」的头像`,
     });
-    return json({ ok: true, agent: saved.agent });
+    return json({ ok: true, agent: withCounts(saved.agent) });
   }
   if (method === "DELETE") {
     const gate = await mutationGate(request);
     if (gate) return gate;
+    const withCounts = await agentCardMapper(env);
     const cleared = await clearAgentAvatar(env.DB, id);
     if (!cleared.ok) return json({ ok: false, error: cleared.error }, cleared.status);
     await logOp(env.DB, {
@@ -472,7 +500,7 @@ async function agentAvatar(request: Request, env: Env, id: string): Promise<Resp
       targetName: cleared.agent.name,
       text: `把 Agent「${cleared.agent.name}」的头像恢复默认`,
     });
-    return json({ ok: true, agent: cleared.agent });
+    return json({ ok: true, agent: withCounts(cleared.agent) });
   }
   return methodNotAllowed("GET, POST, DELETE");
 }
@@ -499,6 +527,7 @@ async function agentRotate(request: Request, env: Env, id: string): Promise<Resp
   if (request.method.toUpperCase() !== "POST") return methodNotAllowed("POST");
   const gate = await mutationGate(request);
   if (gate) return gate;
+  const withCounts = await agentCardMapper(env);
   const rotated = await rotateAgentToken(env, id);
   if (!rotated.ok) return json({ ok: false, error: rotated.error }, rotated.status);
   await logOp(env.DB, {
@@ -509,7 +538,7 @@ async function agentRotate(request: Request, env: Env, id: string): Promise<Resp
     targetName: rotated.agent.name,
     text: `轮换了 Agent「${rotated.agent.name}」的密钥`,
   });
-  return json({ ok: true, agent: rotated.agent, token: rotated.token });
+  return json({ ok: true, agent: withCounts(rotated.agent), token: rotated.token });
 }
 
 function readScope(request: Request, value: unknown): string | null {

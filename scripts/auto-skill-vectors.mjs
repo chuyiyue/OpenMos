@@ -106,6 +106,16 @@ sqlite.prepare(
   "INSERT INTO agents (id, name, token_hash, status, permissions, created_at) VALUES (?, ?, ?, 'active', ?, ?)",
 ).run("agent_limited", "Limited", hash("limited-token"), limitedPerms, now);
 
+const { handleRegistryRequest } = await import("../src/registry-http.ts");
+async function badgeCounts() {
+  const path = "/api/agents";
+  const response = await handleRegistryRequest(new Request("https://example.test" + path), env, ctx, path);
+  return Object.fromEntries((await response.json()).agents.map(a => [a.name, [a.mcp_count, a.skill_count]]));
+}
+sqlite.exec("SAVEPOINT empty_cards; DELETE FROM mcp_servers");
+check("Agent 卡空库", await badgeCounts(), { Full: [0, 0], Limited: [0, 0] });
+sqlite.exec("ROLLBACK TO empty_cards; RELEASE empty_cards");
+
 // 一条带触发条件的手写 Skill + 一条引用不存在工具的手写 Skill。
 sqlite.prepare(
   "INSERT INTO skills (id, name, description, source, trigger, content, status, version, used_by, created_at, updated_at) VALUES (?, ?, ?, 'manual', ?, ?, 'enabled', '1', '', ?, ?)",
@@ -113,6 +123,25 @@ sqlite.prepare(
 sqlite.prepare(
   "INSERT INTO skills (id, name, description, source, trigger, content, status, version, used_by, created_at, updated_at) VALUES (?, ?, ?, 'manual', '', ?, 'enabled', '1', '', ?, ?)",
 ).run("skill_broken", "旧规矩", "引用了已下线工具", "调用 `memory_teleport` 和 legacy_warp_tool 完成。", now, now);
+
+sqlite.exec("SAVEPOINT badges; DELETE FROM mcp_servers");
+sqlite.exec(`
+  INSERT INTO mcp_servers(id,name,transport,auth_type,status,created_at,updated_at)
+  VALUES ('a','a','http','none','active',1,1), ('b','b','http','none','disabled',1,1);
+  INSERT INTO skills(id,name,source,status,created_at,updated_at)
+  VALUES ('auto','auto','auto','enabled',1,1), ('off','off','manual','disabled',1,1);
+`);
+check("排除停用和自动对接，凭据需授权，Skill 基础读默认开启", await badgeCounts(), { Full: [1, 2], Limited: [0, 2] });
+const pinPath = "/api/agents/agent_full";
+const pinResponse = await handleRegistryRequest(new Request("https://example.test" + pinPath, {
+  method: "PATCH", headers: { "content-type": "application/json", origin: "https://example.test" },
+  body: JSON.stringify({ pinned: true }),
+}), env, ctx, pinPath);
+const pinned = (await pinResponse.json()).agent;
+check("单 Agent 更新回包保持计数", [pinned.mcp_count, pinned.skill_count], [1, 2]);
+sqlite.exec("UPDATE agents SET status='disabled' WHERE id='agent_full'");
+check("停用 Agent 不显示可用连接", (await badgeCounts()).Full, [0, 0]);
+sqlite.exec("ROLLBACK TO badges; RELEASE badges");
 
 async function rpc(method, params, token) {
   const res = await handleMcp(new Request("https://panel.example.com/mcp", {

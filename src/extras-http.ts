@@ -73,9 +73,12 @@ function skillWriteRow(row: Record<string, any>): Record<string, any> {
   };
 }
 
-async function skillRepoRows(env: Env): Promise<Record<string, any>[]> {
+export async function externalRepoSkills(env: Env): Promise<Record<string, any>[] | null> {
+  const rows = await repoListEntities(env, "skill");
+  if (rows === null) return null;
   const now = Date.now();
-  return ((await repoListEntities(env, "skill")) ?? []).map((row) => skillRepoRow(row, now));
+  return rows.map((row) => skillRepoRow(row, now))
+    .filter((row) => row.source !== "auto" && !row.name.startsWith("openmos-对接"));
 }
 
 // 入参清洗与 extras.ts 的 readName / readOptionalText / readStatus 同口径、
@@ -194,13 +197,12 @@ async function skillsCollection(request: Request, env: Env): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
     const groupId = groupFilter(request);
-    const repoRows = await repoListEntities(env, "skill");
+    const repoRows = await externalRepoSkills(env);
     if (repoRows !== null) {
       // 读序与 listSkills 一致：created_at 升序；group_id 过滤同口径。
       // Skills 板块只存外部 Skill：生成产物（source=auto，含仓库里
       // openmos-对接* 的同步副本）不在面板列表出现，管理在系统设置
-      const skills = (await skillRepoRows(env))
-        .filter((row) => row.source !== "auto" && !String(row.name ?? "").startsWith("openmos-对接"))
+      const skills = repoRows
         .filter((row) => (groupId ? row.group_id === groupId : true))
         .sort((a, b) => (a.created_at !== b.created_at ? a.created_at - b.created_at : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       return json({ ok: true, skills });

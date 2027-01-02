@@ -82,6 +82,12 @@
     return String(date.getFullYear()).slice(2) + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + " " + pad(date.getHours()) + ":" + pad(date.getMinutes());
   }
 
+  function connectionBadge(kind, icon, count, label, empty) {
+    var total = Number(count) || 0;
+    return '<span class="agent-connection' + (total ? " " + kind : "") + '">' +
+      C.iconSvg(icon) + (total ? label : empty) + "<strong>" + total + "</strong></span>";
+  }
+
   function card(agent) {
     var seen = shortMinute(agent.last_seen_at);
     var active = agent.status === "active";
@@ -92,6 +98,10 @@
       title: agent.name,
       status: active ? "enabled" : "disabled",
       corner: pinCorner(agent),
+      extra: '<div class="agent-connections">' +
+        connectionBadge("mcp", "mcp", agent.mcp_count, "已连接 MCP", "未连接 MCP") +
+        connectionBadge("skill", "puzzle", agent.skill_count, "已配置 Skill", "未配置 Skill") +
+        "</div>",
       primary: { label: "次调用", value: agent.call_count || 0, sideLabel: "最近调用", sideValue: seen || "还没有调用" },
       facts: [["权限", C.permTagsOf(agent)]],
       actions:
