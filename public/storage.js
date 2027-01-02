@@ -3,6 +3,7 @@
    文件收集与文件分享各收在右上角按钮打开的二级面板里，不占选择条。 */
 (function () {
   var C = window.HiveCommon;
+  var P = window.OpenMosPreview;
   var state = {
     files: [], collections: [], used: 0, quota: 10 * 1024 * 1024 * 1024,
     filter: "all", error: "", busy: false, refreshing: false,
@@ -84,18 +85,35 @@
   }
 
 
+  function findFile(id) {
+    return state.files.filter(function (item) { return item.id === id; })[0] || null;
+  }
+
+  function handleFileAction(act, file, id) {
+    if (act === "preview" && file) {
+      P.openFile(file);
+    } else if (act === "delete") {
+      C.askConfirm({
+        title: "删除文件",
+        text: "删除「" + (file ? file.name : "") + "」后无法恢复",
+        confirmLabel: "删除文件",
+        danger: true,
+        onConfirm: function () {
+          return C.api("DELETE", "/api/storage/files/" + encodeURIComponent(id)).then(function () { C.toast("已删除"); load(); });
+        },
+      });
+    } else if (act === "unshare") {
+      C.api("DELETE", "/api/storage/files/" + encodeURIComponent(id) + "/share").then(function () { C.toast("分享已撤销"); load(); });
+    } else if (act === "share" && file) {
+      openShareDialog(file);
+    }
+  }
+
   function shareListHtml() {
     var shared = state.files.filter(function (f) { return f.shared; });
     if (!shared.length) return C.emptyState("还没有分享", "在文件行点分享图标生成链接");
     return '<div class="storage-list">' + shared.map(function (f) {
-      return '<div class="storage-row" data-share-id="' + C.escapeHtml(f.id) + '">' +
-        '<div class="storage-file" data-manage="storage-share:' + C.escapeHtml(f.id) + '" tabindex="0" role="button" aria-haspopup="dialog" aria-label="预览：' + esc(f.name) + '"><span class="storage-name">' + esc(f.name) + "</span>" +
-        '<span class="subtle">' + esc(fmtSize(f.size) + " · 分享至 " + fmtTime(f.share_expires_at)) + "</span></div>" +
-        '<div class="storage-row-actions">' +
-        '<button type="button" class="button secondary small icon-action" data-share-act="preview" title="预览" aria-label="预览"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-eye"/></svg></button>' +
-        '<a class="button secondary small icon-action" href="/api/storage/files/' + C.escapeHtml(f.id) + '/download" title="下载" aria-label="下载"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-download"/></svg></a>' +
-        '<button type="button" class="button secondary small" data-share-act="unshare">撤销分享</button>' +
-        "</div></div>";
+      return P.renderFileRow(f, { mode: "share" });
     }).join("") + "</div>";
   }
   function sharePanelHtml() {
@@ -105,23 +123,7 @@
   }
   var sharePanel = null;
   function bindShare(rootEl) {
-    rootEl.querySelectorAll("[data-share-id]").forEach(function (row) {
-      var id = row.getAttribute("data-share-id");
-      var file = state.files.filter(function (item) { return item.id === id; })[0];
-      var zone = row.querySelector("[data-manage]");
-      if (zone && file) {
-        zone.addEventListener("click", function (event) {
-          if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) return;
-          openPreview(file);
-        });
-      }
-      row.querySelectorAll("[data-share-act]").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          if (btn.getAttribute("data-share-act") === "preview" && file) openPreview(file);
-          else C.api("DELETE", "/api/storage/files/" + id + "/share").then(function () { C.toast("分享已撤销"); load(); });
-        });
-      });
-    });
+    P.bindFileList(rootEl, findFile, handleFileAction);
   }
   function paintSharePanel() {
     if (!sharePanel) return;
@@ -152,7 +154,10 @@
     refresh.disabled = state.refreshing;
     refresh.setAttribute("aria-busy", String(state.refreshing));
     var layout = actions.querySelector("#storage-layout");
+    var layoutLabel = grid ? "切换为列表视图" : "切换为宫格视图";
     layout.setAttribute("aria-pressed", String(grid));
+    layout.setAttribute("title", layoutLabel);
+    layout.setAttribute("aria-label", layoutLabel);
     layout.querySelector("use").setAttribute("href", "/icons.svg#icon-" + (grid ? "list" : "grid"));
     actions.querySelector("#collect-open-btn").title = "文件收集（" + state.collections.length + "）";
     var shareBtn = actions.querySelector("#share-open-btn");
@@ -165,29 +170,11 @@
         : C.emptyState("还没有文件", "点上传文件，或把文件拖到此处");
     } else {
       html += '<div class="storage-list' + (grid ? " storage-grid" : "") + '">' + rows.map(function (f) {
-        var meta = [fmtSize(f.size), fmtTime(f.created_at)];
-        if (f.category === "collect") {
-          if (f.collect_title) meta.push("来自收集「" + f.collect_title + "」");
-          if (f.uploader_name) meta.push("上传者 " + f.uploader_name);
-          if (f.uploader_note) meta.push("备注：" + f.uploader_note);
-        }
-        if (f.expires_at) meta.push("过期 " + fmtTime(f.expires_at));
-        if (f.shared) meta.push("已分享至 " + fmtTime(f.share_expires_at));
-        return '<div class="storage-row" data-id="' + C.escapeHtml(f.id) + '">' +
-          '<div class="storage-file" data-manage="storage-file:' + C.escapeHtml(f.id) + '" tabindex="0" role="button" aria-haspopup="dialog" aria-label="预览：' + esc(f.name) + '"><span class="storage-name">' + esc(f.name) +
-          ' <span class="file-tag">' + esc(CATS[f.category] || f.category) + "</span></span>" +
-          '<span class="subtle">' + esc(meta.join(" · ")) + "</span></div>" +
-          '<div class="storage-row-actions">' +
-          '<button type="button" class="button secondary small icon-action" data-act="preview" title="预览" aria-label="预览"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-eye"/></svg></button>' +
-          '<a class="button secondary small icon-action" href="/api/storage/files/' + C.escapeHtml(f.id) + '/download" title="下载" aria-label="下载"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-download"/></svg></a>' +
-          '<button type="button" class="button secondary small icon-action" data-act="share" title="分享" aria-label="分享"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-share"/></svg></button>' +
-          (f.shared ? '<button type="button" class="button secondary small" data-act="unshare">撤销分享</button>' : "") +
-          '<button type="button" class="button secondary small icon-action" data-act="delete" title="删除" aria-label="删除"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-trash"/></svg></button>' +
-          "</div></div>";
+        return P.renderFileRow(f, { mode: "storage", catLabel: CATS[f.category] || f.category });
       }).join("") + "</div>";
     }
     host.querySelector("[data-storage-body]").innerHTML = html;
-    bindRows();
+    P.bindFileList(host.querySelector("[data-storage-body]"), findFile, handleFileAction);
     paintCollectPanel();
     paintSharePanel();
     var hash = String(location.hash || "").replace(/^#/, "");
@@ -272,44 +259,6 @@
     });
     xhr.addEventListener("error", function () { done(false, "网络异常，请重试"); });
     xhr.send(item.file);
-  }
-
-  function previewKind(f) {
-    var type = String(f.content_type || "").toLowerCase();
-    var ext = String(f.name || "").split(".").pop().toLowerCase();
-    if (type.indexOf("image/") === 0 || ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif"].indexOf(ext) >= 0) return "image";
-    if (type === "application/pdf" || ext === "pdf") return "pdf";
-    if (type.indexOf("text/") === 0 || ["txt", "md", "log", "csv", "json", "xml", "yml", "yaml"].indexOf(ext) >= 0) return "text";
-    return "other";
-  }
-
-  function openPreview(f) {
-    var kind = previewKind(f);
-    var src = "/api/storage/files/" + C.escapeHtml(f.id) + "/preview";
-    var body = "";
-    if (kind === "image") body = '<img class="file-preview-img" src="' + src + '" alt="' + esc(f.name) + '" />';
-    else if (kind === "pdf") body = '<iframe class="file-preview-frame" src="' + src + '" title="' + esc(f.name) + '"></iframe>';
-    else if (kind === "text") body = '<pre class="file-preview-text" data-preview-text>正在读取…</pre>';
-    else body = C.emptyState("暂不支持预览", fmtSize(f.size) + " · " + esc(f.content_type || "未知类型"));
-    var ctrl = C.openManageDialog({
-      title: f.name,
-      bodyHtml: '<div class="file-preview">' + body +
-        '<div class="collect-dialog-actions">' +
-        '<a class="button" href="/api/storage/files/' + C.escapeHtml(f.id) + '/download">下载文件</a>' +
-        "</div></div>",
-    });
-    if (kind === "text") {
-      fetch(src, { headers: { accept: "text/plain" } })
-        .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error("bad")); })
-        .then(function (text) {
-          var el = ctrl.dialog.querySelector("[data-preview-text]");
-          if (el) el.textContent = text.slice(0, 200000);
-        })
-        .catch(function () {
-          var el = ctrl.dialog.querySelector("[data-preview-text]");
-          if (el) el.textContent = "读取失败";
-        });
-    }
   }
 
   function openShareDialog(f) {
@@ -617,43 +566,6 @@
         if (files && files.length) enqueueUploads(files);
       });
     }
-  }
-
-  function bindRows() {
-    storagePage.querySelectorAll(".storage-row[data-id]").forEach(function (row) {
-      var id = row.getAttribute("data-id");
-      var zone = row.querySelector("[data-manage]");
-      if (zone) {
-        zone.addEventListener("click", function (event) {
-          if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) return;
-          var file = state.files.filter(function (item) { return item.id === id; })[0];
-          if (file) openPreview(file);
-        });
-      }
-      row.querySelectorAll("[data-act]").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          var act = btn.getAttribute("data-act");
-          var file = state.files.filter(function (item) { return item.id === id; })[0];
-          if (act === "preview" && file) {
-            openPreview(file);
-          } else if (act === "delete") {
-            C.askConfirm({
-              title: "删除文件",
-              text: "删除「" + (file ? file.name : "") + "」后无法恢复",
-              confirmLabel: "删除文件",
-              danger: true,
-              onConfirm: function () {
-                return C.api("DELETE", "/api/storage/files/" + id).then(function () { C.toast("已删除"); load(); });
-              },
-            });
-          } else if (act === "unshare") {
-            C.api("DELETE", "/api/storage/files/" + id + "/share").then(function () { C.toast("分享已撤销"); load(); });
-          } else if (act === "share" && file) {
-            openShareDialog(file);
-          }
-        });
-      });
-    });
   }
 
   bind();

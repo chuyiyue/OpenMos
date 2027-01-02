@@ -80,9 +80,59 @@ check("分享公开下载", res.status === 200 && (await res.text()) === "# 报�
 // 管理员内嵌预览：文本 inline + sandbox，其余类型回落下载
 res = await handleStorageRequest(req("GET", `/api/storage/files/${id}/preview`), env, `/api/storage/files/${id}/preview`);
 check("文本内嵌预览", res.status === 200 && (res.headers.get("content-type") || "").startsWith("text/plain") && res.headers.get("content-security-policy") === "sandbox" && (await res.text()) === "# 报告");
+
+// 公开分享 ?preview=1 内嵌预览（沿用同一令牌鉴权）
+res = await handleStorageShare(req("GET", "/s/" + token + "?preview=1"), env, token);
+check("分享公开内嵌预览", res.status === 200 && (res.headers.get("content-type") || "").startsWith("text/plain") && (res.headers.get("content-disposition") || "").startsWith("inline") && res.headers.get("content-security-policy") === "sandbox" && (await res.text()) === "# 报告");
+check("分享页挂载预览容器", previewHtml.includes("share-preview-box") && previewHtml.includes("/file-preview.js"));
+
+// XLSX 内嵌预览放行（MIME 与 sandbox）
+res = await handleStorageRequest(req("POST", "/api/storage/upload?name=sheet.xlsx&category=artifact", new Uint8Array([0x50, 0x4b, 0x03, 0x04]), { "content-type": "application/octet-stream" }), env, "/api/storage/upload");
+const xlsxId = (await res.json()).file.id;
+res = await handleStorageRequest(req("GET", `/api/storage/files/${xlsxId}/preview`), env, `/api/storage/files/${xlsxId}/preview`);
+check("XLSX 内嵌预览", res.status === 200 && res.headers.get("content-type") === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" && (res.headers.get("content-disposition") || "").startsWith("inline") && res.headers.get("content-security-policy") === "sandbox" && res.headers.get("x-content-type-options") === "nosniff");
+
+// 真实 PDF 内嵌预览（魔数通过 + frame-ancestors 'self'）
+res = await handleStorageRequest(req("POST", "/api/storage/upload?name=doc.pdf&category=artifact", "%PDF-1.4\n%ok", { "content-type": "application/pdf; charset=binary" }), env, "/api/storage/upload");
+const pdfId = (await res.json()).file.id;
+res = await handleStorageRequest(req("GET", `/api/storage/files/${pdfId}/preview`), env, `/api/storage/files/${pdfId}/preview`);
+check("真实 PDF 内嵌预览", res.status === 200 && res.headers.get("content-type") === "application/pdf" && (res.headers.get("content-disposition") || "").startsWith("inline") && (res.headers.get("content-security-policy") || "").includes("frame-ancestors 'self'"));
+
+// 伪造 PDF（HTML 内容改名 .pdf）必须回落附件下载
+res = await handleStorageRequest(req("POST", "/api/storage/upload?name=fake.pdf&category=attachment", "<script>alert(1)</script>", { "content-type": "application/pdf" }), env, "/api/storage/upload");
+const fakePdfId = (await res.json()).file.id;
+res = await handleStorageRequest(req("GET", `/api/storage/files/${fakePdfId}/preview`), env, `/api/storage/files/${fakePdfId}/preview`);
+check("伪造 PDF 回落下载", res.status === 200 && (res.headers.get("content-disposition") || "").startsWith("attachment"));
+
+// 图片 MIME 缺失/octet-stream 仍按扩展名内嵌预览
+res = await handleStorageRequest(req("POST", "/api/storage/upload?name=pic.png&category=attachment", new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { "content-type": "application/octet-stream" }), env, "/api/storage/upload");
+const pngId = (await res.json()).file.id;
+res = await handleStorageRequest(req("GET", `/api/storage/files/${pngId}/preview`), env, `/api/storage/files/${pngId}/preview`);
+check("无 MIME 图片按扩展名预览", res.status === 200 && res.headers.get("content-type") === "image/png" && (res.headers.get("content-disposition") || "").startsWith("inline") && res.headers.get("content-security-policy") === "sandbox");
+
+// HTML 强制降为纯文本预览（防 XSS）
+res = await handleStorageRequest(req("POST", "/api/storage/upload?name=page.html&category=attachment", "<script>alert(1)</script>", { "content-type": "text/html" }), env, "/api/storage/upload");
+const htmlId = (await res.json()).file.id;
+res = await handleStorageRequest(req("GET", `/api/storage/files/${htmlId}/preview`), env, `/api/storage/files/${htmlId}/preview`);
+check("HTML 强制纯文本预览", res.status === 200 && (res.headers.get("content-type") || "").startsWith("text/plain") && res.headers.get("content-security-policy") === "sandbox");
+
+// 无扩展名文件名为 pdf 不应误判为 PDF
+res = await handleStorageRequest(req("POST", "/api/storage/upload?name=pdf&category=attachment", "plain", { "content-type": "application/octet-stream" }), env, "/api/storage/upload");
+const noExtId = (await res.json()).file.id;
+res = await handleStorageRequest(req("GET", `/api/storage/files/${noExtId}/preview`), env, `/api/storage/files/${noExtId}/preview`);
+check("无扩展名文件不误判类型", res.status === 200 && (res.headers.get("content-disposition") || "").startsWith("attachment"));
+
+// 旧版 xls / zip 不支持在线预览，回落下载
+res = await handleStorageRequest(req("POST", "/api/storage/upload?name=legacy.xls&category=attachment", "old", { "content-type": "application/vnd.ms-excel" }), env, "/api/storage/upload");
+const xlsId = (await res.json()).file.id;
+res = await handleStorageRequest(req("GET", `/api/storage/files/${xlsId}/preview`), env, `/api/storage/files/${xlsId}/preview`);
+check("旧版 xls 回落下载", res.status === 200 && (res.headers.get("content-disposition") || "").startsWith("attachment"));
+
 sqlite.prepare("UPDATE storage_files SET share_expires_at = ? WHERE id = ?").run(Date.now() - 1, id);
 res = await handleStorageShare(req("GET", "/s/" + token), env, token);
 check("分享过期 404", res.status === 404);
+res = await handleStorageShare(req("GET", "/s/" + token + "?preview=1"), env, token);
+check("分享过期预览 404", res.status === 404);
 
 // 备份不进存储空间：端点已删，备份/分享分类上传被拒
 res = await handleStorageRequest(req("POST", "/api/storage/backup", "{}"), env, "/api/storage/backup");
