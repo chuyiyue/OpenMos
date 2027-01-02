@@ -180,25 +180,165 @@ function fmtSize(bytes: number): string {
   return (bytes / 1073741824).toFixed(2) + " GB";
 }
 
-function fileKind(row: { name: string; content_type: string }): { label: string; ext: string } {
-  const ext = (row.name.split(".").pop() || "").toLowerCase();
-  const type = (row.content_type || "").toLowerCase();
-  if (type.startsWith("image/")) return { label: "图片", ext: ext.toUpperCase() || "IMG" };
-  if (type === "application/pdf" || ext === "pdf") return { label: "PDF 文档", ext: "PDF" };
-  if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) return { label: "压缩包", ext: ext.toUpperCase() };
-  if (["mp3", "wav", "m4a", "flac", "ogg"].includes(ext) || type.startsWith("audio/")) return { label: "音频", ext: ext.toUpperCase() || "音频" };
-  if (["mp4", "mov", "webm", "mkv"].includes(ext) || type.startsWith("video/")) return { label: "视频", ext: ext.toUpperCase() || "视频" };
-  if (type.startsWith("text/") || ["txt", "md", "log", "csv"].includes(ext)) return { label: "文本", ext: ext.toUpperCase() || "TXT" };
-  return { label: "文件", ext: (ext || "FILE").toUpperCase().slice(0, 5) };
+function fileExt(name: string): string {
+  const base = name.split(/[\\/]/).pop() || "";
+  const dot = base.lastIndexOf(".");
+  return dot > 0 && dot < base.length - 1 ? base.slice(dot + 1).toLowerCase() : "";
 }
 
-// 分享预览页：左上项目名 + logo，中间文件类型插画/文件名/大小，
+function baseMime(contentType: string): string {
+  return (contentType || "").split(";")[0]!.trim().toLowerCase();
+}
+
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+};
+
+const MEDIA_MIME_BY_EXT: Record<string, string> = {
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  aac: "audio/aac",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  ogv: "video/ogg",
+};
+
+const TEXT_EXTS = new Set([
+  "txt", "md", "markdown", "log", "csv", "tsv", "json", "xml", "yml", "yaml",
+  "ini", "conf", "cfg", "toml", "sql", "css", "js", "mjs", "cjs", "ts",
+  "tsx", "jsx", "sh", "py", "rb", "go", "rs", "html", "htm",
+]);
+
+const TEXT_MIMES = new Set([
+  "application/json",
+  "application/xml",
+  "application/x-yaml",
+  "application/yaml",
+  "application/javascript",
+  "application/sql",
+]);
+
+function previewContentType(row: { name: string; content_type: string }): { mime: string; isPdf: boolean } | null {
+  const type = baseMime(row.content_type);
+  const ext = fileExt(row.name);
+  if (type === "application/pdf" || ext === "pdf") return { mime: "application/pdf", isPdf: true };
+  if (type === XLSX_MIME || ext === "xlsx") return { mime: XLSX_MIME, isPdf: false };
+  if (type.startsWith("image/")) return { mime: type, isPdf: false };
+  if (IMAGE_MIME_BY_EXT[ext]) return { mime: IMAGE_MIME_BY_EXT[ext]!, isPdf: false };
+  if (type.startsWith("text/") || TEXT_MIMES.has(type) || TEXT_EXTS.has(ext)) {
+    return { mime: "text/plain; charset=utf-8", isPdf: false };
+  }
+  if (type.startsWith("audio/") || type.startsWith("video/")) return { mime: type, isPdf: false };
+  if (MEDIA_MIME_BY_EXT[ext]) return { mime: MEDIA_MIME_BY_EXT[ext]!, isPdf: false };
+  return null;
+}
+
+function isPdfSignature(chunk: Uint8Array): boolean {
+  return chunk.byteLength >= 5 &&
+    chunk[0] === 0x25 && chunk[1] === 0x50 && chunk[2] === 0x44 && chunk[3] === 0x46 && chunk[4] === 0x2d;
+}
+
+// 管理员与公开分享共用内嵌预览响应：按 MIME+扩展名判断，PDF 先验魔数
+// 防伪造 HTML 执行；文本/HTML/XML 一律按 text/plain + sandbox 返回。
+async function inlinePreviewResponse(
+  body: ReadableStream<Uint8Array>,
+  row: { name: string; content_type: string; size: number },
+): Promise<Response> {
+  const info = previewContentType(row);
+  if (!info) return downloadResponse(body, row);
+  let outBody: ReadableStream<Uint8Array> = body;
+  if (info.isPdf) {
+    const reader = body.getReader();
+    const firstChunks: Uint8Array[] = [];
+    let headLen = 0;
+    while (headLen < 5) {
+      const step = await reader.read();
+      if (step.done) break;
+      if (step.value && step.value.byteLength) {
+        firstChunks.push(step.value);
+        headLen += step.value.byteLength;
+      }
+    }
+    const head = new Uint8Array(Math.min(headLen, 5));
+    let off = 0;
+    for (const chunk of firstChunks) {
+      const take = Math.min(chunk.byteLength, 5 - off);
+      if (take > 0) {
+        head.set(chunk.subarray(0, take), off);
+        off += take;
+      }
+      if (off >= 5) break;
+    }
+    outBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of firstChunks) controller.enqueue(chunk);
+      },
+      async pull(controller) {
+        const next = await reader.read();
+        if (next.done) controller.close();
+        else if (next.value) controller.enqueue(next.value);
+      },
+      cancel(reason) {
+        return reader.cancel(reason);
+      },
+    });
+    if (!isPdfSignature(head)) return downloadResponse(outBody, row);
+  }
+  const headers: Record<string, string> = {
+    "content-type": info.mime,
+    "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(row.name)}`,
+    "cache-control": "private, no-store",
+    "x-content-type-options": "nosniff",
+    "content-security-policy": info.isPdf
+      ? "default-src 'none'; base-uri 'none'; frame-ancestors 'self'"
+      : "sandbox",
+  };
+  if (row.size > 0) headers["content-length"] = String(row.size);
+  return new Response(outBody, { headers });
+}
+
+function fileKind(row: { name: string; content_type: string }): { label: string; ext: string } {
+  const ext = fileExt(row.name);
+  const type = baseMime(row.content_type);
+  if (type.startsWith("image/") || IMAGE_MIME_BY_EXT[ext]) return { label: "图片", ext: (ext || "img").toUpperCase() };
+  if (type === "application/pdf" || ext === "pdf") return { label: "PDF 文档", ext: "PDF" };
+  if (type === XLSX_MIME || ext === "xlsx") return { label: "表格", ext: "XLSX" };
+  if (ext === "csv" || ext === "tsv") return { label: "表格", ext: ext.toUpperCase() };
+  if (ext === "md" || ext === "markdown" || type === "text/markdown") return { label: "文档", ext: "MD" };
+  if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) return { label: "压缩包", ext: ext.toUpperCase() };
+  if (["mp3", "wav", "m4a", "flac", "ogg", "aac"].includes(ext) || type.startsWith("audio/")) return { label: "音频", ext: (ext || "音频").toUpperCase() };
+  if (["mp4", "mov", "webm", "mkv", "ogv"].includes(ext) || type.startsWith("video/")) return { label: "视频", ext: (ext || "视频").toUpperCase() };
+  if (type.startsWith("text/") || TEXT_MIMES.has(type) || TEXT_EXTS.has(ext)) return { label: "文本", ext: (ext || "txt").toUpperCase().slice(0, 5) };
+  return { label: "文件", ext: (ext || "file").toUpperCase().slice(0, 5) };
+}
+
+// 分享预览页：左上项目名 + logo，中间文件类型插画/内嵌预览/文件名/大小，
 // 底部复制链接与下载文件两按钮。与收集公开页同一设计语言。
 function sharePreviewPage(row: StorageRow): Response {
   const kind = fileKind(row);
+  const canPreview = previewContentType(row) !== null;
   const expires = row.share_expires_at
     ? new Date(row.share_expires_at).toISOString().slice(0, 10)
     : "";
+  const metaJson = JSON.stringify({
+    name: row.name,
+    size: row.size,
+    content_type: row.content_type,
+  }).replace(/</g, "\\u003c");
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -218,7 +358,7 @@ function sharePreviewPage(row: StorageRow): Response {
     <span class="mark" aria-hidden="true"><img src="/logo.svg" alt="" /></span>
     <span class="brand-name">OpenMos</span>
   </header>
-  <section class="share-card">
+  <section class="share-card${canPreview ? " has-preview" : ""}">
     <svg class="share-art" viewBox="0 0 96 112" aria-hidden="true" fill="none">
       <path d="M22 6h38l20 20v80a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4Z" fill="var(--bg-sunken)"/>
       <path d="M60 6v16a4 4 0 0 0 4 4h16L60 6Z" fill="var(--surface-hover)"/>
@@ -227,12 +367,14 @@ function sharePreviewPage(row: StorageRow): Response {
     <span class="share-ext">${escapeHtml(kind.ext)}</span>
     <h1 class="share-name">${escapeHtml(row.name)}</h1>
     <p class="subtle share-meta">${escapeHtml(kind.label)} · ${fmtSize(row.size)}${expires ? " · 有效期至 " + expires : ""}</p>
+    ${canPreview ? '<div class="share-preview-box" id="share-preview-box"></div>' : ""}
     <div class="share-actions">
       <button type="button" class="button secondary" id="share-copy">复制链接</button>
       <a class="button" href="?download=1">下载文件</a>
     </div>
   </section>
 </main>
+${canPreview ? '<script src="/file-preview.js"></script>' : ""}
 <script>
 document.getElementById("share-copy").addEventListener("click", function () {
   var btn = this;
@@ -240,6 +382,9 @@ document.getElementById("share-copy").addEventListener("click", function () {
   if (navigator.clipboard) navigator.clipboard.writeText(location.href.split("?")[0]).then(done, done);
   else done();
 });
+${canPreview ? `if (window.OpenMosPreview) {
+  window.OpenMosPreview.renderInline(document.getElementById("share-preview-box"), ${metaJson}, "?preview=1", "?download=1");
+}` : ""}
 </script>
 </body>
 </html>`;
@@ -266,10 +411,13 @@ export async function handleStorageShare(request: Request, env: Env, token: stri
   if (!row || !row.share_expires_at || row.share_expires_at <= now || (row.expires_at && row.expires_at <= now)) {
     return json({ ok: false, error: "链接不存在或已过期" }, 404);
   }
-  const download = new URL(request.url).searchParams.get("download") === "1";
-  if (!download) return sharePreviewPage(row);
+  const params = new URL(request.url).searchParams;
+  const download = params.get("download") === "1";
+  const preview = params.get("preview") === "1";
+  if (!download && !preview) return sharePreviewPage(row);
   const object = await env.STORAGE.get(row.r2_key);
   if (!object) return json({ ok: false, error: "链接不存在或已过期" }, 404);
+  if (preview) return inlinePreviewResponse(object.body, row);
   return downloadResponse(object.body, row);
 }
 
@@ -340,27 +488,7 @@ export async function handleStorageRequest(request: Request, env: Env, path: str
       if (method !== "GET" && method !== "HEAD") return methodNotAllowed("GET");
       const object = await env.STORAGE.get(row.r2_key);
       if (!object) return json({ ok: false, error: "文件不存在" }, 404);
-      // 内嵌预览只放行图片/PDF/文本，其余按下载处理；CSP sandbox 防
-      // 上传的 HTML/SVG 在本站源下执行脚本。
-      const type = (row.content_type || "").toLowerCase();
-      const ext = (row.name.split(".").pop() || "").toLowerCase();
-      const inlineType =
-        type.startsWith("image/") ? type
-        : type === "application/pdf" || ext === "pdf" ? "application/pdf"
-        : type.startsWith("text/") || ["txt", "md", "log", "csv", "json", "xml", "yml", "yaml"].includes(ext)
-          ? "text/plain; charset=utf-8"
-          : null;
-      if (!inlineType) return downloadResponse(object.body, row);
-      return new Response(object.body, {
-        headers: {
-          "content-type": inlineType,
-          "content-length": String(row.size),
-          "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(row.name)}`,
-          "cache-control": "private, no-store",
-          "x-content-type-options": "nosniff",
-          "content-security-policy": "sandbox",
-        },
-      });
+      return inlinePreviewResponse(object.body, row);
     }
     if (suffix === "/share" && method === "POST") {
       const gate = await mutationGate(request);

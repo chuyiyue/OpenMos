@@ -1517,19 +1517,190 @@ dialog.side-panel[open]:has(.vault-auth-settings) { animation-name: vault-auth-s
 }
 
 /* 管理员文件预览 */
-.file-preview { display: grid; gap: 14px; }
-.file-preview-img { max-width: 100%; max-height: 62dvh; margin: 0 auto; border-radius: var(--r-md); }
-.file-preview-frame { width: 100%; height: 62dvh; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg); }
+.file-preview { display: grid; gap: 12px; min-width: 0; }
+.file-preview-meta { font-size: var(--fs-sm); }
+.file-preview-body { display: grid; gap: 10px; min-width: 0; }
+.file-preview-loading { margin: 12px 0; text-align: center; }
+.file-preview-img { max-width: 100%; max-height: 54dvh; margin: 0 auto; border-radius: var(--r-md); object-fit: contain; }
+.file-preview-frame { width: 100%; height: 54dvh; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg); }
+.file-preview-audio { width: 100%; margin: 12px 0; }
+.file-preview-video { max-width: 100%; max-height: 54dvh; margin: 0 auto; border-radius: var(--r-md); background: #000; }
 .file-preview-text {
-  max-height: 62dvh;
+  max-height: 52dvh;
   overflow: auto;
   margin: 0;
   padding: 14px;
   background: var(--bg-sunken);
+  border: 1px solid var(--border);
   border-radius: var(--r-md);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: var(--fs-sm);
+  line-height: 1.55;
+}
+.file-preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.file-preview-toolbar--end { justify-content: flex-end; }
+.file-preview-mode-group { display: inline-flex; gap: 6px; }
+.file-preview-mode-group .button.is-active {
+  background: var(--accent-button);
+  border-color: var(--accent-button);
+  color: var(--on-accent);
+}
+.file-preview-notice {
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-sunken);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.file-preview-empty { margin: 12px 0; text-align: center; }
+.file-preview-sheets {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.file-preview-sheet-tab {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.file-preview-sheet-tab:hover { background: var(--surface-hover); color: var(--text); }
+.file-preview-sheet-tab.is-active,
+.file-preview-sheet-tab[aria-selected="true"] {
+  background: var(--accent-button);
+  border-color: var(--accent-button);
+  color: var(--on-accent);
+}
+.file-preview-sheet-body { display: grid; gap: 8px; min-width: 0; }
+.file-preview-table-wrap {
+  width: 100%;
+  max-height: 48dvh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.file-preview-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+.file-preview-table th,
+.file-preview-table td {
+  padding: 7px 10px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  max-width: 320px;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.file-preview-table th:last-child,
+.file-preview-table td:last-child { border-right: 0; }
+.file-preview-table tbody tr:last-child td { border-bottom: 0; }
+.file-preview-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-sunken);
+  color: var(--text);
+  font-weight: 600;
+}
+.file-preview-table tbody tr:hover td { background: var(--surface-hover); }
+.file-preview-table .file-preview-rownum {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 1%;
+  min-width: 42px;
+  text-align: right;
+  color: var(--text-3);
+  background: var(--bg-sunken);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  user-select: none;
+}
+.file-preview-table thead .file-preview-rownum { z-index: 2; }
+.file-preview-md {
+  max-height: 52dvh;
+  overflow: auto;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  line-height: 1.65;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.file-preview-md > :first-child { margin-top: 0; }
+.file-preview-md > :last-child { margin-bottom: 0; }
+.file-preview-md h1, .file-preview-md h2, .file-preview-md h3,
+.file-preview-md h4, .file-preview-md h5, .file-preview-md h6 { margin: 1.1em 0 0.5em; line-height: 1.35; }
+.file-preview-md h1 { font-size: 1.35em; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.file-preview-md h2 { font-size: 1.18em; }
+.file-preview-md h3 { font-size: 1.05em; }
+.file-preview-md p, .file-preview-md ul, .file-preview-md ol, .file-preview-md blockquote { margin: 0.6em 0; }
+.file-preview-md ul, .file-preview-md ol { padding-left: 1.5em; }
+.file-preview-md blockquote { padding: 4px 12px; border-left: 3px solid var(--border-strong); color: var(--text-2); }
+.file-preview-md code { padding: 1px 5px; border-radius: 5px; background: var(--bg-sunken); font-size: 0.92em; }
+.file-preview-md pre.file-preview-code { margin: 0.7em 0; padding: 12px; border-radius: var(--r-md); background: var(--bg-sunken); border: 1px solid var(--border); overflow-x: auto; }
+.file-preview-md pre.file-preview-code code { padding: 0; background: none; }
+.file-preview-md hr { border: 0; border-top: 1px solid var(--border); margin: 1em 0; }
+.file-preview-md a { color: var(--accent-text, var(--text)); text-decoration: underline; }
+.file-preview-md .file-preview-table-wrap { max-height: none; margin: 0.7em 0; }
+
+/* 文件类型角标与可点击反馈 */
+.file-type-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--bg-sunken);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.4;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.file-type-badge.is-previewable {
+  background: var(--accent-soft, var(--bg-sunken));
+  color: var(--accent-text, var(--text));
+  border: 1px solid var(--border);
+}
+.storage-row[data-preview-row] { cursor: pointer; border-radius: var(--r-md); transition: background-color var(--dur-fast) var(--ease); }
+.storage-row[data-preview-row]:hover { background: var(--surface-hover); }
+.storage-grid .storage-row[data-preview-row] { padding: 14px; border: 1px solid var(--border); background: var(--surface); }
+.storage-grid .storage-row[data-preview-row]:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+
+/* 公开分享页内嵌预览 */
+.share-card.has-preview { width: min(880px, 100%); }
+.share-preview-box { width: 100%; text-align: left; display: grid; gap: 10px; margin-top: 8px; }
+@media (max-width: 639px) {
+  .share-card.has-preview { width: 100%; padding-inline: 14px; }
+  .file-preview-table th, .file-preview-table td { max-width: 220px; padding: 6px 8px; }
 }
 
 /* 存储页拖拽上传反馈 + 收集待传清单 */

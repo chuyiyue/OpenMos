@@ -86,6 +86,7 @@ const PUBLIC_ASSETS = new Set([
   "/common.js",
   "/login.js",
   "/collect.js",
+  "/file-preview.js",
   "/icons.svg",
   "/registry.js",
   "/shell.js",
