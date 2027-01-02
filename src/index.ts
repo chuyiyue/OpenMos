@@ -33,6 +33,7 @@ import { handleMcp } from "./mcp";
 import { handleOAuthRequest } from "./mcp-oauth";
 import { handleRegistryRequest } from "./registry-http";
 import { handleSharedInfo } from "./shared-info";
+import { handleSharedDocs } from "./shared-docs";
 import { handleMachinesRequest } from "./machines-http";
 import { runKeepaliveSweep, syncAllConnections } from "./providers";
 import { vaultKeyOf } from "./machines";
@@ -101,6 +102,7 @@ const UNCONFIGURED = "管理员尚未同步，请先完成部署";
 const PAGE_ASSETS: Record<string, string> = {
   "/calls": "/",
   "/logs": "/",
+  "/shared-info/docs": "/shared-info",
   "/machines/hosts": "/machines",
   "/machines/edge": "/machines",
   "/machines/proxy": "/machines",
@@ -277,6 +279,8 @@ export default {
       if (registry) return registry;
       const info = await handleSharedInfo(request, env, path, admin.username);
       if (info) return info;
+      const docs = await handleSharedDocs(request, env, path);
+      if (docs) return docs;
       const machines = await handleMachinesRequest(request, env, wait, path);
       if (machines) return machines;
       const overview = await handleOverviewRequest(request, env, wait, path);
