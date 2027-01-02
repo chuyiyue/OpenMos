@@ -16,6 +16,7 @@ const DEFAULT_ENDPOINT = "https://ink.oonn.me/mcp";
 const TIMEOUT_MS = 12_000;
 const MAX_BYTES = 2 * 1024 * 1024;
 const PAGE_LIMIT = 30;
+const SEARCH_LIMIT = 20; // search_notes schema 上限 20，超限整请求被拒
 
 class DocsError extends Error {
   status: number;
@@ -197,9 +198,9 @@ export async function handleSharedDocs(req: Request, env: Env, path: string) {
     }
     const params = new URL(req.url).searchParams;
     const query = (params.get("q") || "").trim().slice(0, 200);
-    const cursor = (params.get("cursor") || "").trim().slice(0, 500);
+    const cursor = (params.get("cursor") || "").trim().slice(0, 64);
     if (query) {
-      const data = await callTool(env, "search_notes", { query, limit: PAGE_LIMIT, mode: "lexical" });
+      const data = await callTool(env, "search_notes", { query, limit: SEARCH_LIMIT, mode: "lexical" });
       const rows = Array.isArray(data.results) ? (data.results as Array<Record<string, unknown>>) : [];
       return json({ ok: true, items: rows.map(docSummary).filter((item) => item.id), next_cursor: null });
     }
@@ -212,7 +213,7 @@ export async function handleSharedDocs(req: Request, env: Env, path: string) {
     return json({
       ok: true,
       items: rows.map(docSummary).filter((item) => item.id),
-      next_cursor: text(data.next_cursor, 500) || null,
+      next_cursor: text(data.next_cursor, 64) || null,
     });
   } catch (error) {
     if (error instanceof DocsError) {
