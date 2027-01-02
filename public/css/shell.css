@@ -152,7 +152,10 @@
 .sidebar-storage:hover { background: var(--sidebar-bg-hover); color: var(--sidebar-text-strong); }
 .sidebar-storage:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .sidebar-storage.is-active { background: var(--sidebar-active-bg); color: var(--sidebar-active-ink); font-weight: 600; }
-.sidebar-storage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sidebar-storage-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sidebar-storage-label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.sidebar-storage-label .icon { width: 18px; height: 18px; color: var(--sidebar-icon); }
+.sidebar-storage.is-active .sidebar-storage-label .icon { color: var(--sidebar-active-ink); }
 .sidebar-storage-head [data-storage-text] { color: var(--sidebar-text-muted); font-size: var(--fs-xs); white-space: nowrap; }
 .sidebar-storage .storage-bar { height: 6px; }
 :root[data-sidebar="collapsed"] .sidebar-storage { display: none; }
@@ -363,6 +366,15 @@ a.account-logout:hover, button.account-logout:hover { background: var(--sidebar-
   flex: 0 0 auto;
   margin-right: auto;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.topbar-title .title-icon {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  color: var(--text-2);
 }
 
 .topbar-tabs {

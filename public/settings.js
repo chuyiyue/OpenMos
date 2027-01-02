@@ -2141,7 +2141,7 @@
     // 与 settings.html 首帧脚本、shell.js 无刷新换页共用同一对属性，
     // CSS 按它决定标签/分区显隐，任何入口首帧都不闪错误分区。
     document.documentElement.setAttribute("data-settings-scope", scopeName);
-    var title = document.querySelector(".topbar-title");
+    var title = document.querySelector(".topbar-title .title-text") || document.querySelector(".topbar-title");
     if (title) title.textContent = scope.title;
     document.title = scope.title + " · OpenMos";
     document.querySelectorAll("#settings-tabs .page-tab").forEach(function (tab) {

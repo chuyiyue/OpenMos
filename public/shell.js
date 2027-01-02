@@ -737,6 +737,27 @@
     "/vault/password-managers": "保险库", "/gateway": "模型网关",
     "/notifications": "通知中心", "/storage": "存储空间",
   };
+  // 页面大标题图标与侧栏入口同语义同图，全站一处维护（registry 同源命名）。
+  var ROUTE_ICONS = {
+    "/": "icon-overview", "/agents": "icon-bot", "/machines": "icon-monitor",
+    "/shared-info": "icon-shared-info", "/mcp-skills": "icon-plug",
+    "/mail": "icon-mail", "/vault": "icon-lock",
+    "/vault/password-managers": "icon-lock", "/gateway": "icon-gateway",
+    "/notifications": "icon-bell", "/storage": "icon-storage",
+    "/settings": "icon-settings",
+  };
+  function setTopbarTitle(root, text) {
+    var titleEl = document.querySelector(".topbar-title");
+    if (!titleEl) return;
+    var iconId = ROUTE_ICONS[root];
+    if (!iconId) { titleEl.textContent = text; return; }
+    var svg = svgIcon(iconId);
+    svg.setAttribute("class", "icon title-icon");
+    var span = document.createElement("span");
+    span.className = "title-text";
+    span.textContent = text;
+    titleEl.replaceChildren(svg, span);
+  }
   var SHARED_SCRIPTS = {
     "/theme-boot.js": true, "/registry.js": true, "/sidebar-boot.js": true,
     "/common.js": true, "/shell.js": true,
@@ -784,9 +805,8 @@
       : ROUTE_TITLES[root];
     if (canonicalTitle) document.title = canonicalTitle + " · OpenMos";
     else if (entry && entry.title) document.title = entry.title;
-    var titleEl = document.querySelector(".topbar-title");
-    if (titleEl && canonicalTitle) titleEl.textContent = canonicalTitle;
-    else if (titleEl && entry && entry.topbarTitle) titleEl.textContent = entry.topbarTitle;
+    if (canonicalTitle) setTopbarTitle(root, canonicalTitle);
+    else if (entry && entry.topbarTitle) setTopbarTitle(root, entry.topbarTitle.trim());
     if (window.openmosUpdateNav) window.openmosUpdateNav();
     // 侧栏页跟随路由：Agents 页展示固定 Agents，其余页展示导航
     setSidebarPage(root === "/agents" ? "agents" : "overview");
@@ -991,6 +1011,7 @@
         scrollY: 0,
         at: Date.now(),
       };
+      applyRouteChrome(root, pageCache[root]);
     }
     document.addEventListener("click", function (event) {
       if (event.defaultPrevented || event.button !== 0) return;
@@ -1185,7 +1206,7 @@
     全部: "grid", 产物: "box", 附件: "clip", 备份: "archive", 收集: "inbox", 分享: "share",
     总览: "overview", 概览: "overview", 调用: "calls", 日志: "log", 邮件: "mail", 日程: "calendar", 日历: "calendar", 待办: "tasks", 数据源: "storage",
     用量: "chart", 渠道: "gateway", CLI: "terminal", 服务器: "monitor", 云主机: "cloud", 边缘计算: "bolt", 代理: "gateway",
-    MCP: "mcp", Skills: "puzzle", API: "code", 共享信息: "shared-info",
+    MCP: "mcp", Skills: "puzzle", API: "code", 共享信息: "shared-info", "对接 Skill": "puzzle",
     保险库: "lock", 验证码: "clock", 密码管理器: "key", 账号: "user", 会话: "monitor",
     功能: "sliders", 仓库: "branch", "AI 功能": "bot", 状态: "pulse",
     Workers: "cloudflare", Vercel: "vercel", InstaBox: "instabox", "更多厂商（即将支持）": "more",

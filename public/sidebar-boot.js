@@ -247,7 +247,7 @@
     try { cachedUsage = JSON.parse(localStorage.getItem("openmos-storage-usage") || "null"); } catch (error) { cachedUsage = null; }
     var usedText = cachedUsage && cachedUsage.text ? cachedUsage.text : "— / 10 GB";
     var usedPct = cachedUsage && cachedUsage.pct ? cachedUsage.pct : 0;
-    usage.innerHTML = '<span class="sidebar-storage-head"><span>存储空间</span><span data-storage-text>' +
+    usage.innerHTML = '<span class="sidebar-storage-head"><span class="sidebar-storage-label"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/icons.svg#icon-storage"/></svg>存储空间</span><span data-storage-text>' +
       usedText + '</span></span><span class="storage-bar"><span data-storage-bar style="width:' + usedPct + '%"></span></span>';
 
     sidebar.insertBefore(widgets, nav);
