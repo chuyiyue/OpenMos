@@ -443,6 +443,18 @@ const SEED = {
       updated_at: NOW - i * 7 * HOUR,
     })),
   }),
+  "/api/shared-docs": () => ({
+    ok: true,
+    next_cursor: null,
+    items: Array.from({ length: 6 }, (_, i) => ({
+      id: "doc" + i,
+      title: ["部署手册", "回滚与恢复流程", "凭据轮换说明", "数据导出规范", "会议时区约定", "长标题文档 " + LONG_ZH.slice(0, 18)][i],
+      excerpt: ["常规发布节奏、发布前检查与发布后核对事项汇总，包含回滚触发条件与通知顺序", "保留上一个稳定版本，回滚后逐项核对登录、搜索与导出流程是否恢复", "季度首周检查各服务访问权限与凭据有效期，过期前完成轮换并记录", "每月末导出项目清单并按季度归档，导出文件命名与校验方式见正文", "跨地区会议统一标注新加坡时间，日历邀请附带原始时区说明", "边界情况与例外处理记录"][i],
+      tags: [["发布", "运维"], ["回滚"], ["凭据", "安全"], ["导出"], ["日历"], ["记录"]][i],
+      starred: i === 0,
+      updated_at: NOW - i * 9 * HOUR,
+    })),
+  }),
   "/api/repo-storage/status": () => ({ ok: true, status: "ready", repo_full_name: "chuyiyue/openmos-config", app_id: "6365861", app_slug: "openmos-config-sync", client_id: "Iv23exampleclientid", has_client_secret: true, github_login_configured: true, shared_count: 0, shared_names: [], cutover_domains: [] }),
   "/api/mcp-servers": () => ({
     ok: true,
@@ -927,7 +939,7 @@ function startServer(port) {
     // 页签子路径与设置层级路径映射回页面文件（与 Worker PAGE_ASSETS 对齐）
     const PAGE_ASSETS = {
       "/calls": "/", "/logs": "/",
-      "/machines/hosts": "/machines", "/machines/edge": "/machines", "/machines/proxy": "/machines",
+      "/shared-info/docs": "/shared-info", "/machines/hosts": "/machines", "/machines/edge": "/machines", "/machines/proxy": "/machines",
       "/mcp-skills/skills": "/mcp-skills", "/mcp-skills/api": "/mcp-skills",
       "/agenda/calendar": "/agenda", "/agenda/todos": "/agenda", "/agenda/sources": "/agenda",
       "/vault/guide": "/vault", "/vault/totp": "/vault",
@@ -974,6 +986,7 @@ const PAGES = [
   { name: "machines-edge", path: "/machines/edge" },
   { name: "machines-proxy", path: "/machines/proxy" },
   { name: "shared-info", path: "/shared-info" },
+  { name: "shared-docs", path: "/shared-info/docs" },
   { name: "mcp", path: "/mcp-skills" },
   { name: "mcp-skills", path: "/mcp-skills/skills" },
   { name: "mcp-apis", path: "/mcp-skills/api" },

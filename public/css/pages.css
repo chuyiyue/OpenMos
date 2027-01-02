@@ -1870,6 +1870,25 @@ button.refresh-btn, button#storage-layout { padding: 0; }
 .info-meta-item .icon { width: 15px; height: 15px; flex: none; }
 .info-item .card-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 .info-item .card-actions .icon { width: 16px; height: 16px; }
+.doc-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.doc-vault-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-decoration: none;
+}
+.doc-vault-link .icon { width: 16px; height: 16px; }
+.doc-more { display: flex; justify-content: center; margin-top: 16px; }
+.doc-more button { display: inline-flex; align-items: center; gap: 7px; }
+.doc-more .icon { width: 16px; height: 16px; transform: rotate(-90deg); }
+.doc-reader-bar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.doc-reader { overflow-wrap: anywhere; }
 .info-field-label { display: inline-flex; align-items: center; gap: 7px; }
 .info-field-label .icon { width: 16px; height: 16px; color: var(--text-3); }
 .info-pin-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

@@ -8,18 +8,33 @@
   // 筛选与添加进 page-head-actions（shell 提升到标题行右），正文直接落卡片网格。
   C.mount(page, `
     <div class="page-head">
+      <div class="page-tabs" role="tablist" aria-label="共享信息库">
+        <button type="button" class="page-tab" role="tab" data-shared-tab="info" aria-selected="true">共享信息</button>
+        <button type="button" class="page-tab" role="tab" data-shared-tab="docs" aria-selected="false">共享文档</button>
+      </div>
       ${C.pageSearch({ label: "搜索标题、正文或标签", placeholder: "搜索标题、正文或标签", dataAttr: "data-info-search" })}
-      <div class="page-head-actions">
+      <div class="page-head-actions" data-info-actions>
         <span class="info-filter">${icon("folder")}<select aria-label="分类"></select></span>
         <span class="info-filter">${icon("tag")}<select aria-label="标签"></select></span>
         <button type="button" class="add-button" data-new>添加共享信息</button>
       </div>
+      <div class="page-head-actions" data-docs-actions hidden>
+        <button type="button" class="secondary" data-docs-refresh>${icon("refresh")}刷新</button>
+        <a class="secondary doc-vault-link" href="/vault">${icon("key")}InkStone 密钥</a>
+      </div>
     </div>
-    <div class="info-list" aria-live="polite">${C.emptyState("正在读取")}</div>`);
+    <section data-info-panel>
+      <div class="info-list" aria-live="polite">${C.emptyState("正在读取")}</div>
+    </section>
+    <section data-docs-panel hidden>
+      <div class="info-list doc-list" aria-live="polite">${C.emptyState("正在读取")}</div>
+    </section>`);
   const search = page.querySelector("[data-info-search]");
   const [category, tag] = page.querySelectorAll("select");
-  const list = page.querySelector(".info-list");
+  const list = page.querySelector("[data-info-panel] .info-list");
+  const docList = page.querySelector(".doc-list");
   let items = [];
+  let activeTab = location.pathname.endsWith("/shared-info/docs") ? "docs" : "info";
 
   function options(select, label, values) {
     const current = select.value;
@@ -67,7 +82,11 @@
 
   async function api(method, path, body) {
     const result = await C.api(method, path, body);
-    if (!result.data?.ok) throw new Error(result.data?.error || "请求失败");
+    if (!result.data?.ok) {
+      const error = new Error(result.data?.error || "请求失败");
+      error.code = result.data?.code || "";
+      throw error;
+    }
     return result.data;
   }
 
@@ -116,7 +135,125 @@
     });
   }
 
-  search.oninput = category.onchange = tag.onchange = render;
+  category.onchange = tag.onchange = render;
+  let docTimer = 0;
+  search.oninput = () => {
+    if (activeTab !== "docs") return render();
+    clearTimeout(docTimer);
+    docTimer = setTimeout(() => loadDocs(true), 350);
+  };
+
+  // ---- 共享文档（InkStone 只读聚合） ----
+  let docs = [];
+  let docCursor = null;
+  let docsLoaded = false;
+  let docSeq = 0;
+
+  function docCard(row) {
+    const tags = (row.tags || []).map(value =>
+      `<span class="badge info-tag">${icon("tag")}${esc(value)}</span>`).join("");
+    return C.record({
+      id: "doc-" + row.id,
+      className: "info-item doc-item",
+      icon: "doc",
+      title: row.title,
+      pillHtml: row.starred ? `${icon("star")}星标` : "",
+      extra: `${row.excerpt ? `<p class="info-body doc-excerpt">${esc(row.excerpt)}</p>` : ""}
+        <div class="info-meta">
+          ${tags}
+          ${row.updated_at ? `<span class="info-meta-item">${icon("clock")}${C.formatMinute(row.updated_at)}</span>` : ""}
+        </div>`,
+      actions: `<button type="button" class="secondary" data-doc-open="${esc(row.id)}">${icon("eye")}阅读</button>`,
+      manage: "shared-doc:" + row.id,
+    });
+  }
+
+  function renderDocs() {
+    docList.innerHTML = docs.length
+      ? C.cardList(docs.map(docCard).join("")) +
+        (docCursor ? `<div class="doc-more"><button type="button" class="secondary" data-docs-more>${icon("chevron-left")}加载更多</button></div>` : "")
+      : C.emptyState(search.value.trim() ? "没有匹配的文档" : "暂无文档");
+  }
+
+  async function loadDocs(reset) {
+    const seq = ++docSeq;
+    if (reset) { docs = []; docCursor = null; }
+    if (!docs.length) docList.innerHTML = C.emptyState("正在读取");
+    const query = search.value.trim();
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    else if (docCursor) params.set("cursor", docCursor);
+    try {
+      const data = await api("GET", "/api/shared-docs" + (params.size ? "?" + params : ""));
+      if (seq !== docSeq) return;
+      docs = reset || query ? data.items : docs.concat(data.items);
+      docCursor = data.next_cursor || null;
+      docsLoaded = true;
+      renderDocs();
+    } catch (error) {
+      if (seq !== docSeq) return;
+      docsLoaded = true;
+      docList.innerHTML = C.emptyState(
+        error.message,
+        "",
+        error.code === "unconfigured"
+          ? `<a class="add-button doc-vault-link" href="/vault">${icon("key")}配置 InkStone 密钥</a>`
+          : `<button type="button" class="secondary" data-docs-refresh>${icon("refresh")}重试</button>`);
+    }
+  }
+
+  async function openDoc(id) {
+    const ctrl = C.openFormDialog({
+      title: (docs.find(row => row.id === id) || {}).title || "共享文档",
+      size: "lg",
+      bodyHtml: C.emptyState("正在读取"),
+      cancelLabel: "关闭",
+      submitLabel: "关闭",
+      onSubmit(c) { c.close(); },
+    });
+    try {
+      const data = await api("GET", "/api/shared-docs/" + encodeURIComponent(id));
+      const host = document.createElement("div");
+      host.className = "doc-reader";
+      if (window.OpenMosPreview?.renderMarkdown) {
+        window.OpenMosPreview.renderMarkdown(host, data.doc.body || "");
+      } else {
+        host.textContent = data.doc.body || "";
+      }
+      ctrl.showResult(
+        (data.doc.url ? `<div class="doc-reader-bar"><a class="secondary doc-vault-link" href="${esc(data.doc.url)}" target="_blank" rel="noopener">${icon("link")}在 InkStone 打开</a></div>` : "") +
+        `<div class="doc-reader-host"></div>`,
+        "关闭");
+      ctrl.dialog.querySelector(".doc-reader-host")?.append(host);
+    } catch (error) {
+      ctrl.showResult(C.emptyState(error.message), "关闭");
+    }
+  }
+
+  function setTab(tab, push) {
+    activeTab = tab;
+    page.querySelectorAll("[data-shared-tab]").forEach(button =>
+      button.setAttribute("aria-selected", button.dataset.sharedTab === tab ? "true" : "false"));
+    page.querySelector("[data-info-panel]").hidden = tab !== "info";
+    page.querySelector("[data-docs-panel]").hidden = tab !== "docs";
+    page.querySelector("[data-info-actions]").hidden = tab !== "info";
+    page.querySelector("[data-docs-actions]").hidden = tab !== "docs";
+    search.placeholder = tab === "docs" ? "搜索文档" : "搜索标题、正文或标签";
+    search.setAttribute("aria-label", search.placeholder);
+    if (push) history.replaceState(null, "", tab === "docs" ? "/shared-info/docs" : "/shared-info");
+    if (tab === "docs" && !docsLoaded) loadDocs(true);
+    if (tab === "info") render();
+  }
+  page.addEventListener("click", event => {
+    const tabButton = event.target.closest("[data-shared-tab]");
+    if (tabButton) { search.value = ""; return setTab(tabButton.dataset.sharedTab, true); }
+    if (event.target.closest("[data-docs-refresh]")) return loadDocs(true);
+    if (event.target.closest("[data-docs-more]")) return loadDocs(false);
+    const open = event.target.closest("[data-doc-open]");
+    if (open) return openDoc(open.dataset.docOpen);
+    const article = event.target.closest("article.doc-item");
+    if (article) return openDoc(article.id.replace(/^doc-/, ""));
+  });
   page.addEventListener("click", async event => {
     if (event.target.closest("[data-new]")) return edit();
     const article = event.target.closest("article.info-item");
@@ -142,8 +279,13 @@
   page.addEventListener("keydown", event => {
     const zone = event.target.closest?.("[data-manage]");
     if (!zone || (event.key !== "Enter" && event.key !== " ")) return;
+    if (zone.dataset.manage.startsWith("shared-doc:")) {
+      event.preventDefault();
+      return openDoc(zone.dataset.manage.slice("shared-doc:".length));
+    }
     const row = items.find(item => "shared-info:" + item.id === zone.dataset.manage);
     if (row) { event.preventDefault(); edit(row); }
   });
   load();
+  if (activeTab === "docs") setTab("docs", false);
 })();
