@@ -16,7 +16,7 @@ import { readCookie } from "./http";
 // 板块包含若干个日志模块。前端 chips 用板块 key，后端据此展开模块集合。
 export const OPLOG_BOARDS = [
   { key: "agents", label: "Agents", modules: ["Agent", "应用"] },
-  { key: "mcp-skills", label: "MCP 与 Skills", modules: ["MCP", "Skills", "API"] },
+  { key: "mcp-skills", label: "工具与技能", modules: ["MCP", "Skills", "API"] },
   { key: "machines", label: "云计算资源", modules: ["云主机", "网络节点"] },
   { key: "memory-soul", label: "记忆与 Soul", modules: ["记忆", "Soul"] },
   { key: "agenda", label: "日程与待办", modules: ["日程与待办", "任务", "日历"] },

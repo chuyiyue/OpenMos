@@ -731,8 +731,8 @@
   };
   var ROUTE_TITLES = {
     "/": "总览", "/agents": "Agents", "/machines": "云计算资源",
-    "/memory-soul": "记忆与 Soul", "/mcp-skills": "MCP 与 Skills",
-    "/mail": "邮件",
+    "/memory-soul": "记忆与 Soul", "/mcp-skills": "工具与技能",
+    "/mail": "邮件与日程",
     "/vault": "保险库",
     "/vault/password-managers": "保险库", "/gateway": "模型网关",
     "/notifications": "通知中心", "/storage": "存储空间",

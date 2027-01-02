@@ -87,16 +87,36 @@ function installMocks(page) {
   ]);
 }
 
+async function checkTitles(page, title, sidebarVisible) {
+  assert.equal(await page.title(), title + " · OpenMos");
+  assert.equal((await page.locator(".topbar-title").textContent()).trim(), title);
+  for (const [key, name] of [["mail", "邮件与日程"], ["mcp-skills", "工具与技能"]]) {
+    const label = page.locator(`[data-nav-key="${key}"] .nav-label`);
+    assert.equal(await label.textContent(), name);
+    if (sidebarVisible) {
+      assert(await label.isVisible());
+      assert(await label.evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth;
+      }), name);
+    }
+  }
+}
+
 try {
   // 验证旧入口已移除
   {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await installMocks(page);
+    await page.route("**/api/repo-storage/status**", r => r.fulfill({ json: { ok: true, status: "ready" } }));
     await page.goto(base + "/mcp-skills/api");
     await page.waitForTimeout(300);
     assert.equal(await page.locator("[data-cloudmail]").count(), 0, "MCP 页不应再有 CloudMail 管理区");
     assert.equal(await page.locator('[data-nav-key="agenda"]').count(), 0, "侧栏不应再有日程与待办独立入口");
     assert.equal(await page.locator('[data-nav-key="mail"]').count(), 1, "侧栏应保留唯一邮件入口");
+    await checkTitles(page, "工具与技能", true);
+    await page.screenshot({ path: "shots-mail-polish/1280-light-tools.jpg", quality: 88 });
     await page.goto(base + "/settings/system/sources");
     await page.waitForTimeout(300);
     assert.equal(await page.locator("[data-agenda-config]").count(), 0, "系统设置数据源页不应再有日程与邮件区");
@@ -136,9 +156,17 @@ try {
     await page.waitForTimeout(350);
     assert.equal(await page.locator('[data-nav-key="agenda"]').count(), 0);
     assert.equal(await page.locator('[data-nav-key="mail"].active').count(), 1);
+    await checkTitles(page, "邮件与日程", width === 1280);
     await noOverflow();
     await noBannedText();
     await page.screenshot({ path: `shots-mail-polish/${width}-${theme}-list.jpg`, quality: 88 });
+    if (width === 390) {
+      await page.locator("#menu-toggle").click();
+      await page.waitForTimeout(350);
+      await checkTitles(page, "邮件与日程", true);
+      await page.screenshot({ path: `shots-mail-polish/390-${theme}-sidebar.jpg`, quality: 88 });
+      await page.mouse.click(380, 200);
+    }
     const rows = page.locator(".mail-row");
     assert.deepEqual(await rows.locator(".mail-subject").allTextContents(), messages.map(m => m.subject));
     for (const [i, m] of messages.entries()) {
@@ -168,12 +196,12 @@ try {
     await noOverflow();
     await page.screenshot({ path: `shots-mail-polish/${width}-${theme}-empty.jpg`, quality: 88 });
 
-    // 2. 日程页签（核验侧栏仍高亮「邮件」、标题仍为「邮件」）
+    // 2. 日程页签（保留板块高亮和标题）
     await page.locator("[data-mail-tab=agenda]").click();
     await page.locator(".agenda-subtabs").waitFor({ timeout: 4000 });
     await page.waitForTimeout(300);
     assert.equal(await page.locator('[data-nav-key="mail"].active').count(), 1);
-    assert.equal((await page.locator(".topbar-title").textContent()).trim(), "邮件");
+    assert.equal((await page.locator(".topbar-title").textContent()).trim(), "邮件与日程");
     await noOverflow();
     await noBannedText();
     await page.screenshot({ path: `shots-mail-polish/${width}-${theme}-agenda.jpg`, quality: 88 });

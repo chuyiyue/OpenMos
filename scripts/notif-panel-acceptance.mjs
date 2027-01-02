@@ -493,7 +493,7 @@ async function verify(width, theme) {
   await shot("machines-after-switch");
   for (const row of [
     ["/memory-soul","记忆与 Soul","记忆","[data-panel=memory]"],
-    ["/mcp-skills","MCP 与 Skills","MCP","[data-panel=mcp]"],
+    ["/mcp-skills","工具与技能","MCP","[data-panel=mcp]"],
     ["/agenda","日程与待办聚合","日历",".agenda-filters"],
     ["/vault","保险库","验证码","[data-panel=vault]"],
     ["/vault/password-managers","保险库","密码管理器",".pm-cards"],

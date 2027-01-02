@@ -50,7 +50,7 @@ export interface RecordModule {
 }
 
 export const RECORD_MODULES: RecordModule[] = [
-  { key: "mcp", label: "MCP 与 Skills" },
+  { key: "mcp", label: "工具与技能" },
   { key: "memory", label: "记忆" },
   { key: "soul", label: "Soul" },
   { key: "machines", label: "云计算资源" },

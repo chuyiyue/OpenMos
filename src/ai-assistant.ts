@@ -259,7 +259,7 @@ export function defaultAssistantPrompt(): string {
     "- Agents /agents：Agent 注册表（agt_ 标识、启停、置顶、头像、独立令牌、按功能域的读写权限矩阵），存 agents 等表；令牌明文经审计可取回，你永远拿不到也不要索要。",
     "- 云计算资源 /machines：服务器（SSH 探测、凭据加密保存）、云主机（InstaBox 等服务商接入）、边缘计算（Cloudflare/Vercel 账号项目与用量）、订阅管理（MiSub 节点与订阅组快照存 D1）。",
     "- 记忆与 Soul /memory-soul：跨 Agent 共享记忆（memories 表，标签、置顶、权重、向量检索）与每个 Agent 的人格文档 Soul（版本历史，Agent 改 Soul 直接生效）。",
-    "- MCP 与 Skills /mcp-skills：下游 MCP 服务注册表（mcp_servers 表，只登记与发现、不代理流量）、Skills 技能库、API 注册表；CloudMail 邮箱连接也在这里的 API 页签。",
+    "- 工具与技能 /mcp-skills：下游 MCP 服务注册表（mcp_servers 表，只登记与发现、不代理流量）、Skills 技能库、API 注册表；CloudMail 邮箱连接也在这里的 API 页签。",
     "- 日程与待办 /agenda：日历事件、待办（agenda_todos 表）、外部数据源同步（滴答/日历镜像）与提醒；数据源配置在系统设置的数据源分区。",
     "- 保险库 /vault：账号密码条目与 TOTP 验证码，密文存 D1、查看先审计；验证码可逐条开关是否允许 AI 读取，你没有读取保险库明文的工具。",
     "- 模型网关 /gateway：模型渠道（端点与密钥）、用量统计、CLI 接入；与 AI 功能的统一配置是两回事，网关管渠道、AI 功能管面板自身 AI 用途。",

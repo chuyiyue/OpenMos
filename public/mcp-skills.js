@@ -14,7 +14,7 @@
   function repoGateHtml() {
     if (!repoGateBlocked()) return "";
     var shared = repoGateStatus === "shared_readonly";
-    return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : 'MCP 与 Skills 数据存于 GitHub 仓库，请先完成安装与绑定 <a class="secondary button" href="/settings/system/storage">去设置</a>') + '</div>';
+    return '<div class="callout ' + (shared ? "warn" : "info") + '" role="status">' + (shared ? "仓库有共享者，当前只读" : '工具与技能 数据存于 GitHub 仓库，请先完成安装与绑定 <a class="secondary button" href="/settings/system/storage">去设置</a>') + '</div>';
   }
   function applyRepoGate() {
     if (!ownerPage.isConnected) return;

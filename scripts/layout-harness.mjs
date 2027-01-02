@@ -251,7 +251,7 @@ const SEED = {
     const rows = Array.from({ length: 26 }, (_, i) => ({
       at: NOW - i * 27 * MIN,
       module: ["mcp", "memory", "soul", "machines"][i % 4],
-      module_label: ["MCP 与 Skills", "记忆", "Soul", "云计算资源"][i % 4],
+      module_label: ["工具与技能", "记忆", "Soul", "云计算资源"][i % 4],
       actor: ["编排 Agent", "研究 Agent", "值守 Agent", LONG_NOSPACE][i % 4],
       text:
         i % 2 === 0
@@ -265,7 +265,7 @@ const SEED = {
     const rows = Array.from({ length: 24 }, (_, i) => ({
       at: NOW - i * 51 * MIN,
       board: ["agents", "mcp-skills", "machines", "memory-soul", "agenda", "vault", "settings", "groups"][i % 8],
-      module: ["Agents", "MCP 与 Skills", "云计算资源", "记忆与 Soul", "日程与待办", "保险库", "设置", "分组"][i % 8],
+      module: ["Agents", "工具与技能", "云计算资源", "记忆与 Soul", "日程与待办", "保险库", "设置", "分组"][i % 8],
       action: ["创建", "更新", "删除", "轮换", "导出"][i % 5],
       text:
         i % 3 === 0

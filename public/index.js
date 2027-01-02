@@ -376,7 +376,7 @@
     sizeKey: "openmos-records-size",
     chips: [
       ["all", "全部"],
-      ["mcp", "MCP 与 Skills"],
+      ["mcp", "工具与技能"],
       ["memory", "记忆"],
       ["soul", "Soul"],
       ["machines", "云计算资源"],
@@ -401,7 +401,7 @@
     chips: [
       ["all", "全部"],
       ["agents", "Agents"],
-      ["mcp-skills", "MCP 与 Skills"],
+      ["mcp-skills", "工具与技能"],
       ["machines", "云计算资源"],
       ["memory-soul", "记忆与 Soul"],
       ["agenda", "日程与待办"],

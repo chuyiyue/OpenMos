@@ -50,7 +50,7 @@
     return mins < 1 ? "刚刚" : mins < 60 ? mins + " 分钟前" : mins < 1440 ? Math.floor(mins / 60) + " 小时前" : new Date(t).toLocaleDateString("zh-CN");
   }
 
-  C.mount(page, `<div class="page-head"><div class="page-tabs" role="tablist" aria-label="邮件板块">` +
+  C.mount(page, `<div class="page-head"><div class="page-tabs" role="tablist" aria-label="邮件与日程板块">` +
     TABS.map(t => `<button type="button" class="page-tab" role="tab" data-mail-tab="${t[0]}" aria-selected="false">${icon({mail:"mail",agenda:"calendar",sources:"plug"}[t[0]])}${t[1]}</button>`).join("") +
     `</div></div>
     <section class="mail" data-mail-panel="mail">
