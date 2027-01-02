@@ -65,7 +65,7 @@
       if (keys.indexOf(key) < 0) keys.push(key);
     });
     keys.sort();
-    if (!keys.length) return C.emptyState("这个范围没有日程", "");
+    if (!keys.length) return A.emptyAgenda("这个范围没有日程");
     return keys.map(function (key) {
       var dayItems = byDay[key] || [];
       return (
@@ -79,7 +79,7 @@
   function dayListHtml() {
     var byDay = eventsByDay();
     var dayItems = byDay[state.cal.selected] || [];
-    if (!dayItems.length) return C.emptyState("这一天没有日程", "");
+    if (!dayItems.length) return A.emptyAgenda("这一天没有日程");
     return C.list(dayItems.map(function (item) { return A.itemCard(item); }).join(""));
   }
 

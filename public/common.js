@@ -3956,6 +3956,7 @@
     permSummaryOf: permTextOf,
     permTagsOf: permTagsHtml,
     metaGrid: metaGrid,
+    activityAge: activityAge,
     iconSvg: iconSvg,
     refreshButton: refreshButton,
     agentAvatarHtml: agentAvatarHtml,

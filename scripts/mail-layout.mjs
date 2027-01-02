@@ -8,12 +8,12 @@ const base = "http://127.0.0.1:" + server.address().port;
 const now = Date.now();
 
 const sources = [
-  { label: "工作邮箱", id: "cm_1", kind: "cloudmail", status: "ok", last_sync: now - 120000, failures: 0, cooldown: 0 },
-  { label: "项目协作", id: "cm_2", kind: "cloudmail", status: "ok", last_sync: now - 240000, failures: 0, cooldown: 0 },
+  { label: "工作邮箱", id: "cm_11111111-1111-4111-8111-111111111111", kind: "cloudmail", status: "ok", last_sync: now - 120000, failures: 0, cooldown: 0 },
+  { label: "项目协作", id: "cm_22222222-2222-4222-8222-222222222222", kind: "cloudmail", status: "ok", last_sync: now - 240000, failures: 0, cooldown: 0 },
   { label: "微软主号", id: "agac_ms", oauth_id: "agac_ms", kind: "outlook", status: "reauth", mail_scope_missing: true, last_sync: null, failures: 0, cooldown: 0 },
 ];
 const messages = ["本周设计评审", "资料清单已更新", "春季活动排期", "周五会议纪要", "新版使用指南", "项目周报", "阅读计划"].map((subject, i) => ({
-  id: i + 1, source_id: i % 2 ? "cm_2" : "cm_1", subject,
+  id: i + 1, source_id: sources[i % 2].id, subject,
   address: i % 2 ? "studio@example.test" : "team@example.test",
   sender: ["林晓", "开放实验室", "设计小组"][i % 3], sender_address: "sender@example.test",
   received: now - 60000 * (3 + i * 17), is_read: i > 1, attachments: i % 2 ? 0 : 1,
@@ -66,8 +66,12 @@ function installMocks(page) {
     page.route("**/api/agenda/accounts**", r => r.fulfill({ json: { ok: true, accounts: agendaAccounts } })),
     page.route("**/api/agenda/settings**", r => r.fulfill({ json: { ok: true, settings: { display_timezone: "Asia/Shanghai", default_local_time: "09:00" } } })),
     page.route("**/api/agenda/pins**", r => r.fulfill({ json: { ok: true, pins: [] } })),
-    page.route("**/api/agenda/events**", r => r.fulfill({ json: { ok: true, items: [{ id: "ev1", kind: "event", title: "设计评审会", start: now + 3600000, end: now + 7200000, status: "confirmed", source: { account_label: "微软主号", collection_name: "工作日历" } }] } })),
-    page.route("**/api/agenda/todos**", r => r.fulfill({ json: { ok: true, items: [{ id: "td1", kind: "todo", title: "整理会议纪要", status: "needs_action", due_at: now + 86400000, source: { account_label: "微软主号", collection_name: "待办清单" } }] } })),
+    page.route("**/api/agenda/events**", r => r.fulfill({ json: { ok: true, items: (Number(new URL(r.request().url()).searchParams.get("from")) < now
+      ? ["设计评审会", "产品例会"] : ["春季活动排期", "新版本演示", "项目进度沟通", "设计交付"]).map((title, i) => {
+        const start = Number(new URL(r.request().url()).searchParams.get("from")) + (10 + i * 5) * 3600000;
+        return { id: "ev" + start, kind: "event", title, start, end: start + 3600000, status: "confirmed", source: { account_label: "微软主号", collection_name: "工作日历" } };
+      }) } })),
+    page.route("**/api/agenda/todos**", r => r.fulfill({ json: { ok: true, items: [{ id: "td1", kind: "todo", title: "整理会议纪要", status: "needs_action", due_at: now - 86400000, source: { account_label: "微软主号", collection_name: "待办清单" } }] } })),
     page.route("**/api/agenda/feeds**", r => r.fulfill({ json: { ok: true, feeds: [] } })),
     page.route("**/api/agenda/reminders**", r => r.fulfill({ json: { ok: true, rules: [], jobs: [], channels: [] } })),
     page.route("**/api/agenda/oauth-apps/**", r => r.fulfill({ json: { ok: true, app: null } })),
@@ -127,35 +131,44 @@ try {
     assert.equal(await page.locator('[data-nav-key="mail"].active').count(), 1);
     await noOverflow();
     await noBannedText();
-    if (width === 390) await page.screenshot({ path: `shots-mail-p1/${width}-${theme}-list.jpg`, quality: 72 });
+    await page.screenshot({ path: `shots-mail-polish/${width}-${theme}-list.jpg`, quality: 88 });
     await page.locator(".mail-row").first().click();
     await page.locator(".mail-body pre").waitFor({ timeout: 3000 });
     await noOverflow();
     await noBannedText();
-    await page.screenshot({ path: `shots-mail-p1/${width}-${theme}.jpg`, quality: 72 });
-    if (width === 390) { await page.locator(".mail-back").click(); assert(await page.locator(".mail-list").isVisible()); }
+    await page.screenshot({ path: `shots-mail-polish/${width}-${theme}-reader.jpg`, quality: 88 });
+    await page.locator(".mail-back").click();
+    assert(await page.locator(".mail-list").isVisible());
+    await page.route("**/api/mail?**", r => r.fulfill({ json: { ok: true, sources, accounts: [], messages: [] } }));
+    await page.locator("[data-filter=unread]").click();
+    await page.getByText("暂无邮件").waitFor({ timeout: 3000 });
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(250);
+    await noOverflow();
+    await page.screenshot({ path: `shots-mail-polish/${width}-${theme}-empty.jpg`, quality: 88 });
 
     // 2. 日程页签（核验侧栏仍高亮「邮件」、标题仍为「邮件」）
-    await page.goto(base + "/mail?tab=agenda");
+    await page.locator("[data-mail-tab=agenda]").click();
     await page.locator(".agenda-subtabs").waitFor({ timeout: 4000 });
     await page.waitForTimeout(300);
     assert.equal(await page.locator('[data-nav-key="mail"].active').count(), 1);
     assert.equal((await page.locator(".topbar-title").textContent()).trim(), "邮件");
     await noOverflow();
     await noBannedText();
-    await page.screenshot({ path: `shots-mail-p1/${width}-${theme}-agenda.jpg`, quality: 72 });
+    await page.screenshot({ path: `shots-mail-polish/${width}-${theme}-agenda.jpg`, quality: 88 });
 
     // 3. 数据源页签（含 CloudMail 管理区 + 微软共用补齐权限入口）
-    await page.goto(base + "/mail?tab=sources");
+    await page.locator("[data-mail-tab=sources]").click();
     await page.locator('[data-cloudmail] [data-cm-act="new"]').waitFor({ timeout: 4000 });
     await page.waitForTimeout(350);
     assert.equal(await page.locator('[data-nav-key="mail"].active').count(), 1);
     assert(await page.getByText("EdgeMail").isVisible());
-    assert(await page.getByText("需补齐邮件权限").isVisible());
-    assert(await page.locator('[data-account-authorize="agac_ms"]', { hasText: "重新授权" }).isVisible());
+    assert(await page.locator("[data-agenda-config]").getByText("需补齐邮件权限").isVisible());
+    assert(await page.locator('[data-account-authorize="agac_ms"][aria-label="重新授权"] svg').isVisible());
+    assert(await page.getByText("最后同步 · 2 分钟前").isVisible());
     await noOverflow();
     await noBannedText();
-    await page.screenshot({ path: `shots-mail-p1/${width}-${theme}-sources.jpg`, quality: 72 });
+    await page.screenshot({ path: `shots-mail-polish/${width}-${theme}-sources.jpg`, quality: 88 });
 
     // 4. 在 1280 浅色下验证 CloudMail 添加与编辑（邮箱范围排除 + 授权矩阵保存路径）
     if (width === 1280 && theme === "light") {
@@ -164,7 +177,7 @@ try {
       assert(await page.getByText("邮箱范围").isVisible());
       assert(await page.getByText("授权 Agent").isVisible());
       await noBannedText();
-      await page.screenshot({ path: "shots-mail-p1/1280-light-cloudmail-dialog.jpg", quality: 72 });
+      await page.screenshot({ path: "shots-mail-polish/1280-light-cloudmail-dialog.jpg", quality: 88 });
       await page.keyboard.press("Escape");
       await page.waitForTimeout(150);
 

@@ -614,7 +614,7 @@ const todoistCollection = one("SELECT * FROM agenda_collections WHERE account_id
     hasProvider(dialogProviders, "caldav"), hasProvider(dialogProviders, "todoist"),
     agendaJs.includes("应用专用密码"), agendaJs.includes("API 令牌"),
   ], [true, true, true, true]);
-  expect("账户卡片有凭据验证按钮", sourcesJs.includes("验证</button>"), true);
+  expect("账户卡片有凭据验证按钮", sourcesJs.includes('action("data-account-authorize", account.id, "验证", "shield")'), true);
   expect("数据源入口文案列出 CalDAV/Todoist", sourcesJs.includes("配置 CalDAV 或 Todoist"), true);
   const newHints = [
     "iCloud 在 appleid.apple.com 生成应用专用密码；凭据加密保存，接口不回显",

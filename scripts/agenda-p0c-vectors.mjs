@@ -632,7 +632,7 @@ expect("agenda_today 带显式时区", todayTool.ok ? todayTool.payload.timezone
 // --------------------------------------------------------------------------- 8. 旧工具已下线
 // src/mcp.ts 依赖 machines → ssh-probe（含 Workers 专属 import），node 无法
 // 直接 import；工具声明是纯静态文本，从源码断言旧工具已删除、聚合工具在。
-const mcpSource = readFileSync(new URL("../src/mcp.ts", import.meta.url), "utf8");
+const mcpSource = readFileSync(new URL("../src/mcp-tools.ts", import.meta.url), "utf8");
 for (const gone of ["tasks_list", "tasks_get", "calendar_list_calendars", "calendar_list_events", "calendar_get_event", "calendar_search"]) {
   expect("旧工具已删除 " + gone, mcpSource.includes('name: "' + gone + '"'), false);
 }

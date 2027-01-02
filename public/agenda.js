@@ -66,15 +66,15 @@
     var tabClass = embedded ? "page-tabs manage-tabs agenda-subtabs" : "page-tabs";
     var head =
       '<div class="' + (embedded ? "agenda-head" : "page-head") + '"><div class="' + tabClass + '" role="tablist">' +
-      TABS.map(function (tab) {
+      TABS.filter(function (tab) { return !embedded || tab[0] !== "sources"; }).map(function (tab) {
         return (
           '<button class="page-tab" type="button" role="tab" data-tab="' + tab[0] + '" aria-selected="' +
-          (state.tab === tab[0] ? "true" : "false") + '">' + tab[1] + "</button>"
+          (state.tab === tab[0] ? "true" : "false") + '">' + C.iconSvg({ overview: "overview", calendar: "calendar", todos: "tasks", sources: "plug" }[tab[0]]) + tab[1] + "</button>"
         );
       }).join("") +
-      "</div></div>";
+      "</div>" + (embedded ? filterBar : "") + "</div>";
     var banner = state.error ? '<p class="callout danger" role="alert">' + C.escapeHtml(state.error) + "</p>" : "";
-    mountPage(head + filterBar + banner + bodyHtml);
+    mountPage(head + (embedded ? "" : filterBar) + banner + bodyHtml);
   }
 
   function refreshTab() {

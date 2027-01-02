@@ -30,14 +30,10 @@
     var items = state.todos;
     var body;
     if (!items.length) {
-      body = C.emptyState("没有符合条件的待办", "");
+      body = A.emptyAgenda("没有符合条件的待办");
     } else {
       body = C.list(items.map(function (item) {
-        var facts = [];
-        if (item.due_at) facts.push(["截止", C.escapeHtml(A.fmtDateTime(item.due_at))]);
-        else if (item.due_date) facts.push(["截止", C.escapeHtml(item.due_date)]);
-        else facts.push(["截止", "无截止时间"]);
-        return A.itemCard(item, facts);
+        return A.itemCard(item);
       }).join(""));
     }
     return (

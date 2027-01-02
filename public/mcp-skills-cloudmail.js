@@ -217,16 +217,24 @@
 
   // ---- 连接列表 ----
 
+  var sync = new Map();
+  function setSync(sources) {
+    sync = new Map(sources.map(function (s) { return [s.id, s]; }));
+    paint();
+  }
+
   function rowCard(row) {
-    return C.apiConnectionRow({
-      id: row.id,
-      name: row.name,
-      platform: "CloudMail",
-      channel: "邮件",
-      tone: row.enabled ? "ok" : "idle",
-      status: row.enabled ? "已启用" : "未启用",
-      lastActivityAt: row.lastActivityAt,
-      menuAttr: "data-cm-more",
+    var source = sync.get("cm_" + row.id);
+    var failed = source && (source.failures || source.status === "error");
+    var tone = !row.enabled ? "idle" : failed ? "danger" : "ok";
+    var status = !row.enabled ? "未启用" : failed ? "同步失败" : "已启用";
+    return C.record({
+      icon: "cloud",
+      title: row.name,
+      pill: "CloudMail",
+      statusHtml: '<span class="status-indicator" data-status="' + tone + '">' + status + '</span>',
+      extra: '<div class="sync-age">' + C.iconSvg("clock") + '最后同步 · ' + (source?.last_sync ? C.activityAge(source.last_sync) : "从未") + '</div>',
+      corner: '<button type="button" class="ghost icon-btn" data-cm-more="' + C.escapeHtml(row.id) + '" aria-haspopup="menu" title="操作" aria-label="操作">' + C.iconSvg("more") + '</button>',
       manage: "cloudmail:" + row.id,
     });
   }
@@ -787,7 +795,7 @@
   // 添加入口已融合进「添加 API」的 CloudMail 预设鉴权方式，这里只列
   // 已有连接供设置/测试/启停/删除
   function html() {
-    var addBtn = '<button type="button" data-cm-act="new">添加</button>';
+    var addBtn = '<button type="button" data-cm-act="new">' + C.iconSvg("plus") + '添加 CloudMail</button>';
     return C.section("CloudMail", state.rows.length ? state.rows.length + " 个" : "", rowsHtml(), addBtn);
   }
 
@@ -870,6 +878,7 @@
   }
 
   window.CloudMailSection = {
+    setSync: setSync,
     render: render,
     openAdd: function () { openDialog(null); },
     preset: preset,

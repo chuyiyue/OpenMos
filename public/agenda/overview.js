@@ -32,70 +32,13 @@
     });
   }
 
-  function todaySection() {
-    var items = state.overviewEvents;
-    var body;
-    if (!items.length) body = C.emptyState("今天没有安排", "");
-    else body = C.list(items.map(function (item) { return A.itemCard(item); }).join(""));
-    return C.section("今日安排", items.length ? items.length + " 条" : "", body);
-  }
-
-  function upcomingSection() {
-    var items = state.upcoming;
-    var body;
-    if (!items.length) body = C.emptyState("近一周没有安排", "");
-    else {
-      var byDay = {};
-      var order = [];
-      items.forEach(function (item) {
-        var key = A.dateKeyOfMs(item.start || item.due_at || Date.now(), A.tz());
-        if (!byDay[key]) { byDay[key] = []; order.push(key); }
-        byDay[key].push(item);
-      });
-      body = order.map(function (key) {
-        var dayItems = byDay[key];
-        return (
-          '<div class="agenda-day-group"><h3 class="agenda-day-head">' + C.escapeHtml(key) + " · " + dayItems.length + " 条</h3>" +
-          C.list(dayItems.map(function (item) { return A.itemCard(item); }).join("")) +
-          "</div>"
-        );
-      }).join("");
-    }
-    return C.section("近期安排", "未来一周", body);
-  }
-
-  function overdueSection() {
-    var items = state.overdueTodos;
-    var body;
-    if (!items.length) body = C.emptyState("没有逾期待办", "");
-    else body = C.list(items.map(function (item) {
-      return A.itemCard(item, [["逾期", item.due_at ? C.escapeHtml(A.fmtDateTime(item.due_at)) : C.escapeHtml(item.due_date || "")]]);
-    }).join(""));
-    return C.section("逾期待办", items.length ? items.length + " 条" : "", body);
-  }
-
   function render() {
-    if (!state.loaded.overview) {
-      return '<div class="stack">' + C.section("概览", "", C.emptyState("正在读取", "")) + "</div>";
-    }
-    if (state.error) {
-      return '<div class="stack">' + C.section("概览", "", '<p class="callout danger" role="alert">' + C.escapeHtml(state.error) + "</p>") + "</div>";
-    }
-    var countdowns = state.countdowns;
-    var countdownBody;
-    if (!countdowns.length) {
-      countdownBody = C.emptyState("还没有重要日期", "");
-    } else {
-      countdownBody = C.list(countdowns.map(countdownCard).join(""));
-    }
-    return (
-      '<div class="stack">' +
-      C.section("重要日期", countdowns.length ? countdowns.length + " 个" : "", countdownBody, A.infoIcon("在日程或待办详情里点「置顶」后显示于此")) +
-      todaySection() +
-      upcomingSection() +
-      overdueSection() +
-      "</div>"
-    );
+    if (!state.loaded.overview) return C.emptyState("正在读取", "");
+    if (state.error) return "";
+    var cards = state.countdowns.map(countdownCard)
+      .concat(state.overdueTodos.map(function (item) { return A.itemCard(item, true); }))
+      .concat(state.overviewEvents.concat(state.upcoming).map(function (item) { return A.itemCard(item); }));
+    return cards.length ? C.list(cards.join("")) : A.emptyAgenda("暂无日程");
   }
 
   window.AgendaViews = window.AgendaViews || {};

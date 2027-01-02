@@ -299,26 +299,32 @@
   }
 
   // 概览与列表共用：事项 → 可点卡片（点击直接打开详情，不加管理按钮）。
-  function itemCard(item, extraFacts) {
+  function emptyAgenda(title) {
+    return C.emptyState(title, "", '<button data-mail-goto="sources">' + C.iconSvg("plug") + '管理数据源</button>');
+  }
+
+  function itemCard(item, overdue) {
     var source = item.source || {};
-    var facts = [
-      ["时间", C.escapeHtml(itemWhenText(item))],
-      ["来源", C.escapeHtml((source.account_label || "") + " / " + (source.collection_name || "")) + (item.stale ? " · 缓存过期" : "")],
-    ];
-    if (item.location) facts.push(["地点", C.escapeHtml(item.location)]);
-    if (extraFacts) extraFacts.forEach(function (pair) { facts.push(pair); });
+    var origin = [source.account_label, source.collection_name].filter(Boolean).join(" / ");
+    var when = itemWhenText(item);
+    if (!item.all_day && item.start && item.end && dateKeyOfMs(item.start, tz()) === dateKeyOfMs(item.end, tz())) {
+      when = fmtDateTime(item.start) + " – " + fmtDateTime(item.end).slice(-5);
+    }
     return C.record({
+      className: "agenda-entry",
       icon: item.kind === "todo" ? "tasks" : "calendar",
       title: item.title,
-      status: item.kind === "todo"
-        ? (item.status === "needs_action" ? "active" : "done")
-        : (item.status === "tentative" ? "queued" : "active"),
-      facts: facts,
+      statusHtml: '<span class="badge' + (overdue === true ? ' is-danger' : ' is-info') + '">' +
+        C.iconSvg("clock") + (overdue === true ? "逾期 · " : "") + C.escapeHtml(when) + '</span>',
+      pill: item.stale ? "缓存过期" : item.status === "tentative" ? "暂定" : item.status === "completed" ? "已完成" : "",
+      extra: '<div class="agenda-origin">' + C.iconSvg("plug") + C.escapeHtml(origin) +
+        (item.location ? " · " + C.escapeHtml(item.location) : "") + '</div>',
       manage: "item:" + item.kind + ":" + item.id + (item.start ? ":" + item.start : ""),
     });
   }
 
   window.AgendaCore = {
+    emptyAgenda: emptyAgenda,
     state: state,
     api: api,
     requireOk: requireOk,
