@@ -1183,7 +1183,7 @@
 
   var TAB_LABELS = {
     全部: "grid", 产物: "box", 附件: "clip", 备份: "archive", 收集: "inbox", 分享: "share",
-    总览: "overview", 概览: "overview", 调用: "calls", 日志: "log", 日历: "calendar", 待办: "tasks", 数据源: "storage",
+    总览: "overview", 概览: "overview", 调用: "calls", 日志: "log", 邮件: "mail", 日程: "calendar", 日历: "calendar", 待办: "tasks", 数据源: "storage",
     用量: "chart", 渠道: "gateway", CLI: "terminal", 服务器: "monitor", 云主机: "cloud", 边缘计算: "bolt", 代理: "gateway",
     MCP: "mcp", Skills: "puzzle", API: "code", 记忆: "memory", Soul: "soul",
     保险库: "lock", 验证码: "clock", 密码管理器: "key", 账号: "user", 会话: "monitor",

@@ -97,8 +97,7 @@
       );
     }
     return (
-      '<div class="agenda-detail-block"><h3 class="manage-subhead">重要日期</h3>' +
-      "<p>置顶后在概览置顶显示，并按显示时区计算倒数天数</p>" +
+      '<div class="agenda-detail-block"><h3 class="manage-subhead">重要日期 ' + A.infoIcon("置顶后在概览显示，并按显示时区计算倒数天数") + '</h3>' +
       '<div class="card-actions"><button type="button" data-detail-pin="' + C.escapeHtml(item.kind) + ":" + C.escapeHtml(item.id) + '">置顶为重要日期</button></div></div>'
     );
   }

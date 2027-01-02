@@ -76,6 +76,7 @@ export async function sync(env:Env,id:string,manual:boolean) {
     AND status NOT IN ('reauth','unauthorized') AND (status!='stopped' OR ?)
     AND lease_until<=? AND cooldown<=? AND (? OR coalesce(last_sync,0)<=?)
     AND (connection_id IS NULL OR EXISTS(SELECT 1 FROM cloudmail_connections WHERE id=connection_id AND enabled=1))
+    AND (oauth_id IS NULL OR EXISTS(SELECT 1 FROM agenda_accounts WHERE id=oauth_id AND enabled=1))
     ORDER BY updated_at,id LIMIT ?`,id,id,+manual,now,now,+manual,now-60000,SOURCE_CAP+1);
   let budget=WRITE_CAP;
   for (const candidate of sources.slice(0,SOURCE_CAP)) {

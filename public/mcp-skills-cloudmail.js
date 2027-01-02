@@ -443,8 +443,8 @@
     }
     if (!draft.addresses) {
       return (
-        draft.id ? '<button type="button" class="secondary" data-cm-act="fetch-addresses">邮箱</button>' :
-          '<p class="subtle">保存后可选择邮箱</p>'
+        draft.id ? '<button type="button" class="secondary" data-cm-act="fetch-addresses">选择邮箱</button>' :
+          '<button type="button" class="secondary" disabled>选择邮箱</button>'
       );
     }
     var list = draft.addresses.slice();
@@ -539,9 +539,10 @@
         '</strong></span><input data-cm-field="' + fieldName + '" value="' +
         C.escapeHtml(value) + '" ' + attrs + ' /></label>';
     }
-    function section(title, subtitle, body) {
-      return '<section class="cm-block"><header class="cm-block-head"><h3>' + title +
-        '</h3><p class="subtle">' + subtitle + '</p></header>' + body + '</section>';
+    function section(title, hintText, body) {
+      return '<section class="cm-block"><header class="cm-block-head"><h3>' +
+        (hintText ? caption(title, hintText, title) : title) +
+        '</h3></header>' + body + '</section>';
     }
     var credentials = '<div class="perm-row cm-setting-row"><label class="perm-meta" for="cm-password">' +
       '<strong>密码</strong></label><div class="cm-password-control"><textarea id="cm-password" ' +
@@ -560,8 +561,8 @@
       (editing ? '<div class="perm-row cm-setting-row"><span class="perm-meta"><strong>创建时间</strong></span>' +
         '<span class="subtle">' + C.escapeHtml(draft.createdAt ? C.formatMinute(draft.createdAt) : "无记录") + '</span></div>' : "") +
       "</div></details>";
-    return section("连接设置", "登录与调用限制", basics) +
-      section("邮箱范围", "默认全部邮箱，取消勾选即排除", '<div data-cm-scope-box>' + scopeHtml(draft) + '</div>') +
+    return section("连接设置", "", basics) +
+      section("邮箱范围", "默认全部邮箱，保存连接后可拉取并取消勾选需排除的邮箱", '<div data-cm-scope-box>' + scopeHtml(draft) + '</div>') +
       section("授权 Agent", "邮件正文随只读分类授权", '<div data-cm-grant-box>' + grantHtml(draft) + '</div>');
   }
 

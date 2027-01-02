@@ -175,6 +175,14 @@ export async function deleteAccount(db: D1Database, id: string, keepCache: boole
       await prepare(db, "DELETE FROM agenda_collections WHERE id = ?", [collection.id]).run();
     }
   }
+  if (!keepCache) {
+    const hasMailTable = !!(await prepare(db, "SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='mail_source'").first());
+    if (hasMailTable) {
+      await prepare(db, "DELETE FROM mail_message WHERE source_id IN (SELECT id FROM mail_source WHERE oauth_id = ?)", [id]).run();
+      await prepare(db, "DELETE FROM mail_account WHERE source_id IN (SELECT id FROM mail_source WHERE oauth_id = ?)", [id]).run();
+      await prepare(db, "DELETE FROM mail_source WHERE oauth_id = ?", [id]).run();
+    }
+  }
   await prepare(db, "DELETE FROM agenda_accounts WHERE id = ?", [id]).run();
   return true;
 }

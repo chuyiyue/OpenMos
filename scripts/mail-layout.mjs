@@ -42,10 +42,25 @@ const cloudmailData = {
   ],
 };
 
+const savedCloudMailPayloads = [];
 function installMocks(page) {
   return Promise.all([
     page.route("**/api/mail**", r => r.fulfill({ json: { ok: true, sources, accounts: [], messages, text: "大家好，\n\n本次评审将讨论移动端的布局和配色方案。请提前查看附件，我们周三见。", attachments: [{ name: "设计草案.pdf", size: 131072, type: "application/pdf" }] } })),
-    page.route("**/api/cloudmail**", r => r.fulfill({ json: cloudmailData })),
+    page.route("**/api/cloudmail**", r => {
+      const req = r.request();
+      const pathname = new URL(req.url()).pathname;
+      if (req.method() === "POST" && pathname.endsWith("/addresses")) {
+        return r.fulfill({ json: { ok: true, data: [{ accountId: 7, email: "team@example.test" }, { accountId: 8, email: "archive@example.test" }] } });
+      }
+      if (req.method() === "POST" && pathname.endsWith("/credential")) {
+        return r.fulfill({ json: { ok: true, value: "fixture-secret" } });
+      }
+      if (req.method() === "PUT" || (req.method() === "POST" && pathname === "/api/cloudmail")) {
+        savedCloudMailPayloads.push(JSON.parse(req.postData() || "{}"));
+        return r.fulfill({ json: { ok: true, id: "11111111-1111-4111-8111-111111111111", version: 2 } });
+      }
+      return r.fulfill({ json: cloudmailData });
+    }),
     page.route("**/api/agents**", r => r.fulfill({ json: { ok: true, agents: [{ id: "a1", name: "助手一号", status: "active" }] } })),
     page.route("**/api/agenda/sources**", r => r.fulfill({ json: { ok: true, sources: agendaSources } })),
     page.route("**/api/agenda/accounts**", r => r.fulfill({ json: { ok: true, accounts: agendaAccounts } })),
@@ -97,6 +112,13 @@ try {
       assert(ok, `overflow at ${width}-${theme} ${page.url()}`);
     };
 
+    const noBannedText = async () => {
+      const visible = await page.evaluate(() => document.body.innerText || "");
+      for (const bad of ["Mail.Read", "一期不含", "登录与调用限制", "默认全部邮箱，取消勾选即排除", "缺少 Mail.Read"]) {
+        assert(!visible.includes(bad), `banned annotation "${bad}" found at ${width}-${theme} ${page.url()}`);
+      }
+    };
+
     // 1. 邮件页签（含侧栏单入口）
     await page.goto(base + "/mail");
     await page.locator(".mail-row").first().waitFor({ timeout: 4000 });
@@ -104,10 +126,12 @@ try {
     assert.equal(await page.locator('[data-nav-key="agenda"]').count(), 0);
     assert.equal(await page.locator('[data-nav-key="mail"].active').count(), 1);
     await noOverflow();
+    await noBannedText();
     if (width === 390) await page.screenshot({ path: `shots-mail-p1/${width}-${theme}-list.jpg`, quality: 72 });
     await page.locator(".mail-row").first().click();
     await page.locator(".mail-body pre").waitFor({ timeout: 3000 });
     await noOverflow();
+    await noBannedText();
     await page.screenshot({ path: `shots-mail-p1/${width}-${theme}.jpg`, quality: 72 });
     if (width === 390) { await page.locator(".mail-back").click(); assert(await page.locator(".mail-list").isVisible()); }
 
@@ -118,6 +142,7 @@ try {
     assert.equal(await page.locator('[data-nav-key="mail"].active').count(), 1);
     assert.equal((await page.locator(".topbar-title").textContent()).trim(), "邮件");
     await noOverflow();
+    await noBannedText();
     await page.screenshot({ path: `shots-mail-p1/${width}-${theme}-agenda.jpg`, quality: 72 });
 
     // 3. 数据源页签（含 CloudMail 管理区 + 微软共用补齐权限入口）
@@ -126,18 +151,35 @@ try {
     await page.waitForTimeout(350);
     assert.equal(await page.locator('[data-nav-key="mail"].active').count(), 1);
     assert(await page.getByText("EdgeMail").isVisible());
-    assert(await page.getByText("重新授权（补齐邮件）").isVisible());
+    assert(await page.getByText("需补齐邮件权限").isVisible());
+    assert(await page.locator('[data-account-authorize="agac_ms"]', { hasText: "重新授权" }).isVisible());
     await noOverflow();
+    await noBannedText();
     await page.screenshot({ path: `shots-mail-p1/${width}-${theme}-sources.jpg`, quality: 72 });
 
-    // 4. 在 1280 浅色下验证 CloudMail 添加弹窗可打开（含邮箱范围/授权矩阵区）
+    // 4. 在 1280 浅色下验证 CloudMail 添加与编辑（邮箱范围排除 + 授权矩阵保存路径）
     if (width === 1280 && theme === "light") {
       await page.locator('[data-cloudmail] [data-cm-act="new"]').click();
       await page.locator(".cm-form").waitFor({ timeout: 3000 });
       assert(await page.getByText("邮箱范围").isVisible());
       assert(await page.getByText("授权 Agent").isVisible());
+      await noBannedText();
       await page.screenshot({ path: "shots-mail-p1/1280-light-cloudmail-dialog.jpg", quality: 72 });
       await page.keyboard.press("Escape");
+      await page.waitForTimeout(150);
+
+      // 打开已有连接编辑弹窗，验证拉取邮箱排除与授权矩阵勾选保存路径
+      await page.locator('[data-manage="cloudmail:11111111-1111-4111-8111-111111111111"]').click();
+      await page.locator(".cm-form").waitFor({ timeout: 3000 });
+      await page.locator('[data-cm-act="fetch-addresses"]').click();
+      await page.locator('[data-cm-scope="8"]').waitFor({ timeout: 3000 });
+      await page.locator('[data-cm-scope="8"]').uncheck();
+      await page.locator('[data-cm-class="read_account"][data-cm-agent="a1"]').check();
+      await page.locator('.cm-form').locator('xpath=ancestor::form').locator('button[type="submit"]').click();
+      await page.waitForTimeout(200);
+      assert.equal(savedCloudMailPayloads.length, 1);
+      assert.deepEqual(savedCloudMailPayloads[0].excludedAccounts, [8]);
+      assert.deepEqual(savedCloudMailPayloads[0].grants, [{ agent: "a1", operation: "read_account" }]);
     }
 
     assert.deepEqual(errors, []);

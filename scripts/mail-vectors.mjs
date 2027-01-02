@@ -30,10 +30,15 @@ const {normalize,WINDOW,MAX_MESSAGES,DELTA}=await import("../src/mail/providers.
 const {sealCredential}=await import("../src/agenda/credentials.ts");
 const {handleAgendaRequest}=await import("../src/agenda/agenda-http.ts");
 const {handleOAuthCallback}=await import("../src/agenda/oauth.ts");
+const {handleCloudMailAdmin}=await import("../src/cloudmail/admin.ts");
+const {cloudMailTools}=await import("../src/cloudmail/service.ts");
+const {operationNames,permissionClassNames}=await import("../src/cloudmail/template.ts");
+const {parsePermissions}=await import("../src/permissions.ts");
+const worker=(await import("../src/index.ts")).default;
 const sql=new DatabaseSync(":memory:");
-for (const f of ["0079_agenda","0080_agenda_oauth","0084_cloudmail","0109_cloudmail_excluded_accounts","0113_mail"])
+for (const f of ["0079_agenda","0080_agenda_oauth","0084_cloudmail","0086_cloudmail_created_at","0109_cloudmail_excluded_accounts","0113_mail"])
   sql.exec(readFileSync(new URL("../migrations/"+f+".sql",import.meta.url),"utf8"));
-sql.exec("CREATE TABLE agents(id TEXT PRIMARY KEY,status TEXT)");
+sql.exec("CREATE TABLE agents(id TEXT PRIMARY KEY,name TEXT,status TEXT,permissions TEXT)");
 const DB={
  prepare(query){
    const stmt=sql.prepare(query);
@@ -180,4 +185,54 @@ const gCreate=await (await handleAgendaRequest(new Request(url+path,{method:"POS
 const gAuthPath=`/api/agenda/accounts/${gCreate.account.id}/authorize`;
 const gStart=await (await handleAgendaRequest(new Request(url+gAuthPath,{method:"POST"}),env,{},gAuthPath,admin)).json();
 assert(!new URL(gStart.authorize_url).searchParams.get("scope").includes("gmail"));
+
+// 共用 Microsoft 账户暂停/恢复与断开同步到邮件数据源
+const msPatch=(enabled)=>handleAgendaRequest(new Request(url+`/api/agenda/accounts/${msId}`,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({enabled})}),env,{},`/api/agenda/accounts/${msId}`,admin);
+assert.equal((await (await msPatch(false)).json()).ok,true);
+assert.equal((await list("/sources")).sources.filter(s=>s.kind==="outlook").length,0);
+assert.equal((await (await msPatch(true)).json()).ok,true);
+assert.equal((await list("/sources")).sources.filter(s=>s.kind==="outlook").length,1);
+const msDel=await handleAgendaRequest(new Request(url+`/api/agenda/accounts/${msId}`,{method:"DELETE"}),env,{},`/api/agenda/accounts/${msId}`,admin);
+assert.equal((await msDel.json()).ok,true);
+assert.equal(get("SELECT COUNT(*) AS n FROM mail_source WHERE kind='outlook'").n,0);
+
+// 旧深链 /agenda 重定向核验
+for (const [from,to] of [
+  ["/agenda","/mail?tab=agenda"],
+  ["/agenda.html","/mail?tab=agenda"],
+  ["/agenda/overview","/mail?tab=agenda"],
+  ["/agenda/calendar","/mail?tab=agenda&view=calendar"],
+  ["/agenda/todos?from=alert","/mail?tab=agenda&view=todos&from=alert"],
+  ["/agenda/sources","/mail?tab=sources"],
+]) {
+  const r=await worker.fetch(new Request(url+from),env);
+  assert.equal(r.status,301,from);
+  assert.equal(r.headers.get("location"),to,from);
+}
+
+// CloudMail 管理接口（添加/编辑/excludedAccounts/四分类授权矩阵）与 MCP edgemail/warpmail 工具清单不变
+const extPerms=JSON.stringify({external:{read:true,write:true}});
+sql.prepare("INSERT INTO agents VALUES('agt_cm','助手','active',?)").run(extPerms);
+const cmReq=(method,sub,body)=>handleCloudMailAdmin(new Request(url+"/api/cloudmail"+sub,{
+  method,headers:body?{"content-type":"application/json"}:{},body:body?JSON.stringify(body):undefined
+}),env,"/api/cloudmail"+sub);
+const allClassGrants=permissionClassNames.map(operation=>({agent:"agt_cm",operation}));
+const cmBase={accounts:[],excludedAccounts:[],enabled:true,rate:30,concurrent:2};
+const edgeCreated=await (await cmReq("POST","",{...cmBase,alias:"edgemail",name:"EdgeMail",base:"edge.example.com",email:"edge@example.com",password:"pw1",grants:allClassGrants})).json();
+const warpCreated=await (await cmReq("POST","",{...cmBase,alias:"warpmail",name:"WarpMail",base:"warp.example.com",email:"warp@example.com",password:"pw2",grants:[{agent:"agt_cm",operation:"read_account"},{agent:"agt_cm",operation:"read_admin_mail"}]})).json();
+assert.equal(edgeCreated.ok && warpCreated.ok,true);
+const warpEdited=await (await cmReq("PUT","/connections/"+warpCreated.id,{...cmBase,name:"WarpMail",base:"warp.example.com",email:"warp@example.com",password:"",excludedAccounts:[8],version:warpCreated.version,grants:allClassGrants})).json();
+assert.equal(warpEdited.ok,true);
+const cmState=await (await cmReq("GET","")).json();
+assert.deepEqual(cmState.connections.find(c=>c.id===warpCreated.id).excludedAccounts,[8]);
+const cmSources=(await list("/sources")).sources.map(s=>s.label);
+assert(cmSources.includes("EdgeMail") && cmSources.includes("WarpMail"));
+const tools=await cloudMailTools(DB,{agentId:"agt_cm",permissions:parsePermissions(extPerms)});
+const edgeTools=tools.filter(t=>t.name.startsWith("edgemail_")).map(t=>t.name).sort();
+const warpTools=tools.filter(t=>t.name.startsWith("warpmail_")).map(t=>t.name).sort();
+assert.equal(operationNames.length,17);
+assert.deepEqual(edgeTools,operationNames.map(op=>"edgemail_"+op).sort());
+assert.deepEqual(warpTools,operationNames.map(op=>"warpmail_"+op).sort());
+assert.equal(edgeTools.length+warpTools.length,34);
+assert(!tools.some(t=>t.name.startsWith("mail_")));
 console.log("mail vectors passed");

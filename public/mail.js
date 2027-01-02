@@ -118,14 +118,21 @@
       panel.hidden = panel.getAttribute("data-mail-panel") !== tab;
     });
     if (push) history.pushState(null, "", tabUrl(tab, tab === "agenda" ? readAgendaView() : ""));
-    if (tab === "mail" && !mailInitialized) {
-      mailInitialized = true;
-      load().then(() => refresh(false)).catch(warn);
+    if (tab === "mail") {
+      if (!mailInitialized) {
+        mailInitialized = true;
+        load().then(() => refresh(false)).catch(warn);
+      } else {
+        load().catch(warn);
+      }
     } else if (tab === "agenda") {
       mountAgendaPanel();
     } else if (tab === "sources") {
       if (!sourcesMounted) mountSourcesPanel();
-      else if (window.CloudMailSection && cmHost) window.CloudMailSection.load().then(() => window.CloudMailSection.render(cmHost));
+      else {
+        if (window.CloudMailSection && cmHost) window.CloudMailSection.load().then(() => window.CloudMailSection.render(cmHost));
+        if (window.AgendaConfig && window.AgendaConfig.refresh) window.AgendaConfig.refresh();
+      }
       if (location.hash === "#cloudmail" && cmHost && cmHost.scrollIntoView) {
         setTimeout(() => cmHost.scrollIntoView({ block: "start" }), 0);
       }

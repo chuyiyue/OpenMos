@@ -127,6 +127,7 @@ const PAGE_ASSETS: Record<string, string> = {
 const LEGACY_REDIRECTS: Record<string, string> = {
   "/index": "/",
   "/agenda": "/mail?tab=agenda",
+  "/agenda/overview": "/mail?tab=agenda",
   "/agenda/calendar": "/mail?tab=agenda&view=calendar",
   "/agenda/todos": "/mail?tab=agenda&view=todos",
   "/agenda/sources": "/mail?tab=sources",
