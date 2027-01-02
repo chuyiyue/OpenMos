@@ -1237,18 +1237,28 @@
       el.append(btn);
     });
     document.body.append(el);
-    var rect = anchor.getBoundingClientRect();
-    var menuRect = el.getBoundingClientRect();
-    var top = rect.bottom + 6;
-    if (options && options.down) {
-      el.style.maxHeight = Math.max(0, window.innerHeight - top - 8) + "px";
-      el.style.overflowY = "auto";
-    } else if (top + menuRect.height > window.innerHeight - 8) {
-      top = Math.max(8, rect.top - menuRect.height - 6);
+    function placeMenu() {
+      var rect = anchor.getBoundingClientRect();
+      var menuRect = el.getBoundingClientRect();
+      var top = rect.bottom + 6;
+      if (options && options.down) {
+        el.style.maxHeight = Math.max(0, window.innerHeight - top - 8) + "px";
+        el.style.overflowY = "auto";
+      } else if (top + menuRect.height > window.innerHeight - 8) {
+        top = Math.max(8, rect.top - menuRect.height - 6);
+      }
+      var left = Math.min(rect.left, window.innerWidth - menuRect.width - 8);
+      el.style.top = Math.max(8, top) + "px";
+      el.style.left = Math.max(8, left) + "px";
     }
-    var left = Math.min(rect.left, window.innerWidth - menuRect.width - 8);
-    el.style.top = Math.max(8, top) + "px";
-    el.style.left = Math.max(8, left) + "px";
+    placeMenu();
+    // Same stale-anchor guard as the custom select: the anchor may be
+    // hoisted back into the topbar right after the opening click.
+    if (window.requestAnimationFrame) {
+      window.requestAnimationFrame(function () {
+        if (currentMenu === state) placeMenu();
+      });
+    }
     anchor.setAttribute("aria-expanded", "true");
     state.onClose = function () {
       closeMenu();
@@ -3340,6 +3350,15 @@
     if (btn) btn.setAttribute("aria-expanded", "true");
     csOpenWrap = wrap;
     csPositionList(wrap);
+    // The trigger can move right after this click (the shell hoists
+    // page-head actions back into the topbar after bridging a click),
+    // which would leave the fixed list anchored to the stale spot.
+    // Re-anchor once the move has settled.
+    if (window.requestAnimationFrame) {
+      window.requestAnimationFrame(function () {
+        if (csOpenWrap === wrap) csPositionList(wrap);
+      });
+    }
   }
 
   function enhanceSelect(select) {

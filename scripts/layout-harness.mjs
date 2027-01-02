@@ -1330,6 +1330,41 @@ async function main() {
             shots.push(entry.name + "-dialog-" + width + "-" + theme + ".png");
           }
         }
+        // 下拉：共享信息分类/标签必须锚定触发器正下方、选项完整、勾选在右
+        if ((width === 1280 || width === 390) && entry.name === "shared-info") {
+          record.dropdown = [];
+          const filterBtns = page.locator(".info-filter .cs-btn");
+          const filterCount = await filterBtns.count();
+          for (let i = 0; i < filterCount; i++) {
+            await filterBtns.nth(i).click();
+            await page.waitForTimeout(320);
+            const geo = await page.evaluate((idx) => {
+              const btn = document.querySelectorAll(".info-filter .cs-btn")[idx];
+              const list = document.querySelector(".cs-list:not([hidden])");
+              const select = document.querySelectorAll(".info-filter select")[idx];
+              if (!btn || !list || !select) return { missing: true };
+              const b = btn.getBoundingClientRect();
+              const l = list.getBoundingClientRect();
+              const selected = list.querySelector(".cs-opt.is-selected");
+              const check = selected && selected.querySelector(".cs-check");
+              const text = selected && selected.querySelector(".cs-opt-text");
+              return {
+                gap: Math.round(l.top - b.bottom),
+                leftDiff: Math.round(l.left - b.left),
+                options: list.querySelectorAll(".cs-opt").length,
+                native: select.options.length,
+                checkRight: !!(check && text && check.getBoundingClientRect().left > text.getBoundingClientRect().right - 1),
+              };
+            }, i);
+            record.dropdown.push(geo);
+            if (!args.onlyAssert && i === 0) {
+              await page.screenshot({ path: join(args.out, entry.name + "-dropdown-" + width + "-" + theme + ".png"), fullPage: false });
+              shots.push(entry.name + "-dropdown-" + width + "-" + theme + ".png");
+            }
+            await page.keyboard.press("Escape");
+            await page.waitForTimeout(140);
+          }
+        }
         // 抽屉：390 打开侧栏
         if (!args.onlyAssert && width === 390 && entry.name === "overview") {
           await page.click("#menu-toggle").catch(() => {});
@@ -1351,6 +1386,15 @@ async function main() {
           if (record.dialog.overflowX > 1) issues.push("弹窗态横向溢出 " + record.dialog.overflowX + "px");
           for (const off of record.dialog.leftOffenders || []) issues.push("弹窗左缘越界 " + off.selector + " -" + off.over + "px");
           for (const m of record.dialog.menus) if (m.insideViewport === false) issues.push("弹窗越界 " + m.selector);
+        }
+        for (const d of record.dropdown || []) {
+          if (d.missing) issues.push("下拉未打开");
+          else {
+            if (d.gap < 0 || d.gap > 12) issues.push("下拉脱离触发器 gap=" + d.gap + "px");
+            if (Math.abs(d.leftDiff) > 2) issues.push("下拉左缘不对齐 leftDiff=" + d.leftDiff + "px");
+            if (d.options !== d.native) issues.push("下拉选项不全 " + d.options + "/" + d.native);
+            if (!d.checkRight) issues.push("下拉勾选不在右");
+          }
         }
         if (record.errors.length) issues.push("脚本错误 " + record.errors.join(" | ").slice(0, 160));
         if (issues.length) problems.push({ ...record, issues, geo: undefined, dialog: record.dialog ? { menus: record.dialog.menus, overflowX: record.dialog.overflowX, offenders: record.dialog.offenders, leftOffenders: record.dialog.leftOffenders } : undefined });
