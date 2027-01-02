@@ -1378,6 +1378,36 @@ async function main() {
             await page.waitForTimeout(140);
           }
         }
+        // 页签切换隔离：点共享文档后内容/筛选/添加/搜索占位必须全切到
+        // 文档口径（shell 把操作区提升出 #page，切换不得按 page 子树查找），
+        // 两页签都带语义图标，添加按钮为最短名词；点回共享信息不残留。
+        if ((width === 1280 || width === 390) && entry.name === "shared-info") {
+          const tabState = () => page.evaluate(() => {
+            const q = (sel) => document.querySelector(sel);
+            const vis = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
+            return {
+              tabs: [...document.querySelectorAll("[data-shared-tab]")].map((b) => ({
+                t: b.textContent.trim(), sel: b.getAttribute("aria-selected"), icon: !!b.querySelector("svg"),
+              })),
+              infoPanel: vis(q("[data-info-panel]")), docsPanel: vis(q("[data-docs-panel]")),
+              infoActions: vis(q("[data-info-actions]")), docsActions: vis(q("[data-docs-actions]")),
+              placeholder: q("[data-info-search]")?.placeholder || "",
+              docsCards: document.querySelectorAll("[data-docs-panel] .doc-item").length,
+              addBtn: q("[data-info-actions] [data-new]")?.textContent.trim() || "",
+              addIcon: !!q("[data-info-actions] [data-new] svg"),
+            };
+          });
+          await page.click('[data-shared-tab="docs"]');
+          await page.waitForTimeout(650);
+          record.tabSwitch = { docs: await tabState() };
+          if (!args.onlyAssert) {
+            await page.screenshot({ path: join(args.out, "shared-docs-tab-selected-" + width + "-" + theme + ".png"), fullPage: true });
+            shots.push("shared-docs-tab-selected-" + width + "-" + theme + ".png");
+          }
+          await page.click('[data-shared-tab="info"]');
+          await page.waitForTimeout(450);
+          record.tabSwitch.info = await tabState();
+        }
         // 抽屉：390 打开侧栏
         if (!args.onlyAssert && width === 390 && entry.name === "overview") {
           await page.click("#menu-toggle").catch(() => {});
@@ -1408,6 +1438,17 @@ async function main() {
             if (d.options !== d.native) issues.push("下拉选项不全 " + d.options + "/" + d.native);
             if (!d.checkRight) issues.push("下拉勾选不在右");
           }
+        }
+        if (record.tabSwitch) {
+          const d = record.tabSwitch.docs, i = record.tabSwitch.info;
+          if (d.tabs.some((t) => !t.icon)) issues.push("共享页签缺图标 " + JSON.stringify(d.tabs));
+          if (!d.docsPanel || d.infoPanel) issues.push("切共享文档后面板未切换");
+          if (!d.docsActions || d.infoActions) issues.push("切共享文档后操作区未切换（筛选/添加残留）");
+          if (d.placeholder !== "搜索文档") issues.push("切共享文档后搜索占位未切换：" + d.placeholder);
+          if (!d.docsCards) issues.push("切共享文档后无文档卡片");
+          if (!i.infoPanel || i.docsPanel || !i.infoActions || i.docsActions) issues.push("切回共享信息后残留文档态");
+          if (i.placeholder === "搜索文档") issues.push("切回共享信息后搜索占位残留");
+          if (i.addBtn !== "添加" || !i.addIcon) issues.push("添加按钮未收至最短名词或缺图标：" + i.addBtn);
         }
         if (record.errors.length) issues.push("脚本错误 " + record.errors.join(" | ").slice(0, 160));
         if (issues.length) problems.push({ ...record, issues, geo: undefined, dialog: record.dialog ? { menus: record.dialog.menus, overflowX: record.dialog.overflowX, offenders: record.dialog.offenders, leftOffenders: record.dialog.leftOffenders } : undefined });

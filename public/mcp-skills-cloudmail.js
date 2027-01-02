@@ -795,7 +795,7 @@
   // 添加入口已融合进「添加 API」的 CloudMail 预设鉴权方式，这里只列
   // 已有连接供设置/测试/启停/删除
   function html() {
-    var addBtn = '<button type="button" data-cm-act="new">' + C.iconSvg("plus") + '添加 CloudMail</button>';
+    var addBtn = '<button type="button" data-cm-act="new" aria-label="添加 CloudMail" title="添加 CloudMail">' + C.iconSvg("plus") + '添加</button>';
     return C.section("CloudMail", state.rows.length ? state.rows.length + " 个" : "", rowsHtml(), addBtn);
   }
 

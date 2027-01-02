@@ -653,17 +653,17 @@
       '<div class="page-head-actions" data-head-actions="mcp"' +
       (activeTab === "mcp" ? "" : " hidden") +
       ">" +
-      C.addBar({ addLabel: "添加 MCP", addAction: "add", groupAction: "add-group" }) +
+      C.addBar({ addTitle: "添加 MCP", addAction: "add", groupAction: "add-group" }) +
       "</div>" +
       '<div class="page-head-actions" data-head-actions="skills"' +
       (activeTab === "skills" ? "" : " hidden") +
       ">" +
-      C.addBar({ addLabel: "添加 Skill", addAction: "local-add", groupAction: "add-group" }) +
+      C.addBar({ addTitle: "添加 Skill", addAction: "local-add", groupAction: "add-group" }) +
       "</div>" +
       '<div class="page-head-actions" data-head-actions="api"' +
       (activeTab === "api" ? "" : " hidden") +
       ">" +
-      C.addBar({ addLabel: "添加 API", addAction: "local-add", groupAction: "add-group" }) +
+      C.addBar({ addTitle: "添加 API", addAction: "local-add", groupAction: "add-group" }) +
       "</div></div>";
     mountPage(
       C.layout(
@@ -1102,7 +1102,7 @@
     C.openFormDialog({
       title: "添加分组",
       bodyHtml: groupNameField(""),
-      submitLabel: "添加分组",
+      submitLabel: "添加",
       onSubmit: function (ctrl) {
         var name = readGroupName(ctrl);
         if (!name) {
@@ -1378,7 +1378,7 @@
     C.openFormDialog({
       title: editing ? "分组改名" : "添加分组",
       bodyHtml: groupNameField(editing ? group.name : ""),
-      submitLabel: editing ? "保存" : "添加分组",
+      submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
         var name = readGroupName(ctrl);
         if (!name) {

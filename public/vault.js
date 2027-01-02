@@ -233,7 +233,7 @@
     C.openFormDialog({
       title: editing ? "重命名分组" : "添加分组",
       bodyHtml: "<label>分组名<input name=\"name\" maxlength=\"60\" autocomplete=\"off\" value=\"" + (editing ? C.escapeHtml(group.name) : "") + "\" /></label>",
-      submitLabel: editing ? "保存" : "添加分组",
+      submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
         var name = C.val(ctrl, "name");
         if (!name) { ctrl.setError("请填写分组名"); return; }
@@ -429,7 +429,7 @@
         ? '<div class="page-head-actions">' +
           C.addBar({ addLabel: "添加", addAction: "vault-picker", groupAction: "add-vgroup" }) +
           "</div>"
-        : '<div class="page-head-actions"><button type="button" class="add-button" data-action="vault-picker">添加</button></div>') +
+        : '<div class="page-head-actions"><button type="button" class="add-button" data-action="vault-picker"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>添加</button></div>') +
       "</div>";
     mountPage(
       C.layout(

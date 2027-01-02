@@ -9,14 +9,14 @@
   C.mount(page, `
     <div class="page-head">
       <div class="page-tabs" role="tablist" aria-label="共享信息库">
-        <button type="button" class="page-tab" role="tab" data-shared-tab="info" aria-selected="true">共享信息</button>
-        <button type="button" class="page-tab" role="tab" data-shared-tab="docs" aria-selected="false">共享文档</button>
+        <button type="button" class="page-tab" role="tab" data-shared-tab="info" aria-selected="true" aria-label="共享信息" title="共享信息" data-tab-decorated="1">${icon("shared-info")}<span class="page-tab-label">共享信息</span></button>
+        <button type="button" class="page-tab" role="tab" data-shared-tab="docs" aria-selected="false" aria-label="共享文档" title="共享文档" data-tab-decorated="1">${icon("doc")}<span class="page-tab-label">共享文档</span></button>
       </div>
       ${C.pageSearch({ label: "搜索标题、正文或标签", placeholder: "搜索标题、正文或标签", dataAttr: "data-info-search" })}
       <div class="page-head-actions" data-info-actions>
         <span class="info-filter">${icon("folder")}<select aria-label="分类"></select></span>
         <span class="info-filter">${icon("tag")}<select aria-label="标签"></select></span>
-        <button type="button" class="add-button" data-new>添加共享信息</button>
+        <button type="button" class="add-button" data-new aria-label="添加共享信息" title="添加共享信息">${icon("plus")}添加</button>
       </div>
       <div class="page-head-actions" data-docs-actions hidden>
         <button type="button" class="secondary" data-docs-refresh>${icon("refresh")}刷新</button>
@@ -30,6 +30,12 @@
       <div class="info-list doc-list" aria-live="polite">${C.emptyState("正在读取")}</div>
     </section>`);
   const search = page.querySelector("[data-info-search]");
+  // shell 会把页签/操作区提升到顶栏（移出 #page），切换时必须用挂载时
+  // 捕获的节点引用，不能再按 page 子树查找，否则查不到操作区、切换中断。
+  const infoPanel = page.querySelector("[data-info-panel]");
+  const docsPanel = page.querySelector("[data-docs-panel]");
+  const infoActions = page.querySelector("[data-info-actions]");
+  const docsActions = page.querySelector("[data-docs-actions]");
   const [category, tag] = page.querySelectorAll("select");
   const list = page.querySelector("[data-info-panel] .info-list");
   const docList = page.querySelector(".doc-list");
@@ -77,7 +83,7 @@
       : C.emptyState(
           items.length ? "没有匹配的条目" : "暂无共享信息",
           "",
-          items.length ? "" : '<button type="button" class="add-button" data-new>添加共享信息</button>');
+          items.length ? "" : '<button type="button" class="add-button" data-new aria-label="添加共享信息" title="添加共享信息">' + icon("plus") + '添加</button>');
   }
 
   async function api(method, path, body) {
@@ -197,7 +203,7 @@
         error.message,
         "",
         error.code === "unconfigured"
-          ? `<a class="add-button doc-vault-link" href="/vault">${icon("key")}配置 InkStone 密钥</a>`
+          ? `<a class="add-button doc-vault-link" href="/vault">${icon("key")}配置密钥</a>`
           : `<button type="button" class="secondary" data-docs-refresh>${icon("refresh")}重试</button>`);
     }
   }
@@ -234,10 +240,10 @@
     activeTab = tab;
     page.querySelectorAll("[data-shared-tab]").forEach(button =>
       button.setAttribute("aria-selected", button.dataset.sharedTab === tab ? "true" : "false"));
-    page.querySelector("[data-info-panel]").hidden = tab !== "info";
-    page.querySelector("[data-docs-panel]").hidden = tab !== "docs";
-    page.querySelector("[data-info-actions]").hidden = tab !== "info";
-    page.querySelector("[data-docs-actions]").hidden = tab !== "docs";
+    infoPanel.hidden = tab !== "info";
+    docsPanel.hidden = tab !== "docs";
+    infoActions.hidden = tab !== "info";
+    docsActions.hidden = tab !== "docs";
     search.placeholder = tab === "docs" ? "搜索文档" : "搜索标题、正文或标签";
     search.setAttribute("aria-label", search.placeholder);
     if (push) history.replaceState(null, "", tab === "docs" ? "/shared-info/docs" : "/shared-info");

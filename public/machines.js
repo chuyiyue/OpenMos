@@ -593,15 +593,15 @@
               ? misubSyncButtonHtml("secondary add-group-button")
               : "") +
             '<button type="button" class="secondary add-group-button" data-misub-connections>服务商设置</button>' +
-            '<button type="button" class="add-button misub-add-conn" data-misub-add>添加数据源</button>'
+            '<button type="button" class="add-button misub-add-conn" data-misub-add aria-label="添加数据源" title="添加数据源"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>添加</button>'
           : ""
         : (activeTab === "hosts" ? '<button type="button" class="secondary add-group-button" data-providers>服务商</button>' : "") +
           '<button type="button" class="secondary add-group-button" data-add-group>分组管理</button>' +
           (activeTab === "servers"
-            ? '<button type="button" class="add-button" data-add="server">添加服务器</button>'
+            ? '<button type="button" class="add-button" data-add="server" aria-label="添加服务器" title="添加服务器"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>添加</button>'
             : activeTab === "hosts"
-              ? '<button type="button" class="add-button" data-add="host">添加云主机</button>'
-              : '<button type="button" class="add-button edge-add-conn" data-add="worker">添加服务商</button>')) +
+              ? '<button type="button" class="add-button" data-add="host" aria-label="添加云主机" title="添加云主机"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>添加</button>'
+              : '<button type="button" class="add-button edge-add-conn" data-add="worker" aria-label="添加服务商" title="添加服务商"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>添加</button>')) +
       "</div></div>";
     mountPage(
       C.layout(
@@ -1033,7 +1033,7 @@
     C.openFormDialog({
       title: editing ? "分组改名" : "添加分组",
       bodyHtml: "<label>分组名<input name=\"name\" maxlength=\"64\" autocomplete=\"off\" value=\"" + (editing ? C.escapeHtml(group.name) : "") + "\" /></label>",
-      submitLabel: editing ? "保存" : "添加分组",
+      submitLabel: editing ? "保存" : "添加",
       onSubmit: function (ctrl) {
         var name = C.val(ctrl, "name");
         if (!name) { ctrl.setError("请填写分组名"); return; }
@@ -1356,7 +1356,7 @@
           '<div data-kw-list>' +
           windowsHtml() +
           "</div>" +
-          '<button type="button" class="secondary" data-kw-add>添加时段</button>' +
+          '<button type="button" class="secondary" data-kw-add aria-label="添加时段" title="添加时段"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>添加</button>' +
           '<label>时区<input name="timezone" autocomplete="off" value="' +
           C.escapeHtml(policy.timezone || "Asia/Shanghai") +
           '" /></label>' +
@@ -1466,7 +1466,7 @@
                 "</span>" +
                 (meta.length ? "<span class=\"subtle\">" + C.escapeHtml(meta.join(" · ")) + "</span>" : "") +
                 "</div>" +
-                "<button type=\"button\" class=\"ghost\" data-snap-spawn=\"" + sid + "\"" + (snap.status && snap.status !== "ready" ? " disabled" : "") + ">新建机器</button>" +
+                "<button type=\"button\" class=\"ghost\" data-snap-spawn=\"" + sid + "\"" + (snap.status && snap.status !== "ready" ? " disabled" : "") + " aria-label=\"新建机器\" title=\"新建机器\">新建</button>" +
                 "<button type=\"button\" class=\"ghost\" data-confirm-delete data-delete-label=\"删除快照\" data-delete-effect=\"删除后无法用该快照创建新机器\" data-snap-del=\"" + sid + "\">删除</button></div>"
               );
             })
@@ -1474,7 +1474,7 @@
         : C.emptyState("还没有快照", "给这台机器创建第一个快照");
       bodyEl.innerHTML =
         "<form class=\"port-add\" data-snap-form><label>快照名称<input name=\"name\" maxlength=\"100\" placeholder=\"例如 上线前备份\" /></label>" +
-        "<button type=\"submit\">创建快照</button></form>" +
+        "<button type=\"submit\" aria-label=\"创建快照\" title=\"创建快照\">创建</button></form>" +
         "<p class=\"subtle\">快照保存这台机器的磁盘（根盘与 /data），不保存正在运行的进程；运行中创建的快照会先显示保存中</p>" +
         rows;
     }
@@ -1792,7 +1792,7 @@
       return (
         '<div class="conn-empty">' +
         C.emptyState("还没有服务商连接", "") +
-        '<button type="button" class="add-button" data-conn-add>添加云主机</button>' +
+        '<button type="button" class="add-button" data-conn-add aria-label="添加云主机" title="添加云主机"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>添加</button>' +
         "</div>"
       );
     }
@@ -3387,7 +3387,7 @@
     var conns = misubConnections();
     if (!conns.length) {
       return '<div class="conn-empty">' + C.emptyState("还没有数据源", "") +
-        '<button type="button" class="add-button" data-misub-panel-add>添加数据源</button></div>';
+        '<button type="button" class="add-button" data-misub-panel-add aria-label="添加数据源" title="添加数据源"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>添加</button></div>';
     }
     return C.cardList(
       conns.map(function (conn) {
@@ -3592,7 +3592,7 @@
         misubAddFieldsHtml() +
         '<label class="misub-check"><input type="checkbox" name="set_active" checked />设为当前</label>',
       actionsLeftHtml: '<button type="button" class="secondary" data-misub-add-test' + (vaultOn ? "" : " disabled") + ">测试连接</button>",
-      submitLabel: "添加 MiSub",
+      submitLabel: "添加",
       onSubmit: function (c) {
         if (!vaultOn) return void c.setError("保险库未配置，暂时不能保存");
         var activeInput = c.form.querySelector('[name="set_active"]');

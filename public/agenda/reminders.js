@@ -151,8 +151,8 @@
         "提醒",
         "",
         body,
-        '<button type="button" class="secondary" data-action="add-global-rule">添加规则</button>' +
-        '<button type="button" class="secondary" data-action="add-channel">添加 Webhook</button>' +
+        '<button type="button" class="secondary" data-action="add-global-rule" aria-label="添加规则" title="添加规则"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>添加</button>' +
+        '<button type="button" class="secondary" data-action="add-channel" aria-label="添加 Webhook" title="添加 Webhook">' + C.iconSvg("link") + '添加</button>' +
         A.infoIcon("规则三级：单事项 > 数据源 > 全局；全天事项按配置时区当地时间计算，默认 09:00")
       ) +
       '<section class="panel"><details class="oauth-fold"><summary><span>提醒追踪</span>' +
@@ -174,7 +174,7 @@
       : C.emptyState("还没有专属提醒", "");
     return (
       rows +
-      '<div class="card-actions"><button type="button" class="secondary" data-action="add-item-rule" data-item-kind="' + item.kind + '" data-item-id="' + C.escapeHtml(item.id) + '">添加事项级规则</button></div>'
+      '<div class="card-actions"><button type="button" class="secondary" data-action="add-item-rule" data-item-kind="' + item.kind + '" data-item-id="' + C.escapeHtml(item.id) + '" aria-label="添加事项级规则" title="添加事项级规则"><svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-plus"/></svg>添加</button></div>'
     );
   }
 

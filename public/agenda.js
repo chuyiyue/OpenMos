@@ -214,7 +214,7 @@
     C.openFormDialog({
       title: scopeKind === "global" ? "添加全局提醒规则" : "添加提醒规则",
       bodyHtml: R.addRuleFields(scopeKind, scopeId, item && item.all_day),
-      submitLabel: "添加规则",
+      submitLabel: "添加",
       onSubmit: function (ctrl) {
         var parsed = R.readRulePayload(ctrl.form);
         if (parsed.error) {
