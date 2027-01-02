@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Addendum B 验收向量：MCP 备注名生成名称、Skills/API 分组拆分迁移、
-// CloudMail 预设融合与权限页排序的静态断言。
+// CloudMail 入口迁移与权限页排序的静态断言。
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -50,7 +50,9 @@ const mcpSkills = read("public/mcp-skills.js");
 const cloudmail = read("public/mcp-skills-cloudmail.js");
 const common = read("public/common.js");
 assert.ok(!cloudmail.includes('data-cm-act="add"'), "CloudMail 添加按钮应删除");
-assert.ok(mcpSkills.includes('"CloudMail"') && mcpSkills.includes("data-api-cloudmail"), "添加 API 应有 CloudMail 预设");
+assert.ok(!mcpSkills.includes("data-api-cloudmail"), "API 页不再重复配置 CloudMail");
+assert.ok(mcpSkills.includes('location.replace("/mail?tab=sources#cloudmail")'), "旧入口应转到邮件数据源");
+assert.ok(read("public/mail.js").includes("window.CloudMailSection.render(cmHost)"), "邮件页应挂载 CloudMail 配置");
 assert.ok(mcpSkills.includes('field("备注名"'), "MCP 添加只填备注名");
 assert.ok(!mcpSkills.includes('field("版本"') && !mcpSkills.includes('field("来源"'), "Skills 不应有版本/来源字段");
 assert.ok(mcpSkills.includes('groupsFor("skills")') && mcpSkills.includes('groupsFor("api")'), "分组应按页签独立");

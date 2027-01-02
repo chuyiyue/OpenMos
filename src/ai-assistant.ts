@@ -20,7 +20,7 @@ import {
 } from "./ai-config";
 import type { Env } from "./env";
 import { rejectsSensitiveWrite, json, readJsonLimited } from "./http";
-import { createMemory, listMemories, searchMemories } from "./memory";
+import { listInfo, sharedTool } from "./shared-info";
 import { logOp, panelActor } from "./oplog";
 import { prepare } from "./registry";
 import { generateAiAssistantToolListSection, generateMcpCapabilitiesBrief } from "./auto-skill";
@@ -62,37 +62,37 @@ export const AI_TOOLS: ToolDef[] = [
   {
     name: "panel_overview",
     write: false,
-    describe: "面板概览计数（记忆/MCP/待办）",
+    describe: "面板概览计数（共享信息/MCP/待办）",
     validate: () => ({}),
     summary: () => "查看面板概览",
     run: async (env) => ({
-      memories: await countRows(env, "SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL AND invalidated = 0"),
+      shared_info: await countRows(env, "SELECT COUNT(*) AS n FROM shared_info"),
       mcp_servers: await countRows(env, "SELECT COUNT(*) AS n FROM mcp_servers"),
       open_todos: await countRows(env, "SELECT COUNT(*) AS n FROM agenda_todos WHERE completed_at IS NULL"),
     }),
   },
   {
-    name: "memory_search",
+    name: "shared_info_search",
     write: false,
-    describe: "按关键词搜记忆，args: {query}",
+    describe: "按关键词搜共享信息，args: {query}",
     validate: (args) => {
       const query = cleanText(args.query, 200);
       return query ? { query } : null;
     },
-    summary: (args) => `搜索记忆「${String(args.query)}」`,
+    summary: (args) => `搜索共享信息「${String(args.query)}」`,
     run: async (env, args) => {
-      const rows = await searchMemories(env.DB, String(args.query), null, { limit: 10 });
-      return rows.map((row) => ({ title: row.title, snippet: (row.ai_summary || row.content).slice(0, 200) }));
+      const rows = await listInfo(env.DB, { query: args.query });
+      return rows.slice(0, 10).map(row => ({ title: row.title, snippet: row.body.slice(0, 200) }));
     },
   },
   {
-    name: "memory_recent",
+    name: "shared_info_recent",
     write: false,
-    describe: "最近记忆列表",
+    describe: "最近共享信息列表",
     validate: () => ({}),
-    summary: () => "查看最近记忆",
+    summary: () => "查看最近共享信息",
     run: async (env) => {
-      const rows = await listMemories(env.DB, { limit: 10 });
+      const rows = (await listInfo(env.DB)).slice(0, 10);
       return rows.map((row) => ({ title: row.title, updated_at: row.updated_at }));
     },
   },
@@ -130,24 +130,17 @@ export const AI_TOOLS: ToolDef[] = [
     },
   },
   {
-    name: "memory_create",
+    name: "shared_info_create",
     write: true,
-    describe: "新建一条记忆，args: {title, content}",
+    describe: "新建一条共享信息，args: {title, content}",
     validate: (args) => {
-      const title = cleanText(args.title, 200);
+      const title = cleanText(args.title, 160);
       const content = cleanText(args.content, 4000);
       return title && content ? { title, content } : null;
     },
-    summary: (args) => `新建记忆「${String(args.title)}」`,
+    summary: (args) => `新建共享信息「${String(args.title)}」`,
     run: async (env, args, actor) => {
-      const row = await createMemory(
-        env.DB,
-        { title: args.title, content: args.content, scope: "global", tags: [] },
-        { actor, source: "panel", auditReads: false },
-        Date.now(),
-        { ai: { env } },
-      );
-      return { id: row.id, title: row.title };
+      return sharedTool(env, "shared_info_upsert", { title: args.title, body: args.content }, actor);
     },
   },
   {
@@ -258,7 +251,7 @@ export function defaultAssistantPrompt(): string {
     "- 总览 /：各板块计数小部件与近 7 天调用活动，数据来自 D1 各表与调用记录。",
     "- Agents /agents：Agent 注册表（agt_ 标识、启停、置顶、头像、独立令牌、按功能域的读写权限矩阵），存 agents 等表；令牌明文经审计可取回，你永远拿不到也不要索要。",
     "- 云计算资源 /machines：服务器（SSH 探测、凭据加密保存）、云主机（InstaBox 等服务商接入）、边缘计算（Cloudflare/Vercel 账号项目与用量）、订阅管理（MiSub 节点与订阅组快照存 D1）。",
-    "- 记忆与 Soul /memory-soul：跨 Agent 共享记忆（memories 表，标签、置顶、权重、向量检索）与每个 Agent 的人格文档 Soul（版本历史，Agent 改 Soul 直接生效）。",
+    "- 共享信息库 /shared-info：按分类、标签查找或置顶跨 Agent 共享信息。",
     "- 工具与技能 /mcp-skills：下游 MCP 服务注册表（mcp_servers 表，只登记与发现、不代理流量）、Skills 技能库、API 注册表；CloudMail 邮箱连接也在这里的 API 页签。",
     "- 日程与待办 /agenda：日历事件、待办（agenda_todos 表）、外部数据源同步（滴答/日历镜像）与提醒；数据源配置在系统设置的数据源分区。",
     "- 保险库 /vault：账号密码条目与 TOTP 验证码，密文存 D1、查看先审计；验证码可逐条开关是否允许 AI 读取，你没有读取保险库明文的工具。",
@@ -266,11 +259,11 @@ export function defaultAssistantPrompt(): string {
     "- 通知中心 /notifications：站内通知列表、按事件类型开关、OnPush 外发链接与渠道勾选、接收外部推送的地址与密钥；侧栏铃铛入口，未读数有角标。",
     "- 存储空间 /storage：D1/KV/R2 等存储用量，侧栏底部用量区进入。",
     "- 个人设置 /settings/personal/account：管理员账号、两步验证、会话。",
-    "- 系统设置 /settings/system/features：功能、数据源、仓库存储（记忆/Soul/Skill 同步到私有 GitHub 仓库）、备份、AI 功能（统一 AI 配置、悬浮球开关、本提示词、用量）、对接 Skill（面板自动生成的接入说明，生成与规则层在这里管，与 Skills 板块的外部 Skill 不是一回事）、状态（日期版本、BUILD_ID 与系统信息）。",
+    "- 系统设置 /settings/system/features：功能、数据源、仓库存储（Skill 同步到私有 GitHub 仓库）、备份、AI 功能（统一 AI 配置、悬浮球开关、本提示词、用量）、对接 Skill（面板自动生成的接入说明，生成与规则层在这里管，与 Skills 板块的外部 Skill 不是一回事）、状态（日期版本、BUILD_ID 与系统信息）。",
     "",
-    "数据位置：业务数据都在 D1（记忆 memories、MCP mcp_servers、待办 agenda_todos、通知 notifications、AI 配置 ai_config、对话 ai_conversations/ai_messages）；密钥类字段加密密封落库；仓库存储把记忆/Soul/Skill 同步到管理员绑定的私有 GitHub 仓库；备份可到 GitHub/WebDAV。时间一律新加坡时间（UTC+8）。",
+    "数据位置：业务数据都在 D1（共享信息 shared_info、MCP mcp_servers、待办 agenda_todos、通知 notifications、AI 配置 ai_config、对话 ai_conversations/ai_messages）；密钥类字段加密密封落库；仓库存储把Skill 同步到管理员绑定的私有 GitHub 仓库；备份可到 GitHub/WebDAV。时间一律新加坡时间（UTC+8）。",
     "",
-    "你与外部 Agent 的区别：外部 Agent 经 MCP 令牌按权限矩阵取用记忆、Soul、任务等（" + generateMcpCapabilitiesBrief() + "）；你只在面板内服务管理员本人，工具由下方自动生成的白名单限定，没有 MCP、没有内部 API、没有保险库明文、没有令牌与密钥。",
+    "你与外部 Agent 的区别：外部 Agent 经 MCP 令牌按权限矩阵取用共享信息、任务等（" + generateMcpCapabilitiesBrief() + "）；你只在面板内服务管理员本人，工具由下方自动生成的白名单限定，没有 MCP、没有内部 API、没有保险库明文、没有令牌与密钥。",
   ].join("\n");
 }
 
@@ -285,8 +278,8 @@ function toolProtocolPrompt(): string {
 }
 
 async function currentStatePrompt(env: Env, page: string, actor: string): Promise<string> {
-  const [memories, mcp, todos, unread, agents] = await Promise.all([
-    countRows(env, "SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL AND invalidated = 0"),
+  const [shared_info, mcp, todos, unread, agents] = await Promise.all([
+    countRows(env, "SELECT COUNT(*) AS n FROM shared_info"),
     countRows(env, "SELECT COUNT(*) AS n FROM mcp_servers"),
     countRows(env, "SELECT COUNT(*) AS n FROM agenda_todos WHERE completed_at IS NULL AND deleted_at IS NULL"),
     countRows(env, "SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL"),
@@ -302,7 +295,7 @@ async function currentStatePrompt(env: Env, page: string, actor: string): Promis
     `- 登录管理员：${actor || "管理员"}`,
     `- 日期版本：${resolveAppVersion(env)}`,
     `- 部署版本 BUILD_ID：${env.BUILD_ID?.trim() || "dev"}`,
-    `- 计数：记忆 ${memories}、MCP 服务 ${mcp}、未完成待办 ${todos}、未读通知 ${unread}、Agent ${agents}`,
+    `- 计数：共享信息 ${shared_info}、MCP 服务 ${mcp}、未完成待办 ${todos}、未读通知 ${unread}、Agent ${agents}`,
     `- AI 配置：${config.enabled ? "启用" : "停用"}，来源 ${config.source === "custom" ? "自定义 API" : "Workers AI"}，模型 ${config.model}，入口桌面${config.assistantVisibleDesktop ? "显示" : "隐藏"}、移动${config.assistantVisibleMobile ? "显示" : "隐藏"}`,
   ].join("\n");
 }

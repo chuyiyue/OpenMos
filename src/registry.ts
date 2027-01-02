@@ -1759,13 +1759,9 @@ export async function disableAgent(db: D1Database, id: string): Promise<{ ok: tr
 }
 
 // Hard delete removes the agent's ACCESS only: the agents row (token hash
-// and sealed copy, pin, group) plus its uploaded avatar. Content the agent
-// wrote is NOT touched — its Soul (souls are keyed by agent name) and the
-// version history stay behind as ownerless data, as do memories and task
-// history. Audit and call history are NOT touched either: agents_audit /
-// memory_audit / soul_audit / machines_audit keep their rows (their actor
-// is a bare agent id and the records feed already renders a missing agent
-// as 「已删除的 Agent」), and mcp_fetch_audit gets the agent's name
+// and sealed copy, pin, group) plus its uploaded avatar. Existing content
+// stays intact. The records feed renders a missing agent
+// as 「已删除的 Agent」, and mcp_fetch_audit gets the agent's name
 // snapshotted into its agent_name column so the feed keeps showing who
 // made those calls. The caller (registry-http) writes the user_ops entry
 // before calling this, so the system log keeps the name as well.

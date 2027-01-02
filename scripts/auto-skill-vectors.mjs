@@ -85,19 +85,19 @@ function check(name, actual, expected = true) {
   console.log("ok", name);
 }
 
-// 两个 Agent：full 全开，limited 只有记忆读（无 skills 读、无保险库）。
+// 两个 Agent：full 全开，limited 只有共享信息读（无 skills 读、无保险库）。
 const fullPerms = JSON.stringify({
   mcp: { read: true, write: true }, skills: { read: true, write: true },
-  api: { read: true, write: true }, memory: { read: true, write: true },
-  soul: { read: true, write: true }, agenda: { read: true, write: true },
+  api: { read: true, write: true }, shared_info: { read: true, write: true },
+  agenda: { read: true, write: true },
   vault: { read: true, write: true }, machines: { read: true, write: true },
   external: { read: true, write: true },
   advanced: {
-    agents_other: { read: true, write: true }, soul_other: { read: true, write: true },
+    agents_other: { read: true, write: true },
     totp: { read: true, write: false }, agenda_reminders: { read: true, write: false },
   },
 });
-const limitedPerms = JSON.stringify({ memory: { read: true, write: false } });
+const limitedPerms = JSON.stringify({ shared_info: { read: true, write: false } });
 const now = Date.now();
 sqlite.prepare(
   "INSERT INTO agents (id, name, token_hash, status, permissions, created_at) VALUES (?, ?, ?, 'active', ?, ?)",
@@ -119,10 +119,10 @@ sqlite.exec("ROLLBACK TO empty_cards; RELEASE empty_cards");
 // 一条带触发条件的手写 Skill + 一条引用不存在工具的手写 Skill。
 sqlite.prepare(
   "INSERT INTO skills (id, name, description, source, trigger, content, status, version, used_by, created_at, updated_at) VALUES (?, ?, ?, 'manual', ?, ?, 'enabled', '1', '', ?, ?)",
-).run("skill_manual", "删除规矩", "删除前先报清单", "涉及删除前必读", "先用 `memory_search` 查证，再动手。", now, now);
+).run("skill_manual", "删除规矩", "删除前先报清单", "涉及删除前必读", "先用 `shared_info_list` 查证，再动手。", now, now);
 sqlite.prepare(
   "INSERT INTO skills (id, name, description, source, trigger, content, status, version, used_by, created_at, updated_at) VALUES (?, ?, ?, 'manual', '', ?, 'enabled', '1', '', ?, ?)",
-).run("skill_broken", "旧规矩", "引用了已下线工具", "调用 `memory_teleport` 和 legacy_warp_tool 完成。", now, now);
+).run("skill_broken", "旧规矩", "引用了已下线工具", "调用 `shared_info_teleport` 和 legacy_warp_tool 完成。", now, now);
 
 sqlite.exec("SAVEPOINT badges; DELETE FROM mcp_servers");
 sqlite.exec(`
@@ -183,14 +183,14 @@ for (const [agentId, token] of [["agent_full", "full-token"], ["agent_limited", 
 const globalStatus = (await autoSkill.getAutoSkillStatus(env, now)).global;
 const fullAgentStatus = await autoSkill.getAgentAutoSkillStatus(env, "agent_full", now);
 const limitedAgentStatus = await autoSkill.getAgentAutoSkillStatus(env, "agent_limited", now);
-check("全局版含全部静态工具", globalStatus.tool_count >= 60, true);
+check("全局版含全部静态工具", globalStatus.tool_count === 54, true);
 check("全局版不含令牌明文", globalStatus.content.includes("full-token"), false);
 
 // ---- initialize.instructions：注入、裁剪、长度上限 ----
 const initFull = await rpc("initialize", { protocolVersion: "2025-03-26" }, "full-token");
 const insFull = initFull.result.instructions;
 check("initialize 返回 instructions", typeof insFull === "string" && insFull.length > 100, true);
-check("instructions 含规则层草稿", insFull.includes("先查记忆再回答"), true);
+check("instructions 含规则层草稿", insFull.includes("先查共享信息再回答"), true);
 check("instructions 含触发条件索引", insFull.includes("涉及删除前必读"), true);
 check("instructions 长度上限 ≤ 1200 字（精简后显著短于旧版）", insFull.length <= 1200 && insFull.length < 1000, true);
 check("全文长度显著精简（全局与全权限 Agent ≤ 2600 字，受限 Agent ≤ 1500 字）",
@@ -202,7 +202,7 @@ const insLimited = initLimited.result.instructions;
 check("受限 Agent 摘要长度 ≤ 600 字", insLimited.length <= 600, true);
 check("无 skills 读权限不含 Skill 索引", insLimited.includes("Skills 索引"), false);
 check("受限 Agent 摘要不含保险库工具", insLimited.includes("vault_list"), false);
-check("受限 Agent 摘要含记忆工具", insLimited.includes("memory_search"), true);
+check("受限 Agent 摘要含共享信息工具", insLimited.includes("shared_info_list"), true);
 
 // ---- 精简与去易变变量断言（全文 + 摘要） ----
 for (const [label, doc] of [
@@ -293,10 +293,10 @@ check("全文工具清单不展开必填参数细节",
 // ---- 失效引用扫描：标出不存在工具，不改正文 ----
 const status1 = await autoSkill.getAutoSkillStatus(env, now);
 const broken = status1.broken_refs.find((b) => b.skill_id === "skill_broken");
-check("失效引用被标出", !!broken && broken.invalid_tools.includes("memory_teleport"), true);
+check("失效引用被标出", !!broken && broken.invalid_tools.includes("shared_info_teleport"), true);
 check("正常引用不误报", status1.broken_refs.some((b) => b.skill_id === "skill_manual"), false);
 check("扫描不改正文",
-  sqlite.prepare("SELECT content FROM skills WHERE id = 'skill_broken'").get().content.includes("memory_teleport"), true);
+  sqlite.prepare("SELECT content FROM skills WHERE id = 'skill_broken'").get().content.includes("shared_info_teleport"), true);
 
 // ---- 规则层保存 + 自动重生成 ----
 await autoSkill.saveSkillRules(DB, "- 自定义规矩甲：先报清单再动手", now + 1000);
@@ -313,7 +313,7 @@ check("instructions 现生成带新规则", insAfter.includes("自定义规矩�
 
 // ---- 权限变更过期 + skills_get 过期标记 ----
 sqlite.prepare("UPDATE agents SET permissions = ? WHERE id = 'agent_limited'").run(
-  JSON.stringify({ memory: { read: true, write: true }, skills: { read: true, write: false } }),
+  JSON.stringify({ shared_info: { read: true, write: true }, skills: { read: true, write: false } }),
 );
 const limitedStatus = await autoSkill.getAgentAutoSkillStatus(env, "agent_limited", now + 3000);
 check("改权限后该 Agent 过期且原因正确",
@@ -348,13 +348,13 @@ check("frontmatter 含 trigger", encoded.content.includes("trigger:") && encoded
 
 // ---- 面板 AI 工具清单段由生成器输出 ----
 const section = autoSkill.generateAiAssistantToolListSection([
-  { name: "memory_search", write: false, describe: "查记忆" },
-  { name: "memory_remember", write: true, describe: "写记忆" },
+  { name: "shared_info_list", write: false, describe: "查共享信息" },
+  { name: "shared_info_upsert", write: true, describe: "写共享信息" },
 ]);
-check("AI 提示词段标注写工具需确认", section.includes("memory_remember（写，需用户确认）"), true);
+check("AI 提示词段标注写工具需确认", section.includes("shared_info_upsert（写，需用户确认）"), true);
 const mcpBrief = autoSkill.generateMcpCapabilitiesBrief();
 check("MCP 能力简报覆盖域且不含工具计数",
-  mcpBrief.includes("记忆") && mcpBrief.includes("CloudMail") && !/\d+\s*个/.test(mcpBrief) && !mcpBrief.includes("共"), true);
+  mcpBrief.includes("共享信息") && mcpBrief.includes("CloudMail") && !/\d+\s*个/.test(mcpBrief) && !/共\d/.test(mcpBrief), true);
 
 // ---- Agent 面板入口位置校验：概览有对接 Skill 入口，高级区无旧入口 ----
 {

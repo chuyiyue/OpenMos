@@ -105,8 +105,8 @@ expect("vault read + totp_code：vault_2fa_get_code 放行", toolAccessError("va
 // ---- 源码登记：两个工具真的在 TOOLS 里并接上分发 -------------------------
 
 const mcpSource = readFileSync(new URL("../src/mcp.ts", import.meta.url), "utf8");
-expect("mcp.ts 注册 vault_2fa_list", mcpSource.includes('name: "vault_2fa_list"'), true);
-expect("mcp.ts 注册 vault_2fa_get_code", mcpSource.includes('name: "vault_2fa_get_code"'), true);
+const { TOOLS } = await import("../src/mcp-tools.ts");
+for (const name of PAIR) expect("静态工具注册 " + name, TOOLS.filter(tool => tool.name === name).length, 1);
 expect("mcp.ts 接上 vault_2fa_ 分发", mcpSource.includes('name.startsWith("vault_2fa_")'), true);
 expect("mcp.ts 验证码走 Auth 拉取（vault-auth）", mcpSource.includes('from "./vault-auth"'), true);
 expect("mcp.ts 不再引用本地验证码模块", mcpSource.includes("vault-totp"), false);

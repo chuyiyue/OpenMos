@@ -8,7 +8,7 @@ import type { BackupFile, BackupState } from "./backup-export";
 import { BackupError } from "./backup-net";
 import {
   AGENDA_KEYS, BACKUP_BOARDS, OAUTH_ACCOUNT_REF, SETTINGS, SYSTEM_KEYS,
-  backupColumn, backupFilter, backupPath, boardStateColumns, isSecretColumn, parseMisub, sealedOrEmpty, soulBodyPath,
+  backupColumn, backupFilter, backupPath, boardStateColumns, isSecretColumn, parseMisub, sealedOrEmpty,
 } from "./backup-schema";
 import type { BackupBoard, BackupRow } from "./backup-schema";
 import { decryptString, vaultKeyOf } from "./crypto";
@@ -99,26 +99,16 @@ export function validateBackup(files: ReadonlyMap<string, string>): BackupState 
     if (used.has(path) || !path.endsWith(".json")) continue;
     if (/^vault\/totp\/[^/]+\.json$/.test(path)) { legacyTotpFiles += 1; used.add(path); continue; }
     const dir = path.slice(0, path.lastIndexOf("/"));
-    const board = path.startsWith("soul/") && path.endsWith("/meta.json")
-      ? BACKUP_BOARDS.find(({ key }) => key === "souls")
-      : /^soul\/[^/]+\/versions\/[^/]+\.json$/.test(path)
-        ? BACKUP_BOARDS.find(({ key }) => key === "soul_versions")
-        : BACKUP_BOARDS.find((entry) => entry.dir === dir && entry.dir !== "soul" && entry !== SETTINGS);
+    const board = BACKUP_BOARDS.find((entry) => entry.dir === dir && entry !== SETTINGS);
     if (!board) invalid("备份含未知板块或文件路径");
     const row = columnsOf(board, object(text));
     if (path !== backupPath(board, row) && path !== backupPath(board, row, true)) invalid(`${board.label}的文件路径与主键不一致`);
-    if (board.key === "souls" || board.key === "soul_versions") {
-      const body = soulBodyPath(path);
-      if (!files.has(body)) invalid("Soul 缺少正文文件");
-      row.content = files.get(body)!;
-      used.add(body);
-    }
     const rows = state.get(board.key) ?? [];
     rows.push(row);
     state.set(board.key, rows);
     used.add(path);
   }
-  if (used.size !== files.size) invalid("备份含未知文件或未配对的正文");
+  if (used.size !== files.size) invalid("备份含未知文件");
   for (const [key, count] of Object.entries(counts)) {
     if (key === "vault_totp") {
       if (!Number.isSafeInteger(count) || count !== legacyTotpFiles) invalid("备份板块条数与清单不一致");

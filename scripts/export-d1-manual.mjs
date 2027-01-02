@@ -38,7 +38,7 @@ const virtualTables = new Set(
     .filter((r) => r.type === "table" && /^CREATE VIRTUAL TABLE/i.test(r.sql))
     .map((r) => r.name)
 );
-// FTS shadow tables (memories_fts_data / _idx / _docsize / _config) deny
+// FTS shadow tables deny
 // direct reads (SQLITE_AUTH); they are derived data and are regenerated
 // by the rebuild statement appended at the end, so skip them here.
 const isShadow = (name) => [...virtualTables].some((v) => name.startsWith(v + "_"));

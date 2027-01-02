@@ -62,7 +62,7 @@
 | `/` `index.html` | `index.js` | 总览 / 调用记录 / 系统日志 | 统计卡（`.card.stat`）、最近动态（`.feed`）、告警（`.alert-row`）、日志面板（`createLogPanel`，分页 `.pager`） |
 | `/agents.html` | `agents.js` | Agents / 应用 | 分组分区 + `article.record.agent-card`，管理弹窗、权限矩阵（`.perm-*`） |
 | `/machines.html` | `machines.js`（3836 行，最大） | 服务器 / 云主机 / 边缘计算 | 服务商连接向导（`.wiz-*`、`.conn-*`）、SSH 凭据、MiSub 同步（`.misub-*`） |
-| `/memory-soul.html` | `memory-soul.js` | 记忆 / Soul | 记忆卡 `.record.mem-card`（一句话摘要 `.mem-one-line`）、待确认提案、Soul 卡 `.soul-card`、版本历史 `.soul-version`；管理弹窗里“内容”段是 `<h3 class="manage-subhead">内容</h3><p>…</p>`（`memory-soul.js` 约 149–150 行） |
+| `/shared-info.html` | `shared-info.js` | 共享信息库 | 全宽条目、分类与标签筛选 |
 | `/mcp-skills.html` | `mcp-skills.js` | MCP / Skills / API | 注册表卡片、管理弹窗内页签 `.manage-tabs`（概览/快照/设置） |
 | `/agenda.html` | `agenda.js` | 概览 / 日历 / 待办 / 数据源 / 历史数据 | 日历是**月视图网格**（`.cal-grid/.cal-cell/.cal-event`）+ 当日列表（`C.record`）+ 订阅链接；没有周/日视图 |
 | `/vault.html` | `vault.js`、`vault-totp.js`、`vault-guide.js` | 保险库 / 验证码（保险库页内另有子层：条目、外部指引 `.guide-*` 等） | 凭据 reveal + 点击复制（`.copy-text`、`data-secret-input`、`.secret-field/.secret-eye`）；TOTP 卡 `.totp-*`。旧深链 `#gateway` 跳到 `/gateway.html` |
@@ -71,9 +71,9 @@
 | `/login`（`login.html`） | `login.js` | — | `body.auth-body` > `main.auth-card`；账号密码 + 可选 GitHub 登录 `.auth-github` + TOTP 步骤 `#totp-form` |
 | `/404.html` | — | — | `auth-body/auth-card` 复用 |
 | OAuth 授权页（无静态文件） | `oauth-authorize.js` | — | **服务端渲染**：`src/oauth-http.ts` 的 `pageShell()` 输出带内联 `<style>` 的 HTML（`.oauth-wrap/.oauth-card/.oauth-matrix`），引 `/style.css` 与 `/theme-boot.js` |
-| 跳转桩 | — | — | `memory.html`、`soul.html`、`tasks.html`、`calendar.html`、`skills.html`、`mcp.html` 都只是 `location.replace(...)` 到上面的合并页，**不用改样式** |
+| 跳转桩 | — | — | `tasks.html`、`calendar.html`、`skills.html`、`mcp.html` 都只是 `location.replace(...)` 到上面的合并页，**不用改样式** |
 
-侧栏导航由 `public/registry.js`（`window.OPENMOS_MODULES`）→ `public/shell.js` 渲染：总览 / Agents / 云计算资源 / 记忆与 Soul / MCP 与 Skills / 日程与待办 / 保险库 / 模型网关；设置和登录 `nav: false`（设置入口在侧栏底部账号区 `.account-btn`）。模型网关紧挨保险库，图标 `icon-gateway`。图标是 `public/icons.svg` 里的线性 symbol（`stroke-width: 1.5`），Agent 固定轨 `#sidebar-agents` 复用 `.device-link`。
+侧栏导航由 `public/registry.js`（`window.OPENMOS_MODULES`）→ `public/shell.js` 渲染：总览 / Agents / 云计算资源 / 共享信息库 / MCP 与 Skills / 日程与待办 / 保险库 / 模型网关；设置和登录 `nav: false`（设置入口在侧栏底部账号区 `.account-btn`）。模型网关紧挨保险库，图标 `icon-gateway`。图标是 `public/icons.svg` 里的线性 symbol（`stroke-width: 1.5`），Agent 固定轨 `#sidebar-agents` 复用 `.device-link`。
 
 ### 2.3 样式架构（`public/style.css` 依次 `@import`）
 
@@ -148,7 +148,7 @@
 1. **一页可以思考的纸。** 全站铺暖纸 `#FAF9F5`；信息像排版好的书页：大标题、宽留白、安静的发丝线。不做科技蓝光、不做渐变、不做玻璃拟态（去掉 `.topbar` 的 `backdrop-filter`）。
 2. **纸 → 羊皮纸 → 墨。** 三层就够：纸色是容器，羊皮纸 `#EFE9DE` 是叶子卡片，墨色 `#141413` 是文字。层级用底色差 + 1px 发丝线表达，不用阴影堆叠。
 3. **陶土是稀缺资源。** `#CC785C` 家族只允许出现在：① 品牌标志；② 每个视图区域唯一的主按钮；③ 键盘焦点环的色相；④ 少量装饰性强调（例如登录页的一枚大标志）。**其余“选中/激活/开启”一律用墨色或羊皮纸底**，不用陶土（§8 逐组件写明）。
-4. **衬线管“说什么”，无衬线管“做什么”。** 页面标题、分区标题、弹窗标题、空状态标题、记忆/Soul/指引等**阅读性正文**用衬线；表格、表单、按钮、状态、ID/令牌这些**操作与密集信息**用无衬线 / 等宽。
+4. **衬线管“说什么”，无衬线管“做什么”。** 页面标题、分区标题、弹窗标题、空状态标题、共享信息/指引等**阅读性正文**用衬线；表格、表单、按钮、状态、ID/令牌这些**操作与密集信息**用无衬线 / 等宽。
 5. **温和圆角 12px。** 所有可点击控件和卡片同一个半径，内嵌小件 8px。
 6. **可读性优先于风格。** 所有文字对比度 ≥ WCAG AA（§4.4 逐对计算）。风格要求与可读性冲突时，改陶土的用法，不降低对比度。
 7. **不动变量名、不动 DOM 结构（能不动就不动）。** 改动尽量落在 `tokens.css` 和少数选择器上；需要改 JS 的地方只有 §13 阶段表里点名的几处。
@@ -419,7 +419,7 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 
 | 规则 | 说明 |
 | --- | --- |
-| 中文衬线只给“标题级”和“阅读正文” | 页面标题、分区标题、弹窗标题、空状态标题、品牌名；记忆正文、Soul 内容、外部指引正文。其余中文一律走黑体（PingFang/Noto Sans SC/雅黑） |
+| 中文衬线只给“标题级”和“阅读正文” | 页面标题、分区标题、弹窗标题、空状态标题、品牌名；共享信息正文、外部指引正文。其余中文一律走黑体（PingFang/Noto Sans SC/雅黑） |
 | 衬线标题字重固定 400 | 系统宋体多数只有 Regular/Bold 两档，500/600 会被合成或跳档。要强调就换层级（更大字号/换行），不要加粗。现状 `h1` 用 500，改为 400 |
 | 中文不要负字距 | 现状 `base.css:28/34` 的 `letter-spacing: -0.01em/-0.02em` 对汉字会挤。改成 `html:lang(zh) h1, html:lang(zh) h2, … { letter-spacing: 0 }`（`<html lang="zh-CN">` 已在所有页面上） |
 | 标题行高 ≥ 1.25 | 汉字比拉丁字母占得满，行高 1.15 会发闷。`--lh-tight` 保持 1.25；`--lh-display: 1.25` |
@@ -439,7 +439,7 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 | H2 分区标题 | `--fs-xl: 1.5rem`（24px，原 1.625rem 改小） | serif 400 · 1.3 | `h2`（`base.css:38`）、`.section-head h2`、`.settings-section h2`。**`base.css:21-26` 里 h2/h3 现在是 sans 600，h2 改成衬线 400** |
 | H3 弹窗/空态/品牌 | `--fs-lg: 1.25rem`（20px） | serif 400 · 1.3 | `.modal-title`、`.empty-title`、`.brand-name`、`.auth-step-title`、`.action-menu-title`（后者用 `--fs-md` 保持 sans） |
 | 小节标题 | `--fs-md: 1.0625rem`（17px） | sans 600 · 1.3 | `h3`、`.conn-section-title`、`.manage-subhead`（13px sans 600，`--text-3`）。**`.record-name`、`.manage-info-name` 从 700 改 600**，仍 sans（它们常是 ID/邮箱/主机名，属于操作信息） |
-| 阅读正文 | `--fs-read: 1.0625rem`（新增，17px）+ `--lh-read: 1.7`（新增） | serif 400 | `.mem-one-line`、`.soul-card` 摘要、记忆管理弹窗“内容”段、`.guide-full/.guide-clamp`（指引正文） |
+| 阅读正文 | `--fs-read: 1.0625rem`（新增，17px）+ `--lh-read: 1.7`（新增） | serif 400 | `.info-item p`、`.guide-full/.guide-clamp`（指引正文） |
 | 界面正文 | `--fs-base: 0.9375rem`（15px） | sans 400 · 1.55 | 默认 `body`、`.kv dd`、`.card-meta dd` |
 | 辅助 | `--fs-sm: 0.8125rem`（13px） | sans 400 | `.subtle`、`label`、`.kv dt`、`.card-meta dt`、`.stat-label` |
 | 标注 | `--fs-xs: 0.75rem`（12px） | sans 600 | `.badge/.tag`、`.field-error`、`.pager-info` |
@@ -496,7 +496,7 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 
 ### 8.1 品牌标志（`.brand` `.mark` `.brand-name`）
 
-- 现状：`<span class="mark"><img src="/logo.png" alt=""></span>`（10 个页面 HTML 都有：`404 agenda agents index login machines mcp-skills memory-soul settings vault`，`src/oauth-http.ts` 授权页头部也有），`logo.png` 是黑底白点阵 512×512。
+- 现状：`<span class="mark"><img src="/logo.png" alt=""></span>`（10 个页面 HTML 都有：`404 agenda agents index login machines mcp-skills shared-info settings vault`，`src/oauth-http.ts` 授权页头部也有），`logo.png` 是黑底白点阵 512×512。
 - 目标（2026-12-26 用户改令）：标志用 ChatGPT 配色——近黑 `#0D0D0D` 圆角底 + 白色点阵 + 中央两点墨绿 `#10A37F`，矢量主版 `public/logo.svg`，favicon/apple-touch/manifest 图标同源。旧陶土版作废。
 - 旧目标：标志用陶土色点阵、透明底。已生成参考文件：`/workspace/hivemos-design/assets/logo-mark.png`（512×512，53,988 B）和 `logo-mark-128.png`（128×128，18,707 B）——就是把现有 `logo.png` 的亮度当 alpha、颜色填 `#CC785C`，**图形没动，只改色**。agent 复制 128 版到 `public/logo-mark.png`，把各页 `.mark img` 的 `src` 换成 `/logo-mark.png`（`sed` 一遍），并把 `/logo-mark.png` 加进 `src/index.ts` 的 `PUBLIC_ASSETS`（登录页要用）。
 - 重新生成的命令（Pillow）：`Image.open('public/logo.png').convert('L')` 作 alpha，新建 `(0xCC,0x78,0x5C)` 的 RGBA 图 `putalpha(L)`，缩到 128 保存。
@@ -657,19 +657,9 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 - `.cal-event`：`--r-xs`，左侧 3px 日历色条 + 日历色 18% 透明底（`agenda/calendar.js` 内联 `style="background:#color2e;border-left:3px solid #color"`，保持），字墨色 12px。日历色是**用户自选 hex**，设计不限制。
 - 日历默认色 `#D97757` → `#CC785C`（`src/calendar.ts:688` 的 `readColor`）。**只改默认值，不迁移已存数据。** 建议在颜色输入旁提供一排暖色色板（`#CC785C` 陶土、`#5E7F3B` 苔绿、`#A8731B` 赭黄、`#4F6D8A` 尘蓝、`#7A5C8A` 暗紫、`#625E53` 灰褐）做快捷选择——**可选，新增 UI**。
 
-### 8.15 Memory / Soul：编辑与阅读
+### 8.15 共享信息库
 
-- **列表**：记忆卡 `.record.mem-card`：整张卡是可点区域 `.record-info[data-manage="memory:…"]`，里面一句话摘要 `.lede.mem-one-line`（`memory-soul.js:226-232`）。摘要改衬线 `--fs-read` / `--lh-read`（行数夹持从 2 行放宽到 3 行可选）；`.pin-btn` 在右上角。分区里的标签芯片 `.tag`，选中态按 §8.3。
-- **待确认提案**（`proposalCard`，`.prop-card`）：叶子卡片；批准/拒绝现为两个 `.secondary`，保持，不放陶土主按钮。
-- **阅读视图（记忆管理弹窗）**：目前“内容”段是 `<h3 class="manage-subhead">内容</h3><p>…</p>`（`memory-soul.js:~149-150`）。给这段 `<p>` 加一个 `class="prose"`，并新增：
-
-```css
-.prose { font-family: var(--font-serif); font-size: var(--fs-read); line-height: var(--lh-read);
-  max-width: 38em; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
-```
-  这是**唯一需要的 JS 改动**（一行 class）；Soul 版本全文展示（如果有）同样用 `.prose`。
-- **Soul 卡**：`.soul-card`（`C.record` 生成，字段：版本 `v7`、状态）→ 叶子卡片 + `.status-indicator`；版本历史 `.soul-version` 按钮行 `.card-actions`，次按钮为主，“批准”才是主按钮（`memory-soul.js:~907`），“删除”为描边危险 + 二次确认。
-- **编辑**：`<textarea name="content" rows="12">`（Soul）与 `rows="4/6"`（记忆）：**编辑时用 sans/`--fs-base`**（编辑是操作，不是阅读），`min-height: 12rem`，`resize: vertical`，字符数提示 `.field-hint`；保存主按钮，取消 `.ghost`。未保存离开 → `.unsaved-dialog`。
+搜索框与新增按钮同行，下一行是分类和标签筛选。条目使用全宽单层卡片，标题右侧依次为置顶、编辑和删除。正文保留换行，分类与标签用等高徽章，更新者和更新时间在窄屏换行。编辑弹窗左侧为标签，右侧为控件。
 - **技能文档**：Skills 页（`mcp-skills.js`）卡片是注册表条目；如展示技能说明正文，同样走 `.prose`。
 
 ### 8.16 Agent 卡、任务、日志
@@ -693,14 +683,14 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 | **总览 `/`**（`index.js`） | 页签：总览 / 调用记录 / 系统日志。总览：统计卡 `.stat-grid > .card.stat`（羊皮纸，数字 sans 500 36px）；“最近动态” `.feed`；“告警” `.alert-list`（空态用 `.empty-state`）。调用记录/系统日志：`createLogPanel`——筛选芯片、`.feed` 行（`time` + 模块 `.tag` + 文本）、`.pager`。**页面没有主按钮**，不要硬造一个 |
 | **Agents `/agents.html`**（`agents.js`） | 页签 Agents / 应用；页头右侧 `.add-bar`：“添加设备”（主，陶土）+“添加分组”（`.secondary`）。分组 `.panel`（纸）内放 `article.record.agent-card`（羊皮纸）；卡片见 §8.16。管理弹窗（`dialog.modal`，含权限选择/矩阵与危险区 `.manage-danger-zone`）、权限矩阵 §8.16 |
 | **云计算资源 `/machines.html`**（`machines.js`） | 页签 服务器 / 云主机 / 边缘计算。服务器卡：IP 用 `.copy-text`；SSH 密码/私钥经 reveal（§8.12）。云主机：服务商连接向导（弹窗，`.page-tabs.auth-tabs` 选服务商、`.wiz-device` 设备勾选行，勾选态用墨边而非陶土边）、`.conn-*` 详情。MiSub 订阅列表 `.misub-*`：`.misub-meter-fill`（`pages.css:904`）改 `--text`，节点行 `.misub-node-row` 等宽字，旗帜 `.misub-flag` |
-| **记忆与 Soul `/memory-soul.html`**（`memory-soul.js`） | 页签 记忆 / Soul。**最该“像书页”的页面**：记忆卡摘要衬线 17px（§8.15）；管理弹窗“内容”段 `.prose`；待确认提案卡 `.prop-card`（批准/拒绝现为两个 `.secondary`，保持）；Soul 卡为叶子卡 + 版本历史。编辑框保持 sans |
+| **共享信息库 `/shared-info.html`**（`shared-info.js`） | 搜索、分类和标签筛选、置顶、增删改查 |
 | **MCP 与 Skills `/mcp-skills.html`**（`mcp-skills.js`） | 页签 MCP / Skills / API。注册表卡；MCP 管理弹窗 `.manage-tabs`（概览 / 快照 / 设置）；接入地址 `.copy-text` 等宽 |
 | **日程与待办 `/agenda.html`**（`agenda.js`） | 页签 概览 / 日历 / 待办 / 数据源 / 历史数据。任务：叶子卡 + `.status-indicator`（`queued/active/done`）。日历：月视图 §8.14、当日列表、订阅链接 `.copy-line`（令牌类链接含明文，按 §8.12） |
 | **保险库 `/vault.html`**（`vault.js`、`vault-totp.js`、`vault-guide.js`） | 页签 保险库 / 验证码。条目 `.entry-row .session-row`（羊皮纸行，整行可点开管理弹窗，`row-chev` 箭头保持）；明文凭据按 §8.12；“外部指引”子层（`.guide-subtabs`、`.guide-line`、`.guide-full`）按阅读正文衬线；验证码页签 `.totp-*`（§8.12）。旧 `#gateway` 跳到模型网关页 |
 | **模型网关 `/gateway.html`**（`gateway.js`） | 侧栏独立入口，紧挨保险库。渠道卡片只显示名称、端点、状态；弹窗里密钥用 `.copy-line` 全量展示并可复制，不打码。页头「用量统计」链到 `/usage.html`，本页不渲染用量区。状态下拉向下打开，勾选在右侧 |
 | **设置 `/settings.html`**（`settings.js`） | 顶部 `.page-tabs`（与其它页同一组件），一次一个分区：管理员账号 / 会话管理 / 功能设置 / 同步与备份 / 系统信息。选中态沿用 `.page-tab[aria-selected=true]`（页面底 + 墨字 600）。窄屏标签横滑、不挤压。会话 `.session-row.is-current` 用 `--bg-sunken` 底 + `--text` 边 + 文字“当前会话”徽标。备份凭据（reveal+预填）按 §8.12。表单两列 `.feature-cols/.account-cols` 保持 |
 | **OAuth 授权页**（`src/oauth-http.ts` `pageShell()` + `public/oauth-authorize.js`） | 服务端内联样式；改法见 §13 阶段 5：把内联 `<style>` 里的硬编码边框/圆角换成 token（`border:1px solid var(--border); border-radius:var(--r-lg); background:var(--surface)`，输入框 `var(--field-bg)` + `var(--field-border)`，`.oauth-foot button` 沿用全局按钮：**“允许”主按钮，“拒绝”`.secondary`**），标题 `h1` 用全局衬线。权限矩阵 `.oauth-matrix` 对齐 `.perm-mgrid` 的视觉 |
-| 跳转桩（`memory.html` 等 6 个） | 不改。`gateway.html` 已是模型网关页，不再是跳转桩 |
+| 跳转桩（`tasks.html` 等） | 不改。`gateway.html` 已是模型网关页，不再是跳转桩 |
 
 ---
 
@@ -756,7 +746,7 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 每阶段一次提交，提交信息写中文，格式沿用仓库（如“设计：…”）。**不要在没有用户确认的情况下 push 或部署。**
 
 ### 阶段 0 · 基线
-- 在 `acceptance-shots-claude/before/` 按 1280 / 768 / 390 三档截全部页面（登录、总览、Agents、云计算资源、记忆与 Soul、MCP 与 Skills、任务与日历、保险库、设置、404、OAuth 授权页）浅色 + 暗色。
+- 在 `acceptance-shots-claude/before/` 按 1280 / 768 / 390 三档截全部页面（登录、总览、Agents、云计算资源、共享信息库、MCP 与 Skills、任务与日历、保险库、设置、404、OAuth 授权页）浅色 + 暗色。
 - 记录 `node scripts/check.mjs` 当前通过。
 
 ### 阶段 1 · Token 与字体（只加载，不应用）
@@ -791,7 +781,6 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 - **验收**：①（1）只在 `tokens.css` 命中；②（2）命中项都已按 §8.3 表处理；③（3）每个页签/弹窗/表单区域至多 1 个主按钮；④ 开关打开是墨色；选中的页签是纸色 + 600；⑤ 删除按钮默认描边、二次确认变实心。
 
 ### 阶段 5 · 页面内容与 JS 小改动
-- `memory-soul.js`：记忆管理弹窗“内容”段加 `class="prose"`；记忆卡摘要样式；
 - `src/calendar.ts`：日历默认色 `#D97757` → `#CC785C`；
 - `vault.js`/`machines.js`/`settings.js`：凭据字段按 §8.12（复制反馈、风险提示、`.copy-text` 悬停/聚焦样式；只加样式和提示，**不动 reveal 流程**）；
 - `src/oauth-http.ts`：授权页内联样式换 token（§9）；
@@ -839,7 +828,7 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 1. 只改 css 变量的值，不改变量名；新增变量只有 DESIGN.md §4 列出的（--surface-raised、--field-bg、--field-border、--accent-button-active、--focus、--info*、--fs-display、--lh-display、--fs-read、--lh-read、--fs-poster）。所有颜色从 public/css/tokens.css 取，除 tokens.css 外不再出现十六进制/rgba 颜色。
 2. 全站纸底 #FAF9F5；容器（页面、.panel、弹窗、侧栏）是纸色，叶子卡片（.card、article.record、.auth-card）是羊皮纸 #EFE9DE，输入框填纸色；墨色文字 #141413；卡片零阴影，浮层才有暖色柔影；圆角统一 12px。
 3. 陶土 #CC785C 只用于品牌标志与每个区域唯一的主按钮。主按钮底用 --accent-button #B5573A + 白字（4.78:1，因为白字压 #CC785C 只有 3.28:1，不达 AA）。陶土小字用 --accent-text #9C4A30。选中/开启/激活一律改成墨色 --text 与凹槽底，链接改墨色加下划线。按 DESIGN.md §8.3 的表逐项处理陶土使用点。
-4. 字体：标题 Newsreader 400（衬线），界面 Inter，代码/ID/令牌 JetBrains Mono；三个 woff2 放 public/fonts/ 自托管（不要用任何 CDN）。中文标题走系统宋体栈，正文走系统黑体栈；中文标题不要 500/600 字重、不要负字距。阅读正文（记忆内容、Soul、指引）用衬线 17px / 行高 1.7 / 最宽 38em。
+4. 字体：标题 Newsreader 400（衬线），界面 Inter，代码/ID/令牌 JetBrains Mono；三个 woff2 放 public/fonts/ 自托管（不要用任何 CDN）。中文标题走系统宋体栈，正文走系统黑体栈；中文标题不要 500/600 字重、不要负字距。阅读正文（共享信息、指引）用衬线 17px / 行高 1.7 / 最宽 38em。
 5. 必须同步改 src/index.ts 的 isPublicAsset()，放行 /fonts/，并把新标志 /logo-mark.png 加进 PUBLIC_ASSETS，否则登录页拿不到字体和标志。
 6. 桌面端顶栏改成不 sticky 的编辑部页头：标题 --fs-display，与 .page 左对齐；手机端保留紧凑 sticky 顶栏。
 7. 暗色模式保留，改成本征灰蓝紫色相阶梯（DESIGN.md §5：`#16161D` 锚点、背景/卡片/浮层/悬浮态四档分明），默认主题为浅色（public/theme-boot.js）。暗色里主按钮是 #D97757 + 墨字。
@@ -864,7 +853,6 @@ Copernicus 是专有字体，不可分发。替代方案（均 SIL OFL 1.1，可
 | `public/theme-boot.js` | 6 | 缺省主题 `light` |
 | `public/shell.js` | 6（核对） | `THEME_CYCLE` 保持；确认缺省行为与文案 |
 | `public/common.js` | 4、5 | 约 236–260 行注入的头像样式里的陶土色与 `rgba`；`.copy-text` 渲染处（可选加键盘属性） |
-| `public/memory-soul.js` | 5 | 记忆管理弹窗“内容”段加 `.prose`；摘要样式 |
 | `public/vault.js`、`vault-totp.js`、`machines.js`、`settings.js` | 5 | 凭据区的复制反馈/风险提示（只加不改流程）；`AVATAR_PAIRS` 核对 |
 | `public/*.html`（10 个含 `.mark img` 的页面） | 3 | `/logo.png` → `/logo-mark.png`（favicon 先不动）；可选 preload 字体 |
 | `public/fonts/` | 1 | 新增 3 个 woff2 + 许可证 |

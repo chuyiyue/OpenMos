@@ -1,6 +1,6 @@
 import type { D1Database } from "./env.ts";
 import { rowsOf } from "./util";
-import { BACKUP_BOARDS, SETTINGS, OAUTH_ACCOUNT_REF, backupColumn, backupFilter, backupPath, isSecretColumn, parseMisub, sealedOrEmpty, soulBodyPath } from "./backup-schema";
+import { BACKUP_BOARDS, SETTINGS, OAUTH_ACCOUNT_REF, backupColumn, backupFilter, backupPath, isSecretColumn, parseMisub, sealedOrEmpty } from "./backup-schema";
 import type { BackupBoard, BackupRow } from "./backup-schema";
 
 export const BACKUP_FORMAT = "openmos.backup";
@@ -37,7 +37,7 @@ export const PACKAGE_README = `# OpenMos 系统配置备份
 要还原被覆盖的配置，请将该快照作为新备份上传，重新预览并确认。快照合并会保留上次恢复新增的行。
 管理员账号、会话、日程订阅链接及 OAuth 会话凭据需按面板流程单独管理或重新授权。
 
-- \`manifest.json\` 记录版本与各板块条数。系统设置按键计数，Soul 正文与元数据合计为一条记录
+- \`manifest.json\` 记录版本与各板块条数。系统设置按键计数
 - 机密字段只保存 \`enc1:\` 密文，恢复凭据需要原来的 VAULT_KEY
 - 备份和恢复前快照包含私有数据，请妥善保存
 `;
@@ -95,10 +95,6 @@ export async function buildBackupPackage(db: D1Database, now: number, captured?:
       if (paths.has(path)) throw new Error(`${board.label}存在重复备份路径`);
       paths.add(path);
       counts[board.key] = (counts[board.key] ?? 0) + 1;
-      if (board.key === "souls" || board.key === "soul_versions") {
-        files.push({ path: soulBodyPath(path), text: String(exported.content ?? "") });
-        delete exported.content;
-      }
       files.push({ path, text: json(exported) });
     }
   }

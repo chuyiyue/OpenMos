@@ -1822,3 +1822,27 @@ button.refresh-btn, button#storage-layout { padding: 0; }
   button.icon-action, a.icon-action { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; }
   button.icon-btn { width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; }
 }
+
+.info-bar, .info-filters, .info-item header, .info-item footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.info-bar input, .info-item h2 { flex: 1; min-width: 0; }
+.info-bar button { border-radius: 999px; white-space: nowrap; }
+.info-filters { margin: 12px 0 20px; }
+.info-filters > * { min-width: 0; max-width: min(200px, 48%); }
+.info-list, .info-fields { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.info-item { overflow-wrap: anywhere; }
+.info-item h2 { margin: 0; font-size: 1.125rem; }
+.info-item p { white-space: pre-wrap; font: var(--fs-read)/var(--lh-read) var(--font-serif); margin: 10px 0 16px; }
+.info-item footer { flex-wrap: wrap; }
+.info-item footer .badge { height: 24px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.info-item footer .subtle { margin-left: auto; }
+.info-fields label { display: grid; grid-template-columns: 4em minmax(0,1fr); align-items: center; }
+.info-fields input[type=checkbox] { width: 18px; height: 18px; }
+@media (max-width: 600px) {
+  .info-item { padding: 14px; }
+  .info-item header { gap: 2px; }
+  .info-item footer .subtle { width: 100%; }
+}

@@ -33,7 +33,7 @@ eq("跟随全局到期", await settings.cronTaskDue(fakeDb({ cron_interval_hours
 // 跟随全局未到期
 eq("跟随全局未到期", await settings.cronTaskDue(fakeDb({ cron_interval_hours: "6", cron_last_run_at: String(now - 2 * H) }), "agenda", now), false);
 // 单项关闭
-eq("单项关闭不跑", await settings.cronTaskDue(fakeDb({ cron_interval_hours: "6", cron_task_memory_hours: "0" }), "memory", now), false);
+eq("单项关闭不跑", await settings.cronTaskDue(fakeDb({ cron_interval_hours: "6", cron_task_backup_hours: "0" }), "backup", now), false);
 // 单项 1 小时、自己上次 2 小时前 -> 到期（不受全局 6 小时影响）
 eq("单项短间隔到期", await settings.cronTaskDue(fakeDb({ cron_interval_hours: "6", cron_task_agenda_hours: "1", cron_task_agenda_last_run_at: String(now - 2 * H) }), "agenda", now), true);
 // 单项 24 小时、自己上次 2 小时前 -> 未到期

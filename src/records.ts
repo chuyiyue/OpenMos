@@ -10,10 +10,6 @@
 //                    (fetchConfigForAgent / getSkillForAgent) and by the
 //                    permission-denied path (server_id prefixed "denied:");
 //                    no panel writer exists, so rows are kept as-is
-//   memory_audit     记忆            — the actor column discriminates:
-//   soul_audit       Soul            panel writes actor 'user', MCP writes
-//                                    the agent id; only rows whose actor
-//                                    is an agent id are kept
 //   machines_audit   云计算资源    — has an explicit source column
 //                    ('panel' | 'mcp'); only 'mcp' rows are kept
 //
@@ -28,7 +24,7 @@
 
 import type { D1Database } from "./env";
 import { deniedToolName } from "./registry";
-import { diffTitle, quoted } from "./util";
+import { quoted } from "./util";
 
 export interface RecordItem {
   id: string;
@@ -51,8 +47,6 @@ export interface RecordModule {
 
 export const RECORD_MODULES: RecordModule[] = [
   { key: "mcp", label: "工具与技能" },
-  { key: "memory", label: "记忆" },
-  { key: "soul", label: "Soul" },
   { key: "machines", label: "云计算资源" },
 ];
 
@@ -174,90 +168,6 @@ const mcpRecords: Fetcher = async (db, _agentNames, agentId, need) => {
   };
 };
 
-const memoryRecords: Fetcher = async (db, agentNames, agentId, need) => {
-  const where = agentId ? "WHERE actor = ?" : "WHERE substr(actor, 1, 4) = 'agt_'";
-  const binds: Array<string | number> = agentId ? [agentId, need] : [need];
-  const { rows, ok } = await allRows<{
-    id: string; at: number; actor: string; action: string; memory_id: string | null; diff_json: string | null;
-  }>(
-    db,
-    `SELECT id, created_at AS at, actor, action, memory_id, diff_json FROM memory_audit
-     ${where}
-     ORDER BY created_at DESC LIMIT ?`,
-    binds,
-  );
-  const verbs: Record<string, string> = {
-    create: "新建了记忆", update: "更新了记忆", delete: "删除了记忆",
-    get: "读取了记忆", list: "查看了记忆列表", search: "搜索了记忆",
-  };
-  const labels: Record<string, string> = {
-    create: "新建记忆", update: "更新记忆", delete: "删除记忆",
-    get: "读取记忆", list: "查看列表", search: "搜索记忆",
-  };
-  return {
-    ok,
-    rows: rows.map((row) => {
-      const info = actorInfo(row.actor, agentNames);
-      const target = row.action === "list" || row.action === "search" ? null : diffTitle(row.diff_json);
-      return {
-        ...base("memory"),
-        id: `memory:${row.id}`,
-        at: row.at,
-        actor: info.label,
-        actor_id: info.actorId,
-        action: row.action,
-        action_label: labels[row.action] ?? "操作记忆",
-        target,
-        target_id: row.memory_id,
-        text: `${verbs[row.action] ?? "操作了记忆"}${quoted(target)}`,
-      };
-    }),
-  };
-};
-
-const soulRecords: Fetcher = async (db, agentNames, agentId, need) => {
-  const where = agentId ? "WHERE au.actor = ?" : "WHERE substr(au.actor, 1, 4) = 'agt_'";
-  const binds: Array<string | number> = agentId ? [agentId, need] : [need];
-  const { rows, ok } = await allRows<{
-    id: string; at: number; actor: string; action: string; soul_id: string | null;
-    agent_name: string | null; soul_agent: string | null; version: number | null;
-  }>(
-    db,
-    `SELECT au.id, au.created_at AS at, au.actor, au.action, au.soul_id, au.agent_name,
-            s.agent_name AS soul_agent, au.version
-     FROM soul_audit au
-     LEFT JOIN souls s ON s.id = au.soul_id
-     ${where}
-     ORDER BY au.created_at DESC LIMIT ?`,
-    binds,
-  );
-  const verbs: Record<string, string> = {
-    create: "新建了 Soul", update: "更新了 Soul", rollback: "回滚了 Soul", delete: "删除了 Soul", read: "读取了 Soul",
-  };
-  const labels: Record<string, string> = {
-    create: "新建 Soul", update: "更新 Soul", rollback: "回滚 Soul", delete: "删除 Soul", read: "读取 Soul",
-  };
-  return {
-    ok,
-    rows: rows.map((row) => {
-      const info = actorInfo(row.actor, agentNames);
-      const target = row.soul_agent ?? row.agent_name;
-      return {
-        ...base("soul"),
-        id: `soul:${row.id}`,
-        at: row.at,
-        actor: info.label,
-        actor_id: info.actorId,
-        action: row.action,
-        action_label: labels[row.action] ?? "操作 Soul",
-        target,
-        target_id: row.soul_id,
-        text: target ? `${verbs[row.action] ?? "操作了 Soul"}（${target}）` : (verbs[row.action] ?? "操作了 Soul"),
-      };
-    }),
-  };
-};
-
 const machineRecords: Fetcher = async (db, agentNames, agentId, need) => {
   // machines_audit rows carry an explicit source: panel operations write
   // 'panel', MCP tool calls write 'mcp'. Only the MCP side belongs here.
@@ -304,8 +214,6 @@ const machineRecords: Fetcher = async (db, agentNames, agentId, need) => {
 
 const FETCHERS: Record<string, Fetcher> = {
   mcp: mcpRecords,
-  memory: memoryRecords,
-  soul: soulRecords,
   machines: machineRecords,
 };
 
@@ -325,10 +233,6 @@ async function countRows(db: D1Database, sql: string, binds: Array<string | numb
 const COUNTERS: Record<string, (db: D1Database, agentId: string | null) => Promise<number>> = {
   mcp: (db, agentId) =>
     countRows(db, `SELECT COUNT(*) AS n FROM mcp_fetch_audit f${agentId ? " WHERE f.agent_id = ?" : ""}`, agentId ? [agentId] : []),
-  memory: (db, agentId) =>
-    countRows(db, `SELECT COUNT(*) AS n FROM memory_audit WHERE ${agentId ? "actor = ?" : "substr(actor, 1, 4) = 'agt_'"}`, agentId ? [agentId] : []),
-  soul: (db, agentId) =>
-    countRows(db, `SELECT COUNT(*) AS n FROM soul_audit au WHERE ${agentId ? "au.actor = ?" : "substr(au.actor, 1, 4) = 'agt_'"}`, agentId ? [agentId] : []),
   machines: (db, agentId) =>
     countRows(db, `SELECT COUNT(*) AS n FROM machines_audit au WHERE ${agentId ? "au.actor = ?" : "au.source = 'mcp'"}`, agentId ? [agentId] : []),
 };

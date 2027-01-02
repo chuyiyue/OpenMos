@@ -10,7 +10,6 @@
 //     （vault 域的条目/网关读写工具）彻底分开、互不附带——有 vault
 //     读写取不了码，只有 totp 也看不见碰不了条目（2026-11-10 用户定）。
 // tools/list 与 tools/call 都只读这一份表，别再在别处重复分类。
-// Soul 的归属门（读/写他人 Soul 要 soul_other 对应操作）与 agents_* 的
 // 「只能操作其他 Agent」门都依赖调用参数/调用者身份，不在表里：
 // toolAccessError 按参数预判（agents_get 的 id/name、写工具的 id），
 // handler 解析出目标后按 id 复判（写工具的 name 定位、id 与 name 不一致
@@ -38,11 +37,8 @@ export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
   skills_get: { domain: "skills", op: "read" },
   apis_list: { domain: "api", op: "read" },
   apis_get: { domain: "api", op: "read" },
-  memory_list: { domain: "memory", op: "read" },
-  memory_search: { domain: "memory", op: "read" },
-  memory_get: { domain: "memory", op: "read" },
-  soul_list: { domain: "soul", op: "read" },
-  soul_get: { domain: "soul", op: "read" },
+  shared_info_list: { domain: "shared_info", op: "read" },
+  shared_info_get: { domain: "shared_info", op: "read" },
   logs_list: { agentOnly: true },
   machines_list: { domain: "machines", op: "read" },
   machines_get: { domain: "machines", op: "read" },
@@ -88,11 +84,8 @@ export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
   skills_create: { domain: "skills", op: "write" },
   skills_update: { domain: "skills", op: "write" },
   skills_delete: { domain: "skills", op: "write" },
-  memory_upsert: { domain: "memory", op: "write" },
-  memory_remember: { domain: "memory", op: "write" },
-  memory_delete: { domain: "memory", op: "write" },
-  soul_update: { domain: "soul", op: "write" },
-  soul_patch: { domain: "soul", op: "write" },
+  shared_info_upsert: { domain: "shared_info", op: "write" },
+  shared_info_delete: { domain: "shared_info", op: "write" },
   machines_report: { domain: "machines", op: "write" },
   machines_create: { domain: "machines", op: "write" },
   machines_update: { domain: "machines", op: "write" },
@@ -119,12 +112,11 @@ const OP_LABEL: Record<PermissionOp, string> = { read: "读取", write: "写入"
 // 高级域的面板名字，拒绝文案与面板矩阵保持一致。
 const ADVANCED_LABEL: Record<AdvancedPermission, string> = {
   agents_other: "操作其他 Agent",
-  soul_other: "操作其他 Soul",
   totp: "操作2FA",
   agenda_reminders: "读取日程提醒",
 };
 
-const BASIC_READ_DOMAINS = new Set(["mcp", "skills", "api", "memory", "soul", "agenda"]);
+const BASIC_READ_DOMAINS = new Set(["mcp", "skills", "api", "shared_info", "agenda"]);
 
 function hasToolDomainGrant(name: string, permission: ToolPermission, perms: AgentPermissions): boolean {
   const { domain, op = "read" } = permission;
@@ -134,7 +126,7 @@ function hasToolDomainGrant(name: string, permission: ToolPermission, perms: Age
   return hasGrant(perms, domain, op);
 }
 
-// tools/list 的可见性：域权限与高级域要求都要过。Soul 归属门与 agents
+// tools/list 的可见性：域权限与高级域要求都要过。agents
 // 的自我门依赖参数/身份，不影响可见性（持权就出现，调用时再按目标判断）。
 export function toolVisibleToAgent(name: string, perms: AgentPermissions): boolean {
   const permission = toolPermissionOf(name);
@@ -156,7 +148,7 @@ export function toolAccessError(
   const permission = toolPermissionOf(name);
   if (!permission) return null;
   if (!hasToolDomainGrant(name, permission, perms)) {
-    return "该 Agent 没有 " + permission.domain + " 的" + OP_LABEL[permission.op ?? "read"] + "权限，无法调用这个工具";
+    return "该 Agent 没有 " + (permission.domain === "shared_info" ? "共享信息" : permission.domain) + " 的" + OP_LABEL[permission.op ?? "read"] + "权限，无法调用这个工具";
   }
   if (permission.advanced && !hasAdvanced(perms, permission.advanced.key, permission.advanced.op)) {
     return (
@@ -168,7 +160,7 @@ export function toolAccessError(
     );
   }
   // agents_* 的「只能操作其他 Agent」门（读侧）：agents_get 按名字定位到
-  // 调用者自己时直接按权限拒（形态与 Soul 归属门一致）。写侧（轮换/启停）
+  // 调用者自己时直接按权限拒。写侧（轮换/启停）
   // 也在这里预判 id 定位的自我目标；name 定位的自我目标在 handler 里按
   // 同一文案拒（工具错误形态）——解析名字需要查库，纯函数做不了。
   if (name === "agents_get") {
@@ -182,23 +174,6 @@ export function toolAccessError(
     const targetId = typeof args.agent_id === "string" ? args.agent_id.trim() : "";
     if (targetId && targetId === agentId) {
       return "只能操作其他 Agent，不能用这个工具操作自己";
-    }
-  }
-  // Soul 归属门：soul 域严格只覆盖 agent_name 等于调用者本名的那一份 Soul。
-  // 读/写他人的 Soul（含以他人名义新建）分别要 soul_other 的读/写；对 soul 域
-  // 来说别人的 Soul 等于不存在。缺 agent_name 的写请求放行到工具自身的参数
-  // 校验（soul_patch 缺省即写自己，soul_update 仍是原来的「请提供 agent_name」）。
-  const requested = args.agent_name;
-  const targetsOther =
-    typeof requested === "string" && requested.trim() !== "" && requested.trim() !== agentName;
-  if (name === "soul_get" && targetsOther) {
-    if (!hasAdvanced(perms, "soul_other", "read")) {
-      return "只能读自己的 Soul；要读其他 Agent 的 Soul，需要「操作其他 Soul」的读取权限";
-    }
-  }
-  if ((name === "soul_update" || name === "soul_patch") && targetsOther) {
-    if (!hasAdvanced(perms, "soul_other", "write")) {
-      return "只能写自己的 Soul；要写其他 Agent 的 Soul，需要「操作其他 Soul」的写入权限";
     }
   }
   return null;

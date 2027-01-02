@@ -35,16 +35,6 @@ export class StatusError extends Error {
   }
 }
 
-export function diffTitle(diffJson: string | null): string | null {
-  if (!diffJson) return null;
-  try {
-    const parsed = JSON.parse(diffJson) as { title?: unknown };
-    return typeof parsed.title === "string" && parsed.title ? parsed.title : null;
-  } catch {
-    return null;
-  }
-}
-
 export function quoted(title: string | null): string {
   return title ? `「${title}」` : "";
 }

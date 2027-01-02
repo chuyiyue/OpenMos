@@ -64,8 +64,7 @@ async function buildSystemInfo(env: Env, now: number) {
     counts: {
       agents: stats.agents.total,
       mcp_servers: stats.mcp_servers.total,
-      memories: stats.memories,
-      souls: stats.souls,
+      shared_info: stats.shared_info,
       tasks: stats.tasks.total,
       calendars: stats.calendars.total,
       events: await countEvents(db),

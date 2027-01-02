@@ -247,7 +247,7 @@ const source = await import("node:fs").then((fs) =>
 );
 // 导出计时只改那一行按钮的文本，靠的是 document.querySelector 找得到按钮；
 // 这个登记表要在加载前挂进 context，harness 里的 document.querySelector 会用它。
-const rowButtons = { skill: node("btn-skill"), mcp: node("btn-mcp"), soul: node("btn-soul"), memory: node("btn-memory") };
+const rowButtons = { skill: node("btn-skill") };
 context.__rowButtons = rowButtons;
 
 function sliceBetween(startMarker, endMarker) {
@@ -499,18 +499,15 @@ ok("导出中点中的那行按钮带 aria-busy 与「导出中… 0 秒」，�
   state.repoStatus = READY;
   state.repoInstallations = [];
   apiRoutes.set("/api/repo-storage/migrate", () => new Promise(() => {}));
-  context.__clickHandler(clickable("repo-migrate", { "data-domain": "memory" }));
+  context.__clickHandler(clickable("repo-migrate", { "data-domain": "skill" }));
   const html = render();
   assert.equal(state.repoBusy, true, "导出期间沿用 repoBusy 语义");
-  const migrate = html.match(/<button[^>]*data-action="repo-migrate"[^>]*data-domain="memory"[^>]*>[^<]*<\/button>/);
-  assert.ok(migrate, "记忆这一行必须有导出按钮");
+  const migrate = html.match(/<button[^>]*data-action="repo-migrate"[^>]*data-domain="skill"[^>]*>[^<]*<\/button>/);
+  assert.ok(migrate, "Skill这一行必须有导出按钮");
   assert.match(migrate[0], /aria-busy="true"/, "导出中的按钮要带 aria-busy");
   assert.match(migrate[0], /导出中… 0 秒/, "首次重绘就带上已等待秒数");
   assert.match(migrate[0], /\sdisabled/, "导出中的按钮自己也要禁用");
-  ["skill", "mcp", "soul"].forEach((domain) => {
-    assert.equal(buttonState(html, "repo-migrate"), true, "其它域的导出按钮同样禁用");
-  });
-  assert.match(html, /data-action="repo-cutover" data-domain="memory"[^>]*disabled/, "切读保持禁用");
+  assert.match(html, /data-action="repo-cutover" data-domain="skill"[^>]*disabled/, "切读保持禁用");
   // 请求确实带上了 60 秒超时参数，不能是裸调用。
   const call = apiCalls.find((entry) => entry.url === "/api/repo-storage/migrate");
   assert.ok(call, "导出必须真的发出请求");
@@ -523,8 +520,8 @@ ok("每秒更新一次秒数，且只改按钮文本节点、不整页重绘", (
   apiRoutes.set("/api/repo-storage/migrate", () => new Promise(() => {}));
   // 先走 1 秒再点：秒数从点击那一刻算，刚到 0 就点会让每次读都还是 0。
   advanceTimers(1000);
-  context.__clickHandler(clickable("repo-migrate", { "data-domain": "memory" }));
-  const button = rowButtons.memory;
+  context.__clickHandler(clickable("repo-migrate", { "data-domain": "skill" }));
+  const button = rowButtons.skill;
   assert.equal(button.textContent, "导出中… 0 秒");
   const snapshot = render();
   const withoutSeconds = (html) => html.replace(/(data-action="repo-migrate"[^>]*>)[^<]*<\/button>/g, "$1</button>");
@@ -537,7 +534,7 @@ ok("每秒更新一次秒数，且只改按钮文本节点、不整页重绘", (
   // 只改文本的证据：render() 按当前时钟重算秒数，所以要证明「没重绘」只能比较
   // 触发前后两次渲染的输出——除按钮文本外一模一样，秒数没有渗进整页 HTML。
   assert.equal(withoutSeconds(render()), withoutSeconds(snapshot), "秒表没改整页 HTML，只改了按钮文本");
-  assert.match(render(), /data-domain="memory"[^>]*aria-busy="true"/, "重绘出来的那一行仍带 aria-busy");
+  assert.match(render(), /data-domain="skill"[^>]*aria-busy="true"/, "重绘出来的那一行仍带 aria-busy");
   assert.equal(timers.pending.filter((entry) => entry.every === 1000).length, 1, "同一时刻只有一个秒表");
 });
 
@@ -557,7 +554,7 @@ ok("前端超时：按钮恢复可用，提示明确说超时而不是网络异�
       }, 60000, false);
     }),
   );
-  context.__clickHandler(clickable("repo-migrate", { "data-domain": "memory" }));
+  context.__clickHandler(clickable("repo-migrate", { "data-domain": "skill" }));
   assert.equal(state.repoBusy, true);
   advanceTimers(59999);
   assert.equal(state.repoBusy, true, "59 秒时还没到点，仍在导出中");
@@ -595,34 +592,34 @@ function expectExportFailure(domain, code, status, must, more) {
     assert.doesNotMatch(text, /backend raw text/, code + " 已知 code 走映射文案，不甩英文原文");
     assert.equal(state.repoBusy, false, code + " 失败后按钮恢复");
     assert.equal(state.repoExport.domain, "", code + " 失败后导出状态清空");
-    assert.equal(state.repoResults.memory, undefined, code + " 失败不写行内结果");
+    assert.equal(state.repoResults.skill, undefined, code + " 失败不写行内结果");
   });
 }
 
 ok("repository_timeout 显示超时与可重试的中文说明", () =>
-  expectExportFailure("memory", "repository_timeout", 504, /GitHub 响应超时/, /可以稍后重试/));
+  expectExportFailure("skill", "repository_timeout", 504, /GitHub 响应超时/, /可以稍后重试/));
 
 ok("repository_rate_limited 显示限流说明，而不是泛称失败", () =>
-  expectExportFailure("memory", "repository_rate_limited", 429, /限流/, /再试/));
+  expectExportFailure("skill", "repository_rate_limited", 429, /限流/, /再试/));
 
 ok("repository_secret_blocked 显示敏感凭据被拦截的说明", () =>
-  expectExportFailure("memory", "repository_secret_blocked", 400, /敏感凭据/, /换掉明文密钥/));
+  expectExportFailure("skill", "repository_secret_blocked", 400, /敏感凭据/, /换掉明文密钥/));
 
 ok("repository_conflict 与 repository_readonly 也有对应中文说明", () =>
-  expectExportFailure("memory", "repository_conflict", 409, /不一致/, /重新检查/).then(() =>
-    expectExportFailure("memory", "repository_readonly", 403, /只读/, /只读/)));
+  expectExportFailure("skill", "repository_conflict", 409, /不一致/, /重新检查/).then(() =>
+    expectExportFailure("skill", "repository_readonly", 403, /只读/, /只读/)));
 
 ok("HTTP 200 但 data.ok===false 也按失败处理并显示后端原文", () => {
   resetExport();
   state.repoStatus = READY;
   apiRoutes.set("/api/repo-storage/migrate", () =>
-    Promise.resolve({ status: 200, data: { ok: false, error: "记忆条目的正文超过单文件上限" } }),
+    Promise.resolve({ status: 200, data: { ok: false, error: "Skill条目的正文超过单文件上限" } }),
   );
-  context.__clickHandler(clickable("repo-migrate", { "data-domain": "memory" }));
+  context.__clickHandler(clickable("repo-migrate", { "data-domain": "skill" }));
   return settle().then(() => {
-    assert.equal(lastToast(), "记忆条目的正文超过单文件上限", "没有 code 时用后端 error 原文");
+    assert.equal(lastToast(), "Skill条目的正文超过单文件上限", "没有 code 时用后端 error 原文");
     assert.equal(state.repoBusy, false);
-    assert.equal(state.repoResults.memory, undefined, "失败不能写进行内结果");
+    assert.equal(state.repoResults.skill, undefined, "失败不能写进行内结果");
   });
 });
 
@@ -630,14 +627,14 @@ ok("unchanged 成功文案与普通成功可区分，行内仍显示 commit 短 
   resetExport();
   state.repoStatus = READY;
   apiRoutes.set("/api/repo-storage/migrate", () =>
-    Promise.resolve({ status: 200, data: { ok: true, domain: "memory", count: 43, files: 1, commit_sha: "abcdef1234567890", unchanged: true } }),
+    Promise.resolve({ status: 200, data: { ok: true, domain: "skill", count: 43, files: 1, commit_sha: "abcdef1234567890", unchanged: true } }),
   );
-  context.__clickHandler(clickable("repo-migrate", { "data-domain": "memory" }));
+  context.__clickHandler(clickable("repo-migrate", { "data-domain": "skill" }));
   return settle().then(() => {
     const text = String(lastToast() || "");
     assert.match(text, /内容未变/);
     assert.doesNotMatch(text, /已导出 \d+ 条/, "unchanged 不能报成新导出");
-    const row = render().match(/<strong>记忆<\/strong><span class="subtle">([^<]*)<\/span><\/span><span class="repo-domain-actions"><button[^>]*data-action="repo-migrate" data-domain="memory"/);
+    const row = render().match(/<strong>Skill<\/strong><span class="subtle">([^<]*)<\/span><\/span><span class="repo-domain-actions"><button[^>]*data-action="repo-migrate" data-domain="skill"/);
     assert.ok(row, "行内结果必须保留");
     assert.equal(row[1], "内容未变，已是最新 · abcdef1", "unchanged 也要显示 commit 短 sha");
   });
@@ -647,13 +644,13 @@ ok("普通导出成功提示条数，行内显示「已导出 N 条 · 短 sha�
   resetExport();
   state.repoStatus = READY;
   apiRoutes.set("/api/repo-storage/migrate", () =>
-    Promise.resolve({ status: 200, data: { ok: true, domain: "memory", count: 43, files: 2, commit_sha: "1234567890abcdef" } }),
+    Promise.resolve({ status: 200, data: { ok: true, domain: "skill", count: 43, files: 2, commit_sha: "1234567890abcdef" } }),
   );
-  context.__clickHandler(clickable("repo-migrate", { "data-domain": "memory" }));
+  context.__clickHandler(clickable("repo-migrate", { "data-domain": "skill" }));
   return settle().then(() => {
     assert.match(String(lastToast() || ""), /已导出 43 条/);
     const html = render();
-    const row = html.match(/<strong>记忆<\/strong><span class="subtle">([^<]*)<\/span><\/span><span class="repo-domain-actions"><button[^>]*data-action="repo-migrate" data-domain="memory"[^>]*>([^<]*)<\/button>/);
+    const row = html.match(/<strong>Skill<\/strong><span class="subtle">([^<]*)<\/span><\/span><span class="repo-domain-actions"><button[^>]*data-action="repo-migrate" data-domain="skill"[^>]*>([^<]*)<\/button>/);
     assert.ok(row, "行内结果必须出现");
     assert.equal(row[2], "导出", "结束后按钮文案回到「导出」");
     assert.equal(row[1], "已导出 43 条 · 1234567");
@@ -713,7 +710,7 @@ ok("C.api 不传 options 时行为完全不变：没有 signal，返回值形状
       return Promise.resolve({ status: 200, json: () => Promise.resolve({ ok: true, count: 43 }) });
     },
     (api) =>
-      api("POST", "/api/repo-storage/migrate", { domain: "memory" }).then((result) =>
+      api("POST", "/api/repo-storage/migrate", { domain: "skill" }).then((result) =>
         [result.status, result.data.ok, result.data.count].join("|"),
       ),
   ).then((summary) => {
@@ -737,7 +734,7 @@ ok("C.api 传 timeoutMs 时到点 abort，抛 code=request_timeout", () => {
       });
     },
     (api) =>
-      api("POST", "/api/repo-storage/migrate", { domain: "memory" }, { timeoutMs: 30 }).then(
+      api("POST", "/api/repo-storage/migrate", { domain: "skill" }, { timeoutMs: 30 }).then(
         () => "resolved",
         (error) => [error.code || "no-code", error.name || ""].join("|"),
       ),

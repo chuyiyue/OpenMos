@@ -9,8 +9,6 @@
 
   var PURPOSE_LABELS = {
     assistant: "助手",
-    memory_split: "记忆拆分/打标",
-    memory_summary: "记忆摘要",
     tag_merge: "标签合并",
     mcp_tag: "MCP 打标",
     probe: "校验",

@@ -91,7 +91,7 @@ async function verify(width) {
     assert.ok(switchRadii.outer >= switchRadii.outerHeight / 2, "Switcher outer track is a full capsule");
     assert.ok(switchRadii.inner >= switchRadii.innerHeight / 2, "Switcher selected segment is a full capsule");
     const navKeys = await page.locator(".sidebar-nav a[data-nav-key]:visible").evaluateAll((links) => links.map((l) => l.dataset.navKey));
-    assert.deepEqual(navKeys.filter((k) => k !== "overview" && k !== "agents"), ["machines", "memory-soul", "mcp-skills", "agenda", "vault", "gateway"]);
+    assert.deepEqual(navKeys.filter((k) => k !== "overview" && k !== "agents"), ["machines", "shared-info", "mcp-skills", "agenda", "vault", "gateway"]);
     if (!mobile) {
       const panel = await rect(page.locator('.main > .topbar'));
       const stripKids = page.locator('.top-strip > *:visible');

@@ -611,7 +611,7 @@
           text:
             "删除「" +
             agent.name +
-            "」后不可恢复，该 Agent 将无法再访问，它写下的 Soul、记忆等数据会保留",
+            "」后不可恢复，该 Agent 将无法再访问，它写下的 共享信息等数据会保留",
           confirmLabel: "删除 Agent",
           danger: true,
         }).then(function (yes) {

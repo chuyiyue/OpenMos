@@ -9,11 +9,10 @@
 // count degrades to null so the frontend hides the card.
 
 import { json } from "./http";
-import { repoListEntities } from "./repo-storage";
 import type { D1Database, Env, WaitCtx } from "./env";
 import { isTargetId, readBackupSchedule, readPublicTargets, targetLabel } from "./backup";
 import { deniedToolName } from "./registry";
-import { diffTitle, quoted } from "./util";
+import { quoted } from "./util";
 
 const ACTIVITY_LIMIT = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -56,7 +55,7 @@ export async function handleOverviewRequest(
 async function buildOverview(env: Env, now: number) {
   const agentNames = await loadAgentNames(env.DB);
   const [stats, activity, alerts] = await Promise.all([
-    overviewStatsFor(env, env.DB, now),
+    buildOverviewStats(env.DB, now),
     buildActivity(env.DB, agentNames),
     buildAlerts(env.DB, now),
   ]);
@@ -108,26 +107,7 @@ function actorLabel(actor: string, agentNames: Map<string, string>): string {
 }
 // ---- stats -----------------------------------------------------------------
 
-// 双存下记忆/Soul 优先读仓库行计数（仓库不可用回落 D1 镜像），MCP 只存 D1。
-// 所以每个受影响的计数先问仓库：repoListEntities 返回 null（cutover 关）就
-// 走原来的 SQL，返回行数组（cutover 开）就按行统计，口径与旧 SQL 对齐
-// （memories 只数未删除的活记忆，mcp_servers 按 status 分组）。
-//
-// 对外的 buildOverviewStats(db, now) 签名保持不变：src/system-http.ts 与既有
-// 向量脚本都按这个签名调用。只有拿到 env 的调用方（overview 路由本身）才走
-// overviewStatsFor(env)，才能问仓库；只有 db 的调用方取 repoRows = null，
-// 即纯 D1 口径 —— 与切读关闭时的行为完全一致。
 export async function buildOverviewStats(db: D1Database, now: number) {
-  return overviewStatsFor(null, db, now);
-}
-
-export async function overviewStatsFor(env: Env | null, db: D1Database, now: number) {
-  const [repoMemories, repoSouls] = env === null
-    ? [null, null]
-    : await Promise.all([
-        repoListEntities(env, "memory"),
-        repoListEntities(env, "soul"),
-      ]);
   const agentGroups = await groupCounts(db, "agents", "status");
   const serverGroups = await groupCounts(db, "mcp_servers", "status");
   const machineKinds = await groupCounts(db, "machines", "kind");
@@ -146,10 +126,7 @@ export async function overviewStatsFor(env: Env | null, db: D1Database, now: num
       active: serverGroups.get("active") ?? 0,
       disabled: serverGroups.get("disabled") ?? 0,
     },
-    memories: repoMemories === null
-      ? await countWhere(db, "SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL")
-      : repoMemories.filter((row) => row.deleted_at == null).length,
-    souls: repoSouls === null ? await countWhere(db, "SELECT COUNT(*) AS n FROM souls") : repoSouls.length,
+    shared_info: await countWhere(db, "SELECT COUNT(*) AS n FROM shared_info"),
     // 任务/日历统计走 agenda 聚合缓存。
     tasks: {
       total: await countWhere(db, "SELECT COUNT(*) AS n FROM agenda_todos WHERE deleted_at IS NULL"),
@@ -198,8 +175,6 @@ async function vaultEntryCount(db: D1Database): Promise<number | null> {
 async function buildActivity(db: D1Database, agentNames: Map<string, string>): Promise<ActivityItem[]> {
   const parts = await Promise.all([
     mcpActivity(db),
-    memoryActivity(db, agentNames),
-    soulActivity(db, agentNames),
     machineActivity(db, agentNames),
   ]);
   return parts
@@ -227,52 +202,6 @@ async function mcpActivity(db: D1Database): Promise<ActivityItem[]> {
     const server = row.server_title || row.server_name || "未知服务";
     return { at: row.at, module: "mcp", module_label: "MCP", actor, text: `取用了「${server}」的配置` };
   });
-}
-
-async function memoryActivity(db: D1Database, agentNames: Map<string, string>): Promise<ActivityItem[]> {
-  const rows = await allRows<{ at: number; actor: string; action: string; diff_json: string | null }>(
-    db,
-    `SELECT created_at AS at, actor, action, diff_json FROM memory_audit ORDER BY created_at DESC LIMIT ${ACTIVITY_LIMIT}`,
-  );
-  const verbs: Record<string, string> = {
-    create: "新建了记忆",
-    update: "更新了记忆",
-    delete: "删除了记忆",
-    get: "读取了记忆",
-    list: "查看了记忆列表",
-    search: "搜索了记忆",
-  };
-  return rows.map((row) => {
-    const title = row.action === "list" || row.action === "search" ? null : diffTitle(row.diff_json);
-    return {
-      at: row.at,
-      module: "memory",
-      module_label: "记忆",
-      actor: actorLabel(row.actor, agentNames),
-      text: `${verbs[row.action] ?? "操作了记忆"}${quoted(title)}`,
-    };
-  });
-}
-
-async function soulActivity(db: D1Database, agentNames: Map<string, string>): Promise<ActivityItem[]> {
-  const rows = await allRows<{ at: number; actor: string; action: string; agent_name: string | null }>(
-    db,
-    `SELECT created_at AS at, actor, action, agent_name FROM soul_audit ORDER BY created_at DESC LIMIT ${ACTIVITY_LIMIT}`,
-  );
-  const verbs: Record<string, string> = {
-    create: "新建了 Soul",
-    update: "更新了 Soul",
-    rollback: "回滚了 Soul",
-    delete: "删除了 Soul",
-    read: "读取了 Soul",
-  };
-  return rows.map((row) => ({
-    at: row.at,
-    module: "soul",
-    module_label: "Soul",
-    actor: actorLabel(row.actor, agentNames),
-    text: row.agent_name ? `${verbs[row.action] ?? "操作了 Soul"}（${row.agent_name}）` : (verbs[row.action] ?? "操作了 Soul"),
-  }));
 }
 
 async function machineActivity(db: D1Database, agentNames: Map<string, string>): Promise<ActivityItem[]> {

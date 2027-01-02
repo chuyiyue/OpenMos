@@ -4,18 +4,17 @@
 //
 //   {"mcp":{"read":true,"write":false}, …,
 //    "advanced":{"agents_other":{"read":false,"write":false},
-//                "soul_other":{…}, "totp":{…}}}
+//                "totp":{…}}}
 //
 // 高级域与普通域彼此独立、互不附带：agents_other = 操作其他 Agent
-// （agents_* 工具只认它、没有对应普通域），soul_other = 操作其他 Soul
-// （自己名下的 Soul 归 soul 域），totp = 保险库验证码（vault_2fa_* 工具
+// totp = 保险库验证码（vault_2fa_* 工具
 // 只认 totp.read，与管条目/网关的 vault 域彻底分开）。机器明文凭据
 // （machines_get_access）不再有高级门，只归 machines 域读 + 审计。
 //
-// 旧格式是一个 JSON 数组（["mcp","memory",…]），只表达「这个域开着」。
+// 旧格式是一个 JSON 数组（["mcp","skills",…]），只表达「这个域开着」。
 // 解析旧数组时从严、只读：每个列出的域映射为 {read:true, write:false}，
 // 旧 registry 按现行展开规则拆成 mcp/skills/api。旧布尔高级开关在解析时
-// 迁移：soul_write_any → advanced.soul_other.write，vault_totp_code →
+// 迁移：vault_totp_code →
 // advanced.totp.read，machines_secret 直接丢弃（不授予任何新权限）。
 // 未知域忽略；解析失败 / 缺失 / 类型不对一律全关（默认拒绝）。序列化只写
 // 新形状。
@@ -28,8 +27,7 @@ export const PERMISSION_DOMAINS = [
   "skills",
   "api",
   "external",
-  "memory",
-  "soul",
+  "shared_info",
   "agenda",
   "vault",
   "machines",
@@ -40,11 +38,11 @@ export type PermissionOp = "read" | "write";
 
 // 高级域：与普通域同构的 (read | write) 对，语义是「操作其他 Agent 的资源」。
 // agents_other 是 agents_* 四个工具的唯一门（读 = 列表与取令牌，写 = 轮换
-// 与启停）；soul_other 管他人 Soul 的读/写；totp.read 是
+// 与启停）；totp.read 是
 // 保险库取码工具的唯一门（不再叠 vault 域读），totp.write 预留。
 // agenda_reminders：日程提醒规则的读取（agenda_list_reminders 的唯一门）；
 // write 预留给未来的提醒写类工具，本阶段不开放。
-export const ADVANCED_PERMISSIONS = ["agents_other", "soul_other", "totp", "agenda_reminders"] as const;
+export const ADVANCED_PERMISSIONS = ["agents_other", "totp", "agenda_reminders"] as const;
 
 export type AdvancedPermission = (typeof ADVANCED_PERMISSIONS)[number];
 
@@ -63,7 +61,6 @@ const LEGACY_REGISTRY_EXPANSION: PermissionDomain[] = ["mcp", "skills", "api"];
 function emptyAdvanced(): AdvancedGrants {
   return {
     agents_other: { read: false, write: false },
-    soul_other: { read: false, write: false },
     totp: { read: false, write: false },
     agenda_reminders: { read: false, write: false },
   };
@@ -92,10 +89,6 @@ function applyLegacyArray(items: unknown[], grants: AgentPermissions): void {
       for (const domain of LEGACY_REGISTRY_EXPANSION) grants[domain] = { read: true, write: false };
       continue;
     }
-    if (item === "soul_write_any") {
-      grants.advanced.soul_other.write = true;
-      continue;
-    }
     if ((PERMISSION_DOMAINS as readonly string[]).includes(item)) {
       grants[item as PermissionDomain] = { read: true, write: false };
     }
@@ -104,7 +97,7 @@ function applyLegacyArray(items: unknown[], grants: AgentPermissions): void {
 
 function applyObject(value: Record<string, unknown>, grants: AgentPermissions): void {
   for (const domain of PERMISSION_DOMAINS) {
-    const entry = value[domain];
+    const entry = domain === "shared_info" && !("shared_info" in value) ? value.memory : value[domain];
     if (!isRecord(entry)) continue;
     grants[domain] = { read: entry.read === true, write: entry.write === true };
   }
@@ -112,7 +105,6 @@ function applyObject(value: Record<string, unknown>, grants: AgentPermissions): 
   if (isRecord(advanced)) {
     for (const key of ADVANCED_PERMISSIONS) grants.advanced[key] = grantFrom(advanced[key]);
     // 旧布尔高级开关的迁移（见文件头）：machines_secret 不迁移、直接丢弃。
-    if (advanced.soul_write_any === true) grants.advanced.soul_other.write = true;
     if (advanced.vault_totp_code === true) grants.advanced.totp.read = true;
   }
 }
@@ -172,7 +164,6 @@ export function hasAdvanced(
 
 // 旧面板仍会把旧数组发回来（列出的域原本就是「这个域全开」的意思）。
 // 过渡期沿用这个原意：列出的域 read+write 全开，registry 按三域展开，
-// soul_write_any 按迁移口径落到 advanced.soul_other.write。未知项忽略。
 // 新对象则严格按布尔收、未知键忽略。
 // transitional: 面板权限矩阵上线后，数组分支可以删除。
 function legacyArrayToFullGrants(items: unknown[]): AgentPermissions {
@@ -181,10 +172,6 @@ function legacyArrayToFullGrants(items: unknown[]): AgentPermissions {
     if (typeof item !== "string" || item === "external") continue;
     if (item === "registry") {
       for (const domain of LEGACY_REGISTRY_EXPANSION) grants[domain] = { read: true, write: true };
-      continue;
-    }
-    if (item === "soul_write_any") {
-      grants.advanced.soul_other.write = true;
       continue;
     }
     if ((PERMISSION_DOMAINS as readonly string[]).includes(item)) {

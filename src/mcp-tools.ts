@@ -16,144 +16,30 @@ export interface McpToolDef {
 }
 
 export const TOOLS: McpToolDef[] = [
-  // ---- 记忆 ----
   {
-    name: "memory_list",
-    description: "列出记忆，可按作用域过滤。全量结果先置顶组、后普通组，组内按权重降序、再按更新时间降序；置顶与权重互不影响。传 since（毫秒时间戳或 ISO 时间）只回增量（含这之后被删的墓碑，带 deleted_at），增量按更新时间序返回。默认每条只回 id、title、tags、snippet（有摘要用摘要，否则正文前 200 字）；传 full=true 回完整内容。limit 默认 50、上限 200，翻页传上次返回的 next_cursor",
-    inputSchema: {
-      type: "object",
-      properties: {
-        scope: { type: "string", description: "只看指定作用域，缺省为全部" },
-        since: { type: ["number", "string"], description: "增量起点：毫秒时间戳或 ISO 8601 时间" },
-        limit: { type: "integer", minimum: 1, maximum: 200, description: "每页条数，默认 50，上限 200" },
-        cursor: { type: "string", description: "翻页游标，传上次返回的 next_cursor" },
-        full: { type: "boolean", description: "true 时每条返回完整内容" },
-      },
-      additionalProperties: false,
-    },
+    name: "shared_info_list",
+    description: "按关键词、分类、标签查共享信息，置顶优先",
+    inputSchema: { type: "object", properties: {
+      query: { type: "string" }, category: { type: "string" }, tag: { type: "string" },
+    }, additionalProperties: false },
   },
   {
-    name: "memory_search",
-    description: "按关键词搜记忆（标题、内容、标签）。结果先置顶组、后普通组，组内按权重降序、再按更新时间降序。默认每条只回 id、title、tags、snippet（有摘要用摘要，否则正文前 200 字）；传 full=true 回完整内容。limit 默认 50、上限 200，翻页传上次返回的 next_cursor",
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: { type: "string", description: "关键词" },
-        scope: { type: "string", description: "只在指定作用域内搜，缺省为全部" },
-        limit: { type: "integer", minimum: 1, maximum: 200, description: "每页条数，默认 50，上限 200" },
-        cursor: { type: "string", description: "翻页游标，传上次返回的 next_cursor" },
-        full: { type: "boolean", description: "true 时每条返回完整内容" },
-      },
-      required: ["query"],
-      additionalProperties: false,
-    },
+    name: "shared_info_get",
+    description: "读取共享信息全文",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
   },
   {
-    name: "memory_get",
-    description: "按 id 取一条记忆的完整信息。成功读取会记一条审计",
-    inputSchema: {
-      type: "object",
-      properties: { id: { type: "string", description: "记忆 id" } },
-      required: ["id"],
-      additionalProperties: false,
-    },
+    name: "shared_info_upsert",
+    description: "新建共享信息需标题和正文，传 id 仅更新指定字段",
+    inputSchema: { type: "object", properties: {
+      id: { type: "string" }, title: { type: "string" }, body: { type: "string" },
+      category: { type: "string" }, tags: { type: "array", items: { type: "string" } }, pinned: { type: "boolean" },
+    }, additionalProperties: false },
   },
   {
-    name: "memory_remember",
-    description: "用一句话记住一件事：立即同步落一条待补全的记忆并返回 id，拆分、打标、摘要由后台异步完成。适合 Agent 随手记下一条线索；需要精确覆盖已有条目时仍用 memory_upsert",
-    inputSchema: {
-      type: "object",
-      properties: {
-        text: { type: "string", description: "要记住的内容（一句话或一小段）" },
-        title: { type: "string", description: "可选标题；不填则取正文开头作为标题" },
-        tags: { type: "array", items: { type: "string" }, description: "可选标签" },
-      },
-      required: ["text"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "memory_upsert",
-    description: "幂等写入记忆：给 id 按 id 更新（已软删会复活），否则按标题+作用域匹配更新，都没有才新建；每次写入版本号递增。可选 weight（权重 0–100，不改变置顶）、pinned（是否置顶，不改变权重）、group_id（手动分组 id，传 null 移出分组）各自写入，未传的字段保持原值",
-    inputSchema: {
-      type: "object",
-      properties: {
-        id: { type: "string", description: "记忆 id，可选" },
-        title: { type: "string", description: "标题" },
-        scope: { type: "string", description: "作用域，缺省为全局" },
-        content: { type: "string", description: "内容" },
-        tags: { type: "array", items: { type: "string" }, description: "标签，可选" },
-        weight: { type: "integer", minimum: 0, maximum: 100, description: "权重 0–100。只写这个数字，不改变是否置顶。同一置顶状态下高权重排前面，可选" },
-        pinned: { type: "boolean", description: "是否置顶。只写置顶标记，不改权重。置顶的记忆整组排在未置顶之前，可选" },
-        group_id: { type: ["string", "null"], description: "手动分组 id；传 null 移出分组，可选" },
-      },
-      required: ["title"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "memory_delete",
-    description: "软删除一条记忆（留墓碑，增量拉取能看到）",
-    inputSchema: {
-      type: "object",
-      properties: { id: { type: "string", description: "记忆 id" } },
-      required: ["id"],
-      additionalProperties: false,
-    },
-  },
-  // ---- Soul ----
-  {
-    name: "soul_list",
-    description: "列出全部 Agent 的 Soul 当前版本摘要（Agent 名、版本号、更新时间），不含全文",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  },
-  {
-    name: "soul_get",
-    description: "按 Agent 名取 Soul 全文与当前版本号；传 version 可取某个历史版本。读取会记审计",
-    inputSchema: {
-      type: "object",
-      properties: {
-        agent_name: { type: "string", description: "Agent 名" },
-        version: { type: "number", description: "要取的历史版本号，缺省取当前版" },
-      },
-      required: ["agent_name"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "soul_update",
-    description: "写入自己的 Soul 新版全文，直接生效。该 Agent 还没有 Soul 时自动新建。默认只能写自己的 Soul，写其他 Agent 的 Soul 需要「操作其他 Soul」的写入权限",
-    inputSchema: {
-      type: "object",
-      properties: {
-        agent_name: { type: "string", description: "Agent 名，必须是令牌对应的 Agent 自己" },
-        content: { type: "string", description: "Soul 全文" },
-        expected_version: {
-          type: "number",
-          description: "可选。当前生效版本号；与服务器不一致时返回 409，避免覆盖没看过的版本",
-        },
-      },
-      required: ["agent_name", "content"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "soul_patch",
-    description: "按段落增量修改 Soul：只改 persona、rules、tools、learned_context 四段中的一段（字符上限依次 2000、2000、2000、6000），不必提交整份全文。改动合成新全文并同步分段，直接生效。默认写自己的 Soul，写其他 Agent 的 Soul 需要「操作其他 Soul」的写入权限",
-    inputSchema: {
-      type: "object",
-      properties: {
-        agent_name: { type: "string", description: "Agent 名，缺省为令牌对应的 Agent 自己" },
-        section: { type: "string", description: "段落名：persona、rules、tools 或 learned_context" },
-        content: { type: "string", description: "该段落的新全文" },
-        expected_version: {
-          type: "number",
-          description: "可选。当前生效版本号；与服务器不一致时返回 409，避免覆盖没看过的版本",
-        },
-      },
-      required: ["section", "content"],
-      additionalProperties: false,
-    },
+    name: "shared_info_delete",
+    description: "删除共享信息",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
   },
   // ---- 日程聚合（只读） ----
   {
@@ -488,7 +374,7 @@ export const TOOLS: McpToolDef[] = [
   },
   {
     name: "vault_get_entry",
-    description: "按 entry_id 或 name 取一条保险库条目并回明文密码。放行前先写一条访问记录（审计失败就不返回明文），与面板「查看」同一条路径。只在当前任务确实需要登录时调用，不要把密码写入记忆、日志或文件",
+    description: "按 entry_id 或 name 取一条保险库条目并回明文密码。放行前先写一条访问记录（审计失败就不返回明文），与面板「查看」同一条路径。只在当前任务确实需要登录时调用，不要把密码写入共享信息、日志或文件",
     inputSchema: {
       type: "object",
       properties: {
@@ -551,7 +437,7 @@ export const TOOLS: McpToolDef[] = [
   },
   {
     name: "vault_get_gateway",
-    description: "按 gateway_id 或 name 取一个模型网关并回密钥明文。放行前先写一条访问记录（审计失败就不返回明文），与面板「查看」同一条路径。只在当前任务确实需要调用该网关时调用，不要把密钥写入记忆、日志或文件",
+    description: "按 gateway_id 或 name 取一个模型网关并回密钥明文。放行前先写一条访问记录（审计失败就不返回明文），与面板「查看」同一条路径。只在当前任务确实需要调用该网关时调用，不要把密钥写入共享信息、日志或文件",
     inputSchema: {
       type: "object",
       properties: {
@@ -625,7 +511,7 @@ export const TOOLS: McpToolDef[] = [
   },
   {
     name: "vault_2fa_get_code",
-    description: "按 id 取一条验证码条目的当前码与剩余秒数，只返回验证码，不返回密钥。取码前先写一条访问记录。只在当前任务确实需要登录时调用，不要把验证码写入记忆、日志或文件",
+    description: "按 id 取一条验证码条目的当前码与剩余秒数，只返回验证码，不返回密钥。取码前先写一条访问记录。只在当前任务确实需要登录时调用，不要把验证码写入共享信息、日志或文件",
     inputSchema: {
       type: "object",
       properties: { id: { type: "string", description: "验证码条目 id" }, source_id: { type: "string" } },
