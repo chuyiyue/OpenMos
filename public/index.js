@@ -86,8 +86,7 @@
       ["MCP", "plug", servers.total, servers.total ? servers.active + " 个启用 · " + servers.disabled + " 个停用" : "", enabledSummary(servers)],
       ["云主机", "monitor", machines.total, machines.total ? kind.server + " 台服务器 · " + kind.cloud + " 台云主机 · " + kind.worker + " 个 Worker" : ""],
       ["待办", "tasks", tasks.total, tasks.total ? tasks.open + " 个未完成 · " + tasks.done + " 个已完成" : ""],
-      ["记忆", "memory", stats.memories, ""],
-      ["Soul", "soul", stats.souls, "Agent 的人格定义"],
+      ["共享信息库", "shared-info", stats.shared_info, ""],
       ["日历", "calendar", calendars.total, calendars.total ? "未来 7 天 · " + calendars.events_next_7d + " 个日程" : ""],
     ];
     if (loading || stats.vault_entries != null) cards.push(["保险库", "lock", stats.vault_entries, ""]);
@@ -377,8 +376,6 @@
     chips: [
       ["all", "全部"],
       ["mcp", "工具与技能"],
-      ["memory", "记忆"],
-      ["soul", "Soul"],
       ["machines", "云计算资源"],
     ],
     row: function (item) {
@@ -403,7 +400,7 @@
       ["agents", "Agents"],
       ["mcp-skills", "工具与技能"],
       ["machines", "云计算资源"],
-      ["memory-soul", "记忆与 Soul"],
+      ["shared-info", "共享信息库"],
       ["agenda", "日程与待办"],
       ["vault", "保险库"],
       ["settings", "设置"],

@@ -42,7 +42,7 @@ const fixtures = {
       name: "ledger",
       status: "active",
       group_id: "grp_agent",
-      permissions: '["registry","memory","agenda"]',
+      permissions: '["registry","shared_info","agenda"]',
       pinned_at: 1794000000000,
       last_seen_at: 1794090000000,
       avatar_icon: "bot-2",
@@ -101,18 +101,7 @@ const fixtures = {
   apis: [
     { id: "api_1", name: "mails.dev", base_url: "https://api.mails.dev", auth_note: "Bearer <redacted> Key", note: "", status: "active", group_id: null, created_at: 1793000000000, updated_at: 1793000000000 },
   ],
-  memories: [
-    { id: "mem_1", title: "发布口径", scope: "全局", content: "发布前先跑 check.mjs", source: "panel", tags_json: '[{"text":"流程","source":"human"}]', version: 2, ai_summary: null, group_id: "mg_1", pinned_at: 1794000000000, weight: 80, ai_state: "tagged", created_at: 1793000000000, updated_at: 1794090000000, deleted_at: null },
-    { id: "mem_2", title: "旧笔记", scope: "Agent", content: "已删除的墓碑", source: "panel", tags_json: null, version: 1, ai_summary: null, group_id: null, pinned_at: null, weight: 0, ai_state: "none", created_at: 1793000000000, updated_at: 1793000000000, deleted_at: 1793050000000 },
-  ],
-  memory_groups: [{ id: "mg_1", name: "流程", created_at: 1793000000000, updated_at: 1793000000000 }],
-  souls: [
-    { id: "soul_ledger", agent_name: "ledger", version: 2, ai_status: null, ai_summary: null, created_at: 1793000000000, updated_at: 1794090000000, content: "# 值守人格\n\n先核对再动手\n" },
-  ],
-  soul_versions: [
-    { id: "sv_1", soul_id: "soul_ledger", version: 1, source: "panel", actor: "user", created_at: 1793000000000, label: null, sort_order: 1, content: "# 初版\n" },
-    { id: "sv_2", soul_id: "soul_ledger", version: 2, source: "panel", actor: "user", created_at: 1794090000000, label: "值守口径", sort_order: 0, content: "# 值守人格\n\n先核对再动手\n" },
-  ],
+  shared_info: [{ id: "info_1", title: "发布口径", body: "正文", category: "流程", tags: '["发布"]', pinned: 1, updated_by: "管理员", created_at: 1793000000000, updated_at: 1793000000000 }],
   machines: [
     { id: "sv_sh", kind: "server", name: "上海-01", region: "华东", spec: "8 核 / 16 GB", description: "", version: "", status: "running", binding: "编排、值守", last_heartbeat_at: 1794090000000, ai_summary: null, ai_tags: null, note: "", hostname: "sh-01", os: "Debian 12", ip: "10.0.0.2", ssh_host: "10.0.0.2", ssh_port: 22, ssh_user: "root", auth_type: "password", ssh_secret_enc: SEALED, vendor: "", access_note: "", cf_account_id: "", api_token_enc: "", connection_id: "", remote_id: "", remote_name: "", remote_state: null, last_sync_at: null, probe_status: "ok", probe_at: 1794090000000, probe_error: "", kernel: "6.1", arch: "x86_64", host_fingerprint: "SHA256:abc", platform: "cloudflare", team_id: "", icon: null, icon_manual: 0, group_id: "grp_machines", created_at: 1793000000000, updated_at: 1794090000000 },
   ],

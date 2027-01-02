@@ -32,9 +32,7 @@ import { clientAddress, rejectsSensitiveWrite, json, methodNotAllowed, readCooki
 import { handleMcp } from "./mcp";
 import { handleOAuthRequest } from "./mcp-oauth";
 import { handleRegistryRequest } from "./registry-http";
-import { handleMemoryRequest } from "./memory-http";
-import { runMemoryMaintenance } from "./memory-jobs";
-import { handleSoulRequest } from "./soul-http";
+import { handleSharedInfo } from "./shared-info";
 import { handleMachinesRequest } from "./machines-http";
 import { runKeepaliveSweep, syncAllConnections } from "./providers";
 import { vaultKeyOf } from "./machines";
@@ -106,7 +104,6 @@ const PAGE_ASSETS: Record<string, string> = {
   "/machines/hosts": "/machines",
   "/machines/edge": "/machines",
   "/machines/proxy": "/machines",
-  "/memory-soul/soul": "/memory-soul",
   "/mcp-skills/skills": "/mcp-skills",
   "/mcp-skills/api": "/mcp-skills",
   "/vault/password-managers": "/password-managers",
@@ -278,10 +275,8 @@ export default {
       if (github) return github;
       const registry = await handleRegistryRequest(request, env, wait, path);
       if (registry) return registry;
-      const memory = await handleMemoryRequest(request, env, wait, path);
-      if (memory) return memory;
-      const soul = await handleSoulRequest(request, env, wait, path);
-      if (soul) return soul;
+      const info = await handleSharedInfo(request, env, path, admin.username);
+      if (info) return info;
       const machines = await handleMachinesRequest(request, env, wait, path);
       if (machines) return machines;
       const overview = await handleOverviewRequest(request, env, wait, path);
@@ -409,10 +404,6 @@ export default {
     } catch {
       // 备份失败不阻塞本轮其它任务；下一次定时任务按门控重试。
     }
-    await runTask("memory", async () => {
-      // 记忆后台维护：补全 pending 拆分/打标、向量回填（每批 ≤50）；与其它 sweep 共用这里的频率门控。
-      await runMemoryMaintenance(env, Date.now());
-    });
     if (!anyRan) return;
     try {
       // Evidence stamp for the settings page: cron status there is read

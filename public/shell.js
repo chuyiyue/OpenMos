@@ -710,7 +710,7 @@
     "/agents": "/agents",
     "/machines": "/machines", "/machines/hosts": "/machines",
     "/machines/edge": "/machines", "/machines/proxy": "/machines",
-    "/memory-soul": "/memory-soul", "/memory-soul/soul": "/memory-soul",
+    "/shared-info": "/shared-info",
     "/mcp-skills": "/mcp-skills", "/mcp-skills/skills": "/mcp-skills",
     "/mcp-skills/api": "/mcp-skills",
     "/mail": "/mail",
@@ -731,7 +731,7 @@
   };
   var ROUTE_TITLES = {
     "/": "总览", "/agents": "Agents", "/machines": "云计算资源",
-    "/memory-soul": "记忆与 Soul", "/mcp-skills": "工具与技能",
+    "/shared-info": "共享信息库", "/mcp-skills": "工具与技能",
     "/mail": "邮件与日程",
     "/vault": "保险库",
     "/vault/password-managers": "保险库", "/gateway": "模型网关",
@@ -1185,7 +1185,7 @@
     全部: "grid", 产物: "box", 附件: "clip", 备份: "archive", 收集: "inbox", 分享: "share",
     总览: "overview", 概览: "overview", 调用: "calls", 日志: "log", 邮件: "mail", 日程: "calendar", 日历: "calendar", 待办: "tasks", 数据源: "storage",
     用量: "chart", 渠道: "gateway", CLI: "terminal", 服务器: "monitor", 云主机: "cloud", 边缘计算: "bolt", 代理: "gateway",
-    MCP: "mcp", Skills: "puzzle", API: "code", 记忆: "memory", Soul: "soul",
+    MCP: "mcp", Skills: "puzzle", API: "code", 共享信息: "shared-info",
     保险库: "lock", 验证码: "clock", 密码管理器: "key", 账号: "user", 会话: "monitor",
     功能: "sliders", 仓库: "branch", "AI 功能": "bot", 状态: "pulse",
     Workers: "cloudflare", Vercel: "vercel", InstaBox: "instabox", "更多厂商（即将支持）": "more",
@@ -1196,7 +1196,7 @@
   };
   var TAB_ICONS = [
     [/服务器|云主机|主机/, "icon-monitor"], [/边缘/, "icon-plug"], [/代理|渠道|网关/, "icon-gateway"],
-    [/记忆/, "icon-memory"], [/Soul/i, "icon-soul"], [/Skills/i, "icon-puzzle"],
+    [/共享信息/, "icon-shared-info"], [/Skills/i, "icon-puzzle"],
     [/MCP|API/, "icon-plug"], [/日历|倒数/, "icon-calendar"], [/待办|任务/, "icon-tasks"],
     [/验证码|密码|保险|密钥/, "icon-lock"], [/用量|调用|概览|总览/, "icon-overview"],
     [/CLI|会话|记录|日志/, "icon-monitor"], [/数据源|仓库|备份|存储|文件/, "icon-storage"],

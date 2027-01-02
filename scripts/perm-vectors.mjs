@@ -4,14 +4,9 @@
 //   /data/workspace/node24/bin/node scripts/perm-vectors.mjs
 //   （普通 node ≥ 23 也行：类型剥离默认开启，这两个模块不依赖 Worker 全局）
 //
-// 覆盖：旧数组映射（registry 展开 / soul_write_any / 未知域 / 垃圾输入全关）、
-// 旧布尔高级开关迁移（soul_write_any → soul_other.write、vault_totp_code →
-// totp.read、machines_secret 丢弃）、新高级形状（agents_other / soul_other /
-// totp 各 read/write）直通与严格布尔、parse/serialize 往返、
+// 覆盖普通与高级权限的严格布尔、parse/serialize 往返、
 // hasGrant/hasAdvanced，以及工具校验矩阵的关键格
 // （machines_get_access 无高级门、2FA 工具只认 totp.read 的纯高级域分类、
-// agents_* 工具只认 agents_other 的纯高级域分类（含自我门）、Soul 归属门：
-// soul 域只覆盖自己名下那一份、读/写他人分别要 soul_other 读/写、
 // 存量 JSON 缺外部执行键默认双关）。
 //
 // 盒子上的源码用无扩展名的相对 import（`./permissions`），这是 Worker 打包器
@@ -89,14 +84,11 @@ function advancedOn(perms) {
 
 expect("旧数组 [mcp] 只读", compact(parsePermissions('["mcp"]')), ["mcp:r"]);
 expect("旧数组 registry 展开为 mcp/skills/api 且只读", compact(parsePermissions('["registry"]')), ["mcp:r", "skills:r", "api:r"]);
-expect("旧数组 registry + memory 合并", compact(parsePermissions('["registry","memory"]')), ["mcp:r", "skills:r", "api:r", "memory:r"]);
-expect("旧数组 soul 只读、不自动获得 soul_other", compact(parsePermissions('["soul"]')), ["soul:r"]);
-expect("旧数组 soul_write_any 迁移到 soul_other.write", advancedOn(parsePermissions('["soul","soul_write_any"]')), ["soul_other:w"]);
-expect("旧数组 soul_write_any 单独出现不动任何域", compact(parsePermissions('["soul_write_any"]')), []);
+expect("旧数组 registry + shared_info 合并", compact(parsePermissions('["registry","shared_info"]')), ["mcp:r", "skills:r", "api:r", "shared_info:r"]);
 expect("旧数组未知域忽略", compact(parsePermissions('["vault","bogus_domain"]')), ["vault:r"]);
-expect("旧数组非字符串项忽略", compact(parsePermissions('["memory",1,null,true]')), ["memory:r"]);
+expect("旧数组非字符串项忽略", compact(parsePermissions('["shared_info",1,null,true]')), ["shared_info:r"]);
 expect("旧数组已下线域忽略", compact(parsePermissions('["tasks","calendar"]')), []);
-expect("旧数组不会给出任何 write", compact(parsePermissions('["mcp","skills","api","memory","soul","vault","machines","registry"]')).every((entry) => !entry.endsWith("w")), true);
+expect("旧数组不会给出任何 write", compact(parsePermissions('["mcp","skills","api","shared_info","vault","machines","registry"]')).every((entry) => !entry.endsWith("w")), true);
 
 // ---- 解析失败 / 缺失 / 类型不对：全部 false ---------------------------------
 
@@ -110,7 +102,6 @@ expect("标量（数字 JSON）全关", compact(parsePermissions("123")), []);
 expect("标量（字符串 JSON）全关", compact(parsePermissions('"mcp"')), []);
 expect("域值类型不对（字符串）全关", compact(parsePermissions('{"mcp":"yes"}')), []);
 expect("域值类型不对（数组）全关", compact(parsePermissions('{"mcp":["read"]}')), []);
-expect("advanced 类型不对全关", advancedOn(parsePermissions('{"advanced":{"soul_write_any":1}}')), []);
 expect("垃圾输入 advanced 也全关", advancedOn(parsePermissions("not json")), []);
 expect("denyAllPermissions 全关", compact(denyAllPermissions()), []);
 expect("denyAllPermissions advanced 全关", advancedOn(denyAllPermissions()), []);
@@ -121,41 +112,38 @@ const sample = {
   mcp: { read: true, write: false },
   skills: { read: false, write: false },
   api: { read: false, write: false },
-  memory: { read: false, write: false },
-  soul: { read: false, write: false },
+  shared_info: { read: false, write: false },
   vault: { read: false, write: false },
   machines: { read: false, write: false },
   advanced: {
     agents_other: { read: false, write: false },
-    soul_other: { read: false, write: false },
     totp: { read: false, write: false },
     agenda_reminders: { read: false, write: false },
   },
 };
 expect("管理员定死的示例对象直通", compact(parsePermissions(JSON.stringify(sample))), ["mcp:r"]);
-expect("对象：read/write 各自独立（write 不隐含 read）", compact(parsePermissions('{"memory":{"read":false,"write":true}}')), ["memory:w"]);
-expect("对象：write 不影响 read", compact(parsePermissions('{"memory":{"read":true,"write":false}}')), ["memory:r"]);
-expect("对象：未知键忽略", compact(parsePermissions('{"memory":{"read":true,"write":false},"nope":{"read":true},"registry":true}')), ["memory:r"]);
-expect("对象：非 true 的布尔值不算授予", compact(parsePermissions('{"memory":{"read":1,"write":"true"}}')), []);
+expect("对象：read/write 各自独立（write 不隐含 read）", compact(parsePermissions('{"shared_info":{"read":false,"write":true}}')), ["shared_info:w"]);
+expect("对象：write 不影响 read", compact(parsePermissions('{"shared_info":{"read":true,"write":false}}')), ["shared_info:r"]);
+expect("对象：未知键忽略", compact(parsePermissions('{"shared_info":{"read":true,"write":false},"nope":{"read":true},"registry":true}')), ["shared_info:r"]);
+expect("对象：非 true 的布尔值不算授予", compact(parsePermissions('{"shared_info":{"read":1,"write":"true"}}')), []);
 expect(
   "对象：新高级形状直通（每域 read/write 独立）",
-  advancedOn(parsePermissions('{"advanced":{"agents_other":{"read":true,"write":true},"soul_other":{"read":false,"write":true},"totp":{"read":true,"write":false}}}')),
-  ["agents_other:rw", "soul_other:w", "totp:r"],
+  advancedOn(parsePermissions('{"advanced":{"agents_other":{"read":true,"write":true},"totp":{"read":true,"write":false}}}')),
+  ["agents_other:rw", "totp:r"],
 );
-expect("迁移：旧 soul_write_any=true → soul_other.write", advancedOn(parsePermissions('{"advanced":{"soul_write_any":true}}')), ["soul_other:w"]);
 expect("迁移：旧 vault_totp_code=true → totp.read", advancedOn(parsePermissions('{"advanced":{"vault_totp_code":true}}')), ["totp:r"]);
 expect("迁移：旧 machines_secret=true 直接丢弃、不授予任何新权限", advancedOn(parsePermissions('{"advanced":{"machines_secret":true}}')), []);
 expect(
   "迁移：旧布尔与新形状并存时合并",
-  advancedOn(parsePermissions('{"advanced":{"soul_write_any":true,"totp":{"read":false,"write":true}}}')),
-  ["soul_other:w", "totp:w"],
+  advancedOn(parsePermissions('{"advanced":{"totp":{"read":false,"write":true}}}')),
+  ["totp:w"],
 );
 expect("对象：新高级形状非 true 不算授予", advancedOn(parsePermissions('{"advanced":{"totp":{"read":1,"write":"true"}}}')), []);
 expect("对象：新高级键给布尔不算授予（只认 {read,write} 形状）", advancedOn(parsePermissions('{"advanced":{"totp":true}}')), []);
 
 
 // ---- 新增域与存量授权 -------------------------------------------------------
-expect("普通域共 9 个", PERMISSION_DOMAINS.length, 9);
+expect("普通域共 8 个", PERMISSION_DOMAINS.length, 8);
 expect("旧数组不授予外部执行", parsePermissions('["api","external"]').external, { read: false, write: false });
 expect("旧 PATCH 数组不授予外部执行", permissionsFromInput(["external"]).permissions.external, { read: false, write: false });
 expect("存量 API 授权不授予外部执行", parsePermissions('{"api":{"read":true,"write":true}}').external, { read: false, write: false });
@@ -168,46 +156,40 @@ expect("serialize 固定顺序且补齐全部键", JSON.parse(serializePermissio
   ...Object.fromEntries(PERMISSION_DOMAINS.map((domain) => [domain, { read: false, write: false }])),
   advanced: {
     agents_other: { read: false, write: false },
-    soul_other: { read: false, write: false },
     totp: { read: false, write: false },
     agenda_reminders: { read: false, write: false },
   },
 });
 expect(
   "serialize 只写新形状：旧布尔迁移后落盘",
-  JSON.parse(serializePermissions('{"advanced":{"soul_write_any":true,"vault_totp_code":true,"machines_secret":true}}')).advanced,
+  JSON.parse(serializePermissions('{"advanced":{"vault_totp_code":true,"machines_secret":true}}')).advanced,
   {
     agents_other: { read: false, write: false },
-    soul_other: { read: false, write: true },
     totp: { read: true, write: false },
     agenda_reminders: { read: false, write: false },
   },
 );
 expect("serialize(parse(x)) 往返幂等", serializePermissions(serializePermissions(sample)), serializePermissions(sample));
-expect("旧数组保存为新格式（只读）", JSON.parse(serializePermissions('["registry"]')).memory, { read: false, write: false });
+expect("旧数组保存为新格式（只读）", JSON.parse(serializePermissions('["registry"]')).shared_info, { read: false, write: false });
 expect("旧数组保存为新格式（registry 三域只读）", JSON.parse(serializePermissions('["registry"]')).mcp, { read: true, write: false });
 
 // ---- hasGrant / hasAdvanced -------------------------------------------------
 
 const mcpReader = parsePermissions('["mcp"]');
-const memoryWriter = parsePermissions('{"memory":{"read":false,"write":true}}');
+const shared_infoWriter = parsePermissions('{"shared_info":{"read":false,"write":true}}');
 expect("hasGrant(mcpReader, mcp, read)", hasGrant(mcpReader, "mcp", "read"), true);
 expect("hasGrant(mcpReader, mcp, write)", hasGrant(mcpReader, "mcp", "write"), false);
-expect("hasGrant(memoryWriter, memory, write)", hasGrant(memoryWriter, "memory", "write"), true);
-expect("hasGrant(memoryWriter, memory, read)", hasGrant(memoryWriter, "memory", "read"), false);
+expect("hasGrant(shared_infoWriter, shared_info, write)", hasGrant(shared_infoWriter, "shared_info", "write"), true);
+expect("hasGrant(shared_infoWriter, shared_info, read)", hasGrant(shared_infoWriter, "shared_info", "read"), false);
 expect("hasGrant(null) 一律 false", hasGrant(null, "mcp", "read"), false);
-expect("hasAdvanced 旧数组迁移 soul_other.write", hasAdvanced(parsePermissions('["soul_write_any"]'), "soul_other", "write"), true);
-expect("hasAdvanced 迁移不给 soul_other.read", hasAdvanced(parsePermissions('["soul_write_any"]'), "soul_other", "read"), false);
 expect("hasAdvanced 旧 vault_totp_code 迁移 totp.read", hasAdvanced(parsePermissions('{"advanced":{"vault_totp_code":true}}'), "totp", "read"), true);
-expect("hasAdvanced 未授予", hasAdvanced(mcpReader, "soul_other", "write"), false);
 expect("hasAdvanced(totp, read) 默认 false", hasAdvanced(denyAllPermissions(), "totp", "read"), false);
 expect("hasAdvanced(null) 一律 false", hasAdvanced(null, "totp", "read"), false);
 
 // ---- PATCH 输入：对象严格布尔 / 旧数组过渡全开 ------------------------------
 
-expect("PATCH 旧数组 = 列出的域 read+write 全开", compact(permissionsFromInput(["memory"]).permissions), ["memory:rw"]);
+expect("PATCH 旧数组 = 列出的域 read+write 全开", compact(permissionsFromInput(["shared_info"]).permissions), ["shared_info:rw"]);
 expect("PATCH 旧数组 registry 三域全开", compact(permissionsFromInput(["registry"]).permissions), ["mcp:rw", "skills:rw", "api:rw"]);
-expect("PATCH 旧数组 soul_write_any 迁移到 soul_other.write", advancedOn(permissionsFromInput(["soul", "soul_write_any"]).permissions), ["soul_other:w"]);
 expect("PATCH 旧数组未知项忽略", compact(permissionsFromInput(["mcp", "bogus"]).permissions), ["mcp:rw"]);
 expect("PATCH 对象严格按布尔收", compact(permissionsFromInput({ mcp: { read: true, write: false } }).permissions), ["mcp:r"]);
 expect("PATCH 对象未知键忽略", compact(permissionsFromInput({ mcp: { read: true, write: false, owner: true } }).permissions), ["mcp:r"]);
@@ -222,7 +204,7 @@ expect("PATCH null 拒绝", permissionsFromInput(null), { ok: false, status: 400
 // ---- 工具分类表自检 ---------------------------------------------------------
 
 const TOOL_NAMES = Object.keys(TOOL_PERMISSIONS);
-expect("静态工具分类共 60 个", TOOL_NAMES.length, 60);
+expect("静态工具分类共 54 个", TOOL_NAMES.length, 54);
 expect(
   "所有带普通域的工具，其域都在 PERMISSION_DOMAINS 内",
   TOOL_NAMES.filter((name) => TOOL_PERMISSIONS[name].domain !== undefined && !PERMISSION_DOMAINS.includes(TOOL_PERMISSIONS[name].domain)),
@@ -277,7 +259,7 @@ expect(
 expect(
   "写工具清单与管理员裁定一致（op=write 的普通域写工具；纯高级域写工具 op 缺席、看 advanced）",
   TOOL_NAMES.filter((name) => TOOL_PERMISSIONS[name].op === "write").sort(),
-  ["apis_create", "apis_delete", "apis_update", "machines_create", "machines_delete", "machines_report", "machines_update", "mcp_create", "mcp_delete", "mcp_update", "memory_delete", "memory_remember", "memory_upsert", "skills_create", "skills_delete", "skills_update", "soul_patch", "soul_update", "vault_create_entry", "vault_create_gateway", "vault_delete_entry", "vault_delete_gateway", "vault_update_entry", "vault_update_gateway"].sort(),
+  ["apis_create", "apis_delete", "apis_update", "machines_create", "machines_delete", "machines_report", "machines_update", "mcp_create", "mcp_delete", "mcp_update", "shared_info_delete", "shared_info_upsert", "skills_create", "skills_delete", "skills_update", "vault_create_entry", "vault_create_gateway", "vault_delete_entry", "vault_delete_gateway", "vault_update_entry", "vault_update_gateway"].sort(),
 );
 expect(
   "纯高级域写工具清单（agents_other.write）",
@@ -290,10 +272,10 @@ expect("未知工具没有分类", toolPermissionOf("no_such_tool"), null);
 
 const denied = parsePermissions(null);
 expect("基础读取 mcp_search", toolAccessError("mcp_search", denied, "agent-a", {}), null);
-expect("全关：memory_upsert 被拒", toolAccessError("memory_upsert", denied, "agent-a", {}), "该 Agent 没有 memory 的写入权限，无法调用这个工具");
+expect("全关：shared_info_upsert 被拒", toolAccessError("shared_info_upsert", denied, "agent-a", {}), "该 Agent 没有 共享信息 的写入权限，无法调用这个工具");
 const basicTools = [
   "logs_list", "mcp_search", "mcp_list", "skills_list", "skills_get", "apis_list", "apis_get",
-  "memory_list", "memory_search", "memory_get", "soul_list", "soul_get",
+  "shared_info_list", "shared_info_get",
   "agenda_list", "agenda_today", "agenda_upcoming", "agenda_search", "agenda_get_item",
   "agenda_list_todos", "agenda_list_countdowns", "agenda_list_sources",
 ];
@@ -304,21 +286,20 @@ expect("空权限 Agent 无 2FA", toolVisibleToAgent("vault_2fa_get_code", denie
 expect("空权限 Agent 无连接凭据", toolVisibleToAgent("mcp_get", denied), false);
 expect("空权限 Agent 无任务写入", toolVisibleToAgent(denied), false);
 
-const readOnly = parsePermissions('["mcp","memory"]');
-expect("只读 Agent：memory_list 放行", toolAccessError("memory_list", readOnly, "agent-a", {}), null);
-expect("只读 Agent：memory_upsert 被拒", toolAccessError("memory_upsert", readOnly, "agent-a", {}), "该 Agent 没有 memory 的写入权限，无法调用这个工具");
-expect("只读 Agent：tools/list 无 memory_upsert", toolVisibleToAgent("memory_upsert", readOnly), false);
-expect("只读 Agent：memory_remember 被拒", toolAccessError("memory_remember", readOnly, "agent-a", {}), "该 Agent 没有 memory 的写入权限，无法调用这个工具");
-expect("只读 Agent：tools/list 有 memory_list", toolVisibleToAgent("memory_list", readOnly), true);
+const readOnly = parsePermissions('["mcp","shared_info"]');
+expect("只读 Agent：shared_info_list 放行", toolAccessError("shared_info_list", readOnly, "agent-a", {}), null);
+expect("只读 Agent：shared_info_upsert 被拒", toolAccessError("shared_info_upsert", readOnly, "agent-a", {}), "该 Agent 没有 共享信息 的写入权限，无法调用这个工具");
+expect("只读 Agent：tools/list 无 shared_info_upsert", toolVisibleToAgent("shared_info_upsert", readOnly), false);
+expect("只读 Agent：tools/list 有 shared_info_list", toolVisibleToAgent("shared_info_list", readOnly), true);
 
-const readWrite = parsePermissions('{"memory":{"read":true,"write":true}}');
-expect("读写俱全：memory_upsert 放行", toolAccessError("memory_upsert", readWrite, "agent-a", {}), null);
-expect("读写俱全：memory_delete 放行", toolAccessError("memory_delete", readWrite, "agent-a", {}), null);
-expect("读写俱全：memory_get 放行", toolAccessError("memory_get", readWrite, "agent-a", {}), null);
+const readWrite = parsePermissions('{"shared_info":{"read":true,"write":true}}');
+expect("读写俱全：shared_info_upsert 放行", toolAccessError("shared_info_upsert", readWrite, "agent-a", {}), null);
+expect("读写俱全：shared_info_delete 放行", toolAccessError("shared_info_delete", readWrite, "agent-a", {}), null);
+expect("读写俱全：shared_info_get 放行", toolAccessError("shared_info_get", readWrite, "agent-a", {}), null);
 
-const writeOnly = parsePermissions('{"memory":{"read":false,"write":true}}');
-expect("只给 write：memory_upsert 放行", toolAccessError("memory_upsert", writeOnly, "agent-a", {}), null);
-expect("基础读取 memory_list", toolAccessError("memory_list", writeOnly, "agent-a", {}), null);
+const writeOnly = parsePermissions('{"shared_info":{"read":false,"write":true}}');
+expect("只给 write：shared_info_upsert 放行", toolAccessError("shared_info_upsert", writeOnly, "agent-a", {}), null);
+expect("基础读取 shared_info_list", toolAccessError("shared_info_list", writeOnly, "agent-a", {}), null);
 
 // mcp / skills 写工具：与读工具同域，写要本域 write（2026-11-10 新增六个写工具）
 const mcpReadOnly = parsePermissions('{"mcp":{"read":true,"write":false}}');
@@ -428,87 +409,28 @@ expect("agents_get 按 name 查别人：放行", toolAccessError("agents_get", a
 expect("agents_rotate_token 按 id 轮换自己：自我门拒", toolAccessError("agents_rotate_token", agentsOtherWrite, "agent-a", { agent_id: "agt_a" }, "agt_a"), SELF_ERR);
 expect("agents_set_enabled 按 id 停用自己：自我门拒", toolAccessError("agents_set_enabled", agentsOtherWrite, "agent-a", { agent_id: "agt_a", enabled: false }, "agt_a"), SELF_ERR);
 
-// Soul 归属门：soul 域严格只覆盖自己名下（agent_name === 调用者名）的那一份。
-// 读他人要 soul_other.read，写他人（含以他人名义新建）要 soul_other.write。
-const soulReader = parsePermissions('{"soul":{"read":true,"write":false}}');
-expect("soul 读自己：放行", toolAccessError("soul_get", soulReader, "agent-a", { agent_name: "agent-a" }), null);
-expect(
-  "soul 读他人：无 soul_other.read 被拒",
-  toolAccessError("soul_get", soulReader, "agent-a", { agent_name: "agent-b" }),
-  "只能读自己的 Soul；要读其他 Agent 的 Soul，需要「操作其他 Soul」的读取权限",
-);
-expect(
-  "只能读自己的 Soul；要读其他 Agent 的 Soul，需要「操作其他 Soul」的读取权限",
-);
-expect("soul_get 对持 soul 读的 Agent 可见（归属门在调用时判）", toolVisibleToAgent("soul_get", soulReader), true);
-const soulOtherReader = parsePermissions('{"soul":{"read":true,"write":false},"advanced":{"soul_other":{"read":true,"write":false}}}');
-expect("soul 读他人 + soul_other.read：放行", toolAccessError("soul_get", soulOtherReader, "agent-a", { agent_name: "agent-b" }), null);
-expect("无 soul.read：读自己默认放行", toolAccessError("soul_get", parsePermissions(null), "agent-a", { agent_name: "agent-a" }), null);
-
-const soulWriter = parsePermissions('{"soul":{"read":false,"write":true}}');
-expect("soul 写自己：放行", toolAccessError("soul_update", soulWriter, "agent-a", { agent_name: "agent-a" }), null);
-expect("soul 写自己：agent_name 首尾空白不影响归属", toolAccessError("soul_update", soulWriter, "agent-a", { agent_name: " agent-a " }), null);
-expect(
-  "soul 写他人：无 soul_other.write 被拒",
-  toolAccessError("soul_update", soulWriter, "agent-a", { agent_name: "agent-b" }),
-  "只能写自己的 Soul；要写其他 Agent 的 Soul，需要「操作其他 Soul」的写入权限",
-);
-expect(
-  "soul_patch 写他人：无 soul_other.write 被拒",
-  toolAccessError("soul_patch", soulWriter, "agent-a", { agent_name: "agent-b" }),
-  "只能写自己的 Soul；要写其他 Agent 的 Soul，需要「操作其他 Soul」的写入权限",
-);
-expect("soul 写他人：缺 agent_name 交回工具自身参数校验", toolAccessError("soul_update", soulWriter, "agent-a", {}), null);
-expect("soul_patch 缺 agent_name 即写自己：放行", toolAccessError("soul_patch", soulWriter, "agent-a", {}), null);
-const soulAny = parsePermissions('{"soul":{"read":false,"write":true},"advanced":{"soul_other":{"read":false,"write":true}}}');
-expect("soul 写他人 + soul_other.write：放行", toolAccessError("soul_update", soulAny, "agent-a", { agent_name: "agent-b" }), null);
-expect("soul_patch 写他人 + soul_other.write：放行", toolAccessError("soul_patch", soulAny, "agent-a", { agent_name: "agent-b" }), null);
-expect(
-  "旧 soul_write_any 迁移后写他人放行",
-  toolAccessError("soul_update", parsePermissions('{"soul":{"read":false,"write":true},"advanced":{"soul_write_any":true}}'), "agent-a", { agent_name: "agent-b" }),
-  null,
-);
-expect(
-  "只有 soul_other.read：写他人仍被拒（读写独立）",
-  toolAccessError("soul_update", parsePermissions('{"soul":{"read":true,"write":true},"advanced":{"soul_other":{"read":true,"write":false}}}'), "agent-a", { agent_name: "agent-b" }),
-  "只能写自己的 Soul；要写其他 Agent 的 Soul，需要「操作其他 Soul」的写入权限",
-);
-expect("无 soul.write：写自己也被拒", toolAccessError("soul_update", parsePermissions(null), "agent-a", { agent_name: "agent-a" }), "该 Agent 没有 soul 的写入权限，无法调用这个工具");
-
-// 只给 advanced 不给域：仍然被拒（advanced 是加法，不是替代）
-expect(
-  "只有迁移后的 soul_other.write 没有 soul.write：写他人被拒",
-  toolAccessError("soul_update", parsePermissions('["soul_write_any"]'), "agent-a", { agent_name: "agent-b" }),
-  "该 Agent 没有 soul 的写入权限，无法调用这个工具",
-);
-
 // 全域 read+write + 高级域全开：全部放行
 const full = parsePermissions(
   JSON.stringify({
     ...Object.fromEntries(PERMISSION_DOMAINS.map((domain) => [domain, { read: true, write: true }])),
     advanced: {
       agents_other: { read: true, write: true },
-      soul_other: { read: true, write: true },
       totp: { read: true, write: true },
       agenda_reminders: { read: true, write: false },
     },
   }),
 );
 expect(
-  "全域授予：所有工具都放行（soul 系写自己）",
+  "全域授予：所有工具都放行",
   TOOL_NAMES.filter((name) => toolAccessError(name, full, "agent-a", { agent_name: "agent-a" }) !== null),
   [],
 );
-expect("全域授予：soul_update 写他人也放行", toolAccessError("soul_update", full, "agent-a", { agent_name: "agent-b" }), null);
-expect("全域授予：soul_get 读他人也放行", toolAccessError("soul_get", full, "agent-a", { agent_name: "agent-b" }), null);
-expect("全域授予：tools/list 覆盖全部 60 个工具", TOOL_NAMES.filter((name) => toolVisibleToAgent(name, full)).length, 60);
+expect("全域授予：tools/list 覆盖全部 54 个工具", TOOL_NAMES.filter((name) => toolVisibleToAgent(name, full)).length, 54);
 
-// 分类表与裁定一致：mcp_get 无高级门；soul 归属门不在分类表、在 toolAccessError
 expect("mcp_get 无 advanced", TOOL_PERMISSIONS.mcp_get.advanced, undefined);
-expect("soul_get 表内无 advanced（归属门按参数判）", TOOL_PERMISSIONS.soul_get.advanced, undefined);
 
 if (failures > 0) {
   console.error(`\n${failures}/${checks} 条不符`);
   process.exit(1);
 }
-console.log(`\n全部通过：${checks} 条检查（旧数组映射 / 旧布尔高级迁移 / 垃圾输入全关 / 新对象直通 / parse-serialize 往返 / hasGrant-hasAdvanced / PATCH 过渡兼容 / 60 个工具的分类与校验矩阵）`);
+console.log(`\n全部通过：${checks} 条检查（旧数组映射 / 旧布尔高级迁移 / 垃圾输入全关 / 新对象直通 / parse-serialize 往返 / hasGrant-hasAdvanced / PATCH 过渡兼容 / 54 个工具的分类与校验矩阵）`);

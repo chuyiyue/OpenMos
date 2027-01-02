@@ -8,9 +8,9 @@
 
 ## 这是什么
 
-OpenMos 是为多个 AI Agent 准备的「中枢」：每个 Agent 的身份、权限、记忆、人格（Soul）、技能、任务和日历都集中存放在一处，由 Agent 通过 MCP 协议随时取用和更新，管理员则通过一个 Web 面板统一管理。
+OpenMos 是为多个 AI Agent 准备的「中枢」：每个 Agent 的身份、权限、共享信息、技能、任务和日历都集中存放在一处，由 Agent 通过 MCP 协议随时取用和更新，管理员则通过一个 Web 面板统一管理。
 
-它解决的是多 Agent 场景下配置四处散落的问题：不用再把每个 Agent 的记忆、技能包、接入凭据分别塞进每台机器。Workers 端是唯一事实来源，Agent 在哪里运行，就从哪里连回 OpenMos 拿自己的配置。
+它解决的是多 Agent 场景下配置四处散落的问题：不用再把每个 Agent 的共享信息、技能包、接入凭据分别塞进每台机器。Workers 端是唯一事实来源，Agent 在哪里运行，就从哪里连回 OpenMos 拿自己的配置。
 
 - 单管理员 Web 面板（登录 + 两步验证）
 - Agent 通过 MCP 接入，每个 Agent 一枚独立令牌
@@ -22,7 +22,7 @@ OpenMos 是为多个 AI Agent 准备的「中枢」：每个 Agent 的身份、�
 
 - Agent 注册表：创建、启停、置顶、头像，标识为 `agt_` + 12 位十六进制
 - 令牌可经面板审计后取回明文（保险库同级加密密封保存，不做只显示一次）
-- 权限是按功能域划分的读写矩阵：每个域（MCP、Skills、API、记忆、Soul、任务、日历、日程与待办、保险库、云计算资源、外部连接）分别勾选读与写，再加三个独立的高级权限——查看机器凭据、代写他人 Soul、读取保险库验证码
+- 加入的 Agent 默认可以读取共享信息，写入和删除需要管理员单独授权。保险库验证码和其他 Agent 的管理权限独立设置
 - 每次 MCP 调用都有记录，被拒绝的调用同样留痕
 
 ### MCP 注册表、Skills 与 API
@@ -30,10 +30,10 @@ OpenMos 是为多个 AI Agent 准备的「中枢」：每个 Agent 的身份、�
 - 下游 MCP 服务注册表：登记名称、端点与连接配置，Agent 用 `mcp_search` / `mcp_list` 发现服务，用 `mcp_get` 取连接配置去直连——OpenMos 只做注册与发现，不代理转发流量
 - Skills 技能库与 API 注册表同样开放给 Agent 按权限读取，取用前先写审计
 
-### 记忆与 Soul
+### 共享信息库
 
-- 记忆：跨 Agent 共享的长期记忆库，支持置顶、权重排序、标签治理（标签总量上限、AI 补全与合并近义标签），MCP 列表默认只回摘要，需要时再取全文
-- Soul：每个 Agent 的人格文档，带完整版本历史；Agent 经 MCP 改自己的 Soul 只生成待批准草稿，管理员在面板批准后才生效；改版有乐观锁版本校验
+- 面板和 Agent 共用 D1 中的条目。按标题、正文或标签搜索，按分类和标签筛选，置顶优先，同组按更新时间倒序
+- 生成的对接 Skill 与 MCP 握手附带共享信息，置顶优先展示全文，普通条目展示一句摘要。共享信息段最多 2000 字符，完整内容可通过工具查询
 
 ### 任务与日历
 
@@ -65,7 +65,7 @@ OpenMos 是为多个 AI Agent 准备的「中枢」：每个 Agent 的身份、�
 
 ### AI 辅助
 
-Workers AI 作为底座预埋在各功能里：记忆标签补全与合并建议、内容摘要等。模型由单个配置项 `AI_MODEL` 指定（默认 `@cf/google/gemma-4-26b-a4b-it`），AI 不可用时所有核心功能照常工作——AI 只提建议，不直接修改数据。
+Workers AI 作为底座预埋在各功能里：MCP 打标、面板助手等。模型由单个配置项 `AI_MODEL` 指定（默认 `@cf/google/gemma-4-26b-a4b-it`），AI 不可用时所有核心功能照常工作——AI 只提建议，不直接修改数据。
 
 ## MCP 接入
 
@@ -83,8 +83,7 @@ Authorization: Bearer <agent-token>
 | 基础日志 | `logs_list` |
 | MCP 注册表 | `mcp_search`、`mcp_list`、`mcp_get`、`mcp_create`、`mcp_update`、`mcp_delete` |
 | Skills / API | `skills_list`、`skills_get`、`skills_create`、`skills_update`、`skills_delete`、`apis_list`、`apis_get`、`apis_create`、`apis_update`、`apis_delete` |
-| 记忆 | `memory_list`、`memory_search`、`memory_get`、`memory_remember`、`memory_upsert`、`memory_delete` |
-| Soul | `soul_list`、`soul_get`、`soul_update`、`soul_patch`、`soul_diff` |
+| 共享信息库 | `shared_info_list`、`shared_info_get`、`shared_info_upsert`、`shared_info_delete` |
 | 保险库 | `vault_list_entries`、`vault_get_entry`、`vault_create_entry`、`vault_update_entry`、`vault_delete_entry`、`vault_list_gateways`、`vault_get_gateway`、`vault_create_gateway`、`vault_update_gateway`、`vault_delete_gateway` |
 | 验证码（高级域 操作2FA） | `vault_2fa_list`、`vault_2fa_get_code` |
 | 其他 Agent（高级域 操作其他 Agent） | `agents_list`、`agents_get`、`agents_rotate_token`、`agents_set_enabled` |
@@ -95,7 +94,7 @@ Authorization: Bearer <agent-token>
 
 ## 安全模型
 
-- 权限默认拒绝：Agent 只能调用其读写矩阵（含高级权限）明确覆盖的工具
+- 基础读取默认开放，写入和敏感信息按权限矩阵与高级权限校验
 - 敏感读取走「先审计、后放行」：取凭据、取连接配置、导出验证码，审计行写入失败则不返回明文
 - 机密以 AES-GCM 密封存储（`VAULT_KEY`），列表与详情接口一律不带明文
 - 管理员只有一个：用户名与密码以部署机密为准，每次部署后由同步脚本对齐到管理员行（密码变更即清空全部会话）；系统内不提供改密码入口，改密码的唯一路径是改机密后重新部署

@@ -3,7 +3,6 @@
 //   node scripts/ai-assistant-vectors.mjs
 // 覆盖：配置校验（私网/HTTP 拒）、密钥 enc1 落库且全量读回、保存当场
 // 校验、工具白名单、写确认卡（未确认不执行/确认执行/不可重放/拒绝）、
-// 只读工具直执行、停用总开关、旧 AI 用途回归（记忆打标/拆分/嵌入）。
 
 import { register } from "node:module";
 import { readFileSync, readdirSync } from "node:fs";
@@ -29,8 +28,6 @@ export async function resolve(specifier, context, next) {
 
 const aiConfig = await import("../src/ai-config.ts");
 const assistant = await import("../src/ai-assistant.ts");
-const memoryAi = await import("../src/memory-ai.ts");
-const memoryVector = await import("../src/memory-vector.ts");
 
 let checks = 0;
 let failures = 0;
@@ -77,20 +74,14 @@ for (const file of readdirSync(migrationDir).filter((name) => name.endsWith(".sq
 const db = makeD1(raw);
 const VAULT_KEY = Buffer.alloc(32, 7).toString("base64url");
 
-// 假 Workers AI：按消息内容分发（嵌入 / 打标 / 拆分 / 助手工具）。
+// 假 Workers AI 按顺序响应助手工具请求。
 let assistantScript = [];
 const fakeAi = {
   run: async (_model, input) => {
-    if (Array.isArray(input.text)) {
-      return { data: input.text.map(() => new Array(1024).fill(0.01)) };
-    }
     const joined = (input.messages || []).map((m) => m.content).join("\n");
     if (joined.includes("AI 助手") || joined.includes("工具 ")) {
       const next = assistantScript.shift();
       return { response: next ?? '{"reply":"好的","tool":null}', usage: { prompt_tokens: 10, completion_tokens: 5 } };
-    }
-    if (joined.includes("拆")) {
-      return { response: '{"points":[{"content":"第一件事","tags":["日常"]}]}' };
     }
     return { response: '{"tags":["测试","日常"]}' };
   },
@@ -164,25 +155,25 @@ const backSave = await assistant.handleAiRequest(req("/api/ai/config", "PUT", {
 assert("切回 Workers AI", backSave.status === 200);
 
 // ---- 工具白名单 ----
-assert("删除工具不在白名单", assistant.findAiTool("memory_delete") === null);
+assert("删除工具不在白名单", assistant.findAiTool("shared_info_delete") === null);
 assert("轮换工具不在白名单", assistant.findAiTool("rotate_key") === null);
-assert("写工具参数校验", assistant.findAiTool("memory_create").validate({ title: "x" }) === null);
+assert("写工具参数校验", assistant.findAiTool("shared_info_create").validate({ title: "x" }) === null);
 assert("cron 参数校验", assistant.findAiTool("cron_interval_set").validate({ hours: 5 }) === null);
 
 // ---- 写确认卡 ----
-assistantScript = ['{"reply":"我来记","tool":{"name":"memory_create","args":{"title":"助手记忆","content":"正文内容"}}}'];
+assistantScript = ['{"reply":"我来记","tool":{"name":"shared_info_create","args":{"title":"助手共享信息","content":"正文内容"}}}'];
 const chat1 = await (await assistant.handleAiRequest(
-  req("/api/ai/chat", "POST", { message: "记一条记忆" }), env, "/api/ai/chat",
+  req("/api/ai/chat", "POST", { message: "记一条共享信息" }), env, "/api/ai/chat",
 )).json();
 assert("写操作回确认卡", Boolean(chat1.pending_action));
 assert(
   "未确认不执行",
-  raw.prepare("SELECT COUNT(*) AS n FROM memories WHERE title = '助手记忆'").get().n === 0,
+  raw.prepare("SELECT COUNT(*) AS n FROM shared_info WHERE title = '助手共享信息'").get().n === 0,
 );
 const confirmPath = "/api/ai/actions/" + chat1.pending_action.id + "/confirm";
 const confirmed = await assistant.handleAiRequest(req(confirmPath, "POST", {}), env, confirmPath);
 assert("确认后执行", confirmed.status === 200 &&
-  raw.prepare("SELECT COUNT(*) AS n FROM memories WHERE title = '助手记忆'").get().n === 1);
+  raw.prepare("SELECT COUNT(*) AS n FROM shared_info WHERE title = '助手共享信息'").get().n === 1);
 const replay = await assistant.handleAiRequest(req(confirmPath, "POST", {}), env, confirmPath);
 assert("确认卡不可重放", replay.status === 404);
 
@@ -209,23 +200,15 @@ const chat3 = await (await assistant.handleAiRequest(
 assert("只读工具直执行并回复", chat3.reply === "面板正常" && !chat3.pending_action);
 
 // 模型点名表外工具被拒
-assistantScript = ['{"reply":"删不了","tool":{"name":"memory_delete","args":{"id":"x"}}}'];
+assistantScript = ['{"reply":"删不了","tool":{"name":"shared_info_delete","args":{"id":"x"}}}'];
 const chat4 = await (await assistant.handleAiRequest(
-  req("/api/ai/chat", "POST", { message: "删记忆" }), env, "/api/ai/chat",
+  req("/api/ai/chat", "POST", { message: "删共享信息" }), env, "/api/ai/chat",
 )).json();
 assert("表外工具被拒", !chat4.pending_action && chat4.reply === "删不了");
 
 // ---- 用量记录 ----
 const usage = await aiConfig.listAiUsage(env, 1, Date.now());
 assert("助手用量已记", usage.some((row) => row.purpose === "assistant" && row.calls >= 1));
-
-// ---- 旧 AI 用途回归 ----
-const tags = await memoryAi.suggestTags(env, "标题", "内容", []);
-assert("记忆打标回归", Array.isArray(tags) && tags.length > 0);
-const points = await memoryAi.splitAndTag(env, "拆一下这件事", []);
-assert("记忆拆分回归", Array.isArray(points) && points.length === 1);
-const vectors = await memoryVector.embedTexts(env, ["hello"]);
-assert("嵌入回归", Array.isArray(vectors) && vectors[0].length === 1024);
 
 // ---- 总开关停用 ----
 await aiConfig.saveAiConfig(env, {
@@ -243,8 +226,6 @@ assert(
   "停用后聊天层返回 null",
   (await aiConfig.runChat(env, { purpose: "assistant", messages: [{ role: "user", content: "hi" }], maxTokens: 64, timeoutMs: 5000 })) === null,
 );
-assert("停用后嵌入停", (await memoryVector.embedTexts(env, ["hello"])) === null);
-assert("停用后打标降级 null", (await memoryAi.suggestTags(env, "t", "c", [])) === null);
 
 // ---- 历史清理 ----
 await assistant.cleanupAiHistory(env, Date.now() + 91 * 24 * 60 * 60 * 1000);

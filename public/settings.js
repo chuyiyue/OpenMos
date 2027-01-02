@@ -121,7 +121,6 @@
     ["agenda", "日程聚合与提醒"],
     ["connections", "连接同步与保活"],
     ["backup", "自动备份"],
-    ["memory", "记忆后台整理"],
   ];
 
   function cronIntervalLabel(hours) {
@@ -652,7 +651,7 @@
     var gaps = services.filter(function (svc) { return svc.status === "gap" || svc.status === "warn"; }).length;
     var cards = services.map(function (svc) {
       var meta = SERVICE_STATUS[svc.status] || SERVICE_STATUS.warn;
-      var icons = { repo: "icon-memory", storage: "icon-storage", auth: "icon-lock", cloudmail: "icon-plug", onpush: "icon-tasks", agenda: "icon-calendar", gateway: "icon-gateway", backup: "icon-storage", tokens: "icon-overview" };
+      var icons = { repo: "icon-shared-info", storage: "icon-storage", auth: "icon-lock", cloudmail: "icon-plug", onpush: "icon-tasks", agenda: "icon-calendar", gateway: "icon-gateway", backup: "icon-storage", tokens: "icon-overview" };
       return sourceCard("status-" + svc.key, icons[svc.key] || "icon-plug", svc.label,
         '<span class="status-indicator" data-status="' + meta[0] + '">' + meta[1] + "</span>",
         '<p class="subtle">' + C.escapeHtml(svc.summary || "") + "</p>",
@@ -677,7 +676,7 @@
       ["域名", C.escapeHtml(location.hostname)],
       ["MCP 工具", String(sys.mcp_tools == null ? "—" : sys.mcp_tools) + " 个"],
       ["Agent / MCP 服务", count("agents") + " / " + count("mcp_servers")],
-      ["记忆 / Soul", count("memories") + " / " + count("souls")],
+      ["共享信息库", count("shared_info")],
       ["日历 / 日程", count("calendars") + " / " + count("events")],
       ["云主机 / 保险库", count("machines") + " / " + count("vault_entries")],
       ["登录会话", String(state.sessions.length)],
@@ -1327,7 +1326,7 @@
     }
   }
 
-  // 仓库存储是记忆/Soul/Skill/MCP 端点的在线存储，面板直接读写仓库；
+  // 仓库存储是 Skill 的在线存储，面板直接读写仓库；
   // 备份是把整库导出一份副本到 GitHub 仓库或 WebDAV，两者不是一回事，
   // 在系统设置里各占一个分区，不混在一起。
   function repoPanel() {
@@ -1456,7 +1455,7 @@
     installed_unselected: ["warn", "待选择仓库"], ready: ["ok", "已就绪"],
     shared_readonly: ["warn", "共享只读"], public_blocked: ["danger", "仓库已公开"], error: ["danger", "异常"],
   };
-  var REPO_DOMAINS = [["skill", "Skill"], ["soul", "Soul"], ["memory", "记忆"]]; // MCP 只存 D1，不进仓库
+  var REPO_DOMAINS = [["skill", "Skill"]]; // MCP 只存 D1，不进仓库
   function repoReady() { return state.repoStatus && state.repoStatus.status === "ready"; }
   function repoErrorText(result, fallback) {
     var code = result && result.data && result.data.code;
@@ -1535,7 +1534,7 @@
     render();
   }
   function normalizeCutover(value) {
-    var aliases = { skills: "skill", souls: "soul", memories: "memory" };
+    var aliases = { skills: "skill" };
     var out = {};
     if (Array.isArray(value)) value.forEach(function (key) { out[aliases[key] || key] = true; });
     else if (value && typeof value === "object") Object.keys(value).forEach(function (key) { if (value[key]) out[aliases[key] || key] = true; });
@@ -1619,9 +1618,9 @@
     var head =
       '<section class="source-card" id="repo-storage-panel" aria-labelledby="repo-storage-title">' +
       '<div class="source-card-head">' +
-      '<span class="source-card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="/icons.svg#icon-memory"/></svg></span>' +
+      '<span class="source-card-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="/icons.svg#icon-shared-info"/></svg></span>' +
       '<h3 class="source-card-title" id="repo-storage-title">GitHub 仓库存储' +
-      infoHint("记忆、Soul、Skill 与 MCP 端点直接读写绑定的私人仓库，改动即提交；这是在线存储，不是备份副本") +
+      infoHint("Skill 直接读写绑定的私人仓库，改动即提交；这是在线存储，不是备份副本") +
       "</h3>";
     if (state.repoError) {
       return '<div class="source-cards">' + head + '</div><div class="source-card-body">' +

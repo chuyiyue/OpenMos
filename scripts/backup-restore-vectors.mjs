@@ -95,11 +95,8 @@ sqlite.prepare(
   "INSERT INTO vault_entries (id, name, url, username, password_enc, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 ).run("vlt_1", "示例站", "https://example.com", "user", await sealString(key, "hunter2-secret"), "", NOW, NOW);
 sqlite.prepare(
-  "INSERT INTO souls (id, agent_name, content, version, created_at, updated_at) VALUES ('soul_1', 'ledger', '# 人格\n', 1, ?, ?)",
+  "INSERT INTO shared_info (id,title,body,updated_by,created_at,updated_at) VALUES ('info_1','标题','正文','管理员',?,?)",
 ).run(NOW, NOW);
-sqlite.prepare(
-  "INSERT INTO soul_versions (id, soul_id, version, content, source, actor, created_at, sort_order) VALUES ('sver_1', 'soul_1', 1, '# 人格\n', 'panel', 'user', ?, 0)",
-).run(NOW);
 check("遗留本地验证码表已随迁移删除", !one("SELECT name FROM sqlite_master WHERE type='table' AND name='vault_totp'"));
 
 // ---- 导出 + zip 往返 ---------------------------------------------------------
@@ -113,20 +110,15 @@ check("zip 往返文件一致", zipFiles.size === files.size && [...files].every
 validateBackup(zipFiles);
 check("校验通过", true);
 {
-  // 旧备份包兼容：带 vault/totp 文件与计数、以及旧 soul_versions 的 status 字段时均兼容通过。
   const legacy = new Map(zipFiles);
   legacy.set("vault/totp/totp_1.json", JSON.stringify({ id: "totp_1", issuer: "Example", secret_enc: "enc1:legacy" }));
-  const verMeta = JSON.parse(legacy.get("soul/soul_1/versions/1.json"));
-  check("新导出 soul_versions 不含 status 列", !("status" in verMeta) && ![...files.keys()].some((path) => path.startsWith("soul/drafts/")));
-  verMeta.status = "active";
-  legacy.set("soul/soul_1/versions/1.json", JSON.stringify(verMeta));
   const manifest = JSON.parse(legacy.get("manifest.json"));
   manifest.file_count = legacy.size;
   manifest.counts.vault_totp = 1;
   legacy.set("manifest.json", JSON.stringify(manifest));
   const state = validateBackup(legacy);
-  check("旧包 vault/totp 被跳过且旧 soul_versions.status 兼容忽略",
-    !state.has("vault_totp") && state.get("agents")?.length === 1 && !("status" in (state.get("soul_versions")?.[0] ?? {})));
+  check("旧包验证码被跳过，共享信息正文保留",
+    !state.has("vault_totp") && state.get("agents")?.length === 1 && state.get("shared_info")?.[0].body === "正文");
 }
 
 // ---- 改坏副本 ---------------------------------------------------------------

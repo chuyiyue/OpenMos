@@ -9,10 +9,11 @@
 // 产物与注入：
 //   - 落库 skills（source='auto'）+ skill_generations（指纹/版本/状态），经 repoWrite
 //     同步至仓库 skills/<id>.md（frontmatter 含 trigger），仓库不可用自动降级只写 D1。
-//   - initialize.instructions 现生成摘要版（≤2000 字），按当前 Agent 权限裁剪；
+//   - initialize.instructions 现生成摘要版（基础段 ≤1200 字，另加共享信息段 ≤2000 字），按当前 Agent 权限裁剪；
 //     无 skills.read 时不含 Skill 索引；失败降级固定说明，绝不阻断握手。
 
 import { getProfileUsername, listUserRecords } from "./accounts";
+import { listInfo, sharedSection } from "./shared-info-store";
 import { sha256Hex } from "./auth";
 import { cloudMailTools } from "./cloudmail/service";
 import {
@@ -54,23 +55,22 @@ export const FALLBACK_INSTRUCTIONS =
 // 0110 迁移初始写入的旧草稿（含写死名字）。未手改过（updated_at = 0）时自动映射为新默认草稿；
 // 若用户曾基于旧草稿保存过自定义规则（updated_at > 0），生成时仅定点替换写死名字，不改动用户其它文字。
 const LEGACY_0110_SKILL_RULES = [
-  "- 先查记忆再回答：涉及过往约定、账号背景、环境现状或历史决定时，先调 memory_search / memory_list 查证，不凭印象猜。",
+  "- 先查共享信息再回答：涉及过往约定、账号背景、环境现状或历史决定时，先调 shared_info_list 查证，不凭印象猜。",
   "- 删除与高危操作先确认：任何删除、轮换令牌、修改权限或停用操作前，先向管理员报明对象清单与影响，确认后再执行。",
-  "- 涉及凭证最小读取：只在当前任务明确需要时读取保险库或机器访问信息，绝不把明文令牌、密码或私钥写进记忆、日志或回复以外的地方。",
+  "- 涉及凭证最小读取：只在当前任务明确需要时读取保险库或机器访问信息，绝不把明文令牌、密码或私钥写进共享信息、日志或回复以外的地方。",
   "- 汇报用完整句：结论先行，说明改了什么、验证了什么、有无残留，避免半截词或省略主语。",
   "- 信息以实时工具为准：工具参数细节以 tools/list 的 inputSchema 为准；不要调用自己无权限的域。",
 ].join("\n");
 
 export const DEFAULT_SKILL_RULES = [
-  "- 先查记忆再回答：涉及过往约定、背景或历史决定时，先调 memory_search / memory_list 查证，不凭猜。",
+  "- 先查共享信息再回答：涉及过往约定、背景或历史决定时，先看共享信息，不足时调 shared_info_list 查证。",
   "- 高危操作先确认：删除、轮换令牌、改权限或停用前，先向管理员报明对象与影响，确认后再执行。",
-  "- 凭证最小读取：仅在任务必需时读取保险库或机器凭据，不把明文密钥写进记忆、日志或无关回复。",
+  "- 凭证最小读取：仅在任务必需时读取保险库或机器凭据，不把明文密钥写进共享信息、日志或无关回复。",
   "- 汇报用完整句：结论先行，说明改动、验证与残留。",
 ].join("\n");
 
 const DOMAIN_LABELS: Record<PermissionDomain | "advanced" | "cloudmail" | "logs", string> = {
-  memory: "记忆",
-  soul: "Soul",
+  shared_info: "共享信息",
   agenda: "日程与待办",
   mcp: "MCP 注册表",
   skills: "Skills",
@@ -85,7 +85,6 @@ const DOMAIN_LABELS: Record<PermissionDomain | "advanced" | "cloudmail" | "logs"
 
 const ADVANCED_LABELS: Record<AdvancedPermission, string> = {
   agents_other: "操作其他 Agent",
-  soul_other: "操作其他 Soul",
   totp: "操作2FA",
   agenda_reminders: "读取日程提醒",
 };
@@ -118,6 +117,7 @@ export interface SkillFingerprintParts {
   resources: string;
   rules: string;
   skills: string;
+  shared_info: string;
 }
 
 export interface StalenessResult {
@@ -183,6 +183,7 @@ interface CloudMailGrantRow {
 }
 
 interface GeneratorContext {
+  shared: Awaited<ReturnType<typeof listInfo>>;
   buildId: string;
   now: number;
   ownerName: string;
@@ -390,7 +391,7 @@ async function loadCloudMailSnapshot(db: D1Database): Promise<{
 }
 
 async function loadGeneratorContext(env: Env, now: number, staticTools: McpToolDef[] = TOOLS): Promise<GeneratorContext> {
-  const [ownerName, rules, agents, servers, apis, skills, cm] = await Promise.all([
+  const [ownerName, rules, agents, servers, apis, skills, cm, shared] = await Promise.all([
     resolveOwnerName(env.DB),
     readSkillRules(env.DB),
     listAgents(env.DB).catch(() => [] as PublicAgent[]),
@@ -398,9 +399,11 @@ async function loadGeneratorContext(env: Env, now: number, staticTools: McpToolD
     listApis(env.DB, null).catch(() => [] as ApiRow[]),
     listSkills(env.DB, null).catch(() => [] as SkillRow[]),
     loadCloudMailSnapshot(env.DB),
+    listInfo(env.DB),
   ]);
   return {
     buildId: currentBuildId(env),
+    shared,
     now,
     ownerName,
     rules,
@@ -513,6 +516,7 @@ async function computeFingerprintParts(
     permissions: permsHash.slice(0, 16),
     resources: resourcesHash.slice(0, 16),
     rules: rulesHash.slice(0, 16),
+    shared_info: await sha256Hex(JSON.stringify(ctx.shared)),
     skills: skillsHash.slice(0, 16),
   };
 
@@ -545,6 +549,7 @@ function diffFingerprints(
     if (parsed.permissions !== current.permissions) reasons.push("Agent 权限已变化");
     if (parsed.resources !== current.resources) reasons.push("注册表与连接已变化");
     if (parsed.rules !== current.rules) reasons.push("规则层已更新");
+    if (parsed.shared_info !== current.shared_info) reasons.push("共享信息已变化");
     if (parsed.skills !== current.skills) reasons.push("Skill 索引已变化");
   }
 
@@ -578,8 +583,7 @@ function renderToolsSection(tools: McpToolDef[]): string {
     "参数定义与校验规则以 `tools/list` 的 `inputSchema` 为准：",
   ];
   const order: Array<keyof typeof DOMAIN_LABELS> = [
-    "memory",
-    "soul",
+    "shared_info",
     "agenda",
     "mcp",
     "skills",
@@ -608,7 +612,7 @@ function renderPermissionsSection(agent: PublicAgent | null, perms: AgentPermiss
   const allowed: string[] = [];
   const denied: string[] = [];
   for (const domain of PERMISSION_DOMAINS) {
-    const canRead = hasGrant(perms, domain, "read");
+    const canRead = domain === "shared_info" || hasGrant(perms, domain, "read");
     const canWrite = hasGrant(perms, domain, "write");
     const label = DOMAIN_LABELS[domain] || domain;
     if (canRead || canWrite) {
@@ -719,6 +723,8 @@ export function renderFullSkillMarkdown(
     ruleText,
     "<!-- AUTO-SKILL:RULES-END -->",
     "",
+    sharedSection(ctx.shared),
+    "",
     renderToolsSection(tools),
     "",
     renderPermissionsSection(agent, perms),
@@ -744,9 +750,21 @@ export function renderFullSkillMarkdown(
 }
 
 // ---------------------------------------------------------------------------
-// Summary Version for initialize.instructions (≤1200 chars, live-generated)
+// Summary version for initialize.instructions
 
 export async function generateInstructionsForAgent(
+  env: Env,
+  auth: { agentId: string; agentName: string; permissions: AgentPermissions },
+  staticTools: McpToolDef[] = TOOLS,
+): Promise<string> {
+  const [base, rows] = await Promise.all([
+    baseInstructions(env, auth, staticTools),
+    listInfo(env.DB).catch(() => []),
+  ]);
+  return [base, sharedSection(rows)].filter(Boolean).join("\n\n");
+}
+
+async function baseInstructions(
   env: Env,
   auth: { agentId: string; agentName: string; permissions: AgentPermissions },
   staticTools: McpToolDef[] = TOOLS,
@@ -852,7 +870,7 @@ export async function generateInstructionsForAgent(
 // Broken Tool Reference Scanner (read-only, never modifies Skill content)
 
 const KNOWN_PREFIX_RE =
-  /\b((?:memory|soul|agenda|mcp|skills|apis|vault|machines|agents|logs|password_manager)_[a-z][a-z0-9_]{1,48})\b/g;
+  /\b((?:shared_info|agenda|mcp|skills|apis|vault|machines|agents|logs|password_manager)_[a-z][a-z0-9_]{1,48})\b/g;
 const BACKTICK_TOOL_RE = /`([a-z][a-z0-9-]{0,23}_[a-z][a-z0-9_]{1,48})`/g;
 
 // Known non-tool snake_case identifiers (table names, column names, common params)
@@ -879,12 +897,6 @@ const NON_TOOL_IDENTIFIERS = new Set<string>([
   "vault_auth",
   "vault_access_log",
   "vault_totp",
-  "memory_groups",
-  "memory_audit",
-  "memory_vectors",
-  "soul_versions",
-  "soul_sections",
-  "soul_audit",
   "machines_audit",
   "machine_keepalive",
   "cloudmail_connections",
@@ -894,7 +906,6 @@ const NON_TOOL_IDENTIFIERS = new Set<string>([
   "mcp_fetch_audit",
   "agents_audit",
   "agents_other",
-  "soul_other",
   "agenda_reminders",
   "user_ops",
   "ai_config",
@@ -991,10 +1002,10 @@ export function scanBrokenToolRefs(
     for (const match of text.matchAll(BACKTICK_TOOL_RE)) {
       const candidate = match[1];
       if (!candidate || validTools.has(candidate) || ignore.has(candidate)) continue;
-      const prefix = candidate.slice(0, candidate.indexOf("_"));
+      const prefix = candidate.startsWith("shared_info_") ? "shared_info" : candidate.slice(0, candidate.indexOf("_"));
       const looksLikeTool =
         aliasPrefixSet.has(prefix) ||
-        /^(?:memory|soul|agenda|mcp|skills|apis|vault|machines|agents|logs|password_manager|cloudmail|tool|legacy|old)$/.test(prefix) ||
+        /^(?:shared_info|agenda|mcp|skills|apis|vault|machines|agents|logs|password_manager|cloudmail|tool|legacy|old)$/.test(prefix) ||
         /(?:_list|_get|_create|_update|_delete|_search|_upsert|_patch|_rotate|_probe|_send|_fetch|_sync|_check|_run|_set|_add|_remove|_reveal|_code|_tool)$/.test(candidate);
       if (looksLikeTool) invalid.add(candidate);
     }

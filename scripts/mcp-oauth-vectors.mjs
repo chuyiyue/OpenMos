@@ -125,11 +125,11 @@ await createSession(db, {
 });
 const COOKIE = SESSION_COOKIE + "=" + SESSION_TOKEN;
 
-// 已有 Agent：mcp + memory 读写，其余全关。旧 Bearer 令牌明文只在向量里。
+// 已有 Agent：mcp + shared_info 读写，其余全关。旧 Bearer 令牌明文只在向量里。
 const LEGACY_TOKEN = "hvm_agt_vectors_legacy_token_0123456789";
 const EXISTING_PERMS = JSON.stringify({
   mcp: { read: true, write: true },
-  memory: { read: true, write: true },
+  shared_info: { read: true, write: true },
 });
 db.raw
   .prepare(
@@ -335,7 +335,7 @@ await check("旧 Agent Bearer initialize/tools/list/tools/call 仍通", async ()
   const list = await req("/mcp", { ...rpc("tools/list", {}), headers });
   assert.equal(list.status, 200);
   const tools = (await list.json()).result.tools.map((tool) => tool.name);
-  assert.ok(tools.includes("memory_search"));
+  assert.ok(tools.includes("shared_info_list"));
   assert.ok(!tools.includes("vault_list"));
   const call = await req("/mcp", { ...rpc("tools/call", { name: "mcp_search", arguments: { query: "" } }), headers });
   assert.equal(call.status, 200);
@@ -561,7 +561,7 @@ await check("绑定已有 Agent 全流程：code 换令牌、权限沿用、code
   await init.json();
   const list = await req("/mcp", { ...rpc("tools/list", {}), headers });
   const tools = (await list.json()).result.tools.map((tool) => tool.name);
-  assert.ok(tools.includes("memory_search"));
+  assert.ok(tools.includes("shared_info_list"));
   assert.ok(!tools.includes("vault_list"));
   const call = await req("/mcp", { ...rpc("tools/call", { name: "mcp_search", arguments: { query: "" } }), headers });
   assert.equal(call.status, 200);
@@ -601,8 +601,8 @@ await check("新建 Agent：可命名、默认只剩基础只读、重名回授�
   const list = await req("/mcp", { ...rpc("tools/list", {}), headers });
   const newTools = (await list.json()).result.tools.map((tool) => tool.name);
   // 既有权限模型：基础域只读恒开（mcp_get 除外），写入与敏感域默认关。
-  assert.ok(newTools.includes("memory_search"));
-  assert.ok(!newTools.includes("memory_remember"));
+  assert.ok(newTools.includes("shared_info_list"));
+  assert.ok(!newTools.includes("shared_info_upsert"));
   assert.ok(!newTools.includes("mcp_get"));
   assert.ok(!newTools.includes("vault_list"));
 

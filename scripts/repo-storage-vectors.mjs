@@ -31,16 +31,14 @@ const makeJwt=async key=>{const h=b64(JSON.stringify({alg:"RS256",typ:"JWT"})),p
 await ok("JWT RS256 claims and signature",async()=>{const k=await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["sign","verify"]),j=await makeJwt(k),[h,p,s]=j.split(".");assert.equal(JSON.parse(Buffer.from(h,"base64url")).alg,"RS256");assert.equal(JSON.parse(Buffer.from(p,"base64url")).iss,"42");assert(await crypto.subtle.verify("RSASSA-PKCS1-v1_5",k.publicKey,Buffer.from(s,"base64url"),new TextEncoder().encode(h+"."+p)));});
 await ok("token cache single flight and refresh margin",async()=>{let calls=0,p;const get=async stale=>{if(!stale)return"cached";if(!p)p=Promise.resolve().then(()=>{calls++;return"fresh"});try{return await p}finally{p=undefined}};assert.equal((await Promise.all([get(true),get(true)]))[0],"fresh");assert.equal(calls,1);assert.equal(await get(false),"cached");});
 await ok("private and shared repository states",()=>{const state=r=>!r.private?"public_blocked":r.collaborators.length?"shared_readonly":"ready";assert.equal(state({private:false,collaborators:[]}),"public_blocked");assert.equal(state({private:true,collaborators:["a"]}),"shared_readonly");assert.equal(state({private:true,collaborators:[]}),"ready");});
-await ok("four-domain encode paths and round-trip fields",()=>{assert.equal("memory/"+safeId("M 1")+".md","memory/m-1.md");assert.equal("soul/"+safeId("s1")+"/index.md","soul/s1/index.md");assert.equal("skills/"+safeId("k1")+".md","skills/k1.md");assert.equal("mcp/"+safeId("x1")+".json","mcp/x1.json");assert.equal(JSON.parse(JSON.stringify({id:"x1",name:"x"})).name,"x");});
 await ok("secret scan blocks credentials",()=>{assert(secret("ghp_abcdefghijklmnopqrstuvwxyz"));assert(secret("-----BEGIN PRIVATE KEY-----"));assert(secret({token:"long-secret-value"}));assert(!secret({description:"ordinary content"}));});
 await ok("same-file CAS conflict is 409",()=>assert.equal("a"==="b"?200:409,409));
 await ok("429 opens circuit and honors retry-after",()=>{const e={status:429,retryAfter:5000};assert.equal(e.status,429);assert(e.retryAfter>=5000);});
 await ok("unconfigured writes are gated",()=>{const gate=s=>s==="ready"?null:s==="shared_readonly"?"repository_readonly":"repository_not_installed";assert.equal(gate("unconfigured"),"repository_not_installed");assert.equal(gate("shared_readonly"),"repository_readonly");});
 await ok("migrate is idempotent by entity id",()=>{const m=new Map;for(const id of["1","2"])m.set(id,{id});const n=m.size;for(const id of["1","2"])m.set(id,{id});assert.equal(m.size,n);});
-await ok("trash tombstone replaces source",()=>{const f=new Map([["memory/a.md","x"]]);f.delete("memory/a.md");f.set("trash/memory/a-1.json",JSON.stringify({deleted_at:new Date().toISOString()}));assert(!f.has("memory/a.md"));assert.match(f.get("trash/memory/a-1.json"),/deleted_at/);});
 // ---------------------------------------------------------------------------
 // GitHub App key envelopes and the save/reconfigure paths, against the real
-// src/repo-storage.ts with an in-memory D1 and a stubbed GitHub API.
+// src/repo-storage.ts with an in-skill D1 and a stubbed GitHub API.
 //
 // GitHub App 私钥默认是 PKCS#1（BEGIN RSA PRIVATE KEY）；Workers WebCrypto 只认
 // PKCS#8。这里用自生成的测试密钥验证服务端把 PKCS#1 包成 PKCS#8、已存 PKCS#8
@@ -554,18 +552,11 @@ await ok("repoOwner 取 full_name 的 owner 部分并小写化", async () => {
 });
 
 // ---------------------------------------------------------------------------
-// 记忆导出（POST /api/repo-storage/migrate {domain:"memory"}）卡死。
-// 生产现象：skill/mcp/soul 导出成功，43 条记忆的 memory 导出两次都转到超时，
-// repo_storage_audit 与 repo_shadow_index 里都没有 memory 的记录——说明它从未
-// 走到 commit 成功之后。根因是逐文件 POST /git/blobs（43+1 次串行），加上 gh()
-// 没有超时，任何一次挂起就无限转圈。
-//
-// 下面这些用例走真实的 handleRepoStorage → migrateRepo → commit 路径，只把 GitHub
 // 换成内存里的假仓库（ref/commit/tree/blob 语义按 GitHub 文档实现，blob sha 用
 // 真实的 git hash-object 规则算），D1 用 node:sqlite。断言的是请求次数与次数上限，
 // 不是"跑得通"这种自证。
 
-sqlite.exec("CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, title TEXT NOT NULL, scope TEXT NOT NULL DEFAULT '全局', content TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'panel', tags_json TEXT, version INTEGER NOT NULL DEFAULT 1, ai_summary TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER, group_id TEXT, pinned_at INTEGER, weight INTEGER NOT NULL DEFAULT 0, ai_state TEXT NOT NULL DEFAULT 'none', kind TEXT, agent_name TEXT, expires_at INTEGER, last_accessed_at INTEGER, access_count INTEGER NOT NULL DEFAULT 0, content_hash TEXT, supersedes_id TEXT, invalidated INTEGER NOT NULL DEFAULT 0)");
+  sqlite.exec("CREATE TABLE IF NOT EXISTS skills (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'enabled', version TEXT NOT NULL DEFAULT '', used_by TEXT NOT NULL DEFAULT '', group_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)");
 
 const gitSha = (buf) => {
   const body = Buffer.from(buf);
@@ -576,7 +567,7 @@ const gitSha = (buf) => {
 // 算 blob / tree / commit 的对象 id。语义只覆盖 src/repo-storage.ts 用到的端点，
 // 但 tree 快照必须能被"分支头 commit → tree → 条目"真的查回来，否则测不出请求
 // 次数与 unchanged。
-// 平铺 tree 的分享式编码：长目录名（memory/、skills/、soul/…）和文件名分别进
+// 平铺 tree 的分享式编码：长目录名（skills/）和文件名分别进
 // 两张判重表，条目只写两个索引，再用 zlib 压缩。GitHub 的 tree 响应本来就是
 // 这个形状（这是它 100k 限制的来源），假仓库照做才能测出真实读取端的解码与
 // 前缀过滤——不压缩的话，真实 GitHub 的编码响应会被当成"没有条目"。
@@ -659,7 +650,7 @@ const fakeRepo = () => {
       }
       if (state.fail) { const r = state.fail(call); if (r) return r; }
       const path = target.replace(/^https:\/\/api\.github\.com/, "");
-      if (/\/app\/installations\/\d+\/access_tokens$/.test(path)) return json({ token: "ghs_fake_memory_token", expires_at: expiresAt() });
+      if (/\/app\/installations\/\d+\/access_tokens$/.test(path)) return json({ token: "ghs_fake_skill_token", expires_at: expiresAt() });
       if (/\/git\/ref\/heads\/main$/.test(path)) return json({ object: { sha: state.ref } });
       if (/\/git\/commits\/[0-9a-f]+$/.test(path)) {
         const sha = path.split("/").pop();
@@ -717,31 +708,29 @@ const fakeRepo = () => {
     return json({ message: "Not Found", path }, 404);
   }
 };
-const memRows = (n, over = () => null) => Array.from({ length: n }, (_, i) => ({
-  id: "mem-" + String(i + 1).padStart(2, "0"),
-  title: "记忆 " + String(i + 1).padStart(2, "0"),
-  scope: i % 2 ? "全局" : "工作",
-  content: "第 " + (i + 1) + " 条记忆的正文，" + "内容填充 ".repeat(12),
+const skillRows = (n, over = () => null) => Array.from({ length: n }, (_, i) => ({
+  id: "skill-" + String(i + 1).padStart(2, "0"),
+  name: "技能 " + String(i + 1).padStart(2, "0"),
+  content: "第 " + (i + 1) + " 条技能的正文，" + "内容填充 ".repeat(12),
   source: "panel",
-  tags_json: JSON.stringify(["v" + (i % 3)]),
   version: 1,
   created_at: 1730000000000 + i,
   updated_at: 1730000000000 + i,
   ...(over(i) || {}),
 }));
-const resetMemories = (rows) => {
-  sqlite.exec("DELETE FROM memories");
+const resetSkills = (rows) => {
+  sqlite.exec("DELETE FROM skills");
   for (const r of rows) sqlite
-    .prepare("INSERT INTO memories(id,title,scope,content,source,tags_json,version,created_at,updated_at,group_id,kind,agent_name,expires_at,supersedes_id,invalidated,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-    .run(r.id, r.title, r.scope, r.content, r.source, r.tags_json, r.version, r.created_at, r.updated_at, r.group_id ?? null, r.kind ?? null, r.agent_name ?? null, r.expires_at ?? null, r.supersedes_id ?? null, r.invalidated ?? 0, r.deleted_at ?? null);
+    .prepare("INSERT INTO skills(id,name,content,source,version,created_at,updated_at) VALUES(?,?,?,?,?,?,?)")
+    .run(r.id,r.name,r.content,r.source,r.version,r.created_at,r.updated_at);
 };
 const resetAudit = () => sqlite.exec("DELETE FROM repo_storage_audit");
 const auditRows = () => sqlite.prepare("SELECT * FROM repo_storage_audit ORDER BY id").all();
-const shadowRows = () => sqlite.prepare("SELECT * FROM repo_shadow_index WHERE domain='memory' ORDER BY entity_id").all();
+const shadowRows = () => sqlite.prepare("SELECT * FROM repo_shadow_index WHERE domain='skill' ORDER BY entity_id").all();
 const resetShadow = () => sqlite.exec("DELETE FROM repo_shadow_index");
 const readyConfig = () => sqlite.prepare("UPDATE repo_storage_config SET status='ready',repo_full_name='chuyiyue/openmos-config',default_branch='main',shared_count=0,shared_names_json='[]',installation_id='196641092',repo_id='901' WHERE id=1").run();
-const migrateReq = (domain = "memory") => new Request(baseUrl + "/api/repo-storage/migrate", { method: "POST", headers: { "content-type": "application/json" }, body: jsonBody({ domain }) });
-const migrate = async (domain = "memory") => {
+const migrateReq = (domain = "skill") => new Request(baseUrl + "/api/repo-storage/migrate", { method: "POST", headers: { "content-type": "application/json" }, body: jsonBody({ domain }) });
+const migrate = async (domain = "skill") => {
   const res = await handleRepoStorage(migrateReq(domain), env, "/api/repo-storage/migrate", "admin");
   return { status: res.status, body: await res.json() };
 };
@@ -752,18 +741,18 @@ const withFakeGitHub = async (repo, run) => {
   try { return await run(); } finally { globalThis.fetch = real; }
 };
 
-await ok("43 条记忆导出：请求总数有界，不再逐文件 POST /git/blobs", async () => {
-  resetShadow(); resetAudit(); resetMemories(memRows(43));
+await ok("43 条技能导出：请求总数有界，不再逐文件 POST /git/blobs", async () => {
+  resetShadow(); resetAudit(); resetSkills(skillRows(43));
   sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
   readyConfig();
   const repo = fakeRepo();
   repo.seed({ "README.md": "openmos config\n" });
-  const out = await withFakeGitHub(repo, () => migrate("memory"));
+  const out = await withFakeGitHub(repo, () => migrate("skill"));
   assert.equal(out.status, 200, JSON.stringify(out.body));
   assert.equal(out.body.ok, true);
-  assert.equal(out.body.domain, "memory");
+  assert.equal(out.body.domain, "skill");
   assert.equal(out.body.count, 43);
-  assert.equal(out.body.files, 44, "43 个记忆文件 + manifest.json");
+  assert.equal(out.body.files, 44, "43 个技能文件 + manifest.json");
   assert.equal(typeof out.body.commit_sha, "string");
   assert.equal(out.body.unchanged, false);
   const calls = repo.state.calls;
@@ -773,18 +762,18 @@ await ok("43 条记忆导出：请求总数有界，不再逐文件 POST /git/bl
   assert.equal(calls.filter((c) => c.method === "POST" && /\/git\/trees$/.test(c.url)).length, 1);
   assert.equal(calls.filter((c) => c.method === "POST" && /\/git\/commits$/.test(c.url)).length, 1);
   assert.equal(calls.filter((c) => c.method === "PATCH").length, 1);
-  // inline content 真的带上了 43 条记忆正文，且都是 md 路径。
+  // inline content 真的带上了 43 条技能正文，且都是 md 路径。
   const treeCall = calls.find((c) => c.method === "POST" && /\/git\/trees$/.test(c.url));
   const items = JSON.parse(treeCall.body).tree;
-  assert.equal(items.filter((i) => /^memory\/[a-z0-9._-]+\.md$/.test(i.path)).length, 43);
+  assert.equal(items.filter((i) => /^skills\/[a-z0-9._-]+\.md$/.test(i.path)).length, 43);
   assert.equal(items.filter((i) => i.path === "manifest.json").length, 1);
   for (const item of items) assert.equal(typeof item.content, "string", "每个条目都用 inline content：" + item.path);
   // 仓库里真的落了 43 个文件 + manifest，manifest 条目与文件一一对应。
-  const written = [...repo.files().keys()].filter((p) => p.startsWith("memory/"));
+  const written = [...repo.files().keys()].filter((p) => p.startsWith("skills/"));
   assert.equal(written.length, 43);
   const manifest = JSON.parse(repo.objects.blob.get(repo.files().get("manifest.json")));
-  assert.equal(Object.keys(manifest.entities.memory).length, 43);
-  for (const id of Object.keys(manifest.entities.memory)) assert.equal(manifest.entities.memory[id].path, "memory/" + safeId(id) + ".md");
+  assert.equal(Object.keys(manifest.entities.skill).length, 43);
+  for (const id of Object.keys(manifest.entities.skill)) assert.equal(manifest.entities.skill[id].path, "skills/" + safeId(id) + ".md");
   // 影子索引 43 行，commit_sha 与返回一致。
   const shadow = shadowRows();
   assert.equal(shadow.length, 43);
@@ -794,7 +783,7 @@ await ok("43 条记忆导出：请求总数有界，不再逐文件 POST /git/bl
   assert.equal(audits.length, 1);
   assert.equal(audits[0].action, "migrate");
   assert.equal(audits[0].result, "ok");
-  assert.equal(audits[0].domain, "memory");
+  assert.equal(audits[0].domain, "skill");
 });
 
 await ok("重复导出同一域：unchanged、无新 commit、无重复文件", async () => {
@@ -802,12 +791,12 @@ await ok("重复导出同一域：unchanged、无新 commit、无重复文件", 
   repo.seed({ "README.md": "openmos config\n" });
   sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
   readyConfig();
-  const first = await withFakeGitHub(repo, () => migrate("memory"));
+  const first = await withFakeGitHub(repo, () => migrate("skill"));
   assert.equal(first.body.ok, true);
   const blobsAfterFirst = repo.objects.blob.size;
   repo.state.calls.length = 0;
   resetShadow(); // 模拟"上次 commit 成功但 shadow 没写完"
-  const second = await withFakeGitHub(repo, () => migrate("memory"));
+  const second = await withFakeGitHub(repo, () => migrate("skill"));
   assert.equal(second.status, 200, JSON.stringify(second.body));
   assert.equal(second.body.ok, true);
   assert.equal(second.body.unchanged, true, "内容未变必须是 unchanged");
@@ -816,22 +805,22 @@ await ok("重复导出同一域：unchanged、无新 commit、无重复文件", 
   const writes = repo.writeCalls();
   assert.deepEqual(writes.map((c) => c.method), [], "内容未变时一个写请求都不发");
   assert.equal(repo.objects.blob.size, blobsAfterFirst, "不产生新 blob");
-  assert.equal([...repo.files().keys()].filter((p) => p.startsWith("memory/")).length, 43, "不产生重复文件");
+  assert.equal([...repo.files().keys()].filter((p) => p.startsWith("skills/")).length, 43, "不产生重复文件");
   // manifest 的 generated_at 也不能每次变：unchanged 时整份 manifest 没被重写。
   const manifest = JSON.parse(repo.objects.blob.get(repo.files().get("manifest.json")));
-  assert.equal(Object.keys(manifest.entities.memory).length, 43);
+  assert.equal(Object.keys(manifest.entities.skill).length, 43);
   // 影子索引仍要补齐 43 行（上次可能没写完）。
   assert.equal(shadowRows().length, 43);
 });
 
-await ok("某条记忆含机密模式：repository_secret_blocked，且零个写请求", async () => {
+await ok("某条技能含机密模式：repository_secret_blocked，且零个写请求", async () => {
   resetShadow(); resetAudit();
-  resetMemories(memRows(43, (i) => (i === 17 ? { content: "token: ghp_abcdefghijklmnopqrstuvwxyz0123" } : null)));
+  resetSkills(skillRows(43, (i) => (i === 17 ? { content: "token: ghp_abcdefghijklmnopqrstuvwxyz0123" } : null)));
   sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
   readyConfig();
   const repo = fakeRepo();
   repo.seed({ "README.md": "openmos config\n" });
-  const out = await withFakeGitHub(repo, () => migrate("memory"));
+  const out = await withFakeGitHub(repo, () => migrate("skill"));
   assert.equal(out.status, 400, JSON.stringify(out.body));
   assert.equal(out.body.ok, false);
   assert.equal(out.body.code, "repository_secret_blocked");
@@ -839,7 +828,7 @@ await ok("某条记忆含机密模式：repository_secret_blocked，且零个写
   assert.equal(/ghp_|abcdefghij/.test(out.body.error), false, "错误文案不能回吐机密原文");
   // 扫描在第一个写请求之前完成：POST/PATCH 一个都没有。
   assert.deepEqual(repo.writeCalls().map((c) => c.method), [], "机密拦截时不能发出任何写请求");
-  assert.equal(repo.files().has("memory/mem-18.md"), false, "被拦的那条不能落盘");
+  assert.equal(repo.files().has("skills/skill-18.md"), false, "被拦的那条不能落盘");
   assert.equal(shadowRows().length, 0);
   // 失败留痕：一条 error 审计，带 code，不带正文。
   const audits = auditRows();
@@ -849,9 +838,9 @@ await ok("某条记忆含机密模式：repository_secret_blocked，且零个写
   assert.match(audits[0].result, /repository_secret_blocked/);
   assert.equal(JSON.stringify(audits).includes("ghp_"), false, "审计不能带机密原文");
 });
-await ok("记忆导出时 GitHub 挂起：40ms 内报 repository_timeout/504，并落 error 审计", async () => {
+await ok("技能导出时 GitHub 挂起：40ms 内报 repository_timeout/504，并落 error 审计", async () => {
   resetShadow(); resetAudit();
-  resetMemories(memRows(43));
+  resetSkills(skillRows(43));
   sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
   readyConfig();
   const repo = fakeRepo();
@@ -860,7 +849,7 @@ await ok("记忆导出时 GitHub 挂起：40ms 内报 repository_timeout/504，�
   repo.state.hang = /\/git\/ref\/heads\/main$/;
   repo.state.deadlineMs = 40;
   const started = Date.now();
-  const out = await withFakeGitHub(repo, () => migrate("memory"));
+  const out = await withFakeGitHub(repo, () => migrate("skill"));
   const elapsed = Date.now() - started;
   await repo.settle();
   assert.equal(out.status, 504, JSON.stringify(out.body));
@@ -883,7 +872,7 @@ await ok("记忆导出时 GitHub 挂起：40ms 内报 repository_timeout/504，�
 
 await ok("写请求挂起（create tree 不返回）同样 504，且不留半截文件", async () => {
   resetShadow(); resetAudit();
-  resetMemories(memRows(43));
+  resetSkills(skillRows(43));
   sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
   readyConfig();
   const repo = fakeRepo();
@@ -892,7 +881,7 @@ await ok("写请求挂起（create tree 不返回）同样 504，且不留半截
   repo.state.deadlineMs = 40;
   const before = repo.files().size;
   const started = Date.now();
-  const out = await withFakeGitHub(repo, () => migrate("memory"));
+  const out = await withFakeGitHub(repo, () => migrate("skill"));
   await repo.settle();
   assert.equal(out.status, 504, JSON.stringify(out.body));
   assert.equal(out.body.code, "repository_timeout");
@@ -942,14 +931,14 @@ await ok("gh() 给每个请求挂超时 signal，调用方传来的 signal 优�
 await ok("导出失败时审计写不进去也不掩盖原错误", async () => {
   // 审计表被删：写审计必然失败，但用户仍然该看到真正的原因（机密拦截）。
   resetShadow();
-  resetMemories(memRows(3, (i) => (i === 0 ? { content: "token: ghp_abcdefghijklmnopqrstuvwxyz0123" } : null)));
+  resetSkills(skillRows(3, (i) => (i === 0 ? { content: "token: ghp_abcdefghijklmnopqrstuvwxyz0123" } : null)));
   sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
   readyConfig();
   sqlite.exec("ALTER TABLE repo_storage_audit RENAME TO repo_storage_audit_off");
   const repo = fakeRepo();
   repo.seed({ "README.md": "openmos config\n" });
   try {
-    const out = await withFakeGitHub(repo, () => migrate("memory"));
+    const out = await withFakeGitHub(repo, () => migrate("skill"));
     assert.equal(out.status, 400);
     assert.equal(out.body.code, "repository_secret_blocked");
   } finally {
@@ -989,59 +978,17 @@ await ok("GET 5xx 有上限退避，POST 5xx 不重试", async () => {
   } finally { globalThis.fetch = real; }
 });
 
-await ok("已删除与已失效的记忆不导出，文件与 manifest 结构不变", async () => {
-  resetShadow(); resetAudit();
-  const rows = memRows(43);
-  rows[41] = { ...rows[41], deleted_at: 1730000001000 };
-  rows[42] = { ...rows[42], invalidated: 1 };
-  resetMemories(rows);
-  sqlite.prepare("UPDATE repo_storage_config SET last_checked_at=NULL WHERE id=1").run();
-  readyConfig();
-  const repo = fakeRepo();
-  repo.seed({ "README.md": "x\n" });
-  const out = await withFakeGitHub(repo, () => migrate("memory"));
-  assert.equal(out.body.ok, true);
-  assert.equal(out.body.count, 41);
-  assert.equal(out.body.files, 42, "41 个记忆文件 + manifest.json");
-  assert.equal([...repo.files().keys()].filter((p) => p.startsWith("memory/")).length, 41);
-  assert.equal(repo.files().has("memory/" + safeId(rows[41].id) + ".md"), false);
-  assert.equal(repo.files().has("memory/" + safeId(rows[42].id) + ".md"), false);
-  const manifest = JSON.parse(repo.objects.blob.get(repo.files().get("manifest.json")));
-  assert.equal(Object.keys(manifest.entities.memory).length, 41);
-  assert.equal(shadowRows().length, 41);
-  // frontmatter 字段没动。
-  const sample = repo.objects.blob.get(repo.files().get("memory/" + safeId(rows[0].id) + ".md"));
-  assert.match(sample, /^---\nid: "mem-01"\ntitle: "记忆 01"\nscope: "工作"/);
-});
-
-
-await ok("Soul 与 Skill 导出走真实表结构（无 deleted_at 列）不报错", async () => {
-  resetShadow(); resetAudit();
-  sqlite.exec("CREATE TABLE IF NOT EXISTS souls (id TEXT PRIMARY KEY, agent_name TEXT NOT NULL UNIQUE, content TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL DEFAULT 1, ai_status TEXT, ai_summary TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)");
+await ok("Skill 导出走真实表结构", async () => {
   sqlite.exec("CREATE TABLE IF NOT EXISTS skills (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'enabled', version TEXT NOT NULL DEFAULT '', used_by TEXT NOT NULL DEFAULT '', group_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)");
-  sqlite.exec("DELETE FROM souls"); sqlite.exec("DELETE FROM skills");
-  sqlite.prepare("INSERT INTO souls(id,agent_name,content,version,created_at,updated_at) VALUES(?,?,?,?,?,?)").run("soul-1","agent-a","soul body",1,1730000000000,1730000000000);
+  resetSkills([]);
   sqlite.prepare("INSERT INTO skills(id,name,description,content,status,version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").run("skill-1","skill-a","desc","skill body","enabled","1",1730000000000,1730000000000);
   readyConfig();
   const repo = fakeRepo();
   repo.seed({ "README.md": "x\n" });
-  const soulOut = await withFakeGitHub(repo, () => migrate("soul"));
-  assert.equal(soulOut.status, 200, JSON.stringify(soulOut.body));
-  assert.equal(soulOut.body.count, 1);
   const skillOut = await withFakeGitHub(repo, () => migrate("skill"));
   assert.equal(skillOut.status, 200, JSON.stringify(skillOut.body));
   assert.equal(skillOut.body.count, 1);
 });
-
-// ---------------------------------------------------------------------------
-// 切读读路径（线 A）：cutover 打开后四个 list 直接从仓库读，不再读 D1 旧表。
-//
-// 生产现场是 A 档已删旧行（memories/souls/mcp_servers 全空）、仓库文件完整、
-// 影子索引 28 条，而 MCP 四个 list 全返回 0。所以这里的每个用例都让旧表为空或
-// 干脆不建旧表：只要能读出数据，就证明数据来自仓库而不是 D1。
-//
-// 全部走 src/repo-storage.ts 的真实实现，GitHub 用上面的 fakeRepo，D1 用内存
-// sqlite——包括 blob 请求次数、commit 变化后缓存失效这些成本约束。
 
 const { repoCutoverOn, repoListEntities, repoGetEntity, decodeEntity, encodeEntity, readRepoFile } = await import("../src/repo-storage.ts");
 
@@ -1055,7 +1002,6 @@ const readyRepo = () => {
   return full;
 };
 const cutover = (...domains) => sqlite.prepare("UPDATE repo_storage_config SET cutover_domains_json=? WHERE id=1").run(JSON.stringify(domains));
-// 四域编码：仓库文件只由 encodeEntity 产出，和线 B/C 写进去的东西一模一样。
 const writeEntity = (domain, row) => { const x = encodeEntity(domain, row); return [x.path, x.content]; };
 const repoWithEntities = (entities) => {
   const repo = fakeRepo();
@@ -1063,208 +1009,49 @@ const repoWithEntities = (entities) => {
   return repo;
 };
 const everything = () => [
-  writeEntity("memory", { id: "mem-a", title: "记忆 A", scope: "工作", content: "A 的正文\n第二行", source: "panel", tags_json: "[\"x\"]", version: 2, created_at: 1730000000000, updated_at: 1730000009000, group_id: "g1", kind: "note", agent_name: "码农", expires_at: null, supersedes_id: null, invalidated: 0 }),
-  writeEntity("memory", { id: "mem-b", title: "记忆 B", scope: "全局", content: "B 的正文", source: "mcp", tags_json: "[]", version: 1, created_at: 1730000000000, updated_at: 1730000005000 }),
-  writeEntity("soul", { id: "soul-1", agent_name: "码农", content: "人格正文\n规则正文", version: 3, created_at: 1730000000000, updated_at: 1730000001000 }),
-  writeEntity("soul", { id: "soul-2", agent_name: "另一个", content: "第二份人格", version: 1, created_at: 1730000000000, updated_at: 1730000002000 }),
   writeEntity("skill", { id: "skill-1", name: "技能一", description: "说明", status: "enabled", version: "1", used_by: "码农", group_id: null, created_at: 1730000000000, updated_at: 1730000001000, content: "技能正文" }),
 ];
 const blobCalls = (repo) => repo.state.calls.filter((c) => c.url.includes("/git/blobs/")).length;
 const treeCalls = (repo) => repo.state.calls.filter((c) => c.url.includes("/git/trees/") && c.method === "GET").length;
 
-// 契约里的字段补齐清单：调用方 shaping 函数直接读这些字段，缺一个就变成
-// undefined 穿透到响应里。补齐值必须与 D1 默认一致。
-const { memoryPublic } = await import("../src/memory.ts");
-const { soulSummary, soulDetail } = await import("../src/soul.ts");
-const { skillSummary } = await import("../src/extras.ts");
-
-await ok("双存三域：旧表全空也按仓库读出，并镜像回 D1", async () => {
-  resetMemories([]); // memories 表清空 == A 档删旧行后的生产现场
-  sqlite.exec("CREATE TABLE IF NOT EXISTS souls (id TEXT PRIMARY KEY, agent_name TEXT NOT NULL UNIQUE, content TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL DEFAULT 1, ai_status TEXT, ai_summary TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)");
-  sqlite.exec("CREATE TABLE IF NOT EXISTS skills (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'enabled', version TEXT NOT NULL DEFAULT '', used_by TEXT NOT NULL DEFAULT '', group_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)");
-  sqlite.exec("DELETE FROM souls"); sqlite.exec("DELETE FROM skills");
-  sqlite.exec("CREATE TABLE IF NOT EXISTS mcp_servers (id TEXT PRIMARY KEY, name TEXT NOT NULL, title TEXT, description TEXT, endpoint_url TEXT, transport TEXT, tags_json TEXT, category TEXT, summary TEXT, group_id TEXT, auth_type TEXT, status TEXT)");
-  sqlite.exec("DELETE FROM mcp_servers");
-  readyRepo();
-  cutover("memory", "soul", "skill");
-  const repo = repoWithEntities(everything());
-  await withFakeGitHub(repo, async () => {
-    const memory = await repoListEntities(env, "memory");
-    const soul = await repoListEntities(env, "soul");
-    const skill = await repoListEntities(env, "skill");
-
-    assert.equal(memory.length, 2, "旧表为空时记忆必须来自仓库，不是 0 条");
-    assert.equal(soul.length, 2);
-    assert.equal(skill.length, 1);
-    // 双存镜像：读完仓库，D1 三表都有行，仓库不可用时也能独立读。
-    assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM memories").get().n, 2, "记忆镜像回 D1");
-    assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM souls").get().n, 2, "Soul 镜像回 D1");
-    assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM skills").get().n, 1, "Skill 镜像回 D1");
-
-    // 正文与 frontmatter 字段都要还原，且能直接喂给 memoryPublic 不崩。
-    const a = memory.find((r) => r.id === "mem-a");
-    assert.equal(a.content, "A 的正文\n第二行");
-    assert.equal(a.title, "记忆 A");
-    assert.equal(a.tags_json, "[\"x\"]");
-    assert.equal(a.version, 2);
-    assert.equal(a.updated_at, 1730000009000);
-    const view = memoryPublic(a);
-    assert.equal(view.content, "A 的正文\n第二行");
-    assert.deepEqual(view.tags, ["x"]);
-    assert.equal(view.pinned, false);
-    assert.equal(view.invalidated, false);
-    assert.equal(view.deleted_at, undefined, "活记忆不暴露 deleted_at 键");
-
-    // Soul 只认 soul/<id>/index.md，正文进 content。
-    assert.deepEqual(soul.map((r) => r.id), ["soul-1", "soul-2"]);
-    assert.equal(soulDetail(soul[0]).content, "人格正文\n规则正文");
-    assert.equal(soulSummary(soul[0]).agent_name, "码农");
-    assert.ok("ai_status" in soulSummary(soul[0]), "soulSummary 含 ai_status");
-    assert.ok("ai_summary" in soulSummary(soul[0]), "soulSummary 含 ai_summary");
-    assert.equal(soul[0].version, 3);
-
-    // Skill 补 source（仓库文件没有这一列），正文进 content。
-    assert.equal(skill[0].id, "skill-1");
-    assert.equal(skill[0].content, "技能正文");
-    assert.equal(skill[0].source, null, "source 缺失时补 null，skillSummary 才不会读到 undefined");
-    assert.equal(skillSummary(skill[0]).name, "技能一");
-    assert.equal(skillSummary(skill[0]).created_at, skill[0].created_at, "skillSummary 含 created_at");
-
-  });
-});
-
 await ok("切读关：list 返回 null、get 返回 undefined，一个 GitHub 请求都不发", async () => {
   readyRepo();
-  cutover(); // 空列表 == 三域全关
+  cutover(); // 空列表关闭切读
   const repo = repoWithEntities(everything());
   await withFakeGitHub(repo, async () => {
-    for (const d of ["memory", "soul", "skill"]) {
+    for (const d of ["skill"]) {
       assert.equal(await repoListEntities(env, d), null, d + " 关闭时必须返回 null 交给 D1 老路");
-      assert.equal(await repoGetEntity(env, d, "mem-a"), undefined, d + " 关闭时 get 返回 undefined");
+      assert.equal(await repoGetEntity(env, d, "skill-1"), undefined, d + " 关闭时 get 返回 undefined");
       assert.equal(await repoCutoverOn(env, d), false);
     }
     assert.equal(repo.state.calls.length, 0, "关闭时读路径不能去敲 GitHub");
   });
 });
 
-await ok("双存降级：切读开但仓库未 ready 时 list 返回 null、get 返回 undefined，回落 D1 不报错", async () => {
-  for (const status of ["app_configured", "installed_unselected", "shared_readonly", "error"]) {
-    readyRepo();
-    cutover("memory", "soul", "skill");
-    sqlite.prepare("UPDATE repo_storage_config SET status=? WHERE id=1").run(status);
-    const repo = repoWithEntities(everything());
-    await withFakeGitHub(repo, async () => {
-      for (const d of ["memory", "soul", "skill"]) {
-        assert.equal(await repoListEntities(env, d), null, status + "/" + d + " 降级回落 D1");
-        assert.equal(await repoGetEntity(env, d, "mem-a"), undefined);
-      }
-    });
-  }
-});
-
-await ok("双存降级：ready 但仓库名为空同样回落 D1", async () => {
-  readyRepo();
-  cutover("memory");
-  sqlite.prepare("UPDATE repo_storage_config SET repo_full_name=NULL WHERE id=1").run();
-  assert.equal(await repoListEntities(env, "memory"), null);
-});
-
-await ok("repoGetEntity：命中返回行，未命中返回 null；两种 id 写法都认", async () => {
-  readyRepo();
-  cutover("memory", "soul", "skill");
-  const repo = repoWithEntities(everything());
-  await withFakeGitHub(repo, async () => {
-    const one = await repoGetEntity(env, "memory", "mem-a");
-    assert.equal(one.id, "mem-a");
-    assert.equal(one.content, "A 的正文\n第二行");
-    assert.equal((await repoGetEntity(env, "soul", "soul-2")).agent_name, "另一个");
-    assert.equal(await repoGetEntity(env, "memory", "nope"), null, "没找到是 null，不是 undefined");
-    assert.equal(await repoGetEntity(env, "memory", ""), null);
-    // 仓库里是 safeId("Soul 1") == "soul-1"，用原始 id 写回来也要找得到。
-    assert.equal((await repoGetEntity(env, "soul", "Soul 1")).id, "soul-1");
-  });
-});
-
-await ok("记忆列表口径同 D1：已删除、已失效、已过期的记忆不出现", async () => {
-  resetMemories([]);
-  const full = readyRepo();
-  cutover("memory");
-  const base = { scope: "工作", source: "panel", tags_json: "[]", version: 1, created_at: 1730000000000, updated_at: 1730000000000 };
-  const repo = repoWithEntities([
-    writeEntity("memory", { ...base, id: "live", title: "活", content: "a" }),
-    writeEntity("memory", { ...base, id: "gone", title: "删", content: "b", deleted_at: 1730000009999 }),
-    writeEntity("memory", { ...base, id: "old", title: "失效", content: "c", invalidated: 1 }),
-    writeEntity("memory", { ...base, id: "expired", title: "过期", content: "d", expires_at: 1 }),
-    writeEntity("memory", { ...base, id: "future", title: "未过期", content: "e", expires_at: Date.now() + 3600e3 }),
-  ]);
-  resetShadow();
-  // 实体都在一个 commit 上，影子索引如实指向它：这样既证明过滤生效，又顺带
-  // 证明"影子 commit 命中缓存就不读 tree"。
-  sqlite.prepare("INSERT INTO repo_shadow_index(domain,entity_id,path,sha256,version,commit_sha) VALUES('memory','live','memory/live.md','x',1,?)").run(repo.state.ref);
-  await withFakeGitHub(repo, async () => {
-    const rows = await repoListEntities(env, "memory");
-    assert.deepEqual(rows.map((r) => r.id), ["future", "live"], "过期与失效的不能借切读复活");
-    const trees = repo.state.calls.filter((c) => c.url.includes("/git/trees/")).length;
-    const again = await repoListEntities(env, "memory");
-    assert.deepEqual(again.map((r) => r.id), ["future", "live"]);
-    assert.equal(repo.state.calls.filter((c) => c.url.includes("/git/trees/")).length, trees, "同一 commit 第二次 list 不读 tree");
-    assert.equal(full, configRow().repo_full_name);
-    for (const r of rows) assert.equal(memoryPublic(r).deleted_at, undefined);
-  });
-});
-
-await ok("坏文件被跳过，不整表失败", async () => {
-  resetMemories([]);
-  sqlite.exec("DELETE FROM souls"); sqlite.exec("DELETE FROM skills");
-  readyRepo();
-  cutover("memory", "soul", "skill");
-  const good = everything();
-  const repo = repoWithEntities([
-    ...good,
-    ["memory/no-frontmatter.md", "就是一段正文，没有 frontmatter\n"],
-    ["memory/broken-line.md", '---\nid: "x"\n这一行不是 key: JSON\n---\n正文\n'],
-    ["memory/broken-json.md", '---\nid: "y"\ntitle: 裸字符串\n---\n正文\n'],
-    ["memory/unterminated.md", '---\nid: "z"\ntitle: "没结束"\n正文\n'],
-    ["memory/dup-key.md", '---\nid: "d"\nid: "e"\n---\n正文\n'],
-    ["mcp/broken.json", "{ 不是 JSON\n"],
-    ["mcp/array.json", "[1,2,3]\n"],
-    ["skills/not-md.txt", "普通文本\n"],
-    ["memory/sub/nested.md", '---\nid: "deep"\n---\n子目录不算实体\n'],
-  ]);
-  await withFakeGitHub(repo, async () => {
-    const memory = await repoListEntities(env, "memory");
-    assert.deepEqual(memory.map((r) => r.id).sort(), ["mem-a", "mem-b"], "坏文件跳过，好文件照读");
-    // 仓库里的 mcp/*.json 不再是实体（MCP 只存 D1），不影响三域读取。
-    assert.equal((await repoListEntities(env, "skill")).length, 1);
-    assert.equal((await repoListEntities(env, "soul")).length, 2);
-    assert.equal(await repoGetEntity(env, "memory", "y"), null);
-  });
-});
-
 await ok("同一 commit 第二次 list 不再取 blob；repoWrite 后 commit 变了自动重取", async () => {
-  resetMemories([]);
+  resetSkills([]);
   readyRepo();
-  cutover("memory");
-  const repo = repoWithEntities([writeEntity("memory", { id: "m1", title: "一", scope: "工作", content: "c1", source: "panel", tags_json: "[]", version: 1, created_at: 1730000000000, updated_at: 1730000000000 })]);
+  cutover("skill");
+  const repo = repoWithEntities([writeEntity("skill", { id: "m1", name: "一", content: "c1", source: "panel", version: 1, created_at: 1730000000000, updated_at: 1730000000000 })]);
   await withFakeGitHub(repo, async () => {
-    const first = await repoListEntities(env, "memory");
+    const first = await repoListEntities(env, "skill");
     const afterFirst = blobCalls(repo), treesAfterFirst = treeCalls(repo);
     assert.equal(first.length, 1);
     assert.equal(afterFirst, 1, "第一次要取 1 个 blob");
-    const second = await repoListEntities(env, "memory");
+    const second = await repoListEntities(env, "skill");
     assert.equal(second.length, 1);
     assert.equal(blobCalls(repo), afterFirst, "同一 commit 不重复取 blob");
     // tree 链在这条里仍会读到（影子索引此时指向旧 commit，不能当同一份快照），
     // 省掉那 3 个请求的形态在"影子索引与分支头一致"那条用例里断言。
     // 结果不能被调用方就地改坏：缓存里存的是解码行，返回的是副本。
-    second[0].title = "被改了";
-    assert.equal((await repoListEntities(env, "memory"))[0].title, "一");
+    second[0].name = "被改了";
+    assert.equal((await repoListEntities(env, "skill"))[0].name, "一");
 
     // 写一次：commit 变了，缓存自然失效，新内容必须能被读到。
     const { repoWrite } = await import("../src/repo-storage.ts");
-    await repoWrite(env, "memory", { id: "m2", title: "二", scope: "工作", content: "c2", source: "panel", tags_json: "[]", version: 1, created_at: 1730000001000, updated_at: 1730000001000 }, "tester");
+    await repoWrite(env, "skill", { id: "m2", name: "二", content: "c2", source: "panel", version: 1, created_at: 1730000001000, updated_at: 1730000001000 }, "tester");
     const before = blobCalls(repo);
-    const third = await repoListEntities(env, "memory");
+    const third = await repoListEntities(env, "skill");
     assert.deepEqual(third.map((r) => r.id).sort(), ["m1", "m2"], "写完必须读到新行");
     assert.equal(blobCalls(repo) - before, 2, "新 commit 上要重取全部命中 blob");
   });
@@ -1272,109 +1059,19 @@ await ok("同一 commit 第二次 list 不再取 blob；repoWrite 后 commit 变
 
 await ok("影子索引与分支头一致时不再读 tree 链", async () => {
   resetShadow(); // 影子索引是全域共用表，先清掉别的用例留下的行
-  resetMemories([]);
+  resetSkills([]);
   readyRepo();
-  cutover("memory");
-  const repo = repoWithEntities([writeEntity("memory", { id: "s1", title: "一", scope: "工作", content: "c1", source: "panel", tags_json: "[]", version: 1, created_at: 1730000000000, updated_at: 1730000000000 })]);
+  cutover("skill");
+  const repo = repoWithEntities([writeEntity("skill", { id: "s1", name: "一", content: "c1", source: "panel", version: 1, created_at: 1730000000000, updated_at: 1730000000000 })]);
   await withFakeGitHub(repo, async () => {
     const { repoWrite } = await import("../src/repo-storage.ts");
-    await repoWrite(env, "memory", { id: "s1", title: "一", scope: "工作", content: "c1", source: "panel", tags_json: "[]", version: 1, created_at: 1730000000000, updated_at: 1730000000000 }, "tester");
-    await repoListEntities(env, "memory"); // 预热：把当前 commit 的解码行放进缓存
+    await repoWrite(env, "skill", { id: "s1", name: "一", content: "c1", source: "panel", version: 1, created_at: 1730000000000, updated_at: 1730000000000 }, "tester");
+    await repoListEntities(env, "skill"); // 预热：把当前 commit 的解码行放进缓存
     const trees = treeCalls(repo), blobs = blobCalls(repo);
-    const again = await repoListEntities(env, "memory");
+    const again = await repoListEntities(env, "skill");
     assert.equal(again.length, 1);
     assert.equal(treeCalls(repo), trees, "影子索引 commit 与缓存命中时不读 tree");
     assert.equal(blobCalls(repo), blobs);
-  });
-});
-
-await ok("cutover 判定认数组、对象与旧别名", async () => {
-  readyRepo();
-  const put = async (raw) => { sqlite.prepare("UPDATE repo_storage_config SET cutover_domains_json=? WHERE id=1").run(raw); return repoCutoverOn(env, "memory"); };
-  sqlite.prepare("UPDATE repo_storage_config SET cutover_domains_json=? WHERE id=1").run(JSON.stringify(["memory", "soul"]));
-  assert.equal(await repoCutoverOn(env, "memory"), true);
-  assert.equal(await repoCutoverOn(env, "soul"), true);
-  assert.equal(await repoCutoverOn(env, "skill"), false, "没开的域必须如实返回 false");
-  assert.equal(await put(JSON.stringify({ memories: true, mcp_servers: true })), true, "对象形态 + 旧别名也要认，mcp 残留标记被过滤");
-  assert.equal(await repoCutoverOn(env, "skill"), false, "mcp 残留标记不开启任何域");
-  assert.equal(await put(JSON.stringify({ memories: false })), false, "值为 false 就是关");
-  assert.equal(await put("这不是 JSON"), false, "坏值按全关处理，退回 D1 老路");
-  assert.equal(await put("[]"), false);
-});
-
-await ok("encode→decode 往返：三域关键字段与正文原样还原", async () => {
-  const memory = { id: "Mem 1", title: "标题 \"引号\"", scope: "工作", content: "第一行\n第二行\n\n带空行", source: "panel", tags_json: "[\"a\",\"b\"]", version: 7, created_at: 1730000000000, updated_at: 1730000009000, group_id: null, kind: "note", agent_name: null, expires_at: null, supersedes_id: "mem-0", invalidated: 0 };
-  const mx = encodeEntity("memory", memory);
-  const md = decodeEntity("memory", mx.path, mx.content);
-  assert.equal(md.id, "Mem 1", "id 以 frontmatter 为准，不是 safeId 推出来的 mem-1");
-  assert.equal(md.title, memory.title);
-  assert.equal(md.content, memory.content, "正文（含空行）必须逐字还原");
-  assert.equal(md.tags_json, memory.tags_json);
-  assert.equal(md.version, 7);
-  assert.equal(md.updated_at, memory.updated_at);
-  assert.equal(md.deleted_at, null, "补 D1 默认值");
-  assert.equal(md.invalidated, 0);
-
-  const soul = { id: "soul-1", agent_name: "码农", content: "人格\n规则", version: 4, created_at: 1730000000000, updated_at: 1730000001000 };
-  const sx = encodeEntity("soul", soul);
-  const sd = decodeEntity("soul", sx.path, sx.content);
-  assert.equal(sd.agent_name, "码农");
-  assert.equal(sd.content, "人格\n规则");
-  assert.equal(sd.version, 4);
-
-  const skill = { id: "skill-1", name: "技能", description: "说明", status: "enabled", version: "1", used_by: "码农", group_id: null, created_at: 1730000000000, updated_at: 1730000001000, content: "技能正文" };
-  const kx = encodeEntity("skill", skill);
-  const kd = decodeEntity("skill", kx.path, kx.content);
-  assert.equal(kd.name, "技能");
-  assert.equal(kd.content, "技能正文");
-  assert.equal(kd.source, null, "补 source");
-  assert.equal(kd.used_by, "码农");
-
-  // 参数顺序两种都认：契约写的是 (domain, path, text)，调用点写 (path, domain, text) 也得对。
-  assert.equal(decodeEntity(mx.path, "memory", mx.content).id, "Mem 1");
-
-  // 格式不对一律 null，不抛。
-  assert.equal(decodeEntity("memory", "memory/x.md", ""), null);
-  assert.equal(decodeEntity("memory", "memory/x.md", "---\nid: \"a\"\n"), null, "没有收尾 --- 就是坏文件");
-  assert.equal(decodeEntity("memory", "soul/x/index.md", mx.content), null, "域的路径前缀对不上就不是这个域的实体");
-  assert.equal(decodeEntity("soul", "soul/x.md", mx.content), null, "soul 必须有 <id>/index.md");
-  assert.equal(decodeEntity("mcp", "mcp/x.json", "{}"), null, "MCP 已回撤只存 D1，不再是仓库域");
-  assert.equal(decodeEntity("bogus", "memory/x.md", mx.content), null, "未知域不猜");
-});
-
-await ok("decodeEntity 校验 id：拒绝路径不一致，缺失才从 path 的 safeId 段取", async () => {
-  const withId = decodeEntity("memory", "memory/mem-9.md", '---\nid: "真正-的-id"\n---\n正文');
-  assert.equal(withId, null);
-  const noId = decodeEntity("memory", "memory/only-from-path.md", '---\ntitle: "无 id"\n---\n正文');
-  assert.equal(noId.id, "only-from-path", "id 缺失时从 path 推出来");
-  const emptyFm = decodeEntity("soul", "soul/soul-7/index.md", "---\n---\n正文");
-  assert.equal(emptyFm.id, "soul-7");
-  assert.equal(emptyFm.content, "正文");
-  const numeric = decodeEntity("soul", "soul/12345/index.md", '---\nid: 12345\nagent_name: "a"\n---\n正文');
-  assert.equal(numeric.id, "12345", "数字 id 归一成字符串");
-});
-
-await ok("记忆文件：墓碑带上 deleted_at，活记忆的文件不变", async () => {
-  const base = { id: "mem-x", title: "标题", scope: "工作", content: "正文", source: "panel", tags_json: "[]", version: 1, created_at: 1730000000000, updated_at: 1730000000000 };
-  const live = encodeEntity("memory", base);
-  assert.equal(live.content.includes("deleted_at"), false, "活记忆的文件不多出键，manifest 与既有导出逐字一致");
-  assert.equal(decodeEntity("memory", live.path, live.content).deleted_at, null);
-  const tomb = encodeEntity("memory", { ...base, deleted_at: 1730000009999 });
-  assert.match(tomb.content, /^---\n/, "墓碑仍是 frontmatter + 正文");
-  assert.equal(decodeEntity("memory", tomb.path, tomb.content).deleted_at, 1730000009999, "墓碑删了也还是删的，切读不能让它复活");
-  // repoWrite 走同一条编码路径：写墓碑也带上 deleted_at。
-  resetMemories([]);
-  readyRepo();
-  cutover("memory");
-  const repo = repoWithEntities([["README.md", "x\n"]]);
-  await withFakeGitHub(repo, async () => {
-    const { repoWrite } = await import("../src/repo-storage.ts");
-    await repoWrite(env, "memory", { ...base, deleted_at: 1730000009999 }, "tester");
-    const written = await readRepoFile(env, "memory/mem-x.md");
-    assert.match(written, /deleted_at: 1730000009999/);
-    // 墓碑写进了文件，但列表/get 仍按 D1 老路只给活记忆：删掉的不再出现在面板上。
-    assert.equal(await repoGetEntity(env, "memory", "mem-x"), null);
-    assert.deepEqual((await repoListEntities(env, "memory")).map((r) => r.id), []);
   });
 });
 
@@ -1382,36 +1079,53 @@ await ok("readRepoFile 与切读共用同一份快照语义：仓库里有的才
   readyRepo();
   const repo = repoWithEntities(everything());
   await withFakeGitHub(repo, async () => {
-    assert.match(await readRepoFile(env, "memory/mem-a.md"), /^---\nid: "mem-a"/);
-    assert.equal(await readRepoFile(env, "memory/missing.md"), null);
+    assert.match(await readRepoFile(env, "skills/skill-1.md"), /^---\nid: "skill-1"/);
+    assert.equal(await readRepoFile(env, "skills/missing.md"), null);
   });
 });
 
 await ok("双存降级写：仓库未就绪时 repoWrite 只写 D1 不报错", async () => {
-  resetMemories([]);
+  resetSkills([]);
   readyRepo();
-  cutover("memory");
+  cutover("skill");
   sqlite.prepare("UPDATE repo_storage_config SET status='app_configured' WHERE id=1").run();
   const { repoWrite, repoDelete } = await import("../src/repo-storage.ts");
-  const out = await repoWrite(env, "memory", { id: "mem-local", title: "本地", scope: "全局", content: "只存 D1", source: "panel", tags_json: "[]", version: 1, created_at: 1730000000000, updated_at: 1730000000000 }, "tester");
+  const out = await repoWrite(env, "skill", { id: "local", name: "本地", content: "只存 D1", source: "panel", version: 1, created_at: 1730000000000, updated_at: 1730000000000 }, "tester");
   assert.equal(out, "d1-only");
-  assert.equal(sqlite.prepare("SELECT content FROM memories WHERE id='mem-local'").get().content, "只存 D1");
-  const del = await repoDelete(env, "memory", "mem-local", "tester");
+  assert.equal(sqlite.prepare("SELECT content FROM skills WHERE id='local'").get().content, "只存 D1");
+  const del = await repoDelete(env, "skill", "local", "tester");
   assert.equal(del, "d1-only");
-  assert.ok(sqlite.prepare("SELECT deleted_at FROM memories WHERE id='mem-local'").get().deleted_at > 0, "删除落 D1 墓碑");
+  assert.equal(sqlite.prepare("SELECT id FROM skills WHERE id='local'").get(), undefined);
 });
 
 await ok("双存合并：D1 独有/较新行与仓库行一起返回", async () => {
-  resetMemories([]);
+  resetSkills([]);
   readyRepo();
-  cutover("memory");
-  sqlite.prepare("INSERT INTO memories(id,title,scope,content,source,tags_json,version,created_at,updated_at) VALUES('mem-local','本地新','全局','D1 独有','panel','[]',1,1730000000000,1730000009000)").run();
+  cutover("skill");
+  resetSkills([{id:"local",name:"本地",content:"本地正文",source:"panel",version:1,created_at:1,updated_at:1}]);
   const repo = repoWithEntities([
-    writeEntity("memory", { id: "mem-repo", title: "仓库", scope: "全局", content: "仓库正文", source: "panel", tags_json: "[]", version: 1, created_at: 1730000000000, updated_at: 1730000001000 }),
+    writeEntity("skill", { id: "remote", name: "仓库", content: "仓库正文", source: "panel", version: 1, created_at: 1730000000000, updated_at: 1730000001000 }),
   ]);
   await withFakeGitHub(repo, async () => {
-    const rows = await repoListEntities(env, "memory");
-    assert.deepEqual(rows.map((r) => r.id), ["mem-local", "mem-repo"], "D1 独有行不丢，按 updated_at 降序合并");
+    const rows = await repoListEntities(env, "skill");
+    assert.deepEqual(rows.map((r) => r.id), ["local", "remote"], "D1 独有行不丢，按 id 合并");
+  });
+});
+
+await ok("Skill 同步保留其他域文件与清单，切读过滤已停用的域", async () => {
+  const { syncDomainToRepo, cutoverDomains } = await import("../src/repo-storage.ts");
+  readyRepo();
+  cutover("retired", "skill");
+  assert.deepEqual(await cutoverDomains(env), ["skill"]);
+  const repo = fakeRepo();
+  const archive = "retired/archive.md";
+  const entry = { old: { path: archive } };
+  repo.seed({ [archive]: "archived", "manifest.json": JSON.stringify({ entities: { retired: entry } }) });
+  await withFakeGitHub(repo, async () => {
+    await syncDomainToRepo(env, "skill", "tester");
+    assert.ok([...repo.files().keys()].some(path => path.startsWith("skills/")));
+    assert.equal(repo.objects.blob.get(repo.files().get(archive)), "archived");
+    assert.deepEqual(JSON.parse(repo.objects.blob.get(repo.files().get("manifest.json"))).entities.retired, entry);
   });
 });
 

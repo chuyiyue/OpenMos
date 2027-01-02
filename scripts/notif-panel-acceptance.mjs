@@ -340,7 +340,7 @@ async function verify(width, theme) {
   await loc("dialog .secret-eye").click();
   await checkEyes();
   if (width === 1280 && theme === "light") {
-    for (const path of ["/", "/gateway", "/machines", "/memory-soul", "/mcp-skills", "/vault/password-managers", "/settings/personal/sessions", "/settings/system/sources"]) {
+    for (const path of ["/", "/gateway", "/machines", "/shared-info", "/mcp-skills", "/vault/password-managers", "/settings/personal/sessions", "/settings/system/sources"]) {
       await go(path);
       if (path === "/gateway") await checkRefresh("[data-usage-refresh]");
       if (path === "/mcp-skills") await checkRefresh("[data-action=refresh]", "刷新快照");
@@ -492,7 +492,6 @@ async function verify(width, theme) {
   await loc("[data-panel=servers]:visible").waitFor();
   await shot("machines-after-switch");
   for (const row of [
-    ["/memory-soul","记忆与 Soul","记忆","[data-panel=memory]"],
     ["/mcp-skills","工具与技能","MCP","[data-panel=mcp]"],
     ["/agenda","日程与待办聚合","日历",".agenda-filters"],
     ["/vault","保险库","验证码","[data-panel=vault]"],

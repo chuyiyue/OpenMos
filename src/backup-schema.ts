@@ -30,11 +30,9 @@ export const SETTINGS = board("settings", "系统设置", "schema_meta", "settin
 export const BACKUP_BOARDS = [
   board("groups", "分组", "groups", "groups", "id", "id scope name created_at sort_order"),
   board("vault_groups", "保险库分组", "vault_groups", "vault/groups", "id", "id name created_at sort_order"),
-  board("memory_groups", "记忆分组", "memory_groups", "memories/groups", "id", "id name created_at updated_at"),
   board("agents", "Agent", "agents", "agents", "id", "id name status group_id permissions pinned_at last_seen_at avatar_icon avatar_url call_count token_enc created_at"),
   board("connections", "云主机连接", "provider_connections", "machines/connections", "id", "id provider name config_enc created_at updated_at", "last_test_at last_test_ok last_error"),
   board("agenda_accounts", "聚合账户", "agenda_accounts", "agenda/accounts", "id", "id provider label remote_account_id credential_ref enabled auth_status created_at updated_at"),
-  board("souls", "Soul", "souls", "soul", "id", "id agent_name version ai_status ai_summary created_at updated_at content"),
   board("cloudmail_connections", "云邮箱连接", "cloudmail_connections", "cloudmail/connections", "id", "id alias name base email credential_enc accounts excluded_accounts enabled max_rate max_concurrent created_at"),
   board("agenda_collections", "聚合集合", "agenda_collections", "agenda/collections", "id", "id account_id remote_id kind name color timezone enabled visible reminder_enabled created_at updated_at", "last_success_at"),
   board("mcp_servers", "MCP", "mcp_servers", "mcp/servers", "id", "id name title description endpoint_url transport auth_type tags_json category summary summary_source status version ttl_seconds ai_status group_id created_at updated_at", "launch_config_json config_json snapshot_status snapshot_at"),
@@ -42,8 +40,7 @@ export const BACKUP_BOARDS = [
   board("skill_generations", "Skill 生成记录", "skill_generations", "mcp/skill-generations", "id", "id scope skill_id fingerprint build_id generated_at stale_reason"),
   board("skill_rules", "Skill 规则层", "skill_rules", "mcp/skill-rules", "id", "id content updated_at"),
   board("apis", "API", "apis", "mcp/apis", "id", "id name base_url auth_note note status group_id created_at updated_at"),
-  board("memories", "记忆", "memories", "memories", "id", "id title scope content source tags_json version ai_summary group_id pinned_at weight ai_state created_at updated_at deleted_at kind agent_name expires_at supersedes_id invalidated"),
-  board("soul_versions", "Soul历史", "soul_versions", "soul", "id", "id soul_id version source actor created_at label sort_order content", "status"),
+  board("shared_info", "共享信息库", "shared_info", "shared-info", "id", "id title body tags category pinned updated_by created_at updated_at"),
   board("agenda_events", "聚合日程", "agenda_events", "agenda/events", "id", "id collection_id remote_id remote_key uid recurrence_id recurrence_of title description location starts_at ends_at all_day start_date end_date tzid rrule extras_json status remote_url remote_updated_at generation deleted_at created_at updated_at"),
   board("agenda_todos", "聚合待办", "agenda_todos", "agenda/todos", "id", "id collection_id remote_id title note status due_at due_date completed_at parent_remote_id remote_url remote_updated_at extras_json generation deleted_at created_at updated_at"),
   board("agenda_pins", "重要日期", "agenda_pins", "agenda/pins", "id", "id item_kind item_id display_label countdown_mode pinned_at created_at"),
@@ -64,7 +61,6 @@ export const BACKUP_BOARDS = [
   board("vault_auth", "Auth 连接", "vault_auth", "vault/auth", "id", "id endpoint token_enc"),
   board("repo_storage_config", "仓库存储", "repo_storage_config", "settings/repo-storage", "id", "id app_id app_slug private_key_enc installation_id repo_id repo_full_name default_branch status created_at updated_at client_id client_secret_enc"),
   board("agenda_meta", "日程设置", "agenda_meta", "agenda/settings", "key", "key value_json updated_at"),
-  board("soul_sections", "Soul 分段", "soul_sections", "soul/sections", "soul_id section", "soul_id section content updated_at"),
   SETTINGS,
 ];
 
@@ -87,16 +83,8 @@ function segment(value: BackupValue, legacy: boolean): string {
 }
 
 export function backupPath(board: BackupBoard, row: BackupRow, legacy = false): string {
-  if (board.key === "souls") return `soul/${segment(row.id!, legacy)}/meta.json`;
-  if (board.key === "soul_versions") {
-    return `soul/${segment(row.soul_id!, legacy)}/versions/${segment(row.version!, legacy)}.json`;
-  }
   const key = board.pk.map((column) => segment(row[column]!, legacy)).join("+");
   return `${board.dir}/${key}.json`;
-}
-
-export function soulBodyPath(path: string): string {
-  return path.endsWith("/meta.json") ? path.replace(/meta\.json$/, "current.md") : path.replace(/\.json$/, ".md");
 }
 
 export function backupFilter(board: BackupBoard): string {

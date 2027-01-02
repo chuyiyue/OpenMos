@@ -34,7 +34,6 @@ export const CRON_TASKS = [
   { key: "agenda", label: "日程聚合与提醒" },
   { key: "connections", label: "连接同步与保活" },
   { key: "backup", label: "自动备份" },
-  { key: "memory", label: "记忆后台整理" },
 ] as const;
 export type CronTaskKey = (typeof CRON_TASKS)[number]["key"];
 export const CRON_TASK_FOLLOW = -1;
@@ -50,7 +49,7 @@ const SIDEBAR_WIDGETS_KEY = "sidebar_widgets";
 // 目录是固定清单（新小部件往这里加 id，前端 registry.js 同步标签）；
 // 配置存 JSON {pages: [[id...], [id...]]}。
 export const SIDEBAR_WIDGET_IDS = [
-  "mcp", "calls", "agents", "memories", "souls",
+  "mcp", "calls", "agents", "shared_info",
   "machines", "vault", "todos", "events7d", "tokens",
   "pulse",
 ] as const;
@@ -66,7 +65,7 @@ export type SidebarWidgets = { rows: 1 | 2; pages: Array<Array<SidebarWidgetId |
 export const SIDEBAR_WIDGETS_DEFAULT: SidebarWidgets = {
   rows: 2,
   pages: [
-    ["mcp", "calls", "agents", "memories"],
+    ["mcp", "calls", "agents", "shared_info"],
     ["tokens", "todos", "events7d", "machines"],
   ],
 };

@@ -1,10 +1,8 @@
 import { readBoundedText } from "./agenda/http";
-// 统一 AI 配置与聊天调用层。全项目聊天类 AI 用途（记忆拆分/打标/摘要、
-// 标签合并、MCP 打标、面板助手）都走这里同一份配置：
+// 统一 AI 配置与聊天调用层。全项目聊天类 AI 用途（
+// MCP 打标、面板助手）都走这里同一份配置：
 //   - 来源 workers：现有 env.AI 绑定，模型缺省 AI_MODEL 变量/内置默认；
 //   - 来源 custom：OpenAI 兼容地址 + 密钥（enc1 密封落库）+ 模型。
-// 记忆向量嵌入不在此列：Vectorize 索引是 1024 维 bge-m3，换嵌入模型
-// 会让存量向量失效，仍固定 Workers AI，只受总开关管（见 memory-vector）。
 // 出站纪律：自定义地址只许 HTTPS、拒私网/回环主机名、单次超时、
 // 失败不重试（调用方各自的降级/下一轮 cron 才是重试）。
 

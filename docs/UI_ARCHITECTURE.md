@@ -143,7 +143,7 @@
 | overview | 总览 | `/` | `/index.js` | `icon-layout` |
 | agents | Agent 集群 | `/agents.html` | `/agents.js` | `icon-bot` |
 | machines | 云主机 | `/machines.html` | `/machines.js` | `icon-monitor` |
-| memory-soul | 记忆与 Soul | `/memory-soul.html` | `/memory-soul.js` | `icon-memory` |
+| shared-info | 共享信息库 | `/shared-info.html` | `/shared-info.js` | `icon-shared-info` |
 | mcp-skills | MCP 与 Skills | `/mcp-skills.html` | `/mcp-skills.js` | `icon-plug` |
 | agenda | 日程与待办 | `/agenda.html` | `/agenda.js` | `icon-tasks` |
 | vault | 保险库 | `/vault.html` | `/vault.js` | `icon-lock` |
@@ -157,7 +157,7 @@
 ### 4.1 总览 `/`
 
 - 导语：工作区此刻的规模。
-- 六张统计卡：Agent、云主机、任务、记忆、Soul、保险库。数字来自接口统计。
+- 统计卡：Agent、云主机、任务、共享信息、保险库。数字来自接口统计。
 - 「最近动态」：三条带时刻的文本。
 - 「告警」空态：还没有告警。
 
@@ -174,15 +174,9 @@
 - 上海-01、新加坡-02 运行中，本地沙箱已暂停且未绑定。字段是区域、绑定的 Agent、最近心跳。
 - 「已释放」空态。
 
-### 4.4 记忆与 Soul `/memory-soul.html`（记忆 / Soul 页签）
+### 4.4 共享信息库 `/shared-info.html`
 
-- 三条记忆：标题、摘要、作用域、来源、更新时间。摘要是占位正文，整段可见。
-- 「冲突」空态，留给以后的合并。
-
-### 4.5 Soul（并入 4.4 板块的 Soul 页签）
-
-- 编排 v12 已同步，研究 v7 同步中，值守 v3 已暂停。
-- 「草稿」空态。
+按标题、正文、标签搜索，分类和标签可组合筛选。置顶在前，按更新时间倒序。新增与编辑共用表单，删除需确认。
 
 ### 4.6 Skills `/skills.html`
 
@@ -220,7 +214,7 @@
 - **会话管理**：当前会话与历史会话，按最近活动排序。
 - **功能设置**：定时任务频率、侧边栏自动展示上限。
 - **同步与备份**：GitHub / WebDAV 目标，凭据经 reveal 预填明文并可编辑。
-- **系统信息**：版本、数据库、定时任务与记忆向量状态。
+- **系统信息**：版本、数据库、定时任务。
 
 网关密钥不在设置页，在模型网关页的渠道弹窗里。
 
@@ -256,7 +250,7 @@
 | 弹窗与菜单 | `.modal-card` `.pop-menu` `.action-menu-card` `.group-manager-pop` | 浮层用 `--surface-raised` 和细边框，弹窗使用 `--shadow-3`，菜单使用 `--shadow-2` |
 | 复制与凭据 | `.copy-text` `.copy-line` `.copy-btn` `[data-secret-input]` | 等宽值；按界面点击复制或编辑预填。明文复制显示短暂的「已复制 ✓」和吐司 |
 | 吐司 | `.toasts` `.toast` | 右下角，使用 `--toast-bg` 与 `--toast-ink`，无阴影，可点击关闭 |
-| 日历与阅读 | `.cal-cell` `.cal-today` `.prose` | 日历单元格用叶子卡片底，当日用主文字色描边；记忆、Soul 和指引的阅读正文用衬线排版 |
+| 日历与阅读 | `.cal-cell` `.cal-today` `.prose` | 日历单元格用叶子卡片底，当日用主文字色描边；共享信息 和指引的阅读正文用衬线排版 |
 
 主按钮浅色为陶土底配白字，暗色为陶土底配墨字。`.secondary` 使用中性描边，`.ghost` 使用透明底。危险操作使用语义色。
 
@@ -304,7 +298,7 @@ public/
   index.html + index.js
   agents.html + agents.js
   machines.html + machines.js
-  memory-soul.html + memory-soul.js
+  shared-info.html + shared-info.js
   mcp-skills.html + mcp-skills.js
   agenda.html + agenda.js
   vault.html + vault.js
@@ -348,8 +342,7 @@ GET /api/health
 | `GET /api/overview` | `index.js` | `stats[]`（label、value、hint）、`activity[]`（time、text）、`alerts[]` |
 | `GET /api/agents` | `agents.js` 与 `shell.js` 的侧栏 | `id` `name` `status` `role` `model` `machine` `seen` |
 | `GET /api/machines` | `machines.js` | `id` `name` `status` `region` `agent` `heartbeat` |
-| `GET /api/memories` | `memory.js` | `id` `title` `scope` `source` `updated` `excerpt` |
-| `GET /api/souls` | `soul.js` | `id` `agent` `version` `status` `updated` |
+| `GET /api/shared-info` | `shared-info.js` | `id` `title` `body` `tags` `category` `pinned` `updated_by` `updated_at` |
 | `GET /api/skills` | `skills.js` | `id` `name` `version` `source` `used` `status` |
 | `GET /api/mcp` | `mcp.js` 与设置里的服务列表 | `id` `name` `transport` `tools` `status` `endpoint` |
 | `GET /api/vault/entries` | `vault.js` | `id` `name` `url` `username` `has_password` `note` `group_id` `updated_at`。响应里禁止出现密码明文 |
@@ -372,7 +365,7 @@ GET /api/health
 
 ## 8. 文案规范
 
-界面语言是简体中文。术语 Agent、Soul、Skills、MCP、API Key、Token 保留英文，不另造译名。
+界面语言是简体中文。术语 Agent、Skills、MCP、API Key、Token 保留英文，不另造译名。
 
 面向界面和 README 里对使用者说的句子：最后一句的最后一个字后面不加句号。前面的句子保留句号。例如保险库导语是「条目与网关共用一套分组。密钥在模型网关弹窗里全量展示并可复制」。按钮用动词或名词，不加句号，例如「登录」「复制密钥」「保存」。
 
@@ -386,10 +379,10 @@ GET /api/health
 
 - 全局原则：系统内部的 AI 支持是地基、不是插件。每个功能在设计之初就要考虑使用 Workers AI，数据模型与流程都要为 AI 预留位置
 - 数据模型预留：标签区分来源（human 与 ai 并存、人工优先）、简介 summary、AI 处理状态、内容哈希、embedding 预留列。第一版功能可以先不跑 AI，但字段不能后补
-- AI 只提案、不直接改权威数据：自动打标、记忆整理、soul 一致性检查、事件打标等产出均为建议，人工确认后才生效；已有人工内容时 AI 只补空缺
+- AI 只提案、不直接改权威数据：自动打标、事件打标等产出均为建议，人工确认后才生效；已有人工内容时 AI 只补空缺
 - 统一模型变量 AI_MODEL 管理模型编号（未配时用默认模型），换模型只改变量不改代码；AI 结果按内容哈希缓存，内容不变不重复调用
 - AI 不可用或失败时功能照常运行：只记处理状态，绝不阻塞任何增删改查
-- 已留位的功能：MCP 条目自动打标与一句话简介（注册表已按此实现）、记忆条目提取与整理提案、Skills 自动分类与查重、任务派单建议与交接摘要、日历导入去重与事件打标
+- 已留位的功能：MCP 条目自动打标与一句话简介（注册表已按此实现）、Skills 自动分类与查重、任务派单建议与交接摘要、日历导入去重与事件打标
 
 ## 10. 日历与日程聚合
 

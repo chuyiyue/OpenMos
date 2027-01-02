@@ -18,7 +18,7 @@ export const OPLOG_BOARDS = [
   { key: "agents", label: "Agents", modules: ["Agent", "应用"] },
   { key: "mcp-skills", label: "工具与技能", modules: ["MCP", "Skills", "API"] },
   { key: "machines", label: "云计算资源", modules: ["云主机", "网络节点"] },
-  { key: "memory-soul", label: "记忆与 Soul", modules: ["记忆", "Soul"] },
+  { key: "shared-info", label: "共享信息库", modules: ["共享信息"] },
   { key: "agenda", label: "日程与待办", modules: ["日程与待办", "任务", "日历"] },
   { key: "vault", label: "保险库", modules: ["保险库"] },
   { key: "storage", label: "存储空间", modules: ["存储空间"] },
@@ -38,8 +38,7 @@ export const OPLOG_MODULES = [
   "Skills",
   "API",
   "应用",
-  "记忆",
-  "Soul",
+  "共享信息",
   "任务",
   "日历",
   "日程与待办",
@@ -159,7 +158,7 @@ export async function listOps(
 // Default Agent reads cover activity metadata from the basic data boards.
 export async function listBasicOps(db: D1Database, limit: number) {
   const result = await db.prepare(`SELECT at, module, action FROM user_ops
-    WHERE module IN ('任务', '日历', '日程与待办', '记忆', 'MCP', 'Skills')
+    WHERE module IN ('任务', '日历', '日程与待办', '共享信息', 'MCP', 'Skills')
     ORDER BY at DESC, id DESC LIMIT ?`).bind(limit).all<{ at: number; module: string; action: string }>();
   return Array.isArray(result) ? result : result.results ?? [];
 }

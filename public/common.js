@@ -117,7 +117,7 @@
     "最近动态": "pulse", "告警": "bell", "调用记录": "calls", "系统日志": "log",
     "日历": "calendar", "待办": "tasks", "今日安排": "calendar", "近期安排": "clock",
     "逾期待办": "tasks", "重要日期": "star", "设备": "monitor", "服务": "plug",
-    "记忆": "memory", "置顶": "pin", "Soul": "soul", "模型用量": "chart",
+    "共享信息": "shared-info", "置顶": "pin", "模型用量": "chart",
     "数据源": "storage", "日历与清单": "list", "账户": "user",
     "Auth 验证码": "lock", "密码管理器连接": "key", "回收站": "trash",
   };
@@ -701,21 +701,18 @@
   // picks where it opens (centered dialog vs side panel) and passes an
   // onChanged(message) callback so its own list can refresh.
   // Permission model: a read/write matrix over the domains plus the
-  // advanced domains (agents_other / soul_other / totp / agenda_reminders),
+  // advanced domains (agents_other / totp / agenda_reminders),
   // each also a read/write pair in its own separate menu. The server stores
   // permissions as an object ({domain: {read, write}, ..., advanced:
   // {key: {read, write}}}); rows that have not been re-saved yet may still
   // carry the legacy array form or the old boolean advanced switches,
   // which normalizePerms folds in (each listed domain = read-only;
-  // "registry" expands to mcp/skills/api; old soul_write_any migrates to
-  // soul_other.write, old vault_totp_code to totp.read, old
   // machines_secret is dropped).
   var PERM_MATRIX = [
     ["mcp", "MCP"],
     ["skills", "Skills"],
     ["api", "API"],
-    ["memory", "记忆"],
-    ["soul", "Soul"],
+    ["shared_info", "共享信息"],
     ["external", "外部执行", "按连接和操作授权的外部工具"],
     ["agenda", "日程聚合"],
     ["vault", "保险库"],
@@ -723,7 +720,6 @@
   ];
   var PERM_ADVANCED = [
     ["agents_other", "操作其他 Agent"],
-    ["soul_other", "操作其他 Soul"],
     ["totp", "操作2FA"],
     ["agenda_reminders", "读取日程提醒"],
   ];
@@ -759,7 +755,6 @@
           }
         });
         // Old boolean switches migrate; machines_secret is dropped.
-        if (adv.soul_write_any === true) out.advanced.soul_other.write = true;
         if (adv.vault_totp_code === true) out.advanced.totp.read = true;
       }
     }
@@ -865,7 +860,7 @@
   // read/write state is carried by color, the full text ("MCP · 读写") is
   // the hover/focus bubble. Domains with no grant are omitted; an agent
   // with no grants at all shows a muted "无权限" chip.
-  var BASIC_READ = ["mcp", "skills", "api", "memory", "soul", "tasks", "calendar", "agenda"];
+  var BASIC_READ = ["mcp", "skills", "api", "shared_info", "tasks", "calendar", "agenda"];
 
   function permEntriesOf(agent) {
     var perms = normalizePerms(agent ? agent.permissions : null);
@@ -951,15 +946,15 @@
         "</div>" + rows + "</div>"
       );
     }
-    var basic = ["MCP", "Skills", "API", "记忆", "Soul", "任务", "日历", "日程聚合"]
+    var basic = ["MCP", "Skills", "API", "共享信息", "任务", "日历", "日程聚合"]
       .map(function (name) { return '<span class="perm-badge is-r">' + name + "</span>"; })
       .join("");
     // Agent 基础读取后端默认放行；OAuth 应用没有这条，读取仍要手动勾。
     var basicSection = forAgent
       ? permSection("默认开启", "基础读取，接入即有，不用授权", '<div class="perm-basic-cloud">' + basic + "</div>")
       : permSection("读取权限", "", '<div class="perm-single-grid">' + [
-          ["mcp", "MCP"], ["skills", "Skills"], ["api", "API"], ["memory", "记忆"],
-          ["soul", "Soul"], ["tasks", "任务"], ["calendar", "日历"], ["agenda", "日程聚合"],
+          ["mcp", "MCP"], ["skills", "Skills"], ["api", "API"], ["shared_info", "共享信息"],
+          ["tasks", "任务"], ["calendar", "日历"], ["agenda", "日程聚合"],
         ].map(function (entry) {
           return row(entry[1], "", check("data-perm-cell", entry[0], "read", perms[entry[0]].read, entry[1] + " 读取"));
         }).join("") + "</div>");
@@ -967,8 +962,7 @@
       ["mcp", "MCP 连接", "添加、修改、删除 MCP 连接"],
       ["skills", "Skills", "添加、修改、删除技能"],
       ["api", "API", "添加、修改、删除接口登记"],
-      ["memory", "记忆", "写入和删除记忆"],
-      ["soul", "自己的 Soul", "修改自己的 Soul"],
+      ["shared_info", "共享信息", "写入和删除共享信息"],
       ["vault", "保险库", "添加、修改、删除条目和模型网关"],
       ["machines", "云计算资源", "添加、修改、删除机器"],
     ].map(function (entry) {
@@ -992,9 +986,7 @@
       row("外部执行", "使用外部连接工具的第一道门，具体操作还要在连接里逐项授权",
         pair("data-perm-cell", "external", perms.external, "外部执行")) +
       row("操作其他 Agent", "查看其他 Agent 和取令牌 / 轮换令牌、启停",
-        pair("data-perm-adv", "agents_other", adv.agents_other, "操作其他 Agent")) +
-      row("操作其他 Soul", "读取 / 修改其他 Agent 的 Soul",
-        pair("data-perm-adv", "soul_other", adv.soul_other, "操作其他 Soul"));
+        pair("data-perm-adv", "agents_other", adv.agents_other, "操作其他 Agent"));
     return (
       '<div class="perm-matrix" data-perm-matrix>' +
       basicSection +
@@ -2431,7 +2423,7 @@
         text:
           "删除「" +
           agent.name +
-          "」后不可恢复，该 Agent 将无法再访问，它写下的 Soul、记忆等数据会保留",
+          "」后不可恢复，该 Agent 将无法再访问，它写下的 共享信息等数据会保留",
         confirmLabel: "删除 Agent",
         danger: true,
       }).then(function (yes) {

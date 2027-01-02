@@ -47,7 +47,7 @@ const shareRes = await handleStorageShare(
   new Request("https://mos.example/s/" + "t".repeat(32)), shareEnv, "t".repeat(32));
 const shareHtml = await shareRes.text();
 
-const CHECK_PAGES = ["overview", "agents", "machines", "memory", "mcp", "agenda", "vault", "gateway", "settings", "storage"];
+const CHECK_PAGES = ["overview", "agents", "machines", "shared-info", "mcp", "agenda", "vault", "gateway", "settings", "storage"];
 const GEO = `(() => {
   const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect();
     return { left: Math.round(b.left), right: Math.round(b.right), top: Math.round(b.top),

@@ -6,7 +6,7 @@ import { toolVisibleToAgent } from "./tool-permissions";
 import { handleCloudMailAdmin } from "./cloudmail/admin";
 import { isCrossSite, json, methodNotAllowed, mutationGate } from "./http";
 import { getSidebarPinLimit, getSidebarWidgets } from "./settings";
-import { overviewStatsFor } from "./overview-http";
+import { buildOverviewStats } from "./overview-http";
 import type { Env, WaitCtx } from "./env";
 import {
   type PublicAgent,
@@ -222,10 +222,10 @@ async function sidebarAgents(request: Request, env: Env): Promise<Response> {
 }
 
 // 近 7 天调用大卡片：近 7 天（新加坡时间，含今天）按天聚合系统真实
-// 调用记录。数据源与总览「最近动态」同口径的四张审计表：MCP 取用、
-// 记忆、Soul、云主机。只在配置里放了大卡片时才聚合；表不存在或查
+// 调用记录。数据源与总览「最近动态」同口径的两张审计表：MCP 取用、
+// 云主机。只在配置里放了大卡片时才聚合；表不存在或查
 // 失败时给全零的 7 天，前端如实空态，不造数据。
-const PULSE_TABLES = ["mcp_fetch_audit", "memory_audit", "soul_audit", "machines_audit"] as const;
+const PULSE_TABLES = ["mcp_fetch_audit", "machines_audit"] as const;
 const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 async function pulseActivity(env: Env, now: number) {
@@ -270,7 +270,7 @@ async function pulseActivity(env: Env, now: number) {
 }
 
 // 侧边栏小部件：配置（最多两页，一页 4 小或 1 大）+ 当前数值。数值
-// 口径与总览统计一致（overviewStatsFor，含仓库切读）；调用次数是全部
+// 口径与总览统计一致（buildOverviewStats）；调用次数是全部
 // Agent 的 call_count 合计。Token 用量不在这里：前端按需走
 // gateway-usage。大卡片近 7 天调用只在配置包含 pulse 时聚合。
 async function sidebarWidgets(request: Request, env: Env): Promise<Response> {
@@ -279,7 +279,7 @@ async function sidebarWidgets(request: Request, env: Env): Promise<Response> {
     const now = Date.now();
     const [widgets, stats, calls] = await Promise.all([
       getSidebarWidgets(env.DB),
-      overviewStatsFor(env, env.DB, now),
+      buildOverviewStats(env.DB, now),
       env.DB.prepare("SELECT COALESCE(SUM(call_count), 0) AS n FROM agents").first<{ n: number }>(),
     ]);
     const hasPulse = widgets.pages.some((page) => page.includes("pulse"));
@@ -291,8 +291,7 @@ async function sidebarWidgets(request: Request, env: Env): Promise<Response> {
         mcp: stats.mcp_servers.total,
         calls: calls?.n ?? 0,
         agents: stats.agents.total,
-        memories: stats.memories,
-        souls: stats.souls,
+        shared_info: stats.shared_info,
         machines: stats.machines.total,
         vault: stats.vault_entries,
         todos: stats.tasks.open,

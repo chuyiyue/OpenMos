@@ -34,7 +34,7 @@
 // ---- 页面清单 ----------------------------------------------------------
 //
 // 每个页面一条，含路径与要覆盖的页签/子层。mock 形状照各页脚本真实读取
-// 的字段拼（agents.js、machines.js、memory-soul.js、mcp-skills.js、
+// 的字段拼（agents.js、machines.js、shared-info.js、mcp-skills.js、
 // agenda/*.js、vault.js、settings.js、index.js、shell.js、common.js），
 // 种子数据里有超长中英混排名称、无空格长串、≥8 条的多条目、空状态与
 // 长令牌。改页面字段时请顺手改这里，否则断言会跑在空数据上。
@@ -108,8 +108,7 @@ function agentRow(i, overrides) {
     permissions: {
       mcp: { read: true, write: true },
       skills: { read: true, write: false },
-      memory: { read: true, write: true },
-      soul: { read: true, write: false },
+      shared_info: { read: true, write: true },
       agenda: { read: true, write: false },
       vault: { read: false, write: false },
       machines: { read: true, write: false },
@@ -194,8 +193,8 @@ const SEED = {
 
   "/api/sidebar/widgets": () => ({
     ok: true,
-    widgets: { pages: [["pulse", null, null, null], ["mcp", "calls", "agents", "memories"]] },
-    values: { mcp: 12, calls: 128456, agents: 8, memories: 24, souls: 8, machines: 9, vault: 17, todos: 12, events7d: 19 },
+    widgets: { pages: [["pulse", null, null, null], ["mcp", "calls", "agents", "shared_info"]] },
+    values: { mcp: 12, calls: 128456, agents: 8, shared_info: 24, machines: 9, vault: 17, todos: 12, events7d: 19 },
     pulse: (() => {
       const counts = [12, 30, 8, 44, 26, 58, 37];
       const days = counts.map((total, d) => {
@@ -222,8 +221,7 @@ const SEED = {
       mcp_servers: { total: 12, active: 10, disabled: 2 },
       machines: { total: 9, by_kind: { server: 4, cloud: 3, worker: 2 } },
       tasks: { total: 37, open: 12, done: 25 },
-      memories: 24,
-      souls: 8,
+      shared_info: 24,
       calendars: { total: 5, events_next_7d: 19 },
       vault_entries: 17,
     },
@@ -232,7 +230,7 @@ const SEED = {
       actor: ["编排 Agent", "研究 Agent", "值守 Agent", LONG_NOSPACE][i % 4],
       text:
         i % 3 === 0
-          ? "同步了 " + LONG_ZH.slice(0, 42) + " 的记忆条目"
+          ? "同步了 " + LONG_ZH.slice(0, 42) + " 的共享信息条目"
           : i % 3 === 1
             ? "完成一次 MCP 注册表探活，刷新 6 个工具快照"
             : "把备份目标从 GitHub 仓库切到 WebDAV 网盘，并重新校验凭据",
@@ -250,13 +248,13 @@ const SEED = {
     const limit = Number(url.searchParams.get("limit") || 50);
     const rows = Array.from({ length: 26 }, (_, i) => ({
       at: NOW - i * 27 * MIN,
-      module: ["mcp", "memory", "soul", "machines"][i % 4],
-      module_label: ["工具与技能", "记忆", "Soul", "云计算资源"][i % 4],
+      module: ["mcp", "shared_info", "machines"][i % 3],
+      module_label: ["工具与技能", "共享信息", "云计算资源"][i % 3],
       actor: ["编排 Agent", "研究 Agent", "值守 Agent", LONG_NOSPACE][i % 4],
       text:
         i % 2 === 0
           ? "调用了 search_events 并取回 24 条结果，耗时 412 毫秒"
-          : "写入了记忆条目「" + LONG_ZH.slice(0, 30) + "…」，向量回填排队中",
+          : "写入了共享信息条目「" + LONG_ZH.slice(0, 30) + "…」",
     }));
     return { ok: true, total: 1284, records: rows.slice(0, limit), has_more: limit < 1284 };
   },
@@ -264,15 +262,15 @@ const SEED = {
     const limit = Number(url.searchParams.get("limit") || 50);
     const rows = Array.from({ length: 24 }, (_, i) => ({
       at: NOW - i * 51 * MIN,
-      board: ["agents", "mcp-skills", "machines", "memory-soul", "agenda", "vault", "settings", "groups"][i % 8],
-      module: ["Agents", "工具与技能", "云计算资源", "记忆与 Soul", "日程与待办", "保险库", "设置", "分组"][i % 8],
+      board: ["agents", "mcp-skills", "machines", "shared-info", "agenda", "vault", "settings", "groups"][i % 8],
+      module: ["Agents", "工具与技能", "云计算资源", "共享信息库", "日程与待办", "保险库", "设置", "分组"][i % 8],
       action: ["创建", "更新", "删除", "轮换", "导出"][i % 5],
       text:
         i % 3 === 0
           ? "「" + LONG_NOSPACE + "」的权限从只读改为读写"
           : i % 3 === 1
             ? "重建了分组顺序，共 7 个分组"
-            : "导出了记忆与 Soul，共 32 个文件，用时 4.8 秒",
+            : "导出了共享信息库，共 32 个文件，用时 4.8 秒",
     }));
     return { ok: true, total: 932, entries: rows.slice(0, limit), has_more: limit < 932 };
   },
@@ -288,7 +286,7 @@ const SEED = {
           "巡检 · 边缘节点",
           "回归 · 全量重放",
           "网关 · 出口代理",
-          "记忆 · 向量回填",
+          "共享信息",
           LONG_EMAIL,
         ][i],
         status: ["active", "active", "paused", "active", "active", "paused", "active", "active", "active"][i],
@@ -432,32 +430,20 @@ const SEED = {
       total: 1024 * 1024 * 1024,
     })),
   }),
-  "/api/memory": () => ({
+  "/api/shared-info": () => ({
     ok: true,
-    memories: Array.from({ length: 9 }, (_, i) => ({
-      id: "mem_" + i,
+    items: Array.from({ length: 5 }, (_, i) => ({
+      id: "info_" + i,
       title: ["部署口径", "回滚步骤", "凭据轮换节奏", "导出限制", "日历时区约定", "会话清理", "备份目标", "长名字条目 " + LONG_ZH.slice(0, 20), "边界情况"][i],
-      content: LONG_ZH + "。" + LONG_ZH,
-      ai_summary: i % 2 === 0 ? LONG_ZH + "。" + LONG_ZH.slice(0, 40) : "",
-      scope: ["global", "agent", "vault"][i % 3],
-      source: ["human", "ai"][i % 2],
-      weight: 100 - i * 7,
+      body: ["每周三下午安排常规发布，发布前先确认备份状态，完成后在项目群同步结果", "保留上一个稳定版本，回滚后核对登录、搜索和导出流程", "季度首周检查各服务的访问权限与凭据有效期", "每月末导出项目清单，按季度归档", "跨地区会议统一标注新加坡时间"][i],
+      category: ["项目协作", "运维", "安全", "归档", "项目协作"][i],
+      updated_by: ["林舟", "巡检助手", "管理员", "归档助手", "林舟"][i],
       pinned: i < 2,
-      tags: [["部署", "回滚"], ["凭据"], ["日历", "时区", LONG_NOSPACE], []][i % 4],
+      tags: [["发布", "通知"], ["回滚", "验证"], ["凭据"], ["备份"], ["日历", "时区"]][i],
       updated_at: NOW - i * 7 * HOUR,
     })),
   }),
   "/api/repo-storage/status": () => ({ ok: true, status: "ready", repo_full_name: "chuyiyue/openmos-config", app_id: "6365861", app_slug: "openmos-config-sync", client_id: "Iv23exampleclientid", has_client_secret: true, github_login_configured: true, shared_count: 0, shared_names: [], cutover_domains: [] }),
-  "/api/soul": () => ({
-    ok: true,
-    souls: Array.from({ length: 7 }, (_, i) => ({
-      id: "soul_" + i,
-      agent_name: ["编排 Agent", "研究 Agent", "值守 Agent", LONG_NOSPACE, "巡检 Agent", "回归 Agent", "网关 Agent"][i],
-      version: 12 - i,
-      content: LONG_ZH,
-      updated_at: NOW - i * 9 * HOUR,
-    })),
-  }),
   "/api/mcp-servers": () => ({
     ok: true,
     servers: Array.from({ length: 6 }, (_, i) => ({
@@ -531,15 +517,15 @@ const SEED = {
       stale_reason: stale ? "注册表与连接已变化" : "",
       stale_reasons: stale ? ["注册表与连接已变化"] : [],
       tool_count: agentName ? 42 : 60,
-      content: "# openmos-对接\n\n## 3. 办事顺序\n\n- 先查记忆再回答\n- 删除与高危操作先确认\n",
+      content: "# openmos-对接\n\n## 3. 办事顺序\n\n- 先查共享信息再回答\n- 删除与高危操作先确认\n",
     });
     return {
       ok: true,
       build_id: "layout1",
-      rules: { content: "- 先查记忆再回答\n- 删除与高危操作先确认", updated_at: NOW - DAY, default_content: "- 先查记忆再回答" },
+      rules: { content: "- 先查共享信息再回答\n- 删除与高危操作先确认", updated_at: NOW - DAY, default_content: "- 先查共享信息再回答" },
       global: scope("global", null, false),
       agents: [scope("agt_orchestrator_primary_1", "编排 Agent", false), scope("agt_orchestrator_primary_2", "研究 Agent", true)],
-      broken_refs: [{ skill_id: "skill_1", skill_name: "wrangler-deploy", invalid_tools: ["memory_teleport"] }],
+      broken_refs: [{ skill_id: "skill_1", skill_name: "wrangler-deploy", invalid_tools: ["shared_info_teleport"] }],
       summary: { generated_count: 3, stale_count: 1, latest_generated_at: NOW - 2 * HOUR, stale_reasons: ["注册表与连接已变化"] },
     };
   },
@@ -806,7 +792,7 @@ const SEED = {
     database_name: "hivemos",
     domain: LONG_DOMAIN,
     mcp_tools: 24,
-    counts: { agents: 8, mcp_servers: 12, memories: 24, souls: 8, tasks: 37, calendars: 5, events: 128, machines: 9, vault_entries: 17 },
+    counts: { agents: 8, mcp_servers: 12, shared_info: 24, tasks: 37, calendars: 5, events: 128, machines: 9, vault_entries: 17 },
     cron: { interval_hours: 1, schedule: "0 * * * *", last_run_at: NOW - 12 * MIN, active: true },
     services: [
       { key: "repo", label: "仓库存储", status: "ok", summary: "chuyiyue/openmos-config · 切读 4/4", href: "/settings/system/storage" },
@@ -822,7 +808,7 @@ const SEED = {
   }),
   "/api/settings": () => ({
     ok: true,
-    settings: { cron_interval_hours: 6, sidebar_pin_limit: 8, tokens_ci_user: "chuyiyue", cron_task_hours: { snapshots: -1, agenda: 1, connections: -1, backup: 24, memory: 0 }, sidebar_widgets: { pages: [["pulse", null, null, null], ["mcp", "calls", "agents", "memories"]] } },
+    settings: { cron_interval_hours: 6, sidebar_pin_limit: 8, tokens_ci_user: "chuyiyue", cron_task_hours: { snapshots: -1, agenda: 1, connections: -1, backup: 24 }, sidebar_widgets: { pages: [["pulse", null, null, null], ["mcp", "calls", "agents", "shared_info"]] } },
   }),
   "/api/backup": () => ({
     ok: true,
@@ -842,7 +828,7 @@ const SEED = {
 // 所有未列出的 GET 回一个可用的空壳；写请求回 ok，方便走查时点按钮。
 const FALLBACK = {
   entries: [], records: [], groups: [], agents: [], machines: [], servers: [], apps: [], skills: [], apis: [],
-  memories: [], souls: [], pins: [], items: [], feeds: [], rules: [], channels: [], jobs: [],
+  pins: [], items: [], feeds: [], rules: [], channels: [], jobs: [],
   sessions: [], gateways: [], connections: [], audit: [], targets: {}, settings: {}, counts: {},
 };
 
@@ -894,16 +880,10 @@ function seedFor(pathname, url) {
       agent_status: "active", exists: true, skill_id: "skill_auto_agent", skill_name: "openmos-对接-编排 Agent",
       version: "20270101-1", generated_at: NOW - 2 * HOUR, build_id: "layout1", stale: false,
       stale_reason: "", stale_reasons: [], tool_count: 42, content: "# openmos-对接\n",
-    }, rules: { content: "- 先查记忆再回答", updated_at: NOW - DAY, default_content: "- 先查记忆再回答" } }) };
+    }, rules: { content: "- 先查共享信息再回答", updated_at: NOW - DAY, default_content: "- 先查共享信息再回答" } }) };
   }
   if (pathname === "/api/vault/auth/settings") {
     return { status: 200, text: JSON.stringify({ ok: true, configured: true, endpoint: "auth.oonn.me" }) };
-  }
-  if (/^\/api\/soul\/[^/]+\/versions/.test(pathname)) {
-    return { status: 200, text: JSON.stringify({ ok: true, versions: [], soul: { id: pathname.split("/")[3], agent_name: "编排 Agent", version: 12, content: LONG_ZH } }) };
-  }
-  if (/^\/api\/soul\/[^/]+$/.test(pathname)) {
-    return { status: 200, text: JSON.stringify({ ok: true, soul: { id: pathname.split("/").pop(), agent_name: "编排 Agent", version: 12, content: LONG_ZH, updated_at: NOW } }) };
   }
   if (/^\/api\/agenda\/items\//.test(pathname)) {
     return {
@@ -948,7 +928,6 @@ function startServer(port) {
     const PAGE_ASSETS = {
       "/calls": "/", "/logs": "/",
       "/machines/hosts": "/machines", "/machines/edge": "/machines", "/machines/proxy": "/machines",
-      "/memory-soul/soul": "/memory-soul",
       "/mcp-skills/skills": "/mcp-skills", "/mcp-skills/api": "/mcp-skills",
       "/agenda/calendar": "/agenda", "/agenda/todos": "/agenda", "/agenda/sources": "/agenda",
       "/vault/guide": "/vault", "/vault/totp": "/vault",
@@ -994,8 +973,7 @@ const PAGES = [
   { name: "machines-hosts", path: "/machines/hosts" },
   { name: "machines-edge", path: "/machines/edge" },
   { name: "machines-proxy", path: "/machines/proxy" },
-  { name: "memory", path: "/memory-soul" },
-  { name: "soul", path: "/memory-soul/soul" },
+  { name: "shared-info", path: "/shared-info" },
   { name: "mcp", path: "/mcp-skills" },
   { name: "mcp-skills", path: "/mcp-skills/skills" },
   { name: "mcp-apis", path: "/mcp-skills/api" },
