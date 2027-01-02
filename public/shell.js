@@ -1377,6 +1377,11 @@
       var tabs = tab ? tab.closest(".page-tabs") : null;
       if (!tabs || !tabs.closest("[data-topbar-tabs]")) {
         // 功能按钮同理：委托绑在 #page 上，挪回原处重发点击再挪回顶栏。
+        // Custom selects are self-contained (their button/list handlers
+        // live on the component, selection fires change on the native
+        // select): bridging would move the trigger mid-open and leave
+        // the fixed dropdown anchored to the page-side spot.
+        if (target.closest(".cs-wrap")) return;
         var btn = target.closest("button, a");
         tabs = btn ? btn.closest(".page-head-actions") : null;
         if (!tabs || !tabs.closest("[data-topbar-actions]")) return;
