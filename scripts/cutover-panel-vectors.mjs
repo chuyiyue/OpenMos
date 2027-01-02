@@ -493,6 +493,16 @@ const skillSeed = seed("skill", { id: "skill_1", name: "写作", description: "�
   const list = await (await handleExtrasRequest(request("/api/extras/skills"), env, waitCtx, "/api/extras/skills")).json();
   expect("cutover 开：Skills 集合读仓库、source 补 null", list.skills.map((row) => [row.id, row.name, row.source, row.content]), [["skill_1", "写作", null, "技能正文"]]);
 
+  sqlite.exec(`SAVEPOINT badge_repo;
+    CREATE TABLE agents(id TEXT, name TEXT, status TEXT, group_id TEXT, permissions TEXT, last_seen_at INTEGER,
+      pinned_at INTEGER, created_at INTEGER, call_count INTEGER, avatar_icon TEXT, avatar_url TEXT);
+    CREATE TABLE agent_avatars(agent_id TEXT);
+    INSERT INTO agents(id,name,status,permissions) VALUES ('agent','Muse','active','["registry"]');
+    DELETE FROM skills;`);
+  const cards = await (await handleRegistryRequest(request("/api/agents"), env, waitCtx, "/api/agents")).json();
+  expect("切读开：Agent 卡使用仓库 Skill 和 D1 MCP", [cards.agents[0].skill_count, cards.agents[0].mcp_count], [1, 1]);
+  sqlite.exec("ROLLBACK TO badge_repo; RELEASE badge_repo");
+
   const updated = await handleExtrasRequest(patch("/api/extras/skills/skill_1", { description: "新说明" }), env, waitCtx, "/api/extras/skills/skill_1");
   const body = await updated.json();
   expect("cutover 开：Skills 编辑写仓库", [body.ok, body.skill.description], [true, "新说明"]);
