@@ -5,7 +5,7 @@ import type { D1Database, Env } from "../env";
 import { prepare } from "../registry";
 import { newIdHex as newId, rowsOf } from "../util";
 import { revealCredential, sealCredential } from "./credentials";
-import { deleteAccountOAuthData } from "./oauth";
+import { deleteAccountOAuthData, hasMailReadScope, readAccountTokenScope } from "./oauth";
 import { getProvider } from "./providers/registry";
 import { assertSafeHttpsUrl } from "./http";
 import { AgendaError, type AgendaAccountRow, type AgendaCollectionRow, type ProviderContext } from "./types";
@@ -40,24 +40,36 @@ export interface PublicAccount {
   remote_account_id: string;
   enabled: number;
   auth_status: string;
+  mail_scope_status?: "ok" | "needs_reauth" | "pending";
   created_at: number;
   updated_at: number;
   collection_count: number;
 }
 
-export async function listAccounts(db: D1Database): Promise<PublicAccount[]> {
-  return rowsOf(
+export async function listAccounts(db: D1Database, env?: Env): Promise<PublicAccount[]> {
+  const list = rowsOf(
     await prepare(
       db,
       `SELECT a.id, a.provider, a.label, a.remote_account_id, a.enabled, a.auth_status, a.created_at, a.updated_at,
               (SELECT COUNT(*) FROM agenda_collections c WHERE c.account_id = a.id) AS collection_count
-       FROM agenda_accounts a WHERE substr(a.id,1,5) != 'mail_' ORDER BY a.created_at ASC`,
+       FROM agenda_accounts a ORDER BY a.created_at ASC`,
     ).all<PublicAccount>(),
   );
+  if (env) {
+    for (const account of list) {
+      if (account.provider !== "microsoft") continue;
+      if (account.auth_status === "pending") {
+        account.mail_scope_status = "pending";
+      } else {
+        const scope = await readAccountTokenScope(db, env, account.id).catch(() => null);
+        account.mail_scope_status = hasMailReadScope(scope) ? "ok" : "needs_reauth";
+      }
+    }
+  }
+  return list;
 }
 
 export async function getAccount(db: D1Database, id: string): Promise<AgendaAccountRow | null> {
-  if (id.startsWith("mail_")) return null;
   return prepare(db, "SELECT * FROM agenda_accounts WHERE id = ?", [id]).first<AgendaAccountRow>();
 }
 

@@ -174,7 +174,7 @@ export async function buildServices(db: D1Database, now: number): Promise<Servic
   const mail = await one<{ total: number; enabled: number; failures: number }>(
     "SELECT COUNT(*) AS total, COALESCE(SUM(enabled),0) AS enabled, COALESCE(SUM(failures),0) AS failures FROM cloudmail_connections");
   add({
-    key: "cloudmail", label: "CloudMail", href: "/mcp-skills/api#cloudmail",
+    key: "cloudmail", label: "CloudMail", href: "/mail?tab=sources#cloudmail",
     status: !mail || mail.total === 0 ? "gap" : mail.enabled === 0 ? "off" : mail.failures > 0 ? "warn" : "ok",
     summary: !mail || mail.total === 0 ? "未连接邮箱" : mail.enabled + "/" + mail.total + " 个连接启用" + (mail.failures > 0 ? " · 失败 " + mail.failures + " 次" : ""),
   });
@@ -199,7 +199,7 @@ export async function buildServices(db: D1Database, now: number): Promise<Servic
   const accTotal = accounts.reduce((a, r) => a + r.n, 0);
   const accBad = accounts.filter((r) => r.auth_status !== "ok").reduce((a, r) => a + r.n, 0);
   add({
-    key: "agenda", label: "日程数据源", href: "/settings/system/sources",
+    key: "agenda", label: "日程数据源", href: "/mail?tab=sources",
     status: accTotal === 0 ? "gap" : accBad > 0 ? "warn" : "ok",
     summary: accTotal === 0 ? "还没有日历账户"
       : accTotal + " 个账户" + (accBad > 0 ? " · " + accBad + " 个需重新授权" : " · 全部正常")

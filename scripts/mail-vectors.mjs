@@ -116,16 +116,47 @@ sql.exec(`CREATE TABLE sessions(id,user_id,expires_at);CREATE TABLE users(id,use
  INSERT INTO sessions VALUES('${session_id}',1,${now+600000});
  INSERT INTO agenda_oauth_apps VALUES('microsoft','fixture',NULL,NULL,0,0);`);
 const path="/api/agenda/accounts";
-const req=new Request(url+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({provider:"outlook",label:"测试"})});
-const start=await (await handleAgendaRequest(req,env,{},path,admin)).json();
-assert(start.authorize_url,JSON.stringify(start));
-const params=new URL(start.authorize_url).searchParams;
-assert.equal(params.get("scope"),"User.Read Mail.Read offline_access");
-const callback=new Request(params.get("redirect_uri")+"?code=fixture&state="+params.get("state"),{headers:{cookie:"openmos_session=fixture"}});
-const mock=async u=>Response.json(new URL(u).hostname==="graph.microsoft.com"?{id:"fixture",userPrincipalName:"fixture@example.test"}:{scope:"Mail.Read User.Read",access_token:"fixture",refresh_token:"fixture"});
-const {accountId}=await handleOAuthCallback(DB,env,callback,"microsoft",mock,now);
-await assert.rejects(handleOAuthCallback(DB,env,callback,"microsoft",mock,now));
+// 共用连接：只建一条 microsoft 账户（无 mail_* / outlook 隔离账户）
+const req=new Request(url+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({provider:"microsoft",label:"微软共用"})});
+const created=await (await handleAgendaRequest(req,env,{},path,admin)).json();
+assert.equal(created.ok,true);
+const msId=created.account.id;
+assert(!msId.startsWith("mail_"));
+const authPath=`/api/agenda/accounts/${msId}/authorize`;
+const startNoMail=await (await handleAgendaRequest(new Request(url+authPath,{method:"POST"}),env,{},authPath,admin)).json();
+assert(startNoMail.authorize_url,JSON.stringify(startNoMail));
+const params1=new URL(startNoMail.authorize_url).searchParams;
+// 合并 scope：同时请求日历、待办与 Mail.Read 只读
+assert.equal(params1.get("scope"),"User.Read Calendars.Read Tasks.Read Mail.Read offline_access");
+// 模拟旧连接授权回调缺 Mail.Read：日程账户仍成功，mail_source 不建，列表状态为需重新授权
+const cb1=new Request(params1.get("redirect_uri")+"?code=fixture1&state="+params1.get("state"),{headers:{cookie:"openmos_session=fixture"}});
+const mockNoMail=async u=>Response.json(new URL(u).hostname==="graph.microsoft.com"?{id:"ms-user-1",userPrincipalName:"fixture@example.test"}:{scope:"User.Read Calendars.Read Tasks.Read",access_token:"fixture",refresh_token:"fixture"});
+await handleOAuthCallback(DB,env,cb1,"microsoft",mockNoMail,now);
+await assert.rejects(handleOAuthCallback(DB,env,cb1,"microsoft",mockNoMail,now));
+assert.equal(get("SELECT COUNT(*) AS n FROM mail_source WHERE kind='outlook'").n,0);
+const accsBefore=(await (await handleAgendaRequest(new Request(url+path),env,{},path,admin)).json()).accounts;
+assert.equal(accsBefore.length,1);
+assert.equal(accsBefore[0].mail_scope_status,"needs_reauth");
+const srcBefore=(await list("/sources")).sources.find(s=>s.kind==="outlook");
+assert.equal(srcBefore.status,"reauth");
+assert.equal(srcBefore.mail_scope_missing,true);
+// 对同一连接重新授权补齐 Mail.Read：建立 mail_source 且日程账户不重复
+const startMerged=await (await handleAgendaRequest(new Request(url+authPath,{method:"POST"}),env,{},authPath,admin)).json();
+const params2=new URL(startMerged.authorize_url).searchParams;
+const cb2=new Request(params2.get("redirect_uri")+"?code=fixture2&state="+params2.get("state"),{headers:{cookie:"openmos_session=fixture"}});
+const mockMerged=async u=>Response.json(new URL(u).hostname==="graph.microsoft.com"?{id:"ms-user-1",userPrincipalName:"fixture@example.test"}:{scope:"User.Read Calendars.Read Tasks.Read Mail.Read",access_token:"fixture2",refresh_token:"fixture2"});
+const {accountId}=await handleOAuthCallback(DB,env,cb2,"microsoft",mockMerged,now);
+assert.equal(accountId,msId);
+assert.equal(get("SELECT COUNT(*) AS n FROM agenda_accounts WHERE provider='microsoft'").n,1);
+assert.equal(get("SELECT COUNT(*) AS n FROM mail_source WHERE kind='outlook'").n,1);
+assert.equal(get("SELECT oauth_id FROM mail_source WHERE kind='outlook'").oauth_id,msId);
+assert.equal(get("SELECT remote_account_id FROM agenda_accounts WHERE id=?",msId)?.remote_account_id || get("SELECT remote_account_id FROM agenda_accounts WHERE provider='microsoft'").remote_account_id,"ms-user-1");
 assert(get("SELECT token_ref FROM agenda_oauth_tokens").token_ref.startsWith("enc1:"));
+// 幂等：再次打开列表不产生重复 mail_source
+assert.equal((await list("/sources")).sources.filter(s=>s.kind==="outlook").length,1);
+const accsAfter=(await (await handleAgendaRequest(new Request(url+path),env,{},path,admin)).json()).accounts;
+assert.equal(accsAfter.length,1);
+assert.equal(accsAfter[0].mail_scope_status,"ok");
 const outlook=()=>get("SELECT * FROM mail_source WHERE kind='outlook'");
 await sync(env,accountId,true);
 assert.equal(outlook().status,"ok");
@@ -139,4 +170,14 @@ graphStatus=401;await sync(env,accountId,true);assert.equal(outlook().status,"co
 sql.exec("UPDATE mail_source SET cooldown=0");
 await sync(env,accountId,true);assert.equal(outlook().status,"reauth");
 graphStatus=200;await sync(env,accountId,true);assert.equal(outlook().status,"reauth");
+// 确认删除了旧 provider:"outlook" 隔离创建路径
+const legacyReq=new Request(url+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({provider:"outlook",label:"旧隔离"})});
+const legacyRes=await handleAgendaRequest(legacyReq,env,{},path,admin);
+assert.equal(legacyRes.status,400);
+// 确认 Google 不申请未使用的 Gmail scope
+sql.exec("INSERT INTO agenda_oauth_apps VALUES('google','g-fixture',NULL,NULL,0,0)");
+const gCreate=await (await handleAgendaRequest(new Request(url+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({provider:"google",label:"Google共用"})}),env,{},path,admin)).json();
+const gAuthPath=`/api/agenda/accounts/${gCreate.account.id}/authorize`;
+const gStart=await (await handleAgendaRequest(new Request(url+gAuthPath,{method:"POST"}),env,{},gAuthPath,admin)).json();
+assert(!new URL(gStart.authorize_url).searchParams.get("scope").includes("gmail"));
 console.log("mail vectors passed");

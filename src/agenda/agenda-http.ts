@@ -87,7 +87,6 @@ export async function handleAgendaOauthCallback(request: Request, env: Env, path
   return wrap(async () => {
     const now = Date.now();
     const result = await handleOAuthCallback(env.DB, env, request, match[1]!, fetch, now);
-    if (result.accountId.startsWith("mail_")) return Response.redirect(new URL("/mail", request.url).href, 303);
     // 授权成功后尽力发现集合；失败不影响授权结果，手动同步时会再试。
     let discovered = 0;
     try {
@@ -116,7 +115,7 @@ export async function handleAgendaOauthCallback(request: Request, env: Env, path
 async function accountsCollection(request: Request, env: Env, admin: ActiveUser): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === "GET") {
-    return wrap(async () => json({ ok: true, accounts: await listAccounts(env.DB) }), "暂时无法读取账户列表");
+    return wrap(async () => json({ ok: true, accounts: await listAccounts(env.DB, env) }), "暂时无法读取账户列表");
   }
   if (method === "POST") {
     const gate = await mutationGate(request);
@@ -124,17 +123,6 @@ async function accountsCollection(request: Request, env: Env, admin: ActiveUser)
     const body = await readJsonBody(request, MAX_BODY_BYTES);
     if (!body.ok) return body.response;
     return wrap(async () => {
-      if (body.value.provider === "outlook") {
-        const label = String(body.value.label || "").trim();
-        if (!label || label.length > 64) return json({ ok:false,error:"请填写备注名" },400);
-        const id = "mail_" + crypto.randomUUID();
-        const now = Date.now();
-        await env.DB.batch([
-          env.DB.prepare("INSERT INTO agenda_accounts(id,provider,label,remote_account_id,created_at,updated_at) VALUES(?,'microsoft',?,?,?,?)").bind(id,label,id,now,now),
-          env.DB.prepare("INSERT INTO mail_source(id,kind,label,oauth_id,created_at,updated_at,status) VALUES(?,'outlook',?,?,?,?,'unauthorized')").bind(id,label,id,now,now)
-        ]);
-        return authorizeMail(request, env, admin, id);
-      }
       let config: Record<string, string> | undefined;
       if (body.value.config && typeof body.value.config === "object" && !Array.isArray(body.value.config)) {
         config = {};
@@ -370,9 +358,12 @@ async function trustedDomains(request: Request, env: Env, admin: ActiveUser): Pr
 }
 
 export async function authorizeMail(request: Request, env: Env, admin: ActiveUser, id: string) {
+  const row = await env.DB.prepare("SELECT oauth_id FROM mail_source WHERE id=? AND kind='outlook'")
+    .bind(id).first<{ oauth_id: string | null }>();
+  const accountId = row?.oauth_id || id;
   const account = await env.DB.prepare("SELECT * FROM agenda_accounts WHERE id=? AND provider='microsoft'")
-    .bind(id).first<import("./types").AgendaAccountRow>();
-  if (!id.startsWith("mail_") || !account) return json({ok:false,error:"来源不存在"},404);
+    .bind(accountId).first<import("./types").AgendaAccountRow>();
+  if (!account) return json({ok:false,error:"来源不存在"},404);
   const start = await startAuthorization(env.DB,env,account,admin.session_id,new URL(request.url).origin,Date.now());
   return json({ok:true,authorize_url:start.authorizeUrl});
 }

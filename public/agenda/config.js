@@ -1,6 +1,6 @@
-// 日程数据源配置（系统设置 · 数据源）：账户添加/授权/同步/断开、
+// 日程与共用 OAuth 数据源配置（邮件板块 · 数据源）：账户添加/授权/同步/断开、
 // 集合开关、显示设置、提醒默认值与 Webhook、订阅输出、OAuth 应用登记。
-// 视图复用 agenda/sources.js 与 agenda/reminders.js；日程页只展示。
+// 视图复用 agenda/sources.js 与 agenda/reminders.js；日程与邮件页签只展示状态。
 /* eslint-disable */
 (function () {
   var C = window.HiveCommon;
@@ -31,7 +31,6 @@
 
   var OAUTH_PROVIDERS = [
     ["google", "Google"],
-    ["outlook", "Outlook 邮件"],
     ["microsoft", "Microsoft"],
     ["ticktick", "TickTick"],
     ["dida365", "嘀嗒清单"],
@@ -189,14 +188,6 @@
         }
         var provider = C.val(ctrl, "provider") || "ics";
         var payload = { provider: provider, label: label };
-        if (provider === "outlook") {
-          ctrl.setBusy(true);
-          A.api("POST", "/api/agenda/accounts", payload).then(function (res) {
-            if (res.data && res.data.authorize_url) location.assign(res.data.authorize_url);
-            else { ctrl.setBusy(false); ctrl.setError((res.data && res.data.error) || "授权失败"); }
-          }).catch(function () { ctrl.setBusy(false); ctrl.setError("请从邮件页重试授权"); });
-          return;
-        }
         if (provider === "ics") {
           var sourceUrl = C.val(ctrl, "source_url");
           if (!sourceUrl) {
@@ -520,26 +511,7 @@
 
   function paint() {
     if (!host || !host.isConnected) return;
-    host.innerHTML = window.AgendaViews.sources() + '<div data-mail-config></div>' + oauthAppsSection();
-    const box = host.querySelector("[data-mail-config]");
-    A.api("GET", "/api/mail/sources").then(function (res) {
-      if (!box.isConnected || !res.data.ok) return;
-      const lines = (res.data.sources || []).map(function (s) {
-        const name = C.escapeHtml(s.label) + (s.kind === "outlook" ? " · Outlook" : " · CloudMail");
-        return '<div class="card-actions"><span>' + name + '</span>' +
-          (s.kind === "outlook" ? '<button class="secondary" data-mail-auth="' + C.escapeHtml(s.id) + '">' +
-            (s.status === "unauthorized" ? "授权" : "重新授权") + '</button>' : '') + '</div>';
-      }).join("");
-      box.innerHTML = C.section("邮件来源", "", lines + '<a href="/mail">打开邮件</a>');
-      box.querySelectorAll("[data-mail-auth]").forEach(function (b) {
-        b.onclick = function () {
-          A.api("POST", "/api/mail/authorize", {source:b.dataset.mailAuth}).then(function (res) {
-            if (res.data && res.data.authorize_url) location.assign(res.data.authorize_url);
-            else C.toast((res.data && res.data.error) || "授权失败", "danger");
-          }).catch(function () { C.toast("授权失败", "danger"); });
-        };
-      });
-    }).catch(function () { box.textContent = "暂时无法读取邮件来源"; });
+    host.innerHTML = window.AgendaViews.sources() + oauthAppsSection();
   }
 
   function mount(el) {

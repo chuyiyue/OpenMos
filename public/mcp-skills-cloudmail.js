@@ -786,7 +786,8 @@
   // 添加入口已融合进「添加 API」的 CloudMail 预设鉴权方式，这里只列
   // 已有连接供设置/测试/启停/删除
   function html() {
-    return C.section("CloudMail", "", rowsHtml());
+    var addBtn = '<button type="button" data-cm-act="new">添加</button>';
+    return C.section("CloudMail", state.rows.length ? state.rows.length + " 个" : "", rowsHtml(), addBtn);
   }
 
   function paint() {
@@ -797,6 +798,11 @@
   function onClick(event) {
     var target = event.target;
     if (!(target instanceof Element)) return;
+    var newBtn = target.closest('[data-cm-act="new"]');
+    if (newBtn) {
+      openDialog(null);
+      return;
+    }
     var zone = target.closest("[data-manage]");
     if (zone && !target.closest("button, a, input, select, textarea, .copy-text, [data-copy], .cm-dot, .perm-badge")) {
       var cmRow = rowOf(String(zone.getAttribute("data-manage") || "").replace(/^cloudmail:/, ""));
@@ -864,6 +870,7 @@
 
   window.CloudMailSection = {
     render: render,
+    openAdd: function () { openDialog(null); },
     preset: preset,
     create: create,
     // 分类表由服务端下发：测试与调试用它核对面板渲染的是不是同一份口径。

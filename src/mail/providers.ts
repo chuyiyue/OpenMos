@@ -1,5 +1,5 @@
 import type { Env } from "../env";
-import { currentAccessToken } from "../agenda/oauth";
+import { currentAccessToken, hasMailReadScope, readAccountTokenScope } from "../agenda/oauth";
 import { agendaFetchSafe, readBoundedText } from "../agenda/http";
 import { inboxRead, type Connection } from "../cloudmail/service";
 import { CloudMailError, cloudMailBase, retryAtOf } from "../cloudmail/transport";
@@ -9,7 +9,7 @@ export const MAX_MESSAGES = 40;
 export const GRAPH = "https://graph.microsoft.com/v1.0/me/";
 export const DELTA = GRAPH + "mailFolders/inbox/messages/delta";
 export interface Source {
-  id:string; connection_id:string|null; cursor:string|null; generation:number;
+  id:string; connection_id:string|null; oauth_id?:string|null; cursor:string|null; generation:number;
   lease_token:number; failures:number; status:string;
 }
 export interface Cursor {
@@ -58,17 +58,20 @@ async function upstream(url:string, origin:string, token?:string) {
   if (response.status===410 || response.status===400) throw Error("reset");
   throw Error("upstream");
 }
-async function graphRequest(env:Env,id:string,url:string) {
+async function graphRequest(env:Env,oauthId:string,url:string) {
   if (!url.startsWith(GRAPH)) throw Error("target");
-  const token = await currentAccessToken(env.DB,env,id,fetch,Date.now());
+  const scope = await readAccountTokenScope(env.DB,env,oauthId);
+  if (!hasMailReadScope(scope)) throw new CloudMailError("unauthorized");
+  const token = await currentAccessToken(env.DB,env,oauthId,fetch,Date.now());
   if (!token) throw new CloudMailError("unauthorized");
   return upstream(url,"https://graph.microsoft.com",token);
 }
-async function graphJson(env:Env,id:string,url:string) {
-  return JSON.parse(await readBoundedText(await graphRequest(env,id,url)));
+async function graphJson(env:Env,oauthId:string,url:string) {
+  return JSON.parse(await readBoundedText(await graphRequest(env,oauthId,url)));
 }
 export type Page = { items:ReturnType<typeof normalize>[]; removed:string[]; hidden?:string[]; cursor:Cursor; complete:boolean; full:boolean };
 export async function graphPage(env:Env,s:Source,c:Cursor,now:number):Promise<Page> {
+  const oauthId = s.oauth_id || s.id;
   const account = await env.DB.prepare("SELECT account_id,address FROM mail_account WHERE source_id=?").bind(s.id)
     .first<{account_id:string,address:string}>();
   if (!account) throw new CloudMailError("unauthorized");
@@ -77,7 +80,7 @@ export async function graphPage(env:Env,s:Source,c:Cursor,now:number):Promise<Pa
     $expand:"attachments($select=id)",$top:String(MAX_MESSAGES),
     $filter:"receivedDateTime ge "+new Date(now-WINDOW).toISOString(),$orderby:"receivedDateTime desc"
   });
-  const result = await graphJson(env,s.id,url);
+  const result = await graphJson(env,oauthId,url);
   const next = result["@odata.nextLink"];
   const link = next || result["@odata.deltaLink"];
   if (!Array.isArray(result.value) || !link?.startsWith(GRAPH) || link===c.link && !!next) throw Error("invalid page");
@@ -155,12 +158,13 @@ export async function readMessage(env:Env,s:Source,m:{remote_id:string;account_i
       return upstream(origin+"/"+key,origin);
     };
   } else {
+    const oauthId = s.oauth_id || s.id;
     const url=GRAPH+"messages/"+encodeURIComponent(m.remote_id);
-    const detail=await graphJson(env,s.id,url+"?$select=body&$expand=attachments($select=id,name,size,contentType)");
+    const detail=await graphJson(env,oauthId,url+"?$select=body&$expand=attachments($select=id,name,size,contentType)");
     if (detail.body.contentType.toLowerCase()==="html") html=detail.body.content;
     else text=detail.body.content;
     files=detail.attachments || [];
-    download=()=>graphRequest(env,s.id,url+"/attachments/"+encodeURIComponent(files[index!].id)+"/$value");
+    download=()=>graphRequest(env,oauthId,url+"/attachments/"+encodeURIComponent(files[index!].id)+"/$value");
   }
   const attachments=files.map(f=>({name:str(f.filename||f.name||"附件"),size:Number(f.size)||0,type:str(f.mimeType||f.contentType)}));
   if (index===null) return {html,text,attachments};

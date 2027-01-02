@@ -3,6 +3,7 @@ import type { ActiveUser } from "../session";
 import { json, mutationGate, readJsonBody } from "../http";
 import { authorizeMail } from "../agenda/agenda-http";
 import { rows } from "../cloudmail/service";
+import { hasMailReadScope, readAccountTokenScope } from "../agenda/oauth";
 import { readMessage, WINDOW, type Source } from "./providers";
 import { sync, failure } from "./sync";
 
@@ -31,10 +32,62 @@ export async function mailHttp(request:Request,env:Env,admin:ActiveUser,path:str
     await db.prepare(`INSERT OR IGNORE INTO mail_source(id,kind,label,connection_id,created_at,updated_at)
       SELECT 'cm_'||id,'cloudmail',name,id,?,? FROM cloudmail_connections WHERE enabled=1
       AND NOT EXISTS(SELECT 1 FROM mail_source WHERE connection_id=cloudmail_connections.id)`).bind(now,now).run();
-    const sources=await rows(db,`SELECT s.id,s.kind,coalesce(c.name,s.label) label,s.last_sync,s.cooldown,s.failures,
+    const msAccounts = await rows<{ id: string; label: string; remote_account_id: string; auth_status: string; enabled: number }>(
+      db,
+      "SELECT id,label,remote_account_id,auth_status,enabled FROM agenda_accounts WHERE provider='microsoft' ORDER BY created_at",
+    );
+    const msScopeMissing = new Set<string>();
+    const msPending = new Set<string>();
+    for (const acc of msAccounts) {
+      if (acc.auth_status === "pending") {
+        msPending.add(acc.id);
+        continue;
+      }
+      if (acc.auth_status !== "ok") {
+        msScopeMissing.add(acc.id);
+        continue;
+      }
+      const scope = await readAccountTokenScope(db, env, acc.id).catch(() => null);
+      if (hasMailReadScope(scope)) {
+        await db.prepare(`INSERT OR IGNORE INTO mail_source(id,kind,label,oauth_id,status,created_at,updated_at)
+          VALUES(?,'outlook',?,?,'ready',?,?)`).bind(acc.id, acc.label, acc.id, now, now).run();
+        await db.prepare(`INSERT OR IGNORE INTO mail_account(source_id,account_id,address,display_name)
+          SELECT id,?,?,? FROM mail_source WHERE oauth_id=?`).bind(acc.remote_account_id, acc.remote_account_id, acc.label, acc.id).run();
+      } else {
+        msScopeMissing.add(acc.id);
+        await db.prepare(`UPDATE mail_source SET status='reauth',updated_at=? WHERE oauth_id=? AND status NOT IN ('reauth','unauthorized')`).bind(now, acc.id).run();
+      }
+    }
+    const rawSources = await rows<{ id:string; kind:string; label:string; oauth_id:string|null; last_sync:number|null; cooldown:number; failures:number; status:string }>(db,`SELECT s.id,s.kind,coalesce(c.name,oa.label,s.label) label,s.oauth_id,s.last_sync,s.cooldown,s.failures,
       CASE WHEN s.kind='outlook' AND s.status='pending' THEN 'unauthorized' ELSE s.status END status
       FROM mail_source s LEFT JOIN cloudmail_connections c ON c.id=s.connection_id
+      LEFT JOIN agenda_accounts oa ON oa.id=s.oauth_id
       WHERE s.kind='outlook' OR c.enabled=1 ORDER BY label`);
+    const seenOauth = new Set<string>();
+    const sources: Array<Record<string, unknown>> = rawSources.map((s) => {
+      if (s.oauth_id) seenOauth.add(s.oauth_id);
+      const missing = !!(s.oauth_id && msScopeMissing.has(s.oauth_id));
+      return {
+        ...s,
+        status: missing ? "reauth" : s.oauth_id && msPending.has(s.oauth_id) ? "unauthorized" : s.status,
+        mail_scope_missing: missing,
+      };
+    });
+    for (const acc of msAccounts) {
+      if (seenOauth.has(acc.id)) continue;
+      const missing = msScopeMissing.has(acc.id);
+      sources.push({
+        id: acc.id,
+        kind: "outlook",
+        label: acc.label,
+        oauth_id: acc.id,
+        last_sync: null,
+        cooldown: 0,
+        failures: 0,
+        status: missing ? "reauth" : "unauthorized",
+        mail_scope_missing: missing,
+      });
+    }
     const accounts=await rows(db,"SELECT a.source_id,a.account_id,a.address"+JOIN+" WHERE "+VISIBLE+" ORDER BY a.address");
     if (path.endsWith("sources")) return json({ok:true,sources,accounts});
     const args:(number|string)[]=[now-WINDOW];

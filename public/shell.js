@@ -714,8 +714,6 @@
     "/mcp-skills": "/mcp-skills", "/mcp-skills/skills": "/mcp-skills",
     "/mcp-skills/api": "/mcp-skills",
     "/mail": "/mail",
-    "/agenda": "/agenda", "/agenda/calendar": "/agenda",
-    "/agenda/todos": "/agenda", "/agenda/sources": "/agenda",
     "/vault": "/vault", "/vault/totp": "/vault", "/vault/password-managers": "/vault/password-managers",
     "/gateway": "/gateway", "/gateway/channels": "/gateway", "/gateway/cli": "/gateway",
     "/settings": "/settings",
@@ -735,7 +733,7 @@
     "/": "总览", "/agents": "Agents", "/machines": "云计算资源",
     "/memory-soul": "记忆与 Soul", "/mcp-skills": "MCP 与 Skills",
     "/mail": "邮件",
-    "/agenda": "日程与待办聚合", "/vault": "保险库",
+    "/vault": "保险库",
     "/vault/password-managers": "保险库", "/gateway": "模型网关",
     "/notifications": "通知中心", "/storage": "存储空间",
   };

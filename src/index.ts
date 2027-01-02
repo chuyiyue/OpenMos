@@ -109,9 +109,6 @@ const PAGE_ASSETS: Record<string, string> = {
   "/memory-soul/soul": "/memory-soul",
   "/mcp-skills/skills": "/mcp-skills",
   "/mcp-skills/api": "/mcp-skills",
-  "/agenda/calendar": "/agenda",
-  "/agenda/todos": "/agenda",
-  "/agenda/sources": "/agenda",
   "/vault/password-managers": "/password-managers",
   "/vault/totp": "/vault",
   "/gateway/channels": "/gateway",
@@ -129,6 +126,10 @@ const PAGE_ASSETS: Record<string, string> = {
 
 const LEGACY_REDIRECTS: Record<string, string> = {
   "/index": "/",
+  "/agenda": "/mail?tab=agenda",
+  "/agenda/calendar": "/mail?tab=agenda&view=calendar",
+  "/agenda/todos": "/mail?tab=agenda&view=todos",
+  "/agenda/sources": "/mail?tab=sources",
   "/settings/personal": "/settings/personal/account",
   "/settings/system": "/settings/system/features",
   "/settings/system/notifications": "/notifications",
@@ -158,7 +159,16 @@ function canonicalRedirect(request: Request, url: URL, path: string): Response |
     target = "/settings/personal/account";
   }
   if (!target) return null;
-  const location = target + (target.includes("#") ? "" : url.search);
+  let location: string;
+  if (target.includes("#")) {
+    location = target;
+  } else {
+    const dest = new URL(target, url.origin);
+    url.searchParams.forEach((value, key) => {
+      if (!dest.searchParams.has(key)) dest.searchParams.append(key, value);
+    });
+    location = dest.pathname + dest.search + dest.hash;
+  }
   return new Response(null, {
     status: 301,
     headers: { location, "cache-control": "no-store" },

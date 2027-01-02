@@ -115,7 +115,7 @@
 
   var ALERT_TONES = {
     backup_failed: { tone: "danger", icon: "settings", href: "/settings/system/backup" },
-    task_overdue: { tone: "warn", icon: "tasks", href: "/agenda/todos" },
+    task_overdue: { tone: "warn", icon: "tasks", href: "/mail?tab=agenda&view=todos" },
     backup_never: { tone: "warn", icon: "settings", href: "/settings/system/backup" },
     backup_auto_invalid: { tone: "warn", icon: "settings", href: "/settings/system/backup" },
     agent_disabled: { tone: "info", icon: "bot", href: "/agents" },
