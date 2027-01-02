@@ -51,12 +51,13 @@ export async function listAccounts(db: D1Database): Promise<PublicAccount[]> {
       db,
       `SELECT a.id, a.provider, a.label, a.remote_account_id, a.enabled, a.auth_status, a.created_at, a.updated_at,
               (SELECT COUNT(*) FROM agenda_collections c WHERE c.account_id = a.id) AS collection_count
-       FROM agenda_accounts a ORDER BY a.created_at ASC`,
+       FROM agenda_accounts a WHERE substr(a.id,1,5) != 'mail_' ORDER BY a.created_at ASC`,
     ).all<PublicAccount>(),
   );
 }
 
 export async function getAccount(db: D1Database, id: string): Promise<AgendaAccountRow | null> {
+  if (id.startsWith("mail_")) return null;
   return prepare(db, "SELECT * FROM agenda_accounts WHERE id = ?", [id]).first<AgendaAccountRow>();
 }
 

@@ -305,7 +305,7 @@ export async function startAuthorization(
     client_id: app.client_id,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: spec.scope,
+    scope: account.id.startsWith("mail_") ? "User.Read Mail.Read offline_access" : spec.scope,
     state,
     ...spec.extraAuthParams,
   });
@@ -483,6 +483,15 @@ export async function handleOAuthCallback(
   const remote = spec.remoteAccountOf(userinfo);
   if (!remote.id) throw new AgendaError(502, "auth", "远端账户信息缺少稳定标识");
 
+  const mail = account.id.startsWith("mail_");
+  if (mail) {
+    if (provider !== "microsoft" || !bundle.refresh_token || !/(^|[ /])Mail[.]Read( |$)/i.test(bundle.scope || "")) {
+      throw new AgendaError(403, "auth", "请授予 Mail.Read 与离线访问权限");
+    }
+    remote.id = "mail:" + remote.id;
+    if (account.remote_account_id.startsWith("mail:") && remote.id !== account.remote_account_id)
+      throw new AgendaError(409, "auth", "请使用原邮箱重新授权");
+  }
   const conflict = await prepare(
     db,
     "SELECT id FROM agenda_accounts WHERE provider = ? AND remote_account_id = ? AND id != ?",
@@ -505,6 +514,12 @@ export async function handleOAuthCallback(
      WHERE id = ?`,
     [remote.id, OAUTH_TOKEN_REF, now, account.id],
   ),
+  ...(mail ? [
+    prepare(db, "UPDATE mail_source SET status='ready',cooldown=0,failures=0,last_sync=NULL,lease_token=lease_token+1,lease_until=0,updated_at=? WHERE id=?", [now, account.id]),
+    prepare(db, `INSERT INTO mail_account(source_id,account_id,address,display_name) VALUES(?,?,?,?)
+      ON CONFLICT(source_id,account_id) DO UPDATE SET address=excluded.address,display_name=excluded.display_name`,
+      [account.id, remote.id, remote.name || "", account.label]),
+  ] : []),
   prepare(db, "DELETE FROM agenda_oauth_states WHERE state_hash = ?", [stateRow.state_hash]),
   ]);
 

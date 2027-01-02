@@ -1,0 +1,77 @@
+import type { Env } from "../env";
+import type { ActiveUser } from "../session";
+import { json, mutationGate, readJsonBody } from "../http";
+import { authorizeMail } from "../agenda/agenda-http";
+import { rows } from "../cloudmail/service";
+import { readMessage, WINDOW, type Source } from "./providers";
+import { sync, failure } from "./sync";
+
+const JOIN = ` FROM mail_account a JOIN mail_source s ON s.id=a.source_id
+ LEFT JOIN cloudmail_connections c ON s.connection_id=c.id`;
+const VISIBLE = `a.enabled=1 AND (s.kind='outlook' OR (c.enabled=1 AND
+ (json_array_length(c.excluded_accounts)=0 OR (a.account_id NOT GLOB '*[^0-9]*' AND CAST(a.account_id AS INTEGER)>0 AND
+ NOT EXISTS(SELECT 1 FROM json_each(c.excluded_accounts) WHERE value=CAST(a.account_id AS INTEGER))))))`;
+const MESSAGES=JOIN+" JOIN mail_message m ON m.source_id=a.source_id AND m.account_id=a.account_id WHERE "+VISIBLE+
+  " AND m.deleted_at IS NULL AND m.received>=?";
+export const SEARCH="(m.subject LIKE ? OR m.sender LIKE ? OR m.sender_address LIKE ? OR m.snippet LIKE ?)";
+
+export async function mailHttp(request:Request,env:Env,admin:ActiveUser,path:string) {
+  const db=env.DB,now=Date.now(),q=new URL(request.url).searchParams;
+  if (request.method==="POST") {
+    const gate=await mutationGate(request);
+    if (gate) return gate;
+    const body=await readJsonBody(request,2048);
+    if (!body.ok) return body.response;
+    const id=String(body.value.source||"");
+    if (path==="/api/mail/authorize") return authorizeMail(request,env,admin,id)
+      .catch(()=>json({ok:false,error:"请在数据源设置中检查 Microsoft 应用登记与密钥"},400));
+    if (path==="/api/mail/sync") return json({ok:true,limited:await sync(env,id,body.value.manual===true)});
+  }
+  if (request.method==="GET" && ["/api/mail","/api/mail/sources"].includes(path)) {
+    await db.prepare(`INSERT OR IGNORE INTO mail_source(id,kind,label,connection_id,created_at,updated_at)
+      SELECT 'cm_'||id,'cloudmail',name,id,?,? FROM cloudmail_connections WHERE enabled=1
+      AND NOT EXISTS(SELECT 1 FROM mail_source WHERE connection_id=cloudmail_connections.id)`).bind(now,now).run();
+    const sources=await rows(db,`SELECT s.id,s.kind,coalesce(c.name,s.label) label,s.last_sync,s.cooldown,s.failures,
+      CASE WHEN s.kind='outlook' AND s.status='pending' THEN 'unauthorized' ELSE s.status END status
+      FROM mail_source s LEFT JOIN cloudmail_connections c ON c.id=s.connection_id
+      WHERE s.kind='outlook' OR c.enabled=1 ORDER BY label`);
+    const accounts=await rows(db,"SELECT a.source_id,a.account_id,a.address"+JOIN+" WHERE "+VISIBLE+" ORDER BY a.address");
+    if (path.endsWith("sources")) return json({ok:true,sources,accounts});
+    const args:(number|string)[]=[now-WINDOW];
+    let where="";
+    for (const [param,column] of [["source","s.id"],["account","a.account_id"]]) {
+      if (q.get(param)) {where+=" AND "+column+"=?";args.push(q.get(param)!);}
+    }
+    if (q.has("unread")) where+=" AND m.is_read=0";
+    if (q.has("attachments")) where+=" AND m.attachments>0";
+    if (q.get("q")) {
+      where+=" AND "+SEARCH;
+      args.push(...Array(4).fill("%"+q.get("q")!.slice(0,128)+"%"));
+    }
+    const offset=Math.max(0,Number(q.get("offset"))|0);
+    const messages=await rows(db,`SELECT m.id,m.source_id,m.sender,m.sender_address,m.subject,m.snippet,
+      m.recipients,m.received,m.is_read,m.attachments,a.address`+MESSAGES+where+
+      " ORDER BY m.received DESC,m.id DESC LIMIT 31 OFFSET ?",...args,offset);
+    return json({ok:true,sources,accounts,messages:messages.slice(0,30),more:messages.length>30});
+  }
+  const route=/^\/api\/mail\/(\d+)(?:\/attachments\/(\d+))?$/.exec(path);
+  if (request.method==="GET" && route) {
+    const m=await db.prepare("SELECT s.*,m.remote_id,m.account_id,a.address"+MESSAGES+" AND m.id=?")
+      .bind(now-WINDOW,route[1]).first<Source & {remote_id:string;account_id:string;address:string;cooldown:number}>();
+    if (!m) return json({ok:false,error:"邮件不存在"},404);
+    if (m.cooldown>now || m.status==="reauth") return json({ok:false,error:"来源暂不可用"},409);
+    try {
+      const result=await readMessage(env,m,m,route[2]?Number(route[2]):null);
+      if (result instanceof Response) return result;
+      await db.prepare("UPDATE mail_message SET attachments=? WHERE id=? AND deleted_at IS NULL AND (attachments IS NULL OR attachments!=?)")
+        .bind(result.attachments.length,route[1],result.attachments.length).run();
+      return json({ok:true,...result});
+    } catch (e) {
+      const {status,until}=failure(e,1,now);
+      if (status==="cooldown" || (!m.connection_id && status==="reauth")) await db.prepare(`UPDATE mail_source SET status=?,cooldown=?,
+        lease_token=lease_token+1,lease_until=0 WHERE id=? AND lease_token=?`).bind(status,until,m.id,m.lease_token).run();
+      return json({ok:false,error:"读取失败，请检查来源状态或文件大小"},502);
+    }
+  }
+  return json({ok:false,error:"未找到"},404);
+}

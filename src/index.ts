@@ -1,3 +1,4 @@
+import { mailHttp } from "./mail/http";
 import { cleanCloudMail } from "./cloudmail/service";
 import {
   hashPassword,
@@ -310,6 +311,7 @@ export default {
       if (autoSkill) return autoSkill;
       // 日程与待办聚合管理面：账户/集合/OAuth 启动/手动同步/健康状态，
       // 全部在管理员会话门之后，与既有面板接口同一套校验。
+      if (path === "/api/mail" || path.startsWith("/api/mail/")) return mailHttp(request, env, admin, path).catch(() => json({ok:false,error:"邮件请求失败，请检查数据源设置"},502));
       if (path === "/api/agenda" || path.startsWith("/api/agenda/")) {
         const agenda = await handleAgendaRequest(request, env, wait, path, admin);
         if (agenda) return agenda;

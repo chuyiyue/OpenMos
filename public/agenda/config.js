@@ -31,6 +31,7 @@
 
   var OAUTH_PROVIDERS = [
     ["google", "Google"],
+    ["outlook", "Outlook 邮件"],
     ["microsoft", "Microsoft"],
     ["ticktick", "TickTick"],
     ["dida365", "嘀嗒清单"],
@@ -158,7 +159,7 @@
     var ctrl = C.openFormDialog({
       title: "添加数据源",
       bodyHtml:
-        '<label>名称<input name="label" maxlength="128" autocomplete="off" placeholder="如 我的日历" /></label>' +
+        '<label>备注名<input name="label" maxlength="128" autocomplete="off" placeholder="如 工作邮箱" /></label>' +
         '<div class="add-source-type"><span id="add-source-kind-label">类型</span>' +
           '<div class="segmented add-source-types" role="group" aria-labelledby="add-source-kind-label">' +
             providerSegmentsHtml() +
@@ -178,7 +179,7 @@
         "</div>" +
         '<div data-kind-fields="ticktick" hidden><p class="field-hint">OAuth 应用在 developer.ticktick.com/manage 登记</p></div>' +
         '<div data-kind-fields="dida365" hidden><p class="field-hint">OAuth 应用在 developer.dida365.com/manage 登记，回调填 /api/agenda/oauth/dida365/callback</p></div>' +
-        '<p class="field-hint">Google / Microsoft / TickTick / 嘀嗒清单先建账户，保存后在账户卡片里点「授权」</p>',
+        '<p data-kind-fields="ics google microsoft caldav todoist ticktick dida365" class="field-hint">Google / Microsoft / TickTick / 嘀嗒清单先建账户，保存后在账户卡片里点「授权」</p>',
       submitLabel: "添加",
       onSubmit: function (ctrl) {
         var label = C.val(ctrl, "label");
@@ -188,6 +189,14 @@
         }
         var provider = C.val(ctrl, "provider") || "ics";
         var payload = { provider: provider, label: label };
+        if (provider === "outlook") {
+          ctrl.setBusy(true);
+          A.api("POST", "/api/agenda/accounts", payload).then(function (res) {
+            if (res.data && res.data.authorize_url) location.assign(res.data.authorize_url);
+            else { ctrl.setBusy(false); ctrl.setError((res.data && res.data.error) || "授权失败"); }
+          }).catch(function () { ctrl.setBusy(false); ctrl.setError("请从邮件页重试授权"); });
+          return;
+        }
         if (provider === "ics") {
           var sourceUrl = C.val(ctrl, "source_url");
           if (!sourceUrl) {
@@ -511,7 +520,26 @@
 
   function paint() {
     if (!host || !host.isConnected) return;
-    host.innerHTML = window.AgendaViews.sources() + oauthAppsSection();
+    host.innerHTML = window.AgendaViews.sources() + '<div data-mail-config></div>' + oauthAppsSection();
+    const box = host.querySelector("[data-mail-config]");
+    A.api("GET", "/api/mail/sources").then(function (res) {
+      if (!box.isConnected || !res.data.ok) return;
+      const lines = (res.data.sources || []).map(function (s) {
+        const name = C.escapeHtml(s.label) + (s.kind === "outlook" ? " · Outlook" : " · CloudMail");
+        return '<div class="card-actions"><span>' + name + '</span>' +
+          (s.kind === "outlook" ? '<button class="secondary" data-mail-auth="' + C.escapeHtml(s.id) + '">' +
+            (s.status === "unauthorized" ? "授权" : "重新授权") + '</button>' : '') + '</div>';
+      }).join("");
+      box.innerHTML = C.section("邮件来源", "", lines + '<a href="/mail">打开邮件</a>');
+      box.querySelectorAll("[data-mail-auth]").forEach(function (b) {
+        b.onclick = function () {
+          A.api("POST", "/api/mail/authorize", {source:b.dataset.mailAuth}).then(function (res) {
+            if (res.data && res.data.authorize_url) location.assign(res.data.authorize_url);
+            else C.toast((res.data && res.data.error) || "授权失败", "danger");
+          }).catch(function () { C.toast("授权失败", "danger"); });
+        };
+      });
+    }).catch(function () { box.textContent = "暂时无法读取邮件来源"; });
   }
 
   function mount(el) {

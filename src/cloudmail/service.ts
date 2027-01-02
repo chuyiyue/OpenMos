@@ -150,7 +150,7 @@ function projection(op: Operation, payload: unknown, full: boolean, secrets: str
 }
 
 async function execute(env: Env, c: Connection, actor: string, op: Operation, args: Record<string, unknown>,
-  admin: boolean, request: Requester, principal = actor) {
+  admin: boolean, request: Requester, principal = actor, inbox = false) {
   const db = env.DB;
   const lease = await begin(db, c, actor, op, admin, principal);
   let state = "internal_error";
@@ -177,7 +177,7 @@ async function execute(env: Env, c: Connection, actor: string, op: Operation, ar
     try {
       payload = await perform(token);
     } catch (error) {
-      if (!(error instanceof CloudMailError) || error.state !== "unauthorized" || method !== "GET" || admin) throw error;
+      if (!(error instanceof CloudMailError) || error.state !== "unauthorized" || method !== "GET" || (admin && !inbox)) throw error;
       token = await login(c, password, request, token);
       secrets.push(token);
       payload = await perform(token);
@@ -231,12 +231,13 @@ async function execute(env: Env, c: Connection, actor: string, op: Operation, ar
           try {
             return await request(c.base, "GET", route, wire, token);
           } catch (error) {
+            if (inbox && error instanceof CloudMailError && error.state === "upstream_rate") throw error;
             if (error instanceof CloudMailError && error.state === "unauthorized") {
               try {
                 token = await login(c, password, request, token);
                 secrets.push(token);
                 return await request(c.base, "GET", route, wire, token);
-              } catch { return null; }
+              } catch (retry) { if (inbox && retry instanceof CloudMailError && retry.state === "upstream_rate") throw retry; return null; }
             }
             if (error instanceof CloudMailError && error.state === "upstream_rate") stopped = true;
             return null;
@@ -331,7 +332,7 @@ async function execute(env: Env, c: Connection, actor: string, op: Operation, ar
         }
       }
     }
-    const safe = projection(op, payload, args.full === 1, secrets);
+    const safe = inbox ? payload : projection(op, payload, args.full === 1, secrets);
     const list = asRecord(safe)?.list;
     count = Array.isArray(safe) ? safe.length : Array.isArray(list) ? list.length : safe == null ? 0 : 1;
     state = "ok";
@@ -342,7 +343,7 @@ async function execute(env: Env, c: Connection, actor: string, op: Operation, ar
         ? "outcome_unknown" : error.state;
       retryAt = error.retryAt;
     }
-    throw new CloudMailError(state);
+    throw new CloudMailError(state, retryAt);
   } finally {
     const failed = ["network", "upstream_server", "timeout", "outcome_unknown"].includes(state);
     await db.batch([
@@ -399,4 +400,15 @@ export async function callCloudMail(env: Env, auth: Access, name: string, args: 
       audit.started, Date.now() - audit.started, state);
     return { error: state };
   }
+}
+
+// Internal only. The inbox adapter projects native fields before returning JSON.
+export async function inboxRead(env: Env, c: Connection, op: "list_accounts" | "list_all_email",
+  args: Record<string, unknown>, seed?: Record<string, unknown>) {
+  if (!c.enabled) throw new CloudMailError("forbidden");
+  const request: Requester = (base, method, route, wire, token) =>
+    seed && route === operations.list_all_email.route
+      ? Promise.resolve({ list: [seed] })
+      : cloudMailRequest(base, method, route, wire, token);
+  return (await execute(env,c,"panel",op,args,true,request,"panel",true)).data;
 }

@@ -1444,7 +1444,7 @@
       : "";
     return (
       '<div class="source-cards">' +
-      sourceCard("sources-agenda", "icon-calendar", "日程", "", "<div data-agenda-config></div>", "", true) +
+      sourceCard("sources-agenda", "icon-calendar", "日程与邮件", "", "<div data-agenda-config></div>", "", true) +
       sourceCard("sources-auth", "icon-lock", "Auth 验证码", authBadge, authPanel(),
         '<button type="button" class="secondary small" data-action="auth-settings">设置</button>') +
       sourceCard("sources-tokens", "icon-gateway", "模型用量 · tokens.ci", tokensBadge, tokensPanel()) +
